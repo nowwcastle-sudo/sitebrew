@@ -69,14 +69,14 @@ npx create-sitebrew@0.2.9 sitebrew
 #### 3. PowerShell
 
 ```powershell
-irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/v0.2.9/get.ps1 | iex
+$env:SITEBREW_COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/a30c2922eb66e27d475e5c392419044ccb24f518/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 不安装任何东西、只看会做什么：
 
 ```powershell
 $env:SITEBREW_WHATIF = '1'
-irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/v0.2.9/get.ps1 | iex
+$env:SITEBREW_COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/a30c2922eb66e27d475e5c392419044ccb24f518/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 Remove-Item Env:SITEBREW_WHATIF
 ```
 

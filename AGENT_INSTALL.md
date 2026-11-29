@@ -128,7 +128,7 @@ npm create sitebrew@0.2.9 sitebrew -- --yes --tool <tool>
 ```
 
 ```powershell
-irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/v0.2.9/get.ps1 | iex
+$env:SITEBREW_COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/a30c2922eb66e27d475e5c392419044ccb24f518/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 The second one asks its questions in the terminal, so it suits a person typing, not an agent. More about Sitebrew is in [README.md](README.md).

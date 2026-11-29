@@ -69,14 +69,14 @@ Both take the same options: `--dry-run` shows the plan and changes nothing, `--y
 #### 3. PowerShell
 
 ```powershell
-irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/v0.2.9/get.ps1 | iex
+$env:SITEBREW_COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/a30c2922eb66e27d475e5c392419044ccb24f518/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 To see what it would do without installing anything:
 
 ```powershell
 $env:SITEBREW_WHATIF = '1'
-irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/v0.2.9/get.ps1 | iex
+$env:SITEBREW_COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/a30c2922eb66e27d475e5c392419044ccb24f518/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 Remove-Item Env:SITEBREW_WHATIF
 ```
 
