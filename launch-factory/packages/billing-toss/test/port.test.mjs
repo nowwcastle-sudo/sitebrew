@@ -209,3 +209,29 @@ test("확인된 이용 기간은 미확정 갱신의 기간 끝 해지 요청 �
   assert.equal(detail.subscription.status, "active")
   assert.equal(await ledger.chargeMonth(sub, "2099-02"), "not_claimed")
 })
+
+test("초회 확정 4xx는 실패로 닫혀 해지와 재등록이 막히지 않는다", async () => {
+  let chargeCalls = 0
+  const { port, registration, ledger } = await setup("port_failed", async (url, init) => {
+    const body = JSON.parse(init.body)
+    if (String(url).endsWith("/authorizations/issue")) return Response.json(issue(body))
+    chargeCalls++; return Response.json({ code: "INVALID_CARD_EXPIRATION" }, { status: 400 })
+  })
+  const sub = await register("port_failed", registration)
+  assert.equal(await ledger.chargeInitial(sub, "port_failed"), "failed")
+  const detail = (await port.detail()).data
+  assert.equal(detail.paymentPending, false)
+  assert.equal(detail.phase, "registered_unpaid")
+  assert.equal(detail.scheduleHoldReason, "charge_failed")
+  assert.equal(detail.canChargeInitial, false)
+  assert.match(describeTossTestState(detail).holdMessage, /다시 등록/)
+  assert.equal(await ledger.chargeInitial(sub, "port_failed"), "not_claimed")
+  assert.equal((await port.cancel({ when: "now", confirmed: true })).data.status, "canceled")
+  assert.equal((await adapter.query("SELECT status FROM toss_ledger_subscriptions WHERE id=$1", [sub])).rows[0].status, "canceled")
+  assert.equal((await port.checkout({ planId: "monthly" })).ok, true)
+  const start = await registration.start({ userId: "port_failed", planId: "monthly" })
+  const url = new URL(start.successUrl); url.searchParams.set("customerKey", start.customerKey); url.searchParams.set("authKey", "fake_port_failed_again")
+  assert.equal(await registration.complete({ userId: "port_failed", requestUrl: url.toString() }), "registered")
+  assert.equal((await port.detail()).data.scheduleHoldReason, null)
+  assert.equal(chargeCalls, 1)
+})

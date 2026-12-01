@@ -21,6 +21,7 @@ before(async () => {
   await pg.exec(await readFile(new URL("../../db/migrations/0022_toss_schedule.sql", import.meta.url), "utf8"))
   await pg.exec(await readFile(new URL("../../db/migrations/0023_toss_cancel_at.sql", import.meta.url), "utf8"))
   await pg.exec(await readFile(new URL("../../db/migrations/0024_toss_scheduler_safety.sql", import.meta.url), "utf8"))
+  await pg.exec(await readFile(new URL("../../db/migrations/0026_toss_charge_failed.sql", import.meta.url), "utf8"))
 })
 after(async () => pg.close())
 
@@ -239,4 +240,66 @@ test("최초 확정 거절은 24시간 뒤 사용자 요청으로 최대 세 번
   assert.equal(await unknown.chargeInitial('initial_unknown','user_initial_unknown'),'unresolved')
   assert.equal(await unknown.chargeInitial('initial_unknown','user_initial_unknown'),'not_claimed')
   assert.equal(unknownCalls,1)
+})
+
+test("갱신 승인의 확정 4xx는 주문을 실패로 닫고 같은 카드로 자동 재청구하지 않는다", async () => {
+  await make("hard_fail"); await due("hard_fail")
+  let calls = 0
+  const runner = ledger(async () => { calls++; return json({ code: "INVALID_CARD_EXPIRATION", message: "private" }, 400) })
+  const report = await runner.runDueBatch("product_hard_fail")
+  assert.deepEqual(report, { examined: 1, paid: 0, declined: 0, failed: 1, unresolved: 0 })
+  assert.equal((await pg.query("SELECT count(*)::int n FROM toss_ledger_charges WHERE subscription_id='hard_fail' AND status='in_flight'")).rows[0].n, 0)
+  assert.equal((await pg.query("SELECT count(*)::int n FROM toss_ledger_charges WHERE subscription_id='hard_fail' AND status='failed'")).rows[0].n, 1)
+  assert.equal((await pg.query("SELECT schedule_hold_reason FROM toss_ledger_subscriptions WHERE id='hard_fail'")).rows[0].schedule_hold_reason, "charge_failed")
+  await pg.query("UPDATE toss_ledger_subscriptions SET retry_at=now()-interval '1 second' WHERE id='hard_fail'")
+  assert.equal((await runner.runDueBatch("product_hard_fail")).examined, 0)
+  assert.equal(calls, 1)
+  assert.equal(await runner.cancel("hard_fail"), "canceled")
+})
+
+test("확정 4xx가 해지 요청 중 오면 주문을 닫고 해지를 끝낸다", async () => {
+  await make("hard_fail_cancel"); await due("hard_fail_cancel")
+  let release, entered
+  const started = new Promise((resolve) => { entered = resolve })
+  const runner = ledger(async () => { entered(); await new Promise((resolve) => { release = resolve }); return json({ code: "UNAUTHORIZED_KEY" }, 401) })
+  const batch = runner.runDueBatch("product_hard_fail_cancel")
+  await started
+  assert.equal(await runner.cancel("hard_fail_cancel"), "cancel_requested")
+  release()
+  assert.equal((await batch).failed, 1)
+  assert.equal((await pg.query("SELECT status FROM toss_ledger_subscriptions WHERE id='hard_fail_cancel'")).rows[0].status, "canceled")
+})
+
+test("결과를 모르는 승인 응답은 확정 실패로 닫지 않고 재조회 경로에 남긴다", async () => {
+  const cases = [
+    ["conflict", () => json({ code: "INVALID_CARD_EXPIRATION" }, 409)],
+    ["rate", () => json({ code: "INVALID_REQUEST" }, 429)],
+    ["processed", () => json({ code: "ALREADY_PROCESSED_PAYMENT" }, 400)],
+    ["processing", () => json({ code: "ALREADY_PROCESSING_REQUEST" }, 400)],
+    ["provider", () => json({ code: "PROVIDER_ERROR" }, 400)],
+    ["unknown_code", () => json({ code: "SOMETHING_NEW" }, 400)],
+    ["no_body", () => new Response("not json", { status: 400 })],
+    ["server", () => json({ code: "INVALID_REQUEST" }, 500)],
+    ["network", () => { throw new TypeError("fetch failed") }],
+  ]
+  for (const [name, reply] of cases) {
+    const id = `soft_${name}`
+    await make(id); await due(id)
+    const report = await ledger(async (_url, init) => init.method === "POST" ? reply() : json({ code: "NOT_FOUND_PAYMENT" }, 404)).runDueBatch(`product_${id}`)
+    assert.equal(report.unresolved, 1, name); assert.equal(report.failed, 0, name)
+    const month = (await pg.query("SELECT billing_month FROM toss_ledger_charges WHERE subscription_id=$1 AND status='in_flight'", [id])).rows[0]?.billing_month
+    assert.ok(month, name)
+    assert.equal(await ledger(async () => json({ code: "NOT_FOUND_PAYMENT" }, 404)).reconcileMonth(id, month), "unresolved", name)
+    assert.equal((await pg.query("SELECT schedule_hold_reason FROM toss_ledger_subscriptions WHERE id=$1", [id])).rows[0].schedule_hold_reason, null, name)
+  }
+})
+
+test("초회 승인의 확정 4xx는 실패로 닫고 다시 승인하지 않는다", async () => {
+  await make("initial_failed", false)
+  let calls = 0
+  const runner = ledger(async () => { calls++; return json({ code: "NOT_FOUND_PAYMENT" }, 404) })
+  assert.equal(await runner.chargeInitial("initial_failed", "user_initial_failed"), "failed")
+  assert.equal(await runner.chargeInitial("initial_failed", "user_initial_failed"), "not_claimed")
+  assert.equal(calls, 1)
+  assert.equal((await pg.query("SELECT status FROM toss_ledger_charges WHERE subscription_id='initial_failed'")).rows[0].status, "failed")
 })

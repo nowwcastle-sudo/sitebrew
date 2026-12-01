@@ -27,7 +27,7 @@ export const tossLedgerSubscriptions = pgTable("toss_ledger_subscriptions", {
   scheduleHoldReason: text("schedule_hold_reason"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
-  check("toss_schedule_hold_reason_ck", sql`${t.scheduleHoldReason} is null or ${t.scheduleHoldReason} in ('legacy_paid', 'overdue', 'credential_unavailable')`),
+  check("toss_schedule_hold_reason_ck", sql`${t.scheduleHoldReason} is null or ${t.scheduleHoldReason} in ('legacy_paid', 'overdue', 'credential_unavailable', 'charge_failed')`),
   check("toss_subscription_amount_ck", sql`${t.amount} > 0`),
   check("toss_subscription_status_ck", sql`${t.status} in ('enabled', 'cancel_requested', 'canceled')`),
   uniqueIndex("toss_subscription_user_product_live_uq").on(t.userId, t.productId).where(sql`${t.status} in ('enabled', 'cancel_requested')`),
@@ -48,7 +48,7 @@ export const tossLedgerCharges = pgTable("toss_ledger_charges", {
   uniqueIndex("toss_charge_inflight_uq").on(t.subscriptionId).where(sql`${t.status} = 'in_flight'`),
   check("toss_charge_month_ck", sql`${t.billingMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
   check("toss_charge_amount_ck", sql`${t.amount} > 0`),
-  check("toss_charge_state_ck", sql`(${t.status} = 'paid' AND ${t.paymentKey} IS NOT NULL AND ${t.paidAt} IS NOT NULL) OR (${t.status} in ('in_flight', 'declined') AND ${t.paymentKey} IS NULL AND ${t.paidAt} IS NULL)`),
+  check("toss_charge_state_ck", sql`(${t.status} = 'paid' AND ${t.paymentKey} IS NOT NULL AND ${t.paidAt} IS NOT NULL) OR (${t.status} in ('in_flight', 'declined', 'failed') AND ${t.paymentKey} IS NULL AND ${t.paidAt} IS NULL)`),
 ]).enableRLS()
 
 export const tossRegistrationSessions = pgTable("toss_registration_sessions", {

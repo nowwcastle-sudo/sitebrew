@@ -376,6 +376,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -447,7 +452,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/auth/[...all]/route.ts",
@@ -789,6 +795,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -844,7 +855,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/webhooks/paddle/route.ts",
@@ -1098,6 +1110,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -1150,7 +1167,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/webhooks/gumroad/route.ts",
@@ -1441,6 +1459,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -1496,7 +1519,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/toss/registration/start/route.ts",
@@ -1752,6 +1776,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -1802,7 +1831,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/inquiry/route.ts",
@@ -2121,6 +2151,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -2170,7 +2205,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/webhooks/portone/route.ts",
@@ -2398,6 +2434,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -2446,7 +2487,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/reviews/route.ts"
@@ -3090,6 +3132,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -3135,7 +3182,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/search/route.ts",
@@ -3373,6 +3421,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -3425,7 +3478,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/storage/ticket/route.ts",
@@ -3675,6 +3729,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -3724,7 +3783,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/newsletter/route.ts",
@@ -3986,6 +4046,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -4034,7 +4099,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [
             "app/api/booking/route.ts",
@@ -4260,6 +4326,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -4309,7 +4380,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [],
           "actions": [],
@@ -4607,6 +4679,11 @@
           "target": "db/migrations/0025_account_purge_retry.sql"
         },
         {
+          "path": "packages/db/migrations/0026_toss_charge_failed.sql",
+          "type": "registry:file",
+          "target": "db/migrations/0026_toss_charge_failed.sql"
+        },
+        {
           "path": "packages/db/migrations/meta/_journal.json",
           "type": "registry:file",
           "target": "db/migrations/meta/_journal.json"
@@ -4654,7 +4731,8 @@
             "db/migrations/0022_toss_schedule.sql",
             "db/migrations/0023_toss_cancel_at.sql",
             "db/migrations/0024_toss_scheduler_safety.sql",
-            "db/migrations/0025_account_purge_retry.sql"
+            "db/migrations/0025_account_purge_retry.sql",
+            "db/migrations/0026_toss_charge_failed.sql"
           ],
           "routes": [],
           "actions": [

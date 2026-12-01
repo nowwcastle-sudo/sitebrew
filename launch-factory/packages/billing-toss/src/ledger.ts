@@ -1,6 +1,6 @@
 // 서버 전용 시험 원장. 각 트랜잭션은 DB 작업만 수행하며 결제사 호출 전 종료된다.
 import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto"
-import { testMerchant, TossCardDeclined, type createTestTossClient, type TossPayment } from "./test-client.ts"
+import { testMerchant, TossCardDeclined, TossChargeRejected, type createTestTossClient, type TossPayment } from "./test-client.ts"
 
 export interface SqlConnection {
   query<T extends Record<string, unknown> = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<{ rows: T[] }>
@@ -125,17 +125,17 @@ export function createTestTossLedger(options: { db: LedgerDatabase; encryptionKe
       return paid.rows.length === 1
     }))
   }
-  async function chargeMonth(subscriptionId: string, month: string): Promise<"paid" | "unresolved" | "not_claimed"> {
+  async function chargeMonth(subscriptionId: string, month: string): Promise<"paid" | "failed" | "unresolved" | "not_claimed"> {
     if (!safeId(subscriptionId) || !monthPattern.test(month)) throw new Error("Invalid charge identity")
     const current = await claim(subscriptionId, month)
     if (!current) return "not_claimed"
     try {
       const result = await client.charge({ billingKey: current.billingKey, customerKey: current.customerKey, orderId: current.orderId, orderName: current.orderName, amount: current.amount })
       return await settle(subscriptionId, current, result) ? "paid" : "unresolved"
-    } catch { return "unresolved" }
+    } catch (error) { return error instanceof TossChargeRejected ? await closeFailed(subscriptionId, current.orderId) : "unresolved" }
   }
   // 초회 결제는 사용자의 명시적 확인이 필요하며, 확정 거절만 제한된 재시도를 허용한다.
-  async function chargeInitial(subscriptionId: string, userId: string): Promise<"paid" | "declined" | "unresolved" | "not_claimed"> {
+  async function chargeInitial(subscriptionId: string, userId: string): Promise<"paid" | "declined" | "failed" | "unresolved" | "not_claimed"> {
     if (!safeId(subscriptionId) || !safeId(userId)) throw new Error("Invalid charge identity")
     const current = await claim(subscriptionId, null, userId)
     if (!current) return "not_claimed"
@@ -146,6 +146,7 @@ export function createTestTossLedger(options: { db: LedgerDatabase; encryptionKe
       if (error instanceof TossCardDeclined) {
         try { return await decline(subscriptionId, current.orderId) ? "declined" : "unresolved" } catch { return "unresolved" }
       }
+      if (error instanceof TossChargeRejected) return closeFailed(subscriptionId, current.orderId)
       return "unresolved"
     }
   }
@@ -202,10 +203,24 @@ export function createTestTossLedger(options: { db: LedgerDatabase; encryptionKe
       return true
     }))
   }
+  // 결제가 생기지 않은 것이 확실한 승인 거절은 주문을 닫고, 같은 결제수단으로 자동 재청구하지 않도록 구독을 보류한다.
+  async function fail(subscriptionId: string, orderId: string): Promise<boolean> {
+    return storage(() => db.transaction(async (tx) => {
+      const sub = (await tx.query<{ status: string }>("SELECT status FROM toss_ledger_subscriptions WHERE id=$1 FOR UPDATE", [subscriptionId])).rows[0]
+      const result = await tx.query("UPDATE toss_ledger_charges SET status='failed' WHERE order_id=$1 AND subscription_id=$2 AND status='in_flight' RETURNING order_id", [orderId, subscriptionId])
+      if (!result.rows.length || !sub) return false
+      if (sub.status === "cancel_requested") await tx.query("UPDATE toss_ledger_subscriptions SET status='canceled',next_due_at=NULL,retry_at=NULL WHERE id=$1", [subscriptionId])
+      else await tx.query("UPDATE toss_ledger_subscriptions SET schedule_hold_reason='charge_failed',retry_at=NULL WHERE id=$1", [subscriptionId])
+      return true
+    }))
+  }
+  async function closeFailed(subscriptionId: string, orderId: string): Promise<"failed" | "unresolved"> {
+    try { return await fail(subscriptionId, orderId) ? "failed" : "unresolved" } catch { return "unresolved" }
+  }
   /** 한 번에 최대 100건. 미확정 주문은 재조회만 하고 새 승인은 due와 DB 선점이 필요하다. */
-  async function runDueBatch(productId: string, limit = 20): Promise<{ examined: number; paid: number; declined: number; unresolved: number }> {
+  async function runDueBatch(productId: string, limit = 20): Promise<{ examined: number; paid: number; declined: number; failed: number; unresolved: number }> {
     if (!safeId(productId) || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid batch scope")
-    const report = { examined: 0, paid: 0, declined: 0, unresolved: 0 }
+    const report = { examined: 0, paid: 0, declined: 0, failed: 0, unresolved: 0 }
     // 전체 건수와 추가 요청의 시작 시각을 제한한다. 한 요청은 최대 70초까지 걸릴 수 있다.
     const deadline = Date.now() + 20_000
     const pendingBudget = limit === 1 ? 0 : Math.floor(limit / 2)
@@ -230,6 +245,8 @@ export function createTestTossLedger(options: { db: LedgerDatabase; encryptionKe
       } catch (error) {
         if (error instanceof TossCardDeclined) {
           try { if (await decline(row.id, current.orderId)) report.declined++; else report.unresolved++ } catch { report.unresolved++ }
+        } else if (error instanceof TossChargeRejected) {
+          if (await closeFailed(row.id, current.orderId) === "failed") report.failed++; else report.unresolved++
         } else report.unresolved++
       }
     }
