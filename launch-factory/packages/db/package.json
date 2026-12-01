@@ -21,7 +21,7 @@
     "db:seed": "node src/seed.ts"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.5.14",
+    "@electric-sql/pglite": "0.5.17",
     "@launch-factory/contract": "0.0.0",
     "drizzle-orm": "0.45.4",
     "postgres": "3.4.9"
