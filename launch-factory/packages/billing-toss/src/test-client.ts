@@ -18,6 +18,19 @@ export class TossResponseError extends Error {
 export class TossCardDeclined extends Error {
   constructor() { super("Toss card declined"); this.name = "TossCardDeclined" }
 }
+// 토스 오류 코드 문서의 자동결제 승인 API 표에서 결제가 생기지 않았음이 확실한 상태·코드 쌍만 확정 실패로 본다.
+// 이미 처리됨·처리 중·일시 오류·카드사 처리 오류·409·429·5xx·알 수 없는 코드·읽을 수 없는 본문은 결과를 모르므로 제외한다.
+const DEFINITIVE_CHARGE_FAILURES: Readonly<Partial<Record<number, ReadonlySet<string>>>> = {
+  400: new Set(["INVALID_REQUEST", "INVALID_API_KEY", "INVALID_REJECT_CARD", "BELOW_MINIMUM_AMOUNT", "INVALID_CARD_EXPIRATION", "INVALID_STOPPED_CARD",
+    "EXCEED_MAX_DAILY_PAYMENT_COUNT", "EXCEED_MAX_PAYMENT_AMOUNT", "EXCEED_MAX_MONTHLY_PAYMENT_AMOUNT", "EXCEED_MAX_AMOUNT", "NOT_FOUND_TERMINAL_ID",
+    "INVALID_AUTHORIZE_AUTH", "INVALID_CARD_LOST_OR_STOLEN", "INVALID_CARD_NUMBER", "INVALID_UNREGISTERED_SUBMALL", "NOT_REGISTERED_BUSINESS"]),
+  401: new Set(["UNAUTHORIZED_KEY"]),
+  403: new Set(["REJECT_CARD_COMPANY", "FORBIDDEN_REQUEST", "INVALID_PASSWORD", "INCORRECT_BASIC_AUTH_FORMAT", "FDS_ERROR", "EXCEED_MAX_AUTH_COUNT", "EXCEED_MAX_ONE_DAY_AMOUNT"]),
+  404: new Set(["NOT_FOUND_PAYMENT", "NOT_FOUND_PAYMENT_SESSION"]),
+}
+export class TossChargeRejected extends Error {
+  constructor() { super("Toss charge rejected"); this.name = "TossChargeRejected" }
+}
 export interface TossTestClientOptions {
   secretKey: string
   merchantId: string
@@ -60,10 +73,13 @@ export function createTestTossClient(options: TossTestClientOptions) {
       })
     } catch { throw new TossApiError(0) }
     if (response.status !== 200) {
-      if (charge && response.status === 403) {
+      const definitive = charge ? DEFINITIVE_CHARGE_FAILURES[response.status] : undefined
+      if (definitive) {
         let error: unknown
         try { error = await response.json() } catch { /* 불명확한 응답은 보류한다. */ }
-        if (object(error) && error.code === "REJECT_CARD_PAYMENT") throw new TossCardDeclined()
+        const code = object(error) && typeof error.code === "string" ? error.code : null
+        if (response.status === 403 && code === "REJECT_CARD_PAYMENT") throw new TossCardDeclined()
+        if (code && definitive.has(code)) throw new TossChargeRejected()
       }
       throw new TossApiError(response.status)
     }
