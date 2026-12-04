@@ -20,9 +20,3 @@ reason = "deepmerge <= 4.3.1 mergeObject() 프로토타입 오염(고친 버전 
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2026-12-05
 reason = "minimatch <11.0.1 의 optimizationLevel>=2 패턴 증폭 DoS. 고친 판 11.0.1 은 major 라 eslint·typescript-eslint·shadcn(ts-morph) 이 범위를 올려야 닿는다(2026-11-01 확인). 이 사슬은 모두 개발·빌드 도구이고 패턴은 우리 저장소 안 설정 파일뿐이라 외부 입력이 없다. 상위 도구가 올리면 잠금을 갱신하고 이 예외를 지운다 — 만료일에 다시 본다."
-
-# 2026-12-04: minimatch.escape() 결과가 원문보다 더 많이·적게 맞는 문제(GHSA-c859-jr93-m5j4, 2026-12-01 공개, 고친 판 11.0.8). 10.2.6 은 shadcn@4.22.1 → ts-morph ^26 → @ts-morph/common ~0.27 → minimatch ^10 사슬이다. 고친 판에 닿으려면 shadcn 4.24(ts-morph ^28)로 올려야 하는데, shadcn 판은 설치 안내·생성물 전체에 고정돼 있어 별도 판 올림 작업으로 한다.
-[[IgnoredVulns]]
-id = "GHSA-c859-jr93-m5j4"
-ignoreUntil = 2026-12-31
-reason = "minimatch 7.4.0~11.0.7 의 escape() 결과가 원문과 다르게 맞는 문제. 10.2.6 은 shadcn@4.22.1 → ts-morph ^26 → @ts-morph/common ~0.27 사슬이라 잠금 갱신으로는 못 올린다(shadcn 4.24 가 ts-morph ^28 로 11 에 닿는다 — 2026-12-04 확인). @ts-morph/common 0.27.0 은 minimatch() 만 부르고 escape() 를 쓰지 않으며, 패턴은 우리 저장소 안 tsconfig·설정 파일뿐이라 외부 입력이 없다. shadcn 판을 올리면 잠금을 갱신하고 이 예외를 지운다 — 만료일에 다시 본다."
