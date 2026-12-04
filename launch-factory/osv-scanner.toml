@@ -20,9 +20,3 @@ reason = "deepmerge <= 4.3.1 mergeObject() 프로토타입 오염(고친 버전 
 id = "GHSA-g3hv-75wg-m249"
 ignoreUntil = 2026-12-05
 reason = "minimatch <11.0.1 의 optimizationLevel>=2 패턴 증폭 DoS. 고친 판 11.0.1 은 major 라 eslint·typescript-eslint·shadcn(ts-morph) 이 범위를 올려야 닿는다(2026-11-01 확인). 이 사슬은 모두 개발·빌드 도구이고 패턴은 우리 저장소 안 설정 파일뿐이라 외부 입력이 없다. 상위 도구가 올리면 잠금을 갱신하고 이 예외를 지운다 — 만료일에 다시 본다."
-
-# 2026-11-01: glob 13.0.6 AbortSignal 취소 뒤에도 순회가 이어지는 문제(GHSA-3g3m-2fjr-6pw4, 2026-10-30 공개, 고친 판 14.0.2).
-[[IgnoredVulns]]
-id = "GHSA-3g3m-2fjr-6pw4"
-ignoreUntil = 2026-12-05
-reason = "glob 13.0.6 이 AbortSignal 로 취소한 뒤에도 디렉터리를 계속 읽는 문제(중간 등급). react-email@6.11.1 과 @sentry/bundler-plugins@11.5.0 이 ^13 을 요구해 14.0.2 로 못 올린다(2026-11-01 확인). 둘 다 빌드·메일 미리보기 도구 쪽이고 취소 신호로 글롭 시간을 제한하는 코드가 우리에게 없다. 상위 도구가 올리면 잠금을 갱신하고 이 예외를 지운다 — 만료일에 다시 본다."
