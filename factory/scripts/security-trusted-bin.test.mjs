@@ -5,10 +5,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { npmCommand, resolveTrustedBin, shimEntry, trustedCommand } from '../lib/trusted-bin.mjs'
 import { defaultSpawn } from '../stamp/deploy-preview.mjs'
 import { sh } from '../stamp/site-install.mjs'
+import { sh as swapSh } from './recipe-swap.mjs'
 import { root } from './lib/stamp-site-fixtures.mjs'
 
 const WIN = process.platform === 'win32'
@@ -71,10 +72,22 @@ test('B: shimEntry 는 package.json bin 이 패키지 밖을 가리키면 거절
   assert.equal(trustedCommand('no-such-cli-xyz', [], { env: { PATH: dir }, cwd: tmpdir() }), null)
 })
 
-test('B 경계: npm 설치본을 못 찾으면 Windows 는 부르지 않고 POSIX 는 PATH 이름, 찾으면 node 로 직접 부른다', () => {
+test('B 정상 선례: npx.cmd 는 같은 위치 npm 패키지의 npx 진입 파일로 푼다', () => {
+  const dir = tmp('wf-npx-shim-')
+  const pkg = join(dir, 'node_modules', 'npm')
+  mkdirSync(join(pkg, 'bin'), { recursive: true })
+  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ bin: { npm: './bin/npm-cli.js', npx: './bin/npx-cli.js' } }))
+  writeFileSync(join(pkg, 'bin', 'npm-cli.js'), '')
+  writeFileSync(join(pkg, 'bin', 'npx-cli.js'), '')
+  assert.equal(shimEntry(join(dir, 'npx.cmd'), 'npm', 'npx'), join(pkg, 'bin', 'npx-cli.js'))
+})
+
+test('B 경계: npm 설치본을 못 찾으면 신뢰된 절대 PATH 항목만 쓰고, 찾으면 node 로 직접 부른다', () => {
   const none = () => false
-  assert.equal(npmCommand('npx', ['-y'], { execPath: '/opt/node/bin/node', exists: none, platform: 'win32' }), null)
-  assert.deepEqual(npmCommand('npx', ['-y'], { execPath: '/opt/node/bin/node', exists: none, platform: 'linux' }), ['npx', ['-y']])
+  assert.equal(npmCommand('npx', ['-y'], { execPath: '/opt/node/bin/node', exists: none, platform: 'win32', env: { PATH: '' } }), null)
+  const fallback = npmCommand('npx', ['-y'], { execPath: '/opt/node/bin/node', exists: none, platform: 'linux', env: { PATH: '/usr/local/bin' }, cwd: '/work', fileExists: (p) => p === '/usr/local/bin/npx' })
+  assert.deepEqual(fallback, ['/usr/local/bin/npx', ['-y']])
+  assert.equal(npmCommand('npx', ['-y'], { execPath: '/opt/node/bin/node', exists: none, platform: 'linux', env: { PATH: '.:/work/bin' }, cwd: '/work', fileExists: () => true }), null)
   const posixCli = (p) => p.replace(/\\/g, '/').endsWith('lib/node_modules/npm/bin/npm-cli.js')
   const r = npmCommand('npm', ['ci'], { execPath: '/opt/node/bin/node', exists: posixCli })
   assert.equal(r[0], '/opt/node/bin/node')
@@ -117,29 +130,36 @@ test('SB-5 재현: 폴더 이름의 $( )·백틱·따옴표가 명령으로 풀�
   const pwn = join(base, 'PWNED')
   // POSIX 에서 큰따옴표 안 명령 치환이 풀리던 이름 + Windows 에서도 위험한 글자
   const evil = `out $(touch ${pwn}) \`touch ${pwn}\` & echo x > ${pwn}`
-  const log = join(base, 'run.log')
-  const code = await sh([process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', evil]], base, log)
-  assert.equal(code, 0)
-  assert.equal(existsSync(pwn), false, '폴더 이름이 명령으로 실행됐다')
-  assert.deepEqual(JSON.parse(readFileSync(log, 'utf8')), [evil], '정상: 인자는 글자 그대로 간다')
+  for (const [name, run] of [['stamp', sh], ['recipe-swap', swapSh]]) {
+    const log = join(base, `${name}.log`)
+    const code = await run([process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.argv.slice(1)))', evil]], base, log)
+    assert.equal(code, 0)
+    assert.equal(existsSync(pwn), false, `${name}: 폴더 이름이 명령으로 실행됐다`)
+    assert.deepEqual(JSON.parse(readFileSync(log, 'utf8')), [evil], `${name}: 정상 인자는 글자 그대로 간다`)
+  }
 })
 
-test('SB-5 정상 선례: 공백·한글이 든 경로도 셸 없이 그대로 간다 · 옛 문자열 형식도 여전히 돈다', async () => {
+test('SB-5 정상 선례: 공백·한글이 든 경로도 셸 없이 그대로 가고 문자열 명령은 거절한다', async () => {
   const base = tmp('wf-path-')
   const dir = join(base, '홍 길동의 사이트')
   mkdirSync(dir)
   const log = join(base, 'a.log')
   assert.equal(await sh([process.execPath, ['-e', 'process.stdout.write(process.cwd())']], dir, log), 0)
   assert.match(readFileSync(log, 'utf8'), /홍 길동의 사이트$/)
-  assert.equal(await sh('node -e "process.stdout.write(String(1+1))"', base, log), 0)
-  assert.equal(readFileSync(log, 'utf8'), '2')
+  await assert.rejects(sh('node -e "process.stdout.write(String(1+1))"', base, log), /실행 파일, 인자 배열/)
 })
 
-test('SB-5: shadcn build·add 와 타입 검사가 경로를 셸 문자열에 끼우지 않는다', () => {
+test('SB-5: shadcn·npm 실행과 타입 검사가 경로를 셸 문자열에 끼우지 않는다', () => {
   const src = readFileSync(join(root, 'factory/stamp/site-install.mjs'), 'utf8')
   assert.doesNotMatch(src, /sh\(`npx[^`]*\$\{/, 'npx 명령 문자열에 값이 끼워져 있다')
+  assert.doesNotMatch(src, /shell:\s*true/, 'stamp 실행기가 셸을 켠다')
   assert.doesNotMatch(src, /node_modules', '\.bin'/, '.bin 셸 껍데기를 부른다')
   assert.equal((src.match(/sh\(npx\(\[/g) ?? []).length, 3, 'build 두 곳 + add 한 곳이 배열 형식')
+  assert.equal((src.match(/sh\(npm\('npm', \[/g) ?? []).length, 3, 'install 한 곳 + build 두 곳이 배열 형식')
+  const swap = readFileSync(join(root, 'factory/scripts/recipe-swap.mjs'), 'utf8')
+  assert.doesNotMatch(swap, /shell:\s*true/, 'recipe-swap 실행기가 셸을 켠다')
+  assert.equal((swap.match(/step\([^\n]*npx\(\[/g) ?? []).length, 5, 'build 두 곳 + init + add 두 곳이 배열 형식')
+  assert.match(swap, /step\('build', npm\('npm', \['run', 'build'\]\)/, '소비자 build 도 배열 형식')
   const cmd = npmCommand('npx', ['-y', 'x'])
-  if (cmd) assert.equal(cmd[0], process.execPath, 'npx 는 지금 node 로 npm 설치본을 부른다')
+  if (cmd) assert.equal(cmd[0] === process.execPath || isAbsolute(cmd[0]), true, 'npx 는 지금 node 또는 신뢰된 절대 경로로 부른다')
 })
