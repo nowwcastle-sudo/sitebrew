@@ -32,7 +32,7 @@ import { missingKey, PEXELS_WHERE } from '../doctor.mjs'
 import { searchUrl, candidate, rankCandidates, filterMinDuration, pickVideoDownload, sourceRecord } from '../media/fetch-pexels.mjs'
 import { ROOT, SOURCES, HIGGSFIELD_DIR, stills, videoAsset, creditRow, overBudget } from '../media/build-media.mjs'
 import { hyperframesAvailable, renderTemplate } from '../media/render-hyperframes.mjs'
-import { isNetworkOrDevicePath, readLocalInputFile, statLocalInputFile } from '../lib/safe-path.mjs'
+import { assertNoLinkInPath, isNetworkOrDevicePath, isSafeRelativePath, readLocalInputFile, realInside, statLocalInputFile } from '../lib/safe-path.mjs'
 import { codexImage, codexImagesEnabled, defaultObjectPrompt, objectRequests, GLB_BUDGET } from './object-media.mjs'
 import { BLOCK_REGISTRY } from '../scripts/archetypes.mjs'
 import { parseOklch } from '../scripts/lib/palette-rules.mjs'
@@ -162,6 +162,31 @@ export function pickPhoto(photos, { aspect = null, hue = null, exclude = new Set
 const fileName = (slot) => slot.split('/').join('.').replace('#', '.') // 칸 이름의 / 는 파일 이름에서 . 으로(id 에는 . 이 없다), stills 의 # 도 . — 주소에서 # 은 조각(fragment)이라 파일 이름에 둘 수 없다
 const now = () => new Date().toISOString()
 
+const GLB_JSON_CHUNK = 0x4e4f534a
+const GLB_BIN_CHUNK = 0x004e4942
+
+/** GLB 2.0 컨테이너의 머리·길이·JSON/BIN 청크 구조를 확인한다. */
+function assertGlb(bytes) {
+  if (!Buffer.isBuffer(bytes) || bytes.length < 20 || bytes.toString('latin1', 0, 4) !== 'glTF') throw new Error('GLB 머리가 아니다')
+  if (bytes.readUInt32LE(4) !== 2) throw new Error('GLB 2.0 이 아니다')
+  if (bytes.readUInt32LE(8) !== bytes.length) throw new Error('GLB 길이 머리와 실제 크기가 다르다')
+  let offset = 12, chunk = 0, json = null
+  while (offset < bytes.length) {
+    if (offset + 8 > bytes.length) throw new Error('GLB 청크 머리가 잘렸다')
+    const length = bytes.readUInt32LE(offset), type = bytes.readUInt32LE(offset + 4)
+    if (length % 4 !== 0 || offset + 8 + length > bytes.length) throw new Error('GLB 청크 길이가 잘못됐다')
+    if (chunk === 0 && type !== GLB_JSON_CHUNK) throw new Error('GLB 첫 청크가 JSON 이 아니다')
+    if (chunk === 1 && type !== GLB_BIN_CHUNK) throw new Error('GLB 둘째 청크가 BIN 이 아니다')
+    if (chunk > 1) throw new Error('GLB 청크가 너무 많다')
+    if (chunk === 0) json = bytes.subarray(offset + 8, offset + 8 + length).toString('utf8').trimEnd()
+    offset += 8 + length
+    chunk++
+  }
+  let doc
+  try { doc = JSON.parse(json ?? '') } catch { throw new Error('GLB JSON 청크를 읽을 수 없다') }
+  if (doc?.asset?.version !== '2.0') throw new Error('GLB JSON asset.version 이 2.0 이 아니다')
+}
+
 /**
  * 계획을 받아 자산을 만든다. deps: { fetch, readSecret, sharp, higgsfieldDir, buildVideo, renderHyperframes, now } — 시험은 fetch·buildVideo·renderHyperframes 를 바꿔 끼운다.
  * hyperframes 줄은 deps.renderHyperframes 가 있거나 WF_HYPERFRAMES=1(+npx)일 때만 렌더하고, 아니면 hyperframes.request.json + 「이미지 준비 중」 틀로 둔다.
@@ -225,16 +250,23 @@ export async function fetchMedia(plan, outDir, deps = {}) {
     try { statLocalInputFile(src) } catch (e) { throw new Error(`대표 제공 파일을 쓸 수 없다 — ${slot}: ${e.message}`) }
     return src
   }
-  const GLB_MAGIC = 'glTF'
-  // GLB 모델(content.media[칸].model·higgsfieldModel): 열기 전에 경로 글자부터 본다. 파일은 링크·일반 파일·glTF 첫 4바이트를 확인한 뒤에만 복사한다.
-  const modelFile = (name, slot) => {
-    const bad = () => new Error(`모델 파일 경로가 네트워크·장치 경로라 쓰지 않는다 — ${slot}`)
-    if (isNetworkOrDevicePath(name)) throw bad()
-    const inHfPath = hfDir ? join(hfDir, name) : null
-    const src = inHfPath && existsSync(inHfPath) ? inHfPath : resolve(name)
-    if (isNetworkOrDevicePath(src)) throw bad()
+  // 에이전트가 쓰는 Higgsfield 파일 이름은 운영자가 고른 HIGGSFIELD_DIR 아래의 상대 경로만 받는다. 내부 링크로 루트를 빠져나가는 길도 막는다.
+  const higgsfieldFile = (name, slot, kind = 'Higgsfield 원본') => {
+    if (isNetworkOrDevicePath(name)) throw new Error(`${kind} 경로가 네트워크·장치 경로라 쓰지 않는다 — ${slot}`)
+    if (!hfDir) throw new Error(`Higgsfield 원본 폴더가 없다(HIGGSFIELD_DIR 미설정) — ${slot}: ${name} 를 쓰려면 폴더를 설정한다`)
+    if (isNetworkOrDevicePath(hfDir) || isNetworkOrDevicePath(resolve(hfDir))) throw new Error('HIGGSFIELD_DIR 가 네트워크·장치 경로라 쓰지 않는다')
+    if (!isSafeRelativePath(name)) throw new Error(`${kind} 경로는 HIGGSFIELD_DIR 안의 상대 경로여야 한다 — ${slot}`)
+    const src = join(hfDir, name)
+    if (!existsSync(src)) return src
+    try {
+      assertNoLinkInPath(src, { stopAt: hfDir })
+      statLocalInputFile(src)
+    } catch (e) { throw new Error(`${kind} 파일을 쓸 수 없다 — ${slot}: ${e.message}`) }
+    if (!realInside(hfDir, src)) throw new Error(`${kind} 파일이 HIGGSFIELD_DIR 밖을 가리킨다 — ${slot}`)
     return src
   }
+  // `model`은 예전 별칭으로만 남기고 `higgsfieldModel`과 같은 신뢰 경계를 쓴다.
+  const modelFile = (name, slot) => higgsfieldFile(name, slot, '모델')
 
   const assets = [], placeholders = [], credits = [], requests = [], hfRequests = [], used = new Set()
   const build = async (src, row) => {
@@ -312,13 +344,11 @@ export async function fetchMedia(plan, outDir, deps = {}) {
       markPreview(row)
     } else if (row.source === 'object3d') {
       // 3D 오브젝트 칸: 원본 이미지 → (있으면) GLB 모델. 이미지가 없으면 요청 줄을 남기고 「이미지 준비 중」 틀로 둔다.
-      const inHf = (name) => (name && hfDir ? join(hfDir, name) : null)
       let imgSrc = null, kind = null, hf = null
       if (row.file) {
         imgSrc = ownerFile(row.file, row.slot); kind = 'brand'
       } else if (row.higgsfield) {
-        if (!hfDir) throw new Error(`Higgsfield 원본 폴더가 없다(HIGGSFIELD_DIR 미설정) — ${row.slot}: ${row.higgsfield} 를 쓰려면 폴더를 설정한다`)
-        imgSrc = inHf(row.higgsfield); kind = 'higgsfield'; hf = hfCredit(row.higgsfield)
+        imgSrc = higgsfieldFile(row.higgsfield, row.slot); kind = 'higgsfield'; hf = hfCredit(row.higgsfield)
         if (!existsSync(imgSrc) || !hf) throw new Error(`Higgsfield 원본 또는 credits.json 기록이 없다 — ${row.slot}: ${imgSrc}`)
       } else if (!row.realRequired && (deps.codexImages ?? codexImagesEnabled())) {
         const made = await (deps.codexImage ?? codexImage)({ prompt: row.prompt ?? defaultObjectPrompt(row.query), workDir: join(srcDir, 'codex', fileName(row.slot)) })
@@ -339,13 +369,18 @@ export async function fetchMedia(plan, outDir, deps = {}) {
         const rel = `${row.recipe}/${fileName(row.slot)}.glb`, out = join(outDir, rel)
         mkdirSync(dirname(out), { recursive: true })
         const unusable = (e) => new Error(`모델 파일을 쓸 수 없다 — ${row.slot}: ${e.message}`)
-        let size
-        try { size = statLocalInputFile(modelSrc, { magic: GLB_MAGIC }).size } catch (e) { throw unusable(e) }
+        let source
+        try { source = readLocalInputFile(modelSrc); assertGlb(source) } catch (e) { throw unusable(e) }
+        const size = source.length
         if (size <= GLB_BUDGET) {
-          let bytes
-          try { bytes = readLocalInputFile(modelSrc, { maxBytes: GLB_BUDGET, magic: GLB_MAGIC }) } catch (e) { throw unusable(e) }
-          writeFileSync(out, bytes)
-        } else await (deps.optimizeGlb ?? (async (a, b) => (await import('../media/optimize-glb.mjs')).optimizeGlb(a, b)))(modelSrc, out)
+          writeFileSync(out, source)
+        } else {
+          // 검사가 끝난 바이트의 내부 사본만 최적화기에 넘긴다. 원본 경로를 다시 열게 해 검사-사용 사이 교체를 허용하지 않는다.
+          const snapshot = join(srcDir, `${fileName(row.slot)}.source.glb`)
+          writeFileSync(snapshot, source)
+          try { await (deps.optimizeGlb ?? (async (a, b) => (await import('../media/optimize-glb.mjs')).optimizeGlb(a, b)))(snapshot, out) } finally { rmSync(snapshot, { force: true }) }
+          try { assertGlb(readLocalInputFile(out)) } catch (e) { throw unusable(e) }
+        }
         const bytes = statSync(out).size
         asset.kind = 'model'
         asset.model = { glb: rel, bytes }
@@ -367,8 +402,7 @@ export async function fetchMedia(plan, outDir, deps = {}) {
         placeholders.push({ recipe: row.recipe, slot: row.slot, aspect: row.aspect, reason: 'generate-pending', label: row.label })
         continue
       }
-      if (!hfDir) throw new Error(`Higgsfield 원본 폴더가 없다(HIGGSFIELD_DIR 미설정) — ${row.slot}: ${row.file} 를 쓰려면 폴더를 설정한다`)
-      const src = join(hfDir, row.file)
+      const src = higgsfieldFile(row.file, row.slot)
       const hf = hfCredit(row.file)
       if (!existsSync(src) || !hf) throw new Error(`Higgsfield 원본 또는 credits.json 기록이 없다 — ${row.slot}: ${src}`)
       const main = await build(src, row)
