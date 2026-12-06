@@ -55,7 +55,7 @@ Start with these two:
 
 No key is needed to start. Without keys the kit builds sites in preview mode: stock photo slots stay as "image in progress" placeholders, legal pages stay "unverified", and the result is marked not publishable. Each missing item is reported with one line that says what it turns off.
 
-When you enable the plugin, Claude Code asks for four optional values (`userConfig`). Leave them empty to stay in preview mode. Installing from the command line (`claude plugin install`) does not ask for these values; set them afterwards with `/plugin configure sitebrew@sitebrew` inside Claude Code.
+Claude Code's plugin settings expose only the non-secret `HIGGSFIELD_DIR` folder. Provider credentials are not plugin options, because a session hook would make those values ambient to every shell command. Supply a provider credential as an environment variable only to the trusted kit operation that needs it.
 
 | Name | Sensitive | What it adds |
 |---|---|---|
@@ -64,7 +64,7 @@ When you enable the plugin, Claude Code asks for four optional values (`userConf
 | `VERCEL_TOKEN` | yes | Online preview links. |
 | `HIGGSFIELD_DIR` | no (a folder) | Your own generated images. |
 
-Claude Code keeps the three keys in its secure credential store, not in a settings file. The kit reads plain environment variables, so at every session start a hook of this plugin copies each option you filled in into that session's shell environment (restart Claude Code after you change an option). A variable you set yourself, for example with `setx`, always wins. The copy is a plain-text file in the `session-env` folder of your Claude profile and is not removed automatically; if you do not want that, set a normal environment variable instead. The plugin never prints a key value: its doctor reports a name, whether it is set, and its length. The copy lives at `~/.claude/session-env/<session id>/` (delete that folder to remove it); on Windows its access follows the permissions of your user profile.
+The session-start hook copies only `HIGGSFIELD_DIR`; it never writes `PEXELS_API_KEY`, `LAW_API_OC`, or `VERCEL_TOKEN` into the session environment. The plugin never prints a key value: its doctor reports a name, whether it is set, and its length.
 
 The 3D object hero (`object-3d-orbit`) starts from an image: image → GLB model → shown. Without the tools for that, it falls back to 2.5D, then to a poster, and with no image at all the kit does not pick this hero.
 

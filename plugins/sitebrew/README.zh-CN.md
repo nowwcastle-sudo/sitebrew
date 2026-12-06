@@ -55,7 +55,7 @@ codex plugin add sitebrew@sitebrew
 
 开始使用不需要任何密钥。没有密钥时，套件会以预览模式生成站点：图库照片位置保留为“图片准备中”占位框，法律页面保持“未审核”，结果会标明不可发布。每个缺失项都会用一行说明它关闭了什么。
 
-启用插件时，Claude Code 会询问四个可选值（`userConfig`）。留空即可保持预览模式。通过命令行安装（`claude plugin install`）时不会询问这些值；需要时可在 Claude Code 中用 `/plugin configure sitebrew@sitebrew` 之后再设置。
+Claude Code 的插件设置只提供非敏感的 `HIGGSFIELD_DIR` 文件夹。提供商凭据不作为插件选项，因为会话钩子会让这些值对每条 shell 命令可见。请只把凭据作为环境变量传给确实需要它的受信任套件操作。
 
 | 名称 | 敏感值 | 带来什么 |
 |---|---|---|
@@ -64,7 +64,7 @@ codex plugin add sitebrew@sitebrew
 | `VERCEL_TOKEN` | 是 | 在线预览链接。 |
 | `HIGGSFIELD_DIR` | 否（文件夹） | 你自己生成的图片。 |
 
-三个密钥保存在 Claude Code 的安全凭据存储中，而不是设置文件里。套件读取普通环境变量，所以每次会话开始时，本插件的钩子会把你填写的选项复制到该会话的 shell 环境中（修改选项后请重启 Claude Code）。你自己设置的环境变量（例如用 `setx`）始终优先。复制内容以明文文件保存在你的 Claude 配置文件夹的 `session-env` 目录中，不会被自动删除；如果不希望这样，请改用普通环境变量。插件从不输出密钥的值：它的 doctor 只报告名称、是否已设置和长度。 该副本位于 `~/.claude/session-env/<会话 id>/`（删除该文件夹即可清除）；在 Windows 上，其访问权限遵循你用户配置文件的权限。
+会话启动钩子只复制 `HIGGSFIELD_DIR`，绝不会把 `PEXELS_API_KEY`、`LAW_API_OC` 或 `VERCEL_TOKEN` 写入会话环境。插件从不输出密钥值；doctor 只报告名称、是否已设置和长度。
 
 3D 物体主视觉（`object-3d-orbit`）从一张图片开始：图片 → GLB 模型 → 显示。没有相应工具时，会降级为 2.5D，再降级为海报；如果完全没有图片，套件就不会选择这个主视觉。
 

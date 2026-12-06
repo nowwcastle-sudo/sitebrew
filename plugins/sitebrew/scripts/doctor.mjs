@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Sitebrew doctor - zero dependency (Node built-ins only), no network. The only shell call is a fixed `npm -v` fallback (see npmVersion).
 //   node doctor.mjs [--kit <folder>] [--strict] [--allow-dev] [--data <folder>]
-// Checks: Node and npm versions, git, a Chrome or Edge the kit can find, a Sitebrew clone on the pinned tag or another release of the range in compat.json (its launch-factory/ folder is optional),
+// Checks: Node and npm versions, git, a Chrome or Edge the kit can find, a Sitebrew clone matching the immutable release objects in compat.json (its launch-factory/ folder is optional),
 // and which key names are set. A clone on a commit that is not a release tag fails, unless --allow-dev or SITEBREW_DEV=1 (then a note). --data <folder> is the plugin's data folder
-// (the skill passes ${CLAUDE_PLUGIN_DATA}): the env-bridge hook leaves a names-only status file there, and the doctor says which option it could not copy into the shell.
-// It prints a name's presence and length - never a value, never a path that was given as a value. A key can be seen under its own name or as
-// CLAUDE_PLUGIN_OPTION_<NAME> (what Claude Code passes to hook processes for a plugin option). Paths in the output are relative to the current folder or left out.
+// (the skill passes ${CLAUDE_PLUGIN_DATA}): the env-bridge hook leaves a names-only status file there for its non-secret directory option.
+// It prints a name's presence and length - never a value, never a path that was given as a value. Provider keys are read only from their plain
+// environment names; the plugin does not promote credential-store options into the session. Paths in the output are relative to the current folder or left out.
 // Every item that is not ok prints one Korean line and one English line: what turns off, and how to fix it.
 // cloudflared (the tool of the preview skill's temporary public address) is looked for by file name on PATH and in its known install folders; it is never run.
 // Exit 0 in preview mode (optional keys missing). Exit 1 only when a real prerequisite is missing or wrong, or in strict mode (--strict or WF_REQUIRE_KEYS=1) when a key is missing.
@@ -131,16 +131,16 @@ function cloneCommand(tag, repository) {
   return OWNER_UNSET || !repository ? null : `git clone --branch ${tag} --depth 1 ${repository}`
 }
 
-// One clone holds web-factory (its root) and the launch-factory kit (its launch-factory/ folder), so one release covers both. The clone is accepted when it is
-// on the pinned tag, on another release tag of the range in compat.json (the same 0.x minor), or without git metadata with a package.json version in that range.
-// A commit that is not a tag (a contributor's clone, main) fails unless --allow-dev or SITEBREW_DEV=1: then it is only a note.
-function kitResult({ tag, range, repository, args, env, cwd, allowDev }) {
-  const found = findKit({ arg: args.kit, env, cwd, pluginRoot: ROOT, range })
+// One clone holds web-factory (its root) and the launch-factory kit (its launch-factory/ folder), so one release covers both. findKit has already
+// required external clones to match this plugin's immutable factory and dependency objects. Here the tag/version controls the user-facing verdict;
+// a bundled contributor checkout may be a development commit when --allow-dev or SITEBREW_DEV=1 is present.
+function kitResult({ tag, range, repository, integrity, args, env, cwd, allowDev }) {
+  const found = findKit({ arg: args.kit, env, cwd, pluginRoot: ROOT, integrity, discover: true })
   if (found.missing) {
     const odd = found.rejected?.length
     const clone = cloneCommand(tag, repository)
-    return off('fail', 'sitebrew', `Sitebrew 클론을 찾지 못했어요 — 사이트 만들기·수정·전달이 모두 멈춰요. ${clone ? `고정 태그로 내려받아요: ${clone} 그리고 그 폴더 안에서 npm run setup.` : '이 플러그인은 소유자 미정 판이라 내려받을 주소를 알려 줄 수 없어요 — 설치 안내의 주소를 써요.'} 다른 곳에 있으면 ${KIT.flag} <폴더> 또는 환경 변수 ${KIT.env} 로 알려요.${odd ? ` (현재 폴더의 ${KIT.name} 비슷한 폴더는 ${range} 판의 Sitebrew 가 아니라서 쓰지 않았어요.)` : ''}`,
-      `Sitebrew clone not found - creating, revising and delivering sites all stop. ${clone ? `Clone the pinned tag: ${clone} then run npm run setup inside it.` : 'This plugin build has no owner set, so it cannot print a clone address - use the address in the install instructions.'} If it lives elsewhere, pass ${KIT.flag} <folder> or set the environment variable ${KIT.env}.${odd ? ` (A Sitebrew-like folder in the current directory was not used: it is not a Sitebrew ${range} release.)` : ''}`, found.explicit ? 'explicit-missing' : 'missing')
+    return off('fail', 'sitebrew', `Sitebrew 클론을 찾지 못했어요 — 사이트 만들기·수정·전달이 모두 멈춰요. ${clone ? `고정 태그로 내려받아요: ${clone} 그리고 그 폴더 안에서 npm run setup.` : '이 플러그인은 소유자 미정 판이라 내려받을 주소를 알려 줄 수 없어요 — 설치 안내의 주소를 써요.'} 다른 곳에 있으면 ${KIT.flag} <폴더> 또는 환경 변수 ${KIT.env} 로 알려요.${odd ? ' (찾은 폴더의 실행 코드나 의존성 표가 이 플러그인에 고정된 릴리스와 같지 않아 쓰지 않았어요.)' : ''}`,
+      `Sitebrew clone not found - creating, revising and delivering sites all stop. ${clone ? `Clone the pinned tag: ${clone} then run npm run setup inside it.` : 'This plugin build has no owner set, so it cannot print a clone address - use the address in the install instructions.'} If it lives elsewhere, pass ${KIT.flag} <folder> or set the environment variable ${KIT.env}.${odd ? ` (The folder was rejected because its executable tree or dependency manifests do not match this plugin's pinned release.)` : ''}`, found.explicit ? 'explicit-missing' : 'missing')
   }
   const dir = found.dir
   const where = shownFolder(dir, cwd)
@@ -197,7 +197,8 @@ const KEY_TEXT = {
 }
 
 function envValue(env, name) {
-  for (const k of [name, PLUGIN_OPTION_PREFIX + name]) {
+  const names = OPTION_NAMES.includes(name) ? [name, PLUGIN_OPTION_PREFIX + name] : [name]
+  for (const k of names) {
     const v = env[k]
     if (typeof v === 'string' && v.trim() !== '') return v.trim()
   }
@@ -249,8 +250,8 @@ export function bridgeResults({ env, args }) {
   const out = []
   for (const name of status.skippedQuote ?? []) {
     if (!OPTION_NAMES.includes(name)) continue
-    out.push(off('note', 'env-bridge', `플러그인 옵션 ${name} 의 값에 작은따옴표(')가 들어 있어 세션 환경으로 복사하지 않았어요 — 다른 옵션은 그대로 복사됐어요. 따옴표 없는 값으로 바꾸거나 환경 변수를 직접 설정해요 (PowerShell: setx ${name} "<값>" 한 뒤 Claude Code 를 다시 시작해요).`,
-      `The value of plugin option ${name} contains a single quote ('), so it was not copied into the session environment - the other options were. Use a value without a quote, or set the environment variable yourself (PowerShell: setx ${name} "<value>", then restart Claude Code).`))
+    out.push(off('note', 'env-bridge', `플러그인 옵션 ${name} 의 값에 작은따옴표(')가 들어 있어 세션 환경으로 복사하지 않았어요. 따옴표 없는 값으로 바꾸거나 환경 변수를 직접 설정해요 (PowerShell: setx ${name} "<값>" 한 뒤 Claude Code 를 다시 시작해요).`,
+      `The value of plugin option ${name} contains a single quote ('), so it was not copied into the session environment. Use a value without a quote, or set the environment variable yourself (PowerShell: setx ${name} "<value>", then restart Claude Code).`))
   }
   for (const name of status.powershellBlocked ?? []) {
     if (!OPTION_NAMES.includes(name)) continue
@@ -285,10 +286,11 @@ export function diagnose({ args = {}, env = process.env, cwd = process.cwd(), ex
     : off('fail', 'git', 'git 을 찾지 못했어요 — 키트를 고정 태그로 내려받을 수 없어요. git-scm.com 에서 설치해요 (Windows: winget install Git.Git, macOS: brew install git, Linux: sudo apt install git).', 'git was not found - the kit cannot be cloned at the pinned tag. Install it from git-scm.com (Windows: winget install Git.Git, macOS: brew install git, Linux: sudo apt install git).'))
 
   results.push(browserResult(env, exists))
-  const kit = kitResult({ tag, range, repository: compat.repository, args, env, cwd, allowDev })
+  const integrity = compat.kitIntegrity
+  const kit = kitResult({ tag, range, repository: compat.repository, integrity, args, env, cwd, allowDev })
   results.push(kit)
   // the folder the kit check found, also when that check failed on the version: the launch-factory line reports what is in it, not the version verdict
-  results.push(launchResult(findKit({ arg: args.kit, env, cwd, pluginRoot: ROOT, range }).dir ?? null))
+  results.push(launchResult(findKit({ arg: args.kit, env, cwd, pluginRoot: ROOT, integrity, discover: true }).dir ?? null))
   results.push(...keyResults(env, strict))
   results.push(cloudflaredResult(env, exists, platform))
   results.push(...bridgeResults({ env, args }))

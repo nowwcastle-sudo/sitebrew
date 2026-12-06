@@ -64,7 +64,7 @@ export function main(args, { env = process.env, cwd = process.cwd(), platform = 
   const compat = readCompat(ROOT, OWNER_UNSET)
   const dargs = { kit: args.kit, allowDev: args.allowDev }
   const { results } = doctor({ args: dargs, env, cwd, exists, platform })
-  const facts = gatherFacts({ args: dargs, env, cwd, platform, exists, root: ROOT, range: compat.range })
+  const facts = gatherFacts({ args: dargs, env, cwd, platform, exists, root: ROOT, integrity: compat.integrity })
   const plan = buildPlan({ results, platform, facts, compat })
   if (args.command === 'plan') return { out: { mode, plan, ...(mode.remote ? { note: 'remote' } : {}) }, code: 0 }
 

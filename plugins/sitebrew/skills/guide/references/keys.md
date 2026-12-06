@@ -14,10 +14,10 @@ Sources: `.env.example`, `factory/doctor.mjs`, `packages/env`, `.github/workflow
 ## How values are read
 
 - Only from the process environment. The old Windows user-environment fallback is **off** unless `FACTORY_USER_ENV=1` is set (covered by `factory/scripts/secret-env-optin.test.mjs` and `packages/env/test/user-env-optin.test.mjs`).
-- Windows, three ways:
-  1. The plugin settings dialog of `sitebrew` (the four names `PEXELS_API_KEY`, `LAW_API_OC`, `VERCEL_TOKEN`, `HIGGSFIELD_DIR`). A session-start hook copies each non-empty option into the shell environment of that session; restart Claude Code after a change. A variable you set yourself wins. The copy is a plain-text file in the `session-env` folder of your Claude profile and is not removed automatically.
-  2. Permanently, in PowerShell: `setx NAME "<your value>"`, then close and reopen Claude Code (a `setx` value reaches only terminals started afterwards).
-  3. For one PowerShell window only: `$env:NAME = "<your value>"`, then start `claude` from that window.
+- Provider credentials are not plugin settings and the session hook never copies them. Give a key only to the trusted kit operation that needs it.
+- On Windows, scope a key to the trusted command in PowerShell: set `$env:NAME`, run that command, then `Remove-Item Env:NAME` in the same window. Do not use `setx` for provider credentials.
+- On macOS and Linux, prefix the trusted command: `NAME="<your value>" <trusted command>`.
+- The plugin settings dialog may hold only the non-secret `HIGGSFIELD_DIR` path; the hook copies that one path into the session.
 - Never paste a key into the chat. The plugin's doctor prints a name, whether it is set, and its length.
 
 "You supply it" means a plugin user must create the account or key themselves. Nothing here is shared with the maintainers.

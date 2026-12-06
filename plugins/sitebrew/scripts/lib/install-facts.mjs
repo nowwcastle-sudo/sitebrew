@@ -15,7 +15,7 @@ export function readCompat(root, ownerUnset) {
   const manifest = JSON.parse(readFileSync(join(root, '.claude-plugin', 'plugin.json'), 'utf8'))
   const guide = compat.guides[manifest.version]
   if (!guide) throw new Error(`compat.json has no entry for sitebrew ${manifest.version}`)
-  return { repository: compat.repository, tag: guide.sitebrew.tag, range: guide.sitebrew.range, nodeMin: String(compat.engines.node).replace(/^>=\s*/, ''), npmMin: String(compat.engines.npm).replace(/^>=\s*/, ''), ownerUnset }
+  return { repository: compat.repository, tag: guide.sitebrew.tag, range: guide.sitebrew.range, integrity: compat.kitIntegrity, nodeMin: String(compat.engines.node).replace(/^>=\s*/, ''), npmMin: String(compat.engines.npm).replace(/^>=\s*/, ''), ownerUnset }
 }
 
 const slash = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
@@ -31,10 +31,10 @@ export function unsafeFolder({ cwd, env = process.env, platform = process.platfo
   return POSIX_SYSTEM.some(under)
 }
 
-export function gatherFacts({ args = {}, env = process.env, cwd = process.cwd(), platform = process.platform, exists = fileThere, root, range } = {}) {
+export function gatherFacts({ args = {}, env = process.env, cwd = process.cwd(), platform = process.platform, exists = fileThere, root, integrity } = {}) {
   const winget = platform === 'win32' && (onPath('winget.exe', env, platform, exists) || (env.LOCALAPPDATA ? exists(`${env.LOCALAPPDATA}/Microsoft/WindowsApps/winget.exe`) : false))
   const brew = platform === 'darwin' && (onPath('brew', env, platform, exists) || exists('/opt/homebrew/bin/brew') || exists('/usr/local/bin/brew'))
-  const found = findKit({ arg: args.kit, env, cwd, pluginRoot: root, range })
+  const found = findKit({ arg: args.kit, env, cwd, pluginRoot: root, integrity, discover: true })
   const kitDir = found.dir ?? null
   return {
     winget, brew, kitDir,

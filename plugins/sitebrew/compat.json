@@ -1,6 +1,12 @@
 {
   "schema": 1,
   "repository": "https://github.com/nowwcastle-sudo/sitebrew.git",
+  "kitIntegrity": {
+    "algorithm": "sha256-tree-v1",
+    "factory": "7ef4e3c9db2043881e7037b2d1a24206cd3d5fb53b2f62fd98e1f0ed21c7c66a",
+    "packageJson": "937b9fc56939c6330b1463bf44c38c055678c544b76071b438568cea7fb30207",
+    "packageLock": "82a9e9c000d2f0476102a9b2f7f7dad858193f1612273f3472004d479ce542af"
+  },
   "engines": { "node": ">=24.13.0", "npm": ">=11.6.2" },
   "guides": {
     "0.2.9": {
