@@ -525,7 +525,7 @@ export async function defaultDeps({ say = console.log, preferences = true } = {}
     sitemap: ({ archetype, brief }) => sitemapMod.buildSitemap(archetype, brief),
     afterSitemap: ({ runDir, cand, sitemap }) => sitemapMod.writeCandidateBlockers(runDir, cand.id, sitemap),
     variants: async ({ sitemap, archetype, candidates, seed, weights, prefer, brief }) => {
-      // 3D 오브젝트 히어로는 재료(Higgsfield 폴더 또는 Codex 이미지 생성)가 없는 사용자에게는 못 채우는 변형이다 — 다른 변형이 있으면 고르지 않는다(object-media.mjs).
+      // 3D 오브젝트 히어로는 재료(Higgsfield 폴더 또는 전용 OpenAI 이미지 API)가 없는 사용자에게는 못 채우는 변형이다 — 다른 변형이 있으면 고르지 않는다(object-media.mjs).
       const readiness = objectMod.applyObjectReadiness(await uiCopyMod.readinessTable(blockNames(sitemap)), await objectMod.objectMediaTools(), { archetype, sitemap })
       // 업종에 맞지 않는 블록(돌봄·의료의 세로쓰기 히어로)도 못 채우는 변형과 같은 길로 뒤로 민다 — 다른 변형이 있으면 고르지 않는다(variants.mjs unfitBlocks)
       for (const b of variantsMod.unfitBlocks(brief)) readiness.set(b, Math.max(2, readiness.get(b) ?? 0))
