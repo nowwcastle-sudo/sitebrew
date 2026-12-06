@@ -42,5 +42,10 @@
     "@types/react-dom": "^19",
     "tailwindcss": "^4",
     "typescript": "^6"
+  },
+  "overrides": {
+    "@ts-morph/common": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
