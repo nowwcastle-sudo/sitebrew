@@ -2,7 +2,7 @@
 
 # sitebrew
 
-sitebrew is a Claude Code plugin with five skills. They guide you through web-factory (a shadcn registry and site-stamping pipeline) and launch-factory (a back-end launch kit for auth, billing, email and analytics). It always uses the pinned release tags below, never `main`. `compat.json` lists which kit tags each guide version pins.
+sitebrew is a Claude Code plugin with five skills. They guide you through web-factory (a shadcn registry and site-stamping pipeline) and launch-factory (a back-end launch kit for auth, billing, email and analytics). It always uses the published immutable commit below, never `main` or a mutable tag. `compat.json` lists which kit commit each guide version pins.
 
 ## Pinned versions
 

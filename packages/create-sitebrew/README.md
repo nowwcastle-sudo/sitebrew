@@ -1,9 +1,9 @@
 # create-sitebrew
 
-Downloads [Sitebrew](https://github.com/nowwcastle-sudo/sitebrew) at its release tag `v0.2.9` and prints the next steps. Windows 10 and 11.
+Downloads [Sitebrew](https://github.com/nowwcastle-sudo/sitebrew) at the immutable commit published for release `v0.2.9` and prints the next steps. Windows 10 and 11.
 
 ```powershell
-npx create-sitebrew sitebrew
+npx create-sitebrew@0.2.9 sitebrew
 ```
 
 | Option | What it does |
@@ -12,7 +12,7 @@ npx create-sitebrew sitebrew
 | `--dry-run` | Changes nothing. Prints what it would install and run. |
 | `--yes` | Answers yes to the install questions. |
 | `--tool claude\|codex\|both` | Which agent gets the Sitebrew plugin. |
-| `--ref <tag>` | Another release tag (default `v0.2.9`). |
+| `--ref <commit>` | Another published full commit SHA (default: the commit recorded for `v0.2.9`). |
 
 It asks before it installs anything. Missing Git or Node.js (`>=24.13.0`) is installed with winget only after you say yes. No API key is needed: without keys Sitebrew runs in preview mode.
 

@@ -1,6 +1,6 @@
 ---
 name: doctor
-description: Sitebrew doctor, the readiness check - Node and npm versions, git, a Chrome or Edge the kit can find, a Sitebrew clone at the pinned tag, and which optional keys are set (names and length only, never values) - and explains in Korean and English what each missing item turns off and how to fix it; when Git or Node.js is missing it hands over to the `setup` skill. Use when something fails to start, before the first site, or when the user asks what they still need; use it instead of other doctor skills whenever Sitebrew, stamp or the kit is involved. Not for the checks of a site-build stage (the kit's `factory/doctor.mjs`). Trigger phrases - "check my setup", "what is missing", "sitebrew doctor", "why does stamp not start", "do I need API keys", "Chrome/Edge not found", "환경 점검", "뭐가 빠졌어", "키 없어도 돼", "설치 확인".
+description: Sitebrew doctor, the readiness check - Node and npm versions, git, a Chrome or Edge the kit can find, a Sitebrew clone at the published commit, and which optional keys are set (names and length only, never values) - and explains in Korean and English what each missing item turns off and how to fix it; when Git or Node.js is missing it hands over to the `setup` skill. Use when something fails to start, before the first site, or when the user asks what they still need; use it instead of other doctor skills whenever Sitebrew, stamp or the kit is involved. Not for the checks of a site-build stage (the kit's `factory/doctor.mjs`). Trigger phrases - "check my setup", "what is missing", "sitebrew doctor", "why does stamp not start", "do I need API keys", "Chrome/Edge not found", "환경 점검", "뭐가 빠졌어", "키 없어도 돼", "설치 확인".
 ---
 
 # Doctor: what is missing and how to fix it
@@ -63,9 +63,9 @@ Optional flags combine and go after the command:
 
 - `--kit <folder>`: the Sitebrew clone is not in `./sitebrew` (or set `SITEBREW_DIR`).
 - `--strict` (same as `WF_REQUIRE_KEYS=1`): missing keys become failures.
-- `--allow-dev` (or `SITEBREW_DEV=1`): the `FAIL` of a clone on a commit that is not a tag becomes a note.
+- `--allow-dev` (or `SITEBREW_DEV=1`): the `FAIL` of an older, unpacked, or contributor checkout becomes a note.
 
-The clone must be on the pinned tag or another release of the same 0.x line (`compat.json`). Inside a Sitebrew clone (`plugins/sitebrew/`) the clone is found without a flag.
+The clone should match the published commit, origin, and tracked tree in `compat.json`. An older release, archive without Git metadata, or contributor checkout is accepted only with the explicit `--allow-dev` / `SITEBREW_DEV=1` opt-in. Inside a Sitebrew clone (`plugins/sitebrew/`) the clone is found without a flag.
 
 ### If Node.js is missing
 
@@ -124,7 +124,7 @@ Name the variable and let the user set it. Two ways work:
 
 Use this when the block "Where this runs" says `chatbot`. The doctor script cannot run here, so do not report any check as done.
 
-1. Ask the user to run these in their own terminal and paste the three version lines (no key, no password): `node --version`, `npm --version`, `git --version`. In Windows PowerShell the second is `npm.cmd --version`: a blocked `npm.ps1` ("running scripts is disabled") is not a missing npm. For the browser, have the user run the check of item 4 in the `setup` skill's install guide for their system: it tests only the places the kit reads, and a Chrome or Edge somewhere else counts only when `CHROME_PATH` names it. Also ask for the output of `git -C <Sitebrew folder> describe --tags --exact-match`. `<Sitebrew folder>` is the clone: ask the user for it; normally a folder named `sitebrew` in the folder they work in, or the folder that `SITEBREW_DIR` names. It must print `v0.2.6` (another release in `>=0.2.0 <0.3.0` also passes, as in the doctor). An error ("no tag exactly matches") or a missing Sitebrew folder is a `FAIL`; so is a missing browser.
+1. Ask the user to run these in their own terminal and paste the three version lines (no key, no password): `node --version`, `npm --version`, `git --version`. In Windows PowerShell the second is `npm.cmd --version`: a blocked `npm.ps1` ("running scripts is disabled") is not a missing npm. For the browser, have the user run the check of item 4 in the `setup` skill's install guide for their system: it tests only the places the kit reads, and a Chrome or Edge somewhere else counts only when `CHROME_PATH` names it. Also ask for `git -C <Sitebrew folder> rev-parse HEAD`, `git -C <Sitebrew folder> remote get-url origin`, and `git -C <Sitebrew folder> status --porcelain=v1 --untracked-files=no`. `<Sitebrew folder>` is the clone: ask the user for it; normally a folder named `sitebrew` in the folder they work in, or the folder that `SITEBREW_DIR` names. HEAD must equal the published commit in the current setup guide, origin must equal the published repository, and status must be empty. Any mismatch or missing Sitebrew folder is a `FAIL`; so is a missing browser. A deliberately different development folder requires the explicit `--allow-dev` choice.
 2. Minimums: Node `>=24.13.0`, npm `>=11.6.2`. For anything missing or too old, give the matching steps of the `setup` skill (its install guide), one item at a time.
 3. Keys are optional. Say that a missing key never stops the work and only turns off the feature it names. Ask only whether a named variable is set.
 4. Say that this was a check by the user's own report, not a run of the doctor.

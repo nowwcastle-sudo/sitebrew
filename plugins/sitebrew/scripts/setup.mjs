@@ -19,7 +19,7 @@ import { INSTALL_TABLE, buildPlan } from './lib/install-plan.mjs'
 import { runItem } from './lib/install-run.mjs'
 import { verifyItem } from './lib/install-verify.mjs'
 import { fileThere } from './lib/path-find.mjs'
-import { tagsAt } from './lib/kit.mjs'
+import { releaseCheckoutMatches } from './lib/kit.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const REFERENCE = 'skills/setup/references/install-steps.md'
@@ -74,7 +74,7 @@ export function main(args, { env = process.env, cwd = process.cwd(), platform = 
   const ran = runItem(item, {
     spawn, env, cwd, kitDir, remote: mode.remote, platform, exists,
     roots: { '<kit>': kitDir, '<here>': cwd, '<home>': homedir(), '<local-app-data>': env.LOCALAPPDATA, '<app-data>': env.APPDATA, '<temp>': env.TEMP ?? env.TMPDIR },
-    verify: (id) => verifyItem(id, { platform, env, exists, kitDir, here: cwd, tag: compat.tag, repository: compat.repository, tagsAt }),
+    verify: (id) => verifyItem(id, { platform, env, exists, kitDir, here: cwd, commit: compat.commit, repository: compat.repository, releaseCheckoutMatches }),
   })
   const why = ran.steps.find((s) => s.refused)?.refused ?? (item.status !== 'todo' ? item.status : undefined)
   const out = { mode, id: ran.id, status: ran.status, ...(why ? { why } : {}), blocksFollowing: ran.blocksFollowing, tail: ran.tail }

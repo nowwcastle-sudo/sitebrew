@@ -1,11 +1,11 @@
 ---
 name: guide
-description: Use Sitebrew (shadcn registry of components, recipes and blocks with a site-stamping pipeline, components.json installs) and launch-factory (auth, billing, email and analytics with a Next.js template, mock mode, ci:verify) at pinned release tags. Use to install Sitebrew parts, set up the launch-factory template, or look up the keys of the two kits. Not for building a whole site (use `new`) or installing Node.js or Git (use `setup`). Trigger phrases - "Sitebrew", "launch-factory", "factory registry", "install from the factory registry", "launch kit", "which keys exist", "Sitebrew 레지스트리에서 설치", "런치 키트".
+description: Use Sitebrew (shadcn registry of components, recipes and blocks with a site-stamping pipeline, components.json installs) and launch-factory (auth, billing, email and analytics with a Next.js template, mock mode, ci:verify) at the published immutable commit. Use to install Sitebrew parts, set up the launch-factory template, or look up the keys of the two kits. Not for building a whole site (use `new`) or installing Node.js or Git (use `setup`). Trigger phrases - "Sitebrew", "launch-factory", "factory registry", "install from the factory registry", "launch kit", "which keys exist", "Sitebrew 레지스트리에서 설치", "런치 키트".
 ---
 
 # Sitebrew guide
 
-Help the user use one repository, Sitebrew, that holds two parts which work together. One release tag, `v0.2.9`, covers both: pin every install and clone to it.
+Help the user use one repository, Sitebrew, that holds two parts which work together. One release, `v0.2.9`, covers both: pin every install and clone to its published immutable commit.
 
 <!-- env-block:start -->
 ## Where this runs (read first)
@@ -107,4 +107,4 @@ Read the last lines of the failing command first. `compat.json` in the plugin fo
 
 ## Chatbot mode
 
-Use this when the block "Where this runs" says `chatbot`. Nothing ran here: show every command in a code block for the user's own terminal and never say it was run. For installing Node.js, Git or the clone, give the steps of the `setup` skill (its install guide). If you cannot open the files under `references/`, say so once and ask the user to paste the file of the chosen route; never write the commands from memory, because the pinned tag and shadcn version are only there.
+Use this when the block "Where this runs" says `chatbot`. Nothing ran here: show every command in a code block for the user's own terminal and never say it was run. For installing Node.js, Git or the clone, give the steps of the `setup` skill (its install guide). If you cannot open the files under `references/`, say so once and ask the user to paste the file of the chosen route; never write the commands from memory, because the published commit and shadcn version are only there.

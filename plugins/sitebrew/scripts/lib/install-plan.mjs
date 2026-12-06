@@ -1,13 +1,13 @@
 // What is missing, and what would install it. A pure function: it reads the doctor results (id, status, reason), a few facts about this computer and
 // the data table install-items.json. It installs nothing and starts nothing; install-run.mjs runs a step only after the skill asked the user.
-// A command is an argv array from the table (the pinned tag and the repository come from compat.json): no user value, no shell.
+// A command is an argv array from the table (the immutable commit and repository come from compat.json): no user value, no shell.
 import { readFileSync } from 'node:fs'
 
 const TABLE = JSON.parse(readFileSync(new URL('./install-items.json', import.meta.url), 'utf8'))
 
 const PLATFORMS = ['win32', 'darwin']
 
-const fill = (text, vars) => text.replace(/\{(tag|repository|nodeMin|npmMin)\}/g, (_, k) => vars[k])
+const fill = (text, vars) => text.replace(/\{(tag|commit|repository|nodeMin|npmMin)\}/g, (_, k) => vars[k])
 const fillSay = (say, vars) => ({ ko: fill(say.ko, vars), en: fill(say.en, vars) })
 const fillStep = (s, vars) => ({
   argv: s.argv.map((a) => fill(a, vars)),
@@ -50,15 +50,15 @@ function needed(results, facts) {
 
 /**
  * @param {{ results: object[], platform: string, facts: { winget?: boolean, brew?: boolean, kitDir?: string|null, kitInstalled?: boolean, kitRejected?: boolean, kitGitRoot?: boolean, unsafeHere?: boolean, where?: string },
- *           compat: { repository: string, tag: string, nodeMin: string, npmMin: string, ownerUnset: boolean }, items?: object }} input
+ *           compat: { repository: string, tag: string, commit?: string, nodeMin: string, npmMin: string, ownerUnset: boolean }, items?: object }} input
  * @returns {{ platform: string, items: { id: string, status: 'todo'|'manual'|'blocked', reason?: string, steps: object[], say: {ko:string,en:string} }[] }}
  */
 export function buildPlan({ results, platform, facts = {}, compat, items = TABLE.items }) {
-  const vars = { tag: compat.tag, repository: compat.repository, nodeMin: compat.nodeMin, npmMin: compat.npmMin }
+  const vars = { tag: compat.tag, commit: compat.commit, repository: compat.repository, nodeMin: compat.nodeMin, npmMin: compat.npmMin }
   const key = PLATFORMS.includes(platform) ? platform : 'linux'
   const out = []
   // why the clone (and the setup behind it) cannot run: this build has no owner, or the folder the clone would land in is one where a clone must not go
-  const cloneBlock = compat.ownerUnset || !compat.repository ? { say: items['kit-clone'].blocked } : facts.unsafeHere ? { reason: 'unsafe-folder', say: items['kit-clone'].unsafeFolder } : null
+  const cloneBlock = compat.ownerUnset || !compat.repository || !/^[0-9a-f]{40}$/.test(compat.commit ?? '') ? { say: items['kit-clone'].blocked } : facts.unsafeHere ? { reason: 'unsafe-folder', say: items['kit-clone'].unsafeFolder } : null
   for (const { id, reason } of needed(results, facts)) {
     const it = items[id]
     const entry = it[key] ?? it.all

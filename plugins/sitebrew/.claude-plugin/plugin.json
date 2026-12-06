@@ -1,7 +1,7 @@
 {
   "name": "sitebrew",
   "version": "0.2.9",
-  "description": "Make a website from a short conversation: Sitebrew turns a few answers into three site candidates to compare, then revises and delivers the one you pick. It includes web-factory (a shadcn registry and site-stamping pipeline) and launch-factory (auth, billing, email and analytics back end) at one pinned release tag. Works without any API key in preview mode.",
+  "description": "Make a website from a short conversation: Sitebrew turns a few answers into three site candidates to compare, then revises and delivers the one you pick. It includes web-factory (a shadcn registry and site-stamping pipeline) and launch-factory (auth, billing, email and analytics back end) at one immutable published commit. Works without any API key in preview mode.",
   "author": {
     "name": "Sitebrew maintainers"
   },

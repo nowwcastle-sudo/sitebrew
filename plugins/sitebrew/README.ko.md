@@ -2,7 +2,7 @@
 
 # sitebrew
 
-sitebrew 는 스킬 다섯 개를 담은 Claude Code 플러그인이다. 스킬은 web-factory(shadcn 레지스트리와 사이트 찍어내기 파이프라인)와 launch-factory(인증·결제·메일·분석을 맡는 백엔드 출시 키트)를 쓰는 길을 안내한다. 항상 아래의 고정 릴리스 태그만 쓰고 `main` 은 쓰지 않는다. 안내 판마다 고정한 키트 태그는 `compat.json` 에 있다.
+sitebrew 는 스킬 다섯 개를 담은 Claude Code 플러그인이다. 스킬은 web-factory(shadcn 레지스트리와 사이트 찍어내기 파이프라인)와 launch-factory(인증·결제·메일·분석을 맡는 백엔드 출시 키트)를 쓰는 길을 안내한다. 항상 아래의 게시된 불변 커밋만 쓰고 `main` 이나 바뀔 수 있는 태그는 쓰지 않는다. 안내 판마다 고정한 키트 커밋은 `compat.json` 에 있다.
 
 ## 고정 버전
 

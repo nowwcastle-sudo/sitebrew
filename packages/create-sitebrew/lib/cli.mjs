@@ -1,9 +1,9 @@
-// create-sitebrew: check git (and Node), download Sitebrew at its release tag, run the doctor, point to the agent plugin.
+// create-sitebrew: check git (and Node), download Sitebrew at its immutable release commit, run the doctor, point to the agent plugin.
 // Every user-facing message has a Korean line and an English line. Nothing is installed without a yes (or --yes).
 // Exit codes: 0 done, 1 a command failed, 2 a wrong option or folder, 3 something is missing or needs your answer (nothing is "Next" then), 4 refused to start.
 import fs from 'node:fs'
 import path from 'node:path'
-import { DEFAULT_FOLDER, DEFAULT_OWNER, MARKETPLACE, NEXT_STEP_CLAUDE, NEXT_STEP_CODEX, OWNER_PLACEHOLDER, PLUGIN, REPO, TAG } from './constants.mjs'
+import { COMMIT, DEFAULT_FOLDER, DEFAULT_OWNER, MARKETPLACE, NEXT_STEP_CLAUDE, NEXT_STEP_CODEX, OWNER_PLACEHOLDER, PLUGIN, REPO, TAG } from './constants.mjs'
 import { confirm, ask, endPrompt } from './prompt.mjs'
 import { compareVersions, has, isOneDrivePath, isProtectedFolder, refreshPath, resolveCommand, run, saveUserEnv } from './shell.mjs'
 
@@ -20,13 +20,13 @@ const VERSION = TAG.replace(/^v/, '')
 const say = (ko, en) => console.log(`${ko}\n${en}`)
 const show = (cmd, args) => [cmd, ...args].map((a) => (/[\s"]/.test(a) ? `"${a}"` : a)).join(' ')
 
-const USAGE = `npx create-sitebrew@${VERSION} [folder] [--yes] [--dry-run] [--tool claude|codex|both] [--ref ${TAG}] [--owner ${DEFAULT_OWNER}]
+const USAGE = `npx create-sitebrew@${VERSION} [folder] [--yes] [--dry-run] [--tool claude|codex|both] [--ref ${COMMIT}] [--owner ${DEFAULT_OWNER}]
   folder     새 폴더 이름 (기본 ${DEFAULT_FOLDER}) / new folder (default ${DEFAULT_FOLDER})
   --yes      묻지 않고 설치 / install without asking (agent defaults to claude)
   --dry-run  아무것도 바꾸지 않고 할 일만 출력 / change nothing, only print the plan`
 
 function parseArgs(argv) {
-  const o = { folder: null, yes: false, dryRun: false, tool: null, ref: TAG, owner: DEFAULT_OWNER, help: false }
+  const o = { folder: null, yes: false, dryRun: false, tool: null, ref: COMMIT, owner: DEFAULT_OWNER, help: false }
   const bad = (ko, en) => ({ error: { ko, en } })
   for (let i = 0; i < argv.length; i++) {
     let [k, v] = argv[i].startsWith('--') ? argv[i].split(/=(.*)/s, 2) : [argv[i]]
@@ -42,7 +42,7 @@ function parseArgs(argv) {
     else return bad('폴더 이름은 하나만 쓸 수 있어요.', 'Give only one folder name.')
   }
   if (o.tool && !['claude', 'codex', 'both'].includes(o.tool)) return bad('--tool 은 claude, codex, both 중 하나예요.', '--tool must be claude, codex or both.')
-  if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(o.ref)) return bad('--ref 값이 올바르지 않아요.', 'The --ref value is not valid.')
+  if (!/^[0-9a-f]{40}$/.test(o.ref)) return bad('--ref 는 게시된 40자리 커밋 SHA 여야 해요.', '--ref must be a published 40-character commit SHA.')
   if (o.owner !== OWNER_PLACEHOLDER && !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(o.owner)) return bad('--owner 값이 올바르지 않아요.', 'The --owner value is not valid.')
   return o
 }
@@ -211,14 +211,29 @@ async function go(argv) {
     }
   }
 
-  // 4. clone. --quiet: no progress lines; advice.detachedHead=false: no "You are in 'detached HEAD' state" essay (a tag is detached on purpose). An error still prints.
-  const cloneArgs = ['-c', 'advice.detachedHead=false', 'clone', '--quiet', '--branch', o.ref, '--depth', '1', `https://github.com/${o.owner}/${REPO}.git`, target]
-  if (o.dryRun) console.log(`[dry-run] would run: ${show('git', cloneArgs)}`)
+  // 4. Initialize an empty repository, fetch the immutable object, and verify it before any downloaded code runs.
+  const url = `https://github.com/${o.owner}/${REPO}.git`
+  const gitSteps = [
+    ['init', '--quiet', target],
+    ['-C', target, 'remote', 'add', 'origin', url],
+    ['-C', target, 'fetch', '--quiet', '--depth', '1', 'origin', o.ref],
+    ['-C', target, '-c', 'advice.detachedHead=false', 'checkout', '--quiet', '--detach', 'FETCH_HEAD'],
+  ]
+  if (o.dryRun) for (const args of gitSteps) console.log(`[dry-run] would run: ${show('git', args)}`)
   else {
-    say(`Sitebrew ${o.ref} 를 내려받아요: ${target}`, `Downloading Sitebrew ${o.ref} into: ${target}`)
-    if (run('git', cloneArgs, { inherit: true }).status !== 0) {
-      say('내려받기에 실패했어요. 이름, 태그, 인터넷 연결을 확인하세요.', 'The download failed. Check the owner, the tag and your internet connection.')
-      return 1
+    say(`Sitebrew ${TAG} (${o.ref}) 를 내려받아요: ${target}`, `Downloading Sitebrew ${TAG} (${o.ref}) into: ${target}`)
+    for (const args of gitSteps) {
+      if (run('git', args, { inherit: true }).status !== 0) {
+        say('게시된 커밋을 내려받는 데 실패했어요. 이름, 커밋, 인터넷 연결을 확인하세요.', 'Downloading the published commit failed. Check the owner, commit and internet connection.')
+        return 1
+      }
+    }
+    const head = run('git', ['-C', target, 'rev-parse', '--verify', 'HEAD'])
+    const origin = run('git', ['-C', target, 'remote', 'get-url', 'origin'])
+    const tree = run('git', ['-C', target, 'status', '--porcelain=v1', '--untracked-files=no'])
+    if (head.status !== 0 || head.stdout.trim() !== o.ref || origin.status !== 0 || origin.stdout.trim() !== url || tree.status !== 0 || tree.stdout.trim()) {
+      say('받은 저장소의 커밋, origin 또는 추적 파일이 게시된 값과 달라서 쓰지 않고 멈춰요.', 'The checkout commit, origin or tracked files differ from the published values, so it will not be used.')
+      return 4
     }
   }
   await rememberKit(target, o)

@@ -15,7 +15,7 @@ export function readCompat(root, ownerUnset) {
   const manifest = JSON.parse(readFileSync(join(root, '.claude-plugin', 'plugin.json'), 'utf8'))
   const guide = compat.guides[manifest.version]
   if (!guide) throw new Error(`compat.json has no entry for sitebrew ${manifest.version}`)
-  return { repository: compat.repository, tag: guide.sitebrew.tag, range: guide.sitebrew.range, nodeMin: String(compat.engines.node).replace(/^>=\s*/, ''), npmMin: String(compat.engines.npm).replace(/^>=\s*/, ''), ownerUnset }
+  return { repository: compat.repository, tag: guide.sitebrew.tag, commit: guide.sitebrew.commit, range: guide.sitebrew.range, nodeMin: String(compat.engines.node).replace(/^>=\s*/, ''), npmMin: String(compat.engines.npm).replace(/^>=\s*/, ''), ownerUnset }
 }
 
 const slash = (p) => String(p).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()

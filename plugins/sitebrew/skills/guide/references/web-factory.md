@@ -3,7 +3,10 @@
 ## Get the repository
 
 ```bash
-git clone --branch v0.2.9 --depth 1 https://github.com/nowwcastle-sudo/sitebrew.git
+git init --quiet sitebrew
+git -C sitebrew remote add origin https://github.com/nowwcastle-sudo/sitebrew.git
+git -C sitebrew fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git -C sitebrew checkout --quiet --detach FETCH_HEAD
 cd sitebrew
 npm run setup
 npm run check:regen

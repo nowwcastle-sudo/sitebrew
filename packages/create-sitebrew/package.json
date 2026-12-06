@@ -1,7 +1,7 @@
 {
   "name": "create-sitebrew",
   "version": "0.2.9",
-  "description": "Download Sitebrew at its release tag and print the next steps.",
+  "description": "Download Sitebrew at its immutable release commit and print the next steps.",
   "type": "module",
   "bin": {
     "create-sitebrew": "bin/create-sitebrew.mjs"

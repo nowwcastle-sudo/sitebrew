@@ -1,4 +1,4 @@
-// Finding the Sitebrew clone and reading its tag. Node built-ins only; paths go through node:path and no shell is used, so this behaves the same on Windows, Linux and macOS.
+// Finding the Sitebrew clone and reading its commit or tag. Node built-ins only; paths go through node:path and no shell is used, so this behaves the same on Windows, Linux and macOS.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, relative, resolve, isAbsolute, sep } from 'node:path'
@@ -60,6 +60,31 @@ export function tagsAt(dir) {
   } catch {
     return null
   }
+}
+
+/** Full commit checked out at HEAD, or null when the folder is not a usable git clone. */
+export function commitAt(dir) {
+  try {
+    const out = execFileSync('git', ['-C', dir, 'rev-parse', '--verify', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: safeEnv(), timeout: 15_000 }).trim().toLowerCase()
+    return /^[0-9a-f]{40}$/.test(out) ? out : null
+  } catch {
+    return null
+  }
+}
+
+const gitText = (dir, args) => {
+  try {
+    return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: safeEnv(), timeout: 15_000 }).trim()
+  } catch {
+    return null
+  }
+}
+
+/** True only for the published commit from the published origin with no tracked-file changes. */
+export function releaseCheckoutMatches(dir, { commit, repository }) {
+  if (!dir || commitAt(dir) !== commit) return false
+  if (gitText(dir, ['remote', 'get-url', 'origin']) !== repository) return false
+  return gitText(dir, ['status', '--porcelain=v1', '--untracked-files=no']) === ''
 }
 
 export function packageJson(dir) {

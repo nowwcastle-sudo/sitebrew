@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Sitebrew doctor - zero dependency (Node built-ins only), no network. The only shell call is a fixed `npm -v` fallback (see npmVersion).
 //   node doctor.mjs [--kit <folder>] [--strict] [--allow-dev] [--data <folder>]
-// Checks: Node and npm versions, git, a Chrome or Edge the kit can find, a Sitebrew clone on the pinned tag or another release of the range in compat.json (its launch-factory/ folder is optional),
-// and which key names are set. A clone on a commit that is not a release tag fails, unless --allow-dev or SITEBREW_DEV=1 (then a note). --data <folder> is the plugin's data folder
+// Checks: Node and npm versions, git, a Chrome or Edge the kit can find, a Sitebrew clone on the published commit with its published origin and clean tracked tree
+// (its launch-factory/ folder is optional), and which key names are set. Any other checkout fails unless --allow-dev or SITEBREW_DEV=1 (then a note). --data <folder> is the plugin's data folder
 // (the skill passes ${CLAUDE_PLUGIN_DATA}): the env-bridge hook leaves a names-only status file there, and the doctor says which option it could not copy into the shell.
 // It prints a name's presence and length - never a value, never a path that was given as a value. A key can be seen under its own name or as
 // CLAUDE_PLUGIN_OPTION_<NAME> (what Claude Code passes to hook processes for a plugin option). Paths in the output are relative to the current folder or left out.
@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { KEY_NAMES, KIT, OPTION_NAMES, PLUGIN_OPTION_PREFIX, findKit, hasLaunchKit, inKitRange, packageVersion, safeEnv, shownFolder, tagsAt } from './lib/kit.mjs'
+import { KEY_NAMES, KIT, OPTION_NAMES, PLUGIN_OPTION_PREFIX, commitAt, findKit, hasLaunchKit, inKitRange, packageVersion, releaseCheckoutMatches, safeEnv, shownFolder, tagsAt } from './lib/kit.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
@@ -124,45 +124,58 @@ const OWNER = 'nowwcastle-sudo'
 export const OWNER_UNSET = OWNER === ['__', 'OWNER__'].join('')
 
 /**
- * The clone command, or null while the account is still the placeholder (the messages then say that the owner is not set).
+ * The immutable checkout command, or null while the account or published commit is unavailable.
  * The address comes from compat.json (`repository`), a data file: the doctor itself names no remote host.
  */
-function cloneCommand(tag, repository) {
-  return OWNER_UNSET || !repository ? null : `git clone --branch ${tag} --depth 1 ${repository}`
+function cloneCommand(commit, repository) {
+  return OWNER_UNSET || !repository || !/^[0-9a-f]{40}$/.test(commit ?? '') ? null : `git init sitebrew; git -C sitebrew remote add origin ${repository}; git -C sitebrew fetch --quiet --depth 1 origin ${commit}; git -C sitebrew checkout --quiet --detach FETCH_HEAD`
 }
 
-// One clone holds web-factory (its root) and the launch-factory kit (its launch-factory/ folder), so one release covers both. The clone is accepted when it is
-// on the pinned tag, on another release tag of the range in compat.json (the same 0.x minor), or without git metadata with a package.json version in that range.
-// A commit that is not a tag (a contributor's clone, main) fails unless --allow-dev or SITEBREW_DEV=1: then it is only a note.
-function kitResult({ tag, range, repository, args, env, cwd, allowDev }) {
+// One clone holds web-factory (its root) and the launch-factory kit (its launch-factory/ folder), so one release covers both. The clone is accepted automatically
+// only when its commit, origin, and tracked tree match compat.json. Older releases, archives without git metadata, and contributor clones require the explicit
+// --allow-dev or SITEBREW_DEV=1 opt-in; a mutable tag or package version alone is never release identity.
+function kitResult({ tag, commit, range, repository, args, env, cwd, allowDev }) {
+  if (!/^[0-9a-f]{40}$/.test(commit ?? '')) {
+    return off('fail', 'sitebrew', '이 플러그인에는 게시된 커밋 정보가 없어서 Sitebrew 코드를 안전하게 고를 수 없어요. 게시된 설치 안내를 써요.', 'This plugin lacks a published commit, so it cannot select Sitebrew code safely. Use the published install instructions.', 'missing-integrity')
+  }
   const found = findKit({ arg: args.kit, env, cwd, pluginRoot: ROOT, range })
   if (found.missing) {
     const odd = found.rejected?.length
-    const clone = cloneCommand(tag, repository)
-    return off('fail', 'sitebrew', `Sitebrew 클론을 찾지 못했어요 — 사이트 만들기·수정·전달이 모두 멈춰요. ${clone ? `고정 태그로 내려받아요: ${clone} 그리고 그 폴더 안에서 npm run setup.` : '이 플러그인은 소유자 미정 판이라 내려받을 주소를 알려 줄 수 없어요 — 설치 안내의 주소를 써요.'} 다른 곳에 있으면 ${KIT.flag} <폴더> 또는 환경 변수 ${KIT.env} 로 알려요.${odd ? ` (현재 폴더의 ${KIT.name} 비슷한 폴더는 ${range} 판의 Sitebrew 가 아니라서 쓰지 않았어요.)` : ''}`,
-      `Sitebrew clone not found - creating, revising and delivering sites all stop. ${clone ? `Clone the pinned tag: ${clone} then run npm run setup inside it.` : 'This plugin build has no owner set, so it cannot print a clone address - use the address in the install instructions.'} If it lives elsewhere, pass ${KIT.flag} <folder> or set the environment variable ${KIT.env}.${odd ? ` (A Sitebrew-like folder in the current directory was not used: it is not a Sitebrew ${range} release.)` : ''}`, found.explicit ? 'explicit-missing' : 'missing')
+    const clone = cloneCommand(commit, repository)
+    return off('fail', 'sitebrew', `Sitebrew 클론을 찾지 못했어요 — 사이트 만들기·수정·전달이 모두 멈춰요. ${clone ? `게시된 커밋으로 내려받아요: ${clone} 그리고 그 폴더 안에서 npm run setup.` : '이 플러그인에는 게시된 저장소와 커밋 정보가 없어서 내려받을 수 없어요 — 설치 안내를 써요.'} 다른 곳에 있으면 ${KIT.flag} <폴더> 또는 환경 변수 ${KIT.env} 로 알려요.${odd ? ` (현재 폴더의 ${KIT.name} 비슷한 폴더는 ${range} 판의 Sitebrew 가 아니라서 쓰지 않았어요.)` : ''}`,
+      `Sitebrew clone not found - creating, revising and delivering sites all stop. ${clone ? `Fetch the published commit: ${clone} then run npm run setup inside it.` : 'This plugin build lacks a published repository or commit, so it cannot provide a safe download command - use the install instructions.'} If it lives elsewhere, pass ${KIT.flag} <folder> or set the environment variable ${KIT.env}.${odd ? ` (A Sitebrew-like folder in the current directory was not used: it is not a Sitebrew ${range} release.)` : ''}`, found.explicit ? 'explicit-missing' : 'missing')
   }
   const dir = found.dir
   const where = shownFolder(dir, cwd)
+  const head = commitAt(dir)
+  if (commit && head === commit) {
+    if (releaseCheckoutMatches(dir, { commit, repository })) return ok('sitebrew', `${tag} (${commit}) at ${where}`)
+    if (allowDev) return off('note', 'sitebrew', `게시된 커밋이지만 origin 이 다르거나 추적 파일을 고친 개발용 클론이에요. --allow-dev / SITEBREW_DEV=1 이라 경고만 해요: ${where}`, `This development clone has the published commit but another origin or modified tracked files. It is only a warning because of --allow-dev / SITEBREW_DEV=1: ${where}`)
+    return off('fail', 'sitebrew', `커밋은 ${commit} 이지만 origin 이 다르거나 추적 파일이 바뀌어서 릴리스로 쓰지 않아요: ${where}`, `HEAD is ${commit}, but the origin differs or tracked files changed, so this checkout is not used as the release: ${where}`, 'release-integrity')
+  }
   const tags = tagsAt(dir)
   const ver = packageVersion(dir)
-  if (tags?.includes(tag)) return ok('sitebrew', `${tag} at ${where}`)
+  if (tags?.includes(tag)) {
+    return off('fail', 'sitebrew', `${tag} 태그가 게시된 커밋 ${commit} 과 다른 ${head ?? '?'} 을 가리켜서 쓰지 않아요. 게시된 커밋으로 다시 받아요.`,
+      `The ${tag} tag points to ${head ?? '?'}, not the published commit ${commit}, so it is not used. Fetch the published commit instead.`, 'moved-tag')
+  }
   if (ver && inKitRange(ver, range)) {
-    if (tags === null) return ok('sitebrew', `v${ver} at ${where} (no git metadata; the version is in ${range})`)
-    const release = tags.find((t) => inKitRange(t, range))
-    if (release) return ok('sitebrew', `${release} at ${where} (another release of ${range})`)
+    const release = tags?.find((t) => inKitRange(t, range))
     if (allowDev) {
-      return off('note', 'sitebrew', `개발용 클론이에요 (태그가 아닌 커밋, 버전 ${ver}). --allow-dev / SITEBREW_DEV=1 이라 경고만 해요 — 릴리스 판이 아니라서 설치·찍어내기 결과가 고정 태그와 다를 수 있어요.`,
-        `This is a development clone (a commit that is not a release tag, version ${ver}). It is only a warning because of --allow-dev / SITEBREW_DEV=1 - results can differ from the pinned release.`)
+      const kind = tags === null ? 'Git 메타데이터가 없는 폴더' : release ? `${release} 이전 릴리스` : '태그가 아닌 커밋'
+      const kindEn = tags === null ? 'a folder without git metadata' : release ? `the older ${release} release` : 'a commit that is not a release tag'
+      return off('note', 'sitebrew', `개발용으로 명시한 ${kind}예요 (버전 ${ver}). --allow-dev / SITEBREW_DEV=1 이라 경고만 해요 — 게시된 커밋 ${commit} 과 무결성이 같다고 확인할 수 없어요.`,
+        `This is ${kindEn}, explicitly allowed for development (version ${ver}). It is only a warning because of --allow-dev / SITEBREW_DEV=1 - its integrity cannot be matched to published commit ${commit}.`)
     }
-    return off('fail', 'sitebrew', `Sitebrew 가 태그가 아닌 커밋에 있어요 (버전 ${ver}). 고정 태그는 ${tag} 이에요 — 판이 섞이면 설치와 찍어내기가 어긋나요. 릴리스로 맞춰요: git -C "${dir}" fetch --tags 그리고 git -C "${dir}" checkout ${tag}. 개발용 클론이면 --allow-dev (또는 환경 변수 SITEBREW_DEV=1) 를 붙여요.`,
-      `Sitebrew is on a commit that is not a release tag (version ${ver}). The pinned tag is ${tag} - mixed versions break installs and stamping. Move to the release: git -C "${dir}" fetch --tags then git -C "${dir}" checkout ${tag}. For a development clone add --allow-dev (or set SITEBREW_DEV=1).`, 'dev-commit')
+    const reason = tags === null ? 'release-integrity' : release ? 'unpinned-release' : 'dev-commit'
+    return off('fail', 'sitebrew', `Sitebrew 버전은 ${ver} 이지만 ${tag} 의 게시된 커밋 ${commit}, origin, 추적 파일 상태를 모두 확인할 수 없어요. 릴리스로 맞춰요: git -C "${dir}" fetch --depth 1 origin ${commit} 그리고 git -C "${dir}" checkout --detach ${commit}. 개발용 폴더이면 --allow-dev (또는 환경 변수 SITEBREW_DEV=1) 를 붙여요.`,
+      `Sitebrew is version ${ver}, but its commit, origin, and tracked files cannot all be matched to published commit ${commit} for ${tag}. Move to the release: git -C "${dir}" fetch --depth 1 origin ${commit} then git -C "${dir}" checkout --detach ${commit}. For a development folder add --allow-dev (or set SITEBREW_DEV=1).`, reason)
   }
   const at = tags?.length ? tags.join(', ') : ver ? `버전 ${ver}` : '알 수 없는 판'
   const atEn = tags?.length ? tags.join(', ') : ver ? `version ${ver}` : 'an unknown version'
   return off('fail', 'sitebrew',
-    `Sitebrew 가 ${at} 에 있어요. 이 플러그인은 ${range} 판과 맞고 고정 태그는 ${tag} 이에요 — 판이 섞이면 설치와 찍어내기가 어긋나요. git -C "${dir}" fetch --tags 그리고 git -C "${dir}" checkout ${tag} 을 실행해요.`,
-    `Sitebrew is at ${atEn}. This plugin works with ${range} and the pinned tag is ${tag} - mixed versions break installs and stamping. Run git -C "${dir}" fetch --tags then git -C "${dir}" checkout ${tag}.`, 'wrong-version')
+    `Sitebrew 가 ${at} 에 있어요. 이 플러그인은 ${range} 판과 맞고 ${tag} 의 게시된 커밋은 ${commit} 이에요 — 판이 섞이면 설치와 찍어내기가 어긋나요. git -C "${dir}" fetch --depth 1 origin ${commit} 그리고 git -C "${dir}" checkout --detach ${commit} 을 실행해요.`,
+    `Sitebrew is at ${atEn}. This plugin works with ${range}, and the published commit for ${tag} is ${commit} - mixed versions break installs and stamping. Run git -C "${dir}" fetch --depth 1 origin ${commit} then git -C "${dir}" checkout --detach ${commit}.`, 'wrong-version')
 }
 
 // The launch-factory kit is optional: it adds sign-in, billing and mail to a product site. `dir` is the clone that was found, whatever its version
@@ -267,6 +280,7 @@ export function diagnose({ args = {}, env = process.env, cwd = process.cwd(), ex
   if (!guide) throw new Error(`compat.json has no entry for sitebrew ${manifest.version}`)
   const strict = Boolean(args.strict) || env.WF_REQUIRE_KEYS === '1'
   const tag = guide.sitebrew.tag
+  const commit = guide.sitebrew.commit
   const range = guide.sitebrew.range
   const allowDev = Boolean(args.allowDev) || env.SITEBREW_DEV === '1'
   const results = []
@@ -282,10 +296,10 @@ export function diagnose({ args = {}, env = process.env, cwd = process.cwd(), ex
   const gitV = gitVersion()
   results.push(gitV
     ? ok('git', gitV)
-    : off('fail', 'git', 'git 을 찾지 못했어요 — 키트를 고정 태그로 내려받을 수 없어요. git-scm.com 에서 설치해요 (Windows: winget install Git.Git, macOS: brew install git, Linux: sudo apt install git).', 'git was not found - the kit cannot be cloned at the pinned tag. Install it from git-scm.com (Windows: winget install Git.Git, macOS: brew install git, Linux: sudo apt install git).'))
+    : off('fail', 'git', 'git 을 찾지 못했어요 — 키트를 게시된 커밋으로 내려받을 수 없어요. git-scm.com 에서 설치해요 (Windows: winget install Git.Git, macOS: brew install git, Linux: sudo apt install git).', 'git was not found - the kit cannot be fetched at the published commit. Install it from git-scm.com (Windows: winget install Git.Git, macOS: brew install git, Linux: sudo apt install git).'))
 
   results.push(browserResult(env, exists))
-  const kit = kitResult({ tag, range, repository: compat.repository, args, env, cwd, allowDev })
+  const kit = kitResult({ tag, commit, range, repository: compat.repository, args, env, cwd, allowDev })
   results.push(kit)
   // the folder the kit check found, also when that check failed on the version: the launch-factory line reports what is in it, not the version verdict
   results.push(launchResult(findKit({ arg: args.kit, env, cwd, pluginRoot: ROOT, range }).dir ?? null))

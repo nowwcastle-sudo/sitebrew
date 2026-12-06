@@ -10,7 +10,7 @@ Sitebrew version: `v0.2.9` · npm package: `create-sitebrew@0.2.9` · repository
 - **Ask the person which agent to set up**: `claude`, `codex` or `both`. Do not pick for them.
 - **Never ask for, read or print an API key or token.** Sitebrew works without keys. Keys are added later by the person with `/plugin configure sitebrew@sitebrew`, not in chat.
 - **Do not run anything as administrator.** The installer refuses to start in an administrator window.
-- **Pin the version.** Use `create-sitebrew@0.2.9` and the tag `v0.2.9` exactly as written here. Do not use `@latest` or the `main` branch for the install.
+- **Pin the version.** Use `create-sitebrew@0.2.9`; that exact package records the immutable commit published for `v0.2.9`. Do not use `@latest`, a tag as a Git ref, or the `main` branch for the install.
 - When a step fails twice for the same reason, stop and tell the person the command, the exit code and the last 20 lines of output.
 
 ## Step 1 — Check the operating system
@@ -67,7 +67,7 @@ Replace `<tool>` with the person's answer (`claude`, `codex` or `both`). This ch
 npx --yes create-sitebrew@0.2.9 sitebrew --dry-run --tool <tool>
 ```
 
-- **Works:** exit code `0` and lines that start with `[dry-run] would run:`. The first one clones `--branch v0.2.9`.
+- **Works:** exit code `0` and lines that start with `[dry-run] would run:`. The Git plan initializes an empty repository, fetches a 40-character commit, and checks it out detached.
 - Lines that start with `[dry-run] would ask:` are the installer's own questions (for example, whether to save the folder in `SITEBREW_DIR`). In Step 5, `--yes` answers them with yes.
 - Show the planned lines to the person and ask: "Install now?" Continue only on a clear yes.
 
@@ -78,7 +78,7 @@ npx --yes create-sitebrew@0.2.9 sitebrew --yes --tool <tool>
 "exit=$LASTEXITCODE"
 ```
 
-`--yes` answers yes to the installer's own questions: it clones Sitebrew into `sitebrew`, saves that folder in the user environment variable `SITEBREW_DIR` (so the tools find it from any folder), runs the environment check and installs the plugin. Tell the person this before you run it.
+`--yes` answers yes to the installer's own questions: it fetches Sitebrew's published commit into `sitebrew`, saves that folder in the user environment variable `SITEBREW_DIR` (so the tools find it from any folder), runs the environment check and installs the plugin. Tell the person this before you run it.
 
 | Exit code | Meaning | What you do |
 |---|---|---|

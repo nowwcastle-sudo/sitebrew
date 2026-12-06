@@ -12,13 +12,16 @@ import { COMPAT, SITES, check, kitRangeOf } from './check-single-version.mjs'
  * "status" says the row was written before its tag existed; the release steps never change it (nothing reads it).
  */
 export function addCompatEntry(text, version) {
-  if (JSON.parse(text).guides?.[version]) return text
+  const parsed = JSON.parse(text)
+  if (parsed.guides?.[version]) return text
   // plugins/ has no .gitattributes (the plugin directory refuses them), so a Windows checkout can give this file CRLF: keep its line ending.
   const re = /("guides":[ \t]*\{(\r?\n))/
   const m = re.exec(text)
   if (!m) throw new Error(`${COMPAT}: "guides" object not found`)
   const eol = m[2]
-  const row = `{ "tag": "v${version}", "status": "pending-release", "range": "${kitRangeOf(version)}" }`
+  // Until the new tag exists, keep every public installer on the preceding immutable release. fill-install-commit replaces it after tagging.
+  const priorCommit = Object.values(parsed.guides ?? {}).map((g) => g.sitebrew?.commit).find((c) => /^[0-9a-f]{40}$/.test(c ?? ''))
+  const row = `{ "tag": "v${version}"${priorCommit ? `, "commit": "${priorCommit}"` : ''}, "status": "pending-release", "range": "${kitRangeOf(version)}" }`
   return text.replace(re, `$1    "${version}": {${eol}      "sitebrew": ${row}${eol}    },${eol}`)
 }
 
