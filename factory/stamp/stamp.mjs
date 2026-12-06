@@ -23,7 +23,7 @@ import { writePreviewUrl } from './deploy-preview.mjs'
 import { STEP_NAMES, inputHash, openRun } from './run-dir.mjs'
 import { pagesCodeKey } from './pages-key.mjs'
 import { failMessage } from './fail-message.mjs'
-import { isNetworkOrDevicePath } from '../lib/safe-path.mjs'
+import { isNetworkOrDevicePath, readLocalInputFile } from '../lib/safe-path.mjs'
 import { isPendingReview } from '../legal/drafts.mjs'
 import { askIn, grammar } from '../vocab/grammar.mjs'
 import { mapLimit, qaParallelLimit } from './parallel.mjs'
@@ -246,14 +246,19 @@ export async function runStamp(opts, deps) {
   }
   // 브리프 로고(T17): 세 안 모두 머리글에 올린다. 입력 해시에는 경로와 파일 해시를 함께 싣는다 — 파일이 바뀌면 06 이 다시 돈다. 로고가 없는 브리프는 06 입력이 옛 모양 그대로다.
   // 짝 파일 `<이름>.dark.<확장자>`(site-files.mjs headerLogoOf 가 찾는 것)도 입력이다: 더하거나 바꾸거나 지우면 06 이 다시 돈다. 짝이 없으면 입력 모양은 옛 그대로.
-  const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
-  const darkOf = (file) => { const ext = extname(file); const dark = `${file.slice(0, file.length - ext.length)}.dark${ext}`; return ext && existsSync(dark) ? dark : null }
+  const logoRoot = dirname(resolve(opts.brief))
+  const logoSha = (file) => {
+    if (!file || isNetworkOrDevicePath(file)) return null
+    try { return createHash('sha256').update(readLocalInputFile(file, { root: logoRoot, maxBytes: 2 * 1024 * 1024 })).digest('hex') } catch { return null }
+  }
+  const darkOf = (file) => { const ext = extname(file); return ext ? `${file.slice(0, file.length - ext.length)}.dark${ext}` : null }
   const logoPath = brief.brand?.logo
   // 네트워크(UNC)·장치 경로는 파일 시스템을 건드리기 전에 거른다(보안 수정 C, SB-9) — 경로는 남겨 06 의 headerLogoOf 가 거절 사유를 적게 한다.
   const netLogo = !!logoPath && isNetworkOrDevicePath(logoPath)
   const darkLogo = logoPath && !netLogo && darkOf(logoPath)
+  const darkSha256 = darkLogo ? logoSha(darkLogo) : null
   // 지정한 파일이 없을 때도 경로를 남겨 06 이 누락 사유를 적게 한다.
-  const logo = logoPath ? { path: logoPath, sha256: !netLogo && existsSync(logoPath) ? sha(logoPath) : null, ...(darkLogo ? { darkSha256: sha(darkLogo) } : {}) } : null
+  const logo = logoPath ? { path: logoPath, root: logoRoot, sha256: netLogo ? null : logoSha(logoPath), ...(darkSha256 ? { darkSha256 } : {}) } : null
   const qaSample = leftSamples.length ? { sample: leftSamples } : {} // 남은 예시가 없는 07 은 옛 입력·옛 호출 그대로
   const samplePreview = !!(opts.pick && opts.deployPreview && leftSamples.length)
 

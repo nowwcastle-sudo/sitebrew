@@ -40,15 +40,16 @@ const MARKS = [
 const wrap = (d) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="currentColor" fill-rule="evenodd" d="${d}"/></svg>`
 
 const LOGO_MAX_BYTES = 2 * 1024 * 1024
+const logoInputRoot = (baseDir, inputRoot) => resolve(inputRoot ?? baseDir ?? process.cwd())
 
 /** 표지 SVG 문자열. logoPath(브랜드 입력의 SVG — currentColor 가 있어야 레시피 색으로 칠한다)가 쓸 만하면 그것. */
-export function markSvg(brandName, { logoPath, baseDir } = {}) {
+export function markSvg(brandName, { logoPath, baseDir, inputRoot } = {}) {
   // 네트워크(UNC)·장치 경로는 파일 시스템을 건드리기 전에 거른다 — Windows 는 열기만 해도 외부 호스트에 SMB 접속을 시도한다. 링크·일반 파일 아님도 도형 표지로 대체한다(빌드는 계속).
   if (logoPath && !isNetworkOrDevicePath(logoPath)) {
     const file = isAbsolute(logoPath) ? logoPath : resolve(baseDir ?? process.cwd(), logoPath)
     if (!isNetworkOrDevicePath(file) && /\.svg$/i.test(file)) {
       let svg = null
-      try { svg = readLocalInputFile(file, { maxBytes: LOGO_MAX_BYTES }).toString('utf8') } catch { /* 링크·큰 파일·일반 파일 아님 → 도형 표지 */ }
+      try { svg = readLocalInputFile(file, { root: logoInputRoot(baseDir, inputRoot), maxBytes: LOGO_MAX_BYTES }).toString('utf8') } catch { /* 바깥 경로·링크·큰 파일·일반 파일 아님 → 도형 표지 */ }
       // 허용 목록 검사(보안 수정 F) — 활성 요소(SMIL·링크·style·foreignObject)·이벤트·href·바깥 url() 은 도형 표지로 대체한다(빌드는 계속). 파비콘 소비자 쪽 parseMark 와 같은 검사 하나다.
       if (svg) {
         const check = inspectMarkSvg(svg)
@@ -70,18 +71,19 @@ const logoReadReason = (e) => {
   if (e?.code === 'ENOENT' || e?.code === 'ENOTDIR') return '파일을 찾지 못했어요'
   if (e?.reason === 'tooLarge') return '파일이 1MB 를 넘어요'
   if (e?.reason === 'link') return '바로가기(링크) 파일은 쓸 수 없어요 — 실제 파일을 골라 주세요'
+  if (e?.reason === 'outside') return '로고 파일은 브리프 파일과 같은 폴더 안에 두어 주세요'
   if (e?.reason === 'networkPath') return NETWORK_LOGO_REASON
   return '일반 그림 파일이 아니에요'
 }
 const NETWORK_LOGO_REASON = '네트워크·장치 경로의 파일은 쓸 수 없어요 — 이 컴퓨터 안의 파일을 골라 주세요'
-async function probeLogoFile(file) {
+async function probeLogoFile(file, inputRoot) {
   // 글자만 보는 검사를 파일 시스템 호출보다 먼저 한다 — Windows 는 UNC 경로를 열기만 해도 외부 호스트에 SMB 접속(NTLM 인증)을 시도한다(보안 수정 C, SB-9).
   if (isNetworkOrDevicePath(file) || isNetworkOrDevicePath(resolve(file))) return { ok: false, reason: NETWORK_LOGO_REASON }
   const ext = extname(file).toLowerCase()
   if (!HEADER_LOGO.formats.includes(ext)) return { ok: false, reason: `형식이 맞지 않아요(${ext || '확장자 없음'} — svg·png·jpg·webp 만 써요)` }
   // 한 번에 검사하고 읽는다(링크·일반 파일 아님·크기 상한·검사와 열기 사이 교체). 그림 해석도 읽은 바이트로 한다 — 경로를 두 번 열지 않는다.
   let bytes
-  try { bytes = readLocalInputFile(file, { maxBytes: HEADER_LOGO.maxBytes }) } catch (e) { return { ok: false, reason: logoReadReason(e) } }
+  try { bytes = readLocalInputFile(file, { root: inputRoot, maxBytes: HEADER_LOGO.maxBytes }) } catch (e) { return { ok: false, reason: logoReadReason(e) } }
   let width, height, mode
   if (ext === '.svg') {
     const svg = bytes.toString('utf8')
@@ -99,14 +101,15 @@ async function probeLogoFile(file) {
 }
 
 /** 머리글 로고 판정. 짝 파일 `<이름>.dark.<확장자>` 는 img 모드에서만 받는다(같은 검사를 통과해야). 값 모양: { ok, file, ext, width, height, mode, darkFile? } | { ok:false, reason }. */
-export async function headerLogoOf(logoPath, { baseDir } = {}) {
+export async function headerLogoOf(logoPath, { baseDir, inputRoot } = {}) {
   if (!logoPath) return { ok: false, reason: '로고 파일이 없어요' }
   if (isNetworkOrDevicePath(logoPath)) return { ok: false, reason: NETWORK_LOGO_REASON } // 상대 경로로 풀기 전에 원문부터 거른다
-  const base = await probeLogoFile(fileOf(logoPath, baseDir))
+  const root = logoInputRoot(baseDir, inputRoot)
+  const base = await probeLogoFile(fileOf(logoPath, baseDir), root)
   if (!base.ok) return base
   if (base.mode !== 'img') return base
   const dark = base.file.slice(0, -base.ext.length) + '.dark' + base.ext
-  const pair = await probeLogoFile(dark) // 짝 파일이 없거나 링크이면 쓸 수 없는 것 — 짝 없이 base 만 쓴다
+  const pair = await probeLogoFile(dark, root) // 짝 파일이 없거나 링크이면 쓸 수 없는 것 — 짝 없이 base 만 쓴다
   return pair.ok && pair.mode === 'img' ? { ...base, darkFile: dark } : base
 }
 

@@ -7,10 +7,10 @@
 //   statLocalInputFile(p, opts)         열어서 검사만 한다 → { size }.
 //   readLocalInputFile(p, opts)         검사한 뒤 내용을 Buffer 로 돌려준다.
 //     검사 순서: 네트워크·장치 경로 거절 → lstat 링크 거절 → openSync → fstat 이 lstat 과 같은 파일(dev·ino)인지(검사와 열기 사이 교체 방지) → 일반 파일 → 크기 → magic 바이트.
-//     opts: { maxBytes?, magic? } — magic 은 파일 첫 바이트(문자열·Buffer). 예: GLB 는 'glTF'.
+//     opts: { root?, maxBytes?, magic? } — root 가 있으면 그 정규 경로 안의 링크 없는 파일만 받는다. magic 은 파일 첫 바이트(문자열·Buffer). 예: GLB 는 'glTF'.
 //   · 이 모듈은 「이 경로를 읽어도 되는가」만 정한다. 파일 내용의 해석(이미지 디코딩 등)은 부르는 쪽 몫이다.
 import { closeSync, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve, win32 } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep, win32 } from 'node:path'
 
 /** 읽기 크기 기본 상한(바이트). 부르는 쪽이 더 작게 줄 수 있다. */
 export const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
@@ -33,28 +33,32 @@ function lstatOrNull(p) {
 
 const refuse = (msg, reason) => Object.assign(new Error(msg), { reason })
 
+const isInside = (root, target) => {
+  const rel = relative(root, target)
+  return rel !== '' && rel !== '..' && !rel.startsWith('..' + win32.sep) && !rel.startsWith('../') && !isAbsolute(rel)
+}
+
 /** p 와(stopAt 이 있으면) stopAt 아래 상위 폴더에 링크가 있으면 던진다. */
 export function assertNoLinkInPath(p, { stopAt } = {}) {
   if (isNetworkOrDevicePath(p)) throw refuse(`네트워크·장치 경로는 쓰지 않는다: ${p}`, 'networkPath')
-  let cur = resolve(p)
+  const target = resolve(p)
   if (stopAt === undefined || stopAt === null) {
-    const st = lstatOrNull(cur)
+    const st = lstatOrNull(target)
     if (st && isLink(st)) throw refuse(`링크(symlink·junction)는 쓰지 않는다: ${p}`, 'link')
     return
   }
   const stop = resolve(stopAt)
-  const rel = relative(stop, cur)
-  if (rel === '' || rel === '..' || rel.startsWith('..' + win32.sep) || rel.startsWith('../') || isAbsolute(rel)) {
-    if (rel === '') return // p 가 곧 신뢰 뿌리
+  const rel = relative(stop, target)
+  if (rel === '') return // p 가 곧 신뢰 뿌리
+  if (!isInside(stop, target)) {
     throw refuse(`경로가 신뢰 폴더 밖이다: ${p}`, 'outside')
   }
-  for (;;) {
-    if (cur === stop) return
+  // 신뢰 뿌리에서 아래로 검사한다. 잎부터 보면 상위 junction 을 따라가며 lstat 하는 순간 원격 공유에 닿을 수 있다.
+  let cur = stop
+  for (const part of rel.split(sep)) {
+    cur = join(cur, part)
     const st = lstatOrNull(cur)
     if (st && isLink(st)) throw refuse(`링크(symlink·junction)가 낀 경로는 쓰지 않는다: ${cur}`, 'link')
-    const up = dirname(cur)
-    if (up === cur) return
-    cur = up
   }
 }
 
@@ -62,20 +66,31 @@ export function assertNoLinkInPath(p, { stopAt } = {}) {
 export function realInside(root, p) {
   try {
     const r = realpathSync.native(root), t = realpathSync.native(p)
-    const rel = relative(r, t)
-    return rel !== '' && rel !== '..' && !rel.startsWith('..' + win32.sep) && !rel.startsWith('../') && !isAbsolute(rel)
+    return isInside(r, t)
   } catch { return false }
 }
 
 const toBuffer = (m) => (Buffer.isBuffer(m) ? m : Buffer.from(String(m), 'latin1'))
 
+/** root 가 있으면 파일 시스템을 열기 전에 어휘상 포함·상위 링크를 검사하고, 정규 경로 포함을 다시 확인한다. */
+function canonicalInputPath(p, root) {
+  if (typeof root !== 'string' || root === '') throw refuse('신뢰 폴더 경로가 비어 있다', 'emptyRoot')
+  if (isNetworkOrDevicePath(root) || isNetworkOrDevicePath(resolve(root))) throw refuse(`네트워크·장치 경로는 신뢰 폴더가 될 수 없다: ${root}`, 'networkPath')
+  const stop = resolve(root), target = resolve(p)
+  assertNoLinkInPath(target, { stopAt: stop })
+  const canonicalRoot = realpathSync.native(stop), canonicalTarget = realpathSync.native(target)
+  if (!isInside(canonicalRoot, canonicalTarget)) throw refuse(`경로가 신뢰 폴더 밖이다: ${p}`, 'outside')
+  return canonicalTarget
+}
+
 /** 열어서 검사한다 → { fd, size }. 호출한 쪽이 fd 를 닫는다. 실패하면 fd 를 닫고 던진다. */
-function openChecked(p, { maxBytes = DEFAULT_MAX_BYTES, magic } = {}) {
+function openChecked(p, { root, maxBytes = DEFAULT_MAX_BYTES, magic } = {}) {
   if (typeof p !== 'string' || p === '') throw refuse('파일 경로가 비어 있다', 'empty')
   if (isNetworkOrDevicePath(p) || isNetworkOrDevicePath(resolve(p))) throw refuse(`네트워크·장치 경로는 읽지 않는다: ${p}`, 'networkPath')
-  const before = lstatSync(p, { bigint: true })
+  const file = root === undefined ? p : canonicalInputPath(p, root)
+  const before = lstatSync(file, { bigint: true })
   if (isLink(before)) throw refuse(`링크(symlink·junction)는 읽지 않는다: ${p}`, 'link')
-  const fd = openSync(p, 'r')
+  const fd = openSync(file, 'r')
   try {
     const st = fstatSync(fd, { bigint: true })
     if (st.ino !== before.ino || st.dev !== before.dev) throw refuse(`검사한 파일과 연 파일이 다르다(열기 직전에 바뀌었다): ${p}`, 'swapped')

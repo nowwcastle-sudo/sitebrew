@@ -151,7 +151,7 @@ test('T17 generateSite: 로고가 있으면 세 안 어디서나 public/brand �
   const logo = await png('site-logo.png', 240, 80)
   await png('site-logo.dark.png', 240, 80)
   const R = await makeRun(localBrief(), localContent)
-  const r = await gen(R, { logo: { path: logo } })
+  const r = await gen(R, { logo: { path: logo, root: LOGO_DIR } })
   const site = JSON.parse(read(r.siteDir, 'content', 'site.json'))
   assert.deepEqual(site.shell.logo, { src: '/brand/logo.png', width: 240, height: 80, mode: 'img', srcDark: '/brand/logo.dark.png', headerAxis: recipeHeadOf(R.cand).axes?.header ?? 'H1' })
   assert.ok(existsSync(join(r.siteDir, 'public', 'brand', 'logo.png')) && existsSync(join(r.siteDir, 'public', 'brand', 'logo.dark.png')))
@@ -165,7 +165,7 @@ test('T17 generateSite: 로고가 있으면 세 안 어디서나 public/brand �
 test('T17 generateSite: 쓸 수 없는 로고는 글자 로고로 두고 입력 갈래 사유 한 줄을 남긴다', async () => {
   const bad = await png('flat.png', 900, 90)
   const R = await makeRun(localBrief(), localContent)
-  const r = await gen(R, { logo: { path: bad } })
+  const r = await gen(R, { logo: { path: bad, root: LOGO_DIR } })
   assert.equal('logo' in JSON.parse(read(r.siteDir, 'content', 'site.json')).shell, false)
   const line = r.blockers.find((b) => b.startsWith('공개 불가 — 로고 머리글 미적용: '))
   assert.match(line ?? '', /6배/)

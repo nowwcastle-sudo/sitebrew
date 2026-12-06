@@ -12,9 +12,9 @@
 //     · 문구는 콘텐츠에서만 온다. 슬롯 밖 UI 이름표·캡션만 블록 예시(fixture)에서 오고, 예시 표지·예시 사업체 이름·숫자가 남으면 blocker 다(C101).
 //     · pending·묶을 자료가 없는 섹션은 그리지 않는다. 페이지는 빌드되고 blocker 가 남는다.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { copyFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { readLocalInputFile } from '../lib/safe-path.mjs'
 import { BLOCK_REGISTRY, loadArchetypes } from '../scripts/archetypes.mjs'
 import { draftLegalPages, isPendingReview, PLACEHOLDER } from '../legal/drafts.mjs'
 import { inputHash } from './run-dir.mjs'
@@ -34,7 +34,7 @@ import { cutDescription, pickDescriptionSlot } from './page-meta.mjs'
 import { deadLinks as findDeadLinks, deadLinkSummary, readBuiltPages, staticDeadLinks } from './link-check.mjs'
 import { bindContentSection } from './content-sections.mjs'
 import { blankSamples, readSampleTable, remainingKeys, samplePaths } from './sample-band.mjs'
-import { headerLogoOf, recipeColors, recipeHeadOf, writeFavicons, SITE_FILE_ITEMS } from './site-files.mjs'
+import { HEADER_LOGO, headerLogoOf, recipeColors, recipeHeadOf, writeFavicons, SITE_FILE_ITEMS } from './site-files.mjs'
 import { addFallbackFaces, dropKoreanKitImports, recipeWeightsFor, subsetSiteFonts } from './site-fonts.mjs'
 import { failMessage } from './fail-message.mjs'
 import { TEMPLATE, robocopy, addItems, buildCandidateRegistry, ensureRepoRegistry, ensureTemplateCache, makeLocalRegistry, nextBuild, prepareSiteDir, emptySiteDir, dirBytes } from './site-install.mjs'
@@ -1300,7 +1300,8 @@ export async function generateSite(runDir, cand, opts = {}) {
   const ctaSlot = (() => { for (const p of sitemap.pages) for (const s of p.sections) { const i = copyIndex.get(`${p.id}/${s.kind}/primaryCta#0`); if (i !== undefined && usableText(rawContent.slots.copy[i].text) && [...String(rawContent.slots.copy[i].text)].length <= SHELL_ACTION_MAX) return ref(`slots.copy.${i}.text`) } return null })()
   // 머리글 로고(T17, D10): 브리프 로고(opts.logo.path — 세 안 모두) 또는 브랜드 후보 머리의 로고. 쓸 수 없으면 글자 로고로 두고 사유를 남긴다
   const logoPath = opts.logo?.path ?? recipeHeadOf(cand).brand?.logo
-  const logoCheck = logoPath ? await headerLogoOf(logoPath, { baseDir: candDir }) : null
+  const logoRoot = resolve(opts.logo?.root ?? candDir)
+  const logoCheck = logoPath ? await headerLogoOf(logoPath, { baseDir: candDir, inputRoot: logoRoot }) : null
   if (logoCheck && !logoCheck.ok) blockers.push(`${BLOCKER.logo}${logoCheck.reason}`)
   const shellLogo = logoCheck?.ok
     ? { src: `/brand/logo${logoCheck.ext}`, width: logoCheck.width, height: logoCheck.height, mode: logoCheck.mode, ...(logoCheck.darkFile ? { srcDark: `/brand/logo.dark${logoCheck.ext}` } : {}), headerAxis: recipeHeadOf(cand).axes?.header ?? 'H1' }
@@ -1370,8 +1371,8 @@ export async function generateSite(runDir, cand, opts = {}) {
   writeAtomic(join(siteDir, 'content', 'site.json'), JSON.stringify(siteJson, null, 2) + '\n')
   if (logoCheck?.ok) {
     mkdirSync(join(siteDir, 'public', 'brand'), { recursive: true })
-    copyFileSync(logoCheck.file, join(siteDir, 'public', 'brand', `logo${logoCheck.ext}`))
-    if (logoCheck.darkFile) copyFileSync(logoCheck.darkFile, join(siteDir, 'public', 'brand', `logo.dark${logoCheck.ext}`))
+    writeFileSync(join(siteDir, 'public', 'brand', `logo${logoCheck.ext}`), readLocalInputFile(logoCheck.file, { root: logoRoot, maxBytes: HEADER_LOGO.maxBytes }))
+    if (logoCheck.darkFile) writeFileSync(join(siteDir, 'public', 'brand', `logo.dark${logoCheck.ext}`), readLocalInputFile(logoCheck.darkFile, { root: logoRoot, maxBytes: HEADER_LOGO.maxBytes }))
   }
   const mediaFiles = wiredAssets.length ? copyMediaFiles(join(candDir, '05-media'), siteDir, wiredAssets) : []
   // 공유 그림·파비콘 색은 레시피에서(C115) — 기본 테마 쪽 색을 lib/build.json 에 두고 app/opengraph-image.tsx 가 읽는다
@@ -1382,7 +1383,7 @@ export async function generateSite(runDir, cand, opts = {}) {
   // 영어 사이트에서 가입 블록이 나이 동의 칸을 안 그리면 목 인증 포트(lib/ports.ts)도 14세 확인을 요구하지 않는다(요구하면 가입이 늘 거절된다) — 한국어 사이트는 칸을 싣지 않아 그대로(FINAL-WF4 EN11)
   const noAgeGate = locale === 'en' && Object.values(sections).some((x) => /sign-up-consents$/.test(x.block ?? '')) && !Object.values(sections).some((x) => x.props?.copy?.ageOver14 !== undefined)
   writeAtomic(join(siteDir, 'lib', 'build.json'), JSON.stringify({ recipeId, theme: colors.theme, og: colors.og, locale, brand: typeof brandText === 'string' ? brandText : '', ...(noAgeGate ? { requireAgeOver14: false } : {}) }, null, 2) + '\n')
-  const favicons = await writeFavicons(siteDir, head, typeof brandText === 'string' ? brandText : '', { logoPath: logoPath ?? head.brand?.logo, baseDir: candDir })
+  const favicons = await writeFavicons(siteDir, head, typeof brandText === 'string' ? brandText : '', { logoPath: logoPath ?? head.brand?.logo, baseDir: candDir, inputRoot: logoRoot })
   // 공유 그림 로고(C414): 브리프 로고 SVG 를 파비콘이 받아들인 경우에만 싣는다(같은 검증을 통과한 것). 도형 표지(자동)나 로고 없음은 글자 카드 그대로 — 템플릿의 lib/og-mark.json 은 { svg: null }
   if (favicons.markSource === 'brand-logo') writeAtomic(join(siteDir, 'lib', 'og-mark.json'), JSON.stringify({ svg: favicons.svg }, null, 2) + '\n')
   for (const l of leafFiles.values()) writeAtomic(join(siteDir, 'components', 'site', `${l.file}.tsx`), l.render ? l.render({ name: l.name, block: blockItems().get(l.block), recipeId }) : leafSource({ name: l.name, block: l.block, recipeId, h1: !!l.h1 }))

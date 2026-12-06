@@ -56,6 +56,7 @@ export const CONDITION_IDS = Object.keys(CONDITION_PATTERNS)
 export const conditionIdsOf = (text) => CONDITION_IDS.filter((id) => CONDITION_PATTERNS[id].test(String(text ?? '')))
 
 const Fact = z.string()
+const LogoPath = z.string().min(1).refine((p) => !isNetworkOrDevicePath(p), { message: '네트워크·장치 경로는 로고로 쓸 수 없습니다' })
 export const BriefSchema = z
   .object({
     topic: z.string().trim().min(1, { error: '주제 한 줄(topic)을 적어 주세요' }),
@@ -64,7 +65,7 @@ export const BriefSchema = z
     facts: z.record(z.string(), Fact),
     brand: z
       .object({
-        logo: z.string().min(1).optional(),
+        logo: LogoPath.optional(),
         colors: z.array(z.string().min(1)).optional(),
         fonts: z.array(z.string().min(1)).optional(),
       })
@@ -108,7 +109,7 @@ export function loadBrief(path) {
   const r = BriefSchema.safeParse(raw)
   if (!r.success) throw new Error(`브리프 모양이 틀렸다 (${path}): ${r.error.issues.map((i) => `${i.path.join('.') || '(맨 위)'} — ${i.message}`).join('; ')}`)
   // 브랜드 로고 경로는 브리프 파일 기준이다(골든 브리프의 assets/ 처럼) — 이후 단계는 찍어내는 폴더에서 돌아 상대 경로를 못 찾는다.
-  // UNC·장치 경로는 그대로 둔다 — 리눅스의 isAbsolute 는 `\\host\share` 를 상대 경로로 보아 앞에 폴더를 붙이고, 그러면 06 의 네트워크 경로 거르기를 지나친다(SB-9).
+  // UNC·장치 경로는 위 스키마가 resolve·파일 시스템 호출 전에 거절한다(SB-9).
   if (r.data.brand?.logo && !isNetworkOrDevicePath(r.data.brand.logo) && !isAbsolute(r.data.brand.logo)) r.data.brand = { ...r.data.brand, logo: resolve(dirname(resolve(path)), r.data.brand.logo) }
   return r.data
 }
