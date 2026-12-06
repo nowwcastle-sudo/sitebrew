@@ -18,15 +18,14 @@ export class TossResponseError extends Error {
 export class TossCardDeclined extends Error {
   constructor() { super("Toss card declined"); this.name = "TossCardDeclined" }
 }
-// 토스 오류 코드 문서의 자동결제 승인 API 표에서 결제가 생기지 않았음이 확실한 상태·코드 쌍만 확정 실패로 본다.
-// 이미 처리됨·처리 중·일시 오류·카드사 처리 오류·409·429·5xx·알 수 없는 코드·읽을 수 없는 본문은 결과를 모르므로 제외한다.
+// 공식 카드 자동결제 승인 표의 상태·코드 쌍 중 결제 실패가 명확한 것만 확정 처리한다.
+// https://docs.tosspayments.com/reference/error-codes#카드-자동결제-승인
+// 다른 API의 코드, 404, 이미 처리됨·처리 중·일시 오류 등은 조회로 결과를 확인할 때까지 보류한다.
 const DEFINITIVE_CHARGE_FAILURES: Readonly<Partial<Record<number, ReadonlySet<string>>>> = {
-  400: new Set(["INVALID_REQUEST", "INVALID_API_KEY", "INVALID_REJECT_CARD", "BELOW_MINIMUM_AMOUNT", "INVALID_CARD_EXPIRATION", "INVALID_STOPPED_CARD",
-    "EXCEED_MAX_DAILY_PAYMENT_COUNT", "EXCEED_MAX_PAYMENT_AMOUNT", "EXCEED_MAX_MONTHLY_PAYMENT_AMOUNT", "EXCEED_MAX_AMOUNT", "NOT_FOUND_TERMINAL_ID",
-    "INVALID_AUTHORIZE_AUTH", "INVALID_CARD_LOST_OR_STOLEN", "INVALID_CARD_NUMBER", "INVALID_UNREGISTERED_SUBMALL", "NOT_REGISTERED_BUSINESS"]),
+  400: new Set(["INVALID_REQUEST", "INVALID_REJECT_CARD", "BELOW_MINIMUM_AMOUNT", "INVALID_CARD_EXPIRATION",
+    "INVALID_STOPPED_CARD", "INVALID_CARD_LOST_OR_STOLEN", "INVALID_CARD_NUMBER"]),
   401: new Set(["UNAUTHORIZED_KEY"]),
-  403: new Set(["REJECT_CARD_COMPANY", "FORBIDDEN_REQUEST", "INVALID_PASSWORD", "INCORRECT_BASIC_AUTH_FORMAT", "FDS_ERROR", "EXCEED_MAX_AUTH_COUNT", "EXCEED_MAX_ONE_DAY_AMOUNT"]),
-  404: new Set(["NOT_FOUND_PAYMENT", "NOT_FOUND_PAYMENT_SESSION"]),
+  403: new Set(["REJECT_CARD_COMPANY", "INCORRECT_BASIC_AUTH_FORMAT", "EXCEED_MAX_AUTH_COUNT"]),
 }
 export class TossChargeRejected extends Error {
   constructor() { super("Toss charge rejected"); this.name = "TossChargeRejected" }

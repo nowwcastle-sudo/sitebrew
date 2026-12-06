@@ -278,6 +278,8 @@ test("결과를 모르는 승인 응답은 확정 실패로 닫지 않고 재조
     ["processing", () => json({ code: "ALREADY_PROCESSING_REQUEST" }, 400)],
     ["provider", () => json({ code: "PROVIDER_ERROR" }, 400)],
     ["unknown_code", () => json({ code: "SOMETHING_NEW" }, 400)],
+    ["not_found_payment", () => json({ code: "NOT_FOUND_PAYMENT" }, 404)],
+    ["not_found_session", () => json({ code: "NOT_FOUND_PAYMENT_SESSION" }, 404)],
     ["no_body", () => new Response("not json", { status: 400 })],
     ["server", () => json({ code: "INVALID_REQUEST" }, 500)],
     ["network", () => { throw new TypeError("fetch failed") }],
@@ -297,7 +299,7 @@ test("결과를 모르는 승인 응답은 확정 실패로 닫지 않고 재조
 test("초회 승인의 확정 4xx는 실패로 닫고 다시 승인하지 않는다", async () => {
   await make("initial_failed", false)
   let calls = 0
-  const runner = ledger(async () => { calls++; return json({ code: "NOT_FOUND_PAYMENT" }, 404) })
+  const runner = ledger(async () => { calls++; return json({ code: "INVALID_CARD_EXPIRATION" }, 400) })
   assert.equal(await runner.chargeInitial("initial_failed", "user_initial_failed"), "failed")
   assert.equal(await runner.chargeInitial("initial_failed", "user_initial_failed"), "not_claimed")
   assert.equal(calls, 1)
