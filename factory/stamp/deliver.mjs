@@ -207,8 +207,9 @@ export function leftSampleKeys(runDir, candDir, siteJsonText) {
  * @param {string} runDir  찍어내기 실행 폴더
  * @param {string|{ id: string }} cand  고른 안(a·b·c)
  * @param {{ to: string, checkLoop?: boolean, runCheck?: Function, deployPreview?: boolean, deployOptions?: { project?: string, extraArgs?: string[] }, deploy?: Function, readSecret?: Function }} opts
+ * @param {{ composeProduct?: Function }} dependencies 코드로만 넘기는 시험 이음매다. CLI 인자·환경에서는 만들지 않는다.
  */
-export async function deliver(runDir, cand, opts = {}) {
+export async function deliver(runDir, cand, opts = {}, dependencies) {
   const { to, checkLoop = false, runCheck = runCheckLoop, deployPreview = false, deployOptions = {}, deploy = realDeploy, readSecret = realReadSecret, now = () => new Date() } = opts
   if (typeof to !== 'string' || !to.trim()) throw new Error('deliver: to(대상 폴더)가 필요하다')
   const candId = typeof cand === 'string' ? cand : cand?.id
@@ -241,7 +242,7 @@ export async function deliver(runDir, cand, opts = {}) {
 
   // 분기 한 곳: 제품형은 launch-factory 가 폴더를 만들고, 소개형·옛 경로는 사이트를 그대로 복사한다(소개형은 거기에 문의 접수를 더할 수 있다).
   if (plan.branch === 'product') {
-    const p = await deliverProduct({ lfDir: plan.lfDir, srcSite, dest, features: plan.features, table: plan.table, name })
+    const p = await deliverProduct({ lfDir: plan.lfDir, srcSite, dest, features: plan.features, table: plan.table, name }, dependencies)
     out.runCmd = commandLine(p.commands)
     Object.assign(applied, { applied: plan.features.outcomes, unapplied: [] })
     Object.assign(readmeInfo, { commands: p.commands, extra: { ko: productSection(p, copy, 'ko'), en: productSection(p, copy, 'en') }, completion: 'composed', checkNote: copy.productCheck, notices: [] })
