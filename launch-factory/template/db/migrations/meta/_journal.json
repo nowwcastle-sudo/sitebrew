@@ -183,6 +183,13 @@
       "when": 1795705747703,
       "tag": "0025_account_purge_retry",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796101514654,
+      "tag": "0026_toss_charge_failed",
+      "breakpoints": true
     }
   ]
 }
