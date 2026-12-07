@@ -16,11 +16,18 @@ export function npmCliPath(name, { execPath = process.execPath, exists = existsS
   return null
 }
 
-/** npm·npx 를 셸 없이 부르는 [실행 파일, 인자]. npm 설치본을 못 찾으면 POSIX 는 PATH 의 이름 그대로, Windows 는 null(부를 수 없다). */
+/** npm·npx 를 셸 없이 부르는 [실행 파일, 인자]. Node 설치본이 없으면 작업 폴더 밖 PATH 의 절대 경로만 쓴다. */
 export function npmCommand(name, args, opts = {}) {
   const cli = npmCliPath(name, opts)
   if (cli) return [opts.execPath ?? process.execPath, [cli, ...args]]
-  return (opts.platform ?? process.platform) === 'win32' ? null : [name, args]
+  const platform = opts.platform ?? process.platform
+  const bin = resolveTrustedBin(name, { env: opts.env ?? process.env, cwd: opts.cwd ?? process.cwd(), platform, fileExists: opts.fileExists })
+  if (!bin) return null
+  if (/\.(cmd|bat)$/i.test(bin)) {
+    const js = shimEntry(bin, 'npm', name)
+    return js ? [opts.execPath ?? process.execPath, [js, ...args]] : null
+  }
+  return [bin, args]
 }
 
 const inside = (child, parent) => {
@@ -60,12 +67,12 @@ export function resolveTrustedBin(name, { env = process.env, cwd = process.cwd()
  * Windows .cmd·.bat 껍데기(npm 이 전역 설치로 만든 것) → 같은 폴더 node_modules/<패키지> 의 bin js. 못 찾으면 null.
  * 껍데기의 내용은 읽지 않는다(그 글을 믿지 않는다) — 패키지 이름이 명령 이름과 같다고 보고 package.json 의 bin 만 읽는다.
  */
-export function shimEntry(shimPath, pkg) {
+export function shimEntry(shimPath, pkg, binName = pkg) {
   const pj = join(dirname(shimPath), 'node_modules', pkg, 'package.json')
   if (!isFile(pj)) return null
   let bin
   try { bin = JSON.parse(readFileSync(pj, 'utf8')).bin } catch { return null }
-  const rel = typeof bin === 'string' ? bin : bin?.[pkg]
+  const rel = typeof bin === 'string' ? bin : bin?.[binName]
   if (typeof rel !== 'string') return null
   const js = resolve(dirname(pj), rel)
   return inside(js, dirname(pj)) && isFile(js) ? js : null

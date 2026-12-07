@@ -18,8 +18,13 @@ import { failMessage, tailLog } from './fail-message.mjs'
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const TEMPLATE = join(dirname(fileURLToPath(import.meta.url)), 'site-template')
 const SHADCN = shadcnSpec()
-/** npx 를 셸 없이(npm 설치본을 node 로). npm 설치본을 못 찾은 Windows 만 옛 셸 문자열로 — Windows cmd 는 $( )·백틱을 풀지 않고 경로에 " 가 올 수 없다. */
-const npx = (args) => npmCommand('npx', args) ?? `npx ${args.map((a) => `"${a}"`).join(' ')}`
+/** npm·npx 를 셸 없이(npm 설치본을 node 로) 부른다. 안전한 실행 파일을 못 찾으면 셸 문자열로 되돌아가지 않는다. */
+const npm = (name, args) => {
+  const command = npmCommand(name, args)
+  if (!command) throw new Error(`${name} 실행 파일을 안전하게 찾지 못했다 — Node.js와 함께 설치된 npm을 확인한다`)
+  return command
+}
+const npx = (args) => npm('npx', args)
 const CACHE = join(ROOT, '.tmp', 'stamp-template')
 const REG_CACHE = join(ROOT, '.tmp', 'stamp-registry')
 
@@ -29,17 +34,21 @@ const sha = (s) => createHash('sha256').update(s).digest('hex')
 export const shTimeoutMs = (env = process.env) => { const n = Number(env.WF_SH_TIMEOUT_MS); return Number.isFinite(n) && n > 0 ? n : 20 * 60 * 1000 }
 
 /**
- * 셸 명령 한 줄을 돌려 출력은 로그 파일에 쓴다(append 면 이어 쓴다). env 는 이 명령에만 더하는 환경 변수. → 종료 코드
+ * [실행 파일, 인자 배열] 한 개를 셸 없이 돌려 출력은 로그 파일에 쓴다(append 면 이어 쓴다). env 는 이 명령에만 더하는 환경 변수. → 종료 코드
  * 자식 환경에서는 사용자 키 이름(SECRET_ENV_NAMES — secret-env.mjs)을 뺀다: 서드파티 설치 스크립트(npm install·shadcn add)가 키를 읽지 못하게(FINAL-WF S5). 사이트 빌드는 키를 쓰지 않는다.
  * 시간 제한을 넘으면 프로세스 트리째 끝내고 로그에 한 줄 남긴 뒤 종료 코드 124 를 돌려준다.
  */
-export const sh = (cmd, cwd, log, { env, append = false, timeoutMs = shTimeoutMs() } = {}) => new Promise((res) => {
+export const sh = (command, cwd, log, { env, append = false, timeoutMs = shTimeoutMs() } = {}) => new Promise((res, reject) => {
+  if (!Array.isArray(command) || typeof command[0] !== 'string' || !Array.isArray(command[1])) {
+    reject(new TypeError('sh 명령은 [실행 파일, 인자 배열]이어야 한다'))
+    return
+  }
+  const [cmd, args] = command
   const out = createWriteStream(log, append ? { flags: 'a' } : undefined)
-  // POSIX 에서는 셸(/bin/sh)과 그 자식을 한 프로세스 묶음으로 띄운다 — 셸만 죽이면 자식(npm·node)이 출력 파이프를 쥔 채 남아 close 가 오지 않았다(리눅스 CI 실측)
+  // POSIX 에서는 명령과 그 자식을 한 프로세스 묶음으로 띄운다 — 첫 프로세스만 죽이면 자식(npm·node)이 출력 파이프를 쥔 채 남아 close 가 오지 않았다(리눅스 CI 실측)
   const posix = process.platform !== 'win32'
-  // 배열 [실행 파일, 인자] 이면 셸 없이 부른다(보안 수정 B — 폴더 경로가 명령 문자열에 들어가면 POSIX 셸이 $( )·백틱을 푼다)
   const childEnv = { ...envWithoutSecrets(process.env), ...(env ?? {}) }
-  const p = Array.isArray(cmd) ? spawn(cmd[0], cmd[1], { cwd, shell: false, detached: posix, env: childEnv, windowsHide: true }) : spawn(cmd, { cwd, shell: true, detached: posix, env: childEnv })
+  const p = spawn(cmd, args, { cwd, shell: false, detached: posix, env: childEnv, windowsHide: true })
   const killTree = () => {
     if (!posix) return void spawnSync('taskkill', ['/PID', String(p.pid), '/T', '/F'], { stdio: 'ignore' })
     try { process.kill(-p.pid, 'SIGKILL') } catch { p.kill('SIGKILL') }
@@ -100,7 +109,7 @@ export async function ensureTemplateCache({ log = join(ROOT, '.tmp', 'stamp-temp
   const same = existsSync(join(CACHE, 'node_modules')) && existsSync(marker) && readFileSync(marker, 'utf8') === sha(pkg)
   robocopy(TEMPLATE, CACHE, { exclude: ['node_modules'] })
   if (!same) {
-    const code = await sh(hasLock ? 'npm ci --no-audit --no-fund' : 'npm install --no-audit --no-fund', CACHE, log)
+    const code = await sh(npm('npm', [hasLock ? 'ci' : 'install', '--no-audit', '--no-fund']), CACHE, log)
     if (code !== 0) throw new Error(failMessage(hasLock ? '템플릿 npm ci' : '템플릿 npm install', code, log))
     writeFileSync(marker, sha(pkg))
   }
@@ -217,9 +226,9 @@ export async function nextBuild(siteDir, log) {
     const [nx, nxArgs] = nodeBin('next', 'dist', 'bin', 'next')
     code = await sh([nx, [...nxArgs, 'typegen']], siteDir, log)
     if (code === 0) { const [tc, tcArgs] = nodeBin('typescript', 'bin', 'tsc'); code = await sh([tc, [...tcArgs, '--noEmit']], siteDir, log, { append: true }) }
-    if (code === 0) code = await sh('npm run build', siteDir, log, { append: true, env: { WF_BUILD_SKIP_TYPECHECK: '1' } })
+    if (code === 0) code = await sh(npm('npm', ['run', 'build']), siteDir, log, { append: true, env: { WF_BUILD_SKIP_TYPECHECK: '1' } })
     else appendFileSync(log, '\n[타입 검사 실패 — tsc 단계(WF_BUILD_SPLIT_TYPECHECK=1), next build 는 돌리지 않았다]\n')
-  } else code = await sh('npm run build', siteDir, log)
+  } else code = await sh(npm('npm', ['run', 'build']), siteDir, log)
   return { code, seconds: Math.round((Date.now() - t0) / 100) / 10, log, typecheck }
 }
 
