@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { parseRecipe, buildRecipe, knownRegistryItems } from './recipe.mjs'
 import { shadcnSpec } from './lib/pins.mjs'
 import { childEnv } from '../lib/secret-env.mjs'
+import { npmCommand } from '../lib/trusted-bin.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const SHADCN = shadcnSpec()
@@ -52,16 +53,27 @@ export function secondWins(css) {
   }
 }
 
-// 셸 명령 한 줄을 비동기로 돌려 출력은 로그 파일에 쓴다(Windows 의 npx.cmd 때문에 shell).
-export const sh = (cmd, cwd, log) => new Promise((res) => {
+const npm = (name, args) => {
+  const command = npmCommand(name, args)
+  if (!command) throw new Error(`${name} 실행 파일을 안전하게 찾지 못했다 — Node.js와 함께 설치된 npm을 확인한다`)
+  return command
+}
+const npx = (args) => npm('npx', args)
+
+// [실행 파일, 인자 배열]을 셸 없이 비동기로 돌려 출력은 로그 파일에 쓴다.
+export const sh = (command, cwd, log) => new Promise((res, reject) => {
+  if (!Array.isArray(command) || typeof command[0] !== 'string' || !Array.isArray(command[1])) {
+    reject(new TypeError('sh 명령은 [실행 파일, 인자 배열]이어야 한다'))
+    return
+  }
+  const [cmd, args] = command
   const out = createWriteStream(log)
-  const p = spawn(cmd, { cwd, shell: true, env: childEnv() })
+  const p = spawn(cmd, args, { cwd, shell: false, env: childEnv(), windowsHide: true })
   p.stdout.pipe(out); p.stderr.pipe(out)
   p.on('close', (code) => out.end(() => res(code)))
 })
 
 export async function runSwap({ work = join(tmpdir(), `wf-swap-${process.pid}`), keep = false, log = console.error } = {}) {
-  const q = (p) => `"${p}"`
   rmSync(work, { recursive: true, force: true })
   mkdirSync(work, { recursive: true })
   const res = { work, steps: {} }
@@ -73,26 +85,26 @@ export async function runSwap({ work = join(tmpdir(), `wf-swap-${process.pid}`),
     return code
   }
   try {
-    if (await step('build-repo', `npx -y ${SHADCN} build -o ${q(join(work, 'r0'))}`, ROOT)) return res
+    if (await step('build-repo', npx(['-y', SHADCN, 'build', '-o', join(work, 'r0')]), ROOT)) return res
     const fx = join(work, 'fx')
     const { items } = await buildRecipe(parseRecipe(readFileSync(FIXTURE, 'utf8')), { outRoot: fx, knownItems: knownRegistryItems(), ref: `v${JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version}` })
     // 항목의 파일 경로(<id>/ui/…)는 그 항목을 적은 registry.json 기준이다 — 저장소의 r 층과 같은 자리에 둔다.
     const fxReg = join(fx, 'registry', 'factory', 'r')
     writeFileSync(join(fxReg, 'registry.json'), JSON.stringify({ $schema: 'https://ui.shadcn.com/schema/registry.json', name: 'web-factory', homepage: 'https://github.com/nowwcastle-sudo/sitebrew', items }, null, 2))
     res.second = JSON.parse(readFileSync(join(fxReg, 'registry.json'), 'utf8')).items.find((i) => i.type === 'registry:base')?.name
-    if (await step('build-fixture', `npx -y ${SHADCN} build -o ${q(join(fx, 'r'))}`, fxReg)) return res
+    if (await step('build-fixture', npx(['-y', SHADCN, 'build', '-o', join(fx, 'r')]), fxReg)) return res
     res.localreg = localRegistry([join(work, 'r0'), join(fx, 'r')], join(work, 'localreg'))
-    if (await step('init', `npx -y ${SHADCN} init -t next -b base -p nova -n consumer -y --no-monorepo`, work)) return res
+    if (await step('init', npx(['-y', SHADCN, 'init', '-t', 'next', '-b', 'base', '-p', 'nova', '-n', 'consumer', '-y', '--no-monorepo']), work)) return res
     const consumer = join(work, 'consumer')
-    if (await step('add-1', `npx -y ${SHADCN} add ../localreg/${FIRST}.json -y -o`, consumer)) return res
-    if (await step('add-2', `npx -y ${SHADCN} add ../localreg/${res.second}.json -y -o`, consumer)) return res
+    if (await step('add-1', npx(['-y', SHADCN, 'add', `../localreg/${FIRST}.json`, '-y', '-o']), consumer)) return res
+    if (await step('add-2', npx(['-y', SHADCN, 'add', `../localreg/${res.second}.json`, '-y', '-o']), consumer)) return res
     const layout = readFileSync(join(consumer, 'app', 'layout.tsx'), 'utf8')
     res.duplicates = layoutDuplicates(layout)
     res.fontDecls = [...layout.matchAll(/^const\s+(\w+)\s*=\s*(\w+)\(/gm)].map((m) => `${m[1]}=${m[2]}`)
     res.layoutVariables = [...layout.matchAll(/(\w+)\.variable/g)].map((m) => m[1])
     // 두 번째 레시피가 이겼는가(리뷰 M6): 역할 서체 변수와 색이 두 번째 레시피 값이다
     Object.assign(res, secondWins(readFileSync(join(consumer, 'app', 'globals.css'), 'utf8')))
-    await step('build', 'npm run build', consumer)
+    await step('build', npm('npm', ['run', 'build']), consumer)
     return res
   } finally {
     res.ok = ['build-repo', 'build-fixture', 'init', 'add-1', 'add-2', 'build'].every((k) => res.steps[k] === 0) && res.duplicates?.length === 0 && res.fontSans === SECOND.fontSans && res.primary === SECOND.primary
