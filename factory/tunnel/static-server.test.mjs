@@ -1,6 +1,6 @@
 // static-server.mjs 시험 — 진짜 임시 폴더를 127.0.0.1 의 빈 포트로 서빙한다(공개 터널 아님).
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -63,6 +63,25 @@ test('GET·HEAD 만 받는다', async () => {
   const head = await get('/', { method: 'HEAD' })
   assert.equal(head.status, 200)
   assert.equal(await head.text(), '')
+})
+
+test('서버를 켠 뒤 export 루트를 밖 폴더 링크로 바꿔도 그 파일을 열지 않는다', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wf-static-swap-'))
+  const selected = join(dir, 'out'), original = join(dir, 'original'), outside = join(dir, 'outside')
+  mkdirSync(selected); mkdirSync(outside)
+  writeFileSync(join(selected, 'index.html'), '<h1>safe</h1>')
+  writeFileSync(join(outside, 'secret.txt'), 'outside secret')
+  const s = await startStaticServer(selected)
+  try {
+    renameSync(selected, original)
+    symlinkSync(outside, selected, 'junction')
+    const r = await fetch(`http://127.0.0.1:${s.port}/secret.txt`)
+    assert.equal(r.status, 403)
+    assert.doesNotMatch(await r.text(), /outside secret/)
+  } finally {
+    await s.stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('127.0.0.1 에만 바인딩하고, stop 뒤에는 연결이 안 된다', async () => {
