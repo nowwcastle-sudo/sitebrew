@@ -19,7 +19,7 @@ test('S5: sh() 의 자식 환경에는 사용자 키 이름(SECRET_ENV_NAMES·HI
   const set = { PEXELS_API_KEY: 'k-pex', LAW_API_OC: 'k-law', VERCEL_TOKEN: 'k-ver', POSTHOG_PROJECT_KEY: 'k-ph', HIGGSFIELD_DIR: 'D:/x', HIGGSFIELD_SOMETHING: 'h', WF_PLAIN_VAR: 'plain' }
   for (const [k, v] of Object.entries(set)) { saved[k] = process.env[k]; process.env[k] = v }
   try {
-    const code = await sh(`node -e "process.stdout.write(JSON.stringify(process.env))"`, dir, log, { env: { WF_EXTRA: 'extra' } })
+    const code = await sh([process.execPath, ['-e', 'process.stdout.write(JSON.stringify(process.env))']], dir, log, { env: { WF_EXTRA: 'extra' } })
     assert.equal(code, 0)
     const env = JSON.parse(readFileSync(log, 'utf8'))
     for (const k of ['PEXELS_API_KEY', 'LAW_API_OC', 'VERCEL_TOKEN', 'POSTHOG_PROJECT_KEY', 'HIGGSFIELD_DIR', 'HIGGSFIELD_SOMETHING']) assert.equal(env[k], undefined, `${k} 가 자식 환경에 새어 갔다`)
@@ -54,12 +54,12 @@ test('P4: 시간 제한을 넘기면 프로세스를 끝내고 종료 124, 로�
   const dir = tmp()
   const log = join(dir, 'slow.log')
   const t0 = Date.now()
-  const code = await sh(`node -e "setTimeout(() => {}, 60000)"`, dir, log, { timeoutMs: 800 })
+  const code = await sh([process.execPath, ['-e', 'setTimeout(() => {}, 60000)']], dir, log, { timeoutMs: 800 })
   assert.equal(code, 124)
   assert.ok(Date.now() - t0 < 20000, '제한을 넘겨 끝없이 기다리지 않는다')
   assert.match(readFileSync(log, 'utf8'), /시간 제한 1초를 넘겨 중단했다/)
   // 양성 대조: 제한 안에 끝나는 명령은 제 종료 코드
-  assert.equal(await sh(`node -e "process.exit(3)"`, dir, join(dir, 'fast.log'), { timeoutMs: 30000 }), 3)
+  assert.equal(await sh([process.execPath, ['-e', 'process.exit(3)']], dir, join(dir, 'fast.log'), { timeoutMs: 30000 }), 3)
 })
 
 test('P4: 실패 메시지는 한 줄 요약 + 로그 마지막 20줄(빈 줄 제외) — 로그가 없으면 요약만', () => {
@@ -97,7 +97,7 @@ test('P5: 사이트 템플릿 shadcn 은 4.22.1 정확 고정 · 잠금 파일�
   assert.equal(lock.packages['node_modules/shadcn'].version, '4.22.1', '잠금 파일의 shadcn 도 같은 버전')
   assert.equal(lock.packages['node_modules/next'].version, pkg.dependencies.next)
   const install = readFileSync(join(root, 'factory', 'stamp', 'site-install.mjs'), 'utf8')
-  assert.match(install, /hasLock \? 'npm ci --no-audit --no-fund'/)
+  assert.match(install, /npm\('npm', \[hasLock \? 'ci' : 'install', '--no-audit', '--no-fund'\]\)/)
 })
 
 test('P4: 06 시작 안내 두 줄(ko 다음 en)이 stamp.mjs 의 쪽 만들기 단계에 있고, 설치·빌드 실패는 failMessage 로 던진다', () => {

@@ -62,7 +62,7 @@ test('A: 신뢰하지 않는 자식을 띄우는 곳은 모두 환경을 명시�
     ['factory/qa/consumer-install.mjs', /env = childEnv\(\) \} = \{\}\) \{\n  const server = launchNext\(nextBin, \{ cwd: consumer, env, port \}\)/],
     ['factory/media/render-hyperframes.mjs', /spawnSync\(bin, argv, \{ cwd, env: childEnv\(\)/],
     ['factory/stamp/qa.mjs', /cwd: siteDir, env: childEnv\(\)/],
-    ['factory/scripts/recipe-swap.mjs', /spawn\(cmd, \{ cwd, shell: true, env: childEnv\(\) \}\)/],
+    ['factory/scripts/recipe-swap.mjs', /spawn\(cmd, args, \{ cwd, shell: false, env: childEnv\(\)/],
     ['factory/stamp/object-media.mjs', /env: codexEnv\(\)/],
   ]
   for (const [file, re] of sites) assert.match(readFileSync(join(root, file), 'utf8'), re, `${file} 가 자식 환경을 거르지 않는다`)

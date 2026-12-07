@@ -1,11 +1,11 @@
-// 제품형 전달(sitebrew v0.2.0 계획 3 Task 9) — launch-factory 의 composeProduct 로 템플릿 위에 시안을 얹은 제품 폴더를 만든다. 얇은 다리다:
-//   resolveLf 가 찾은 폴더에서 scripts/compose/compose-product.mjs 를 import() 하고, 얹은 출력의 뿌리 메타(제품 이름·OG 언어)를 시안의 것으로 바꾸고,
+// 제품형 전달(sitebrew v0.2.0 계획 3 Task 9) — 저장소에 묶인 launch-factory composeProduct 로 템플릿 위에 시안을 얹은 제품 폴더를 만든다. 얇은 다리다:
+//   resolveLf 가 찾은 폴더는 표·템플릿 데이터 뿌리로만 쓰고, 실행 코드는 이 저장소의 compose-product.mjs 에 고정한다. 얹은 출력의 뿌리 메타(제품 이름·OG 언어)를 시안의 것으로 바꾸고,
 //   README 에 더할 문장(실행 명령 배열·고른 기능·「제품 화면은 지금 영어」)을 만든다. 필요한 것·안내 장 목록은 README 에 싣지 않는다 — 실제로 쓰기로 한 뒤 런북이 보여 준다(계획 5 Task 10);
 //   describeFeatures 의 needs·guides 는 그대로 계산해 돌려준다(런북이 쓴다). 쪽 지우기·링크 고치기·의존 합치기는 launch-factory 가 한다.
 //   문장은 deliver-copy.json — 여기에는 사용자 문장도 파일 이름 목록도 없다. 뿌리 메타(제품 이름·OG 언어)는 launch-factory 의 얹기 단계(rootMeta)가 바꾼다.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { composeProduct as bundledComposeProduct } from '../../launch-factory/scripts/compose/compose-product.mjs'
 import { describeFeatures } from '../intake/features.mjs'
 
 export const LOOP_STEPS_FILE = join('template', 'e2e', 'loop-steps.json')
@@ -42,11 +42,10 @@ function checkTossFiles(dir, isOutput, stage) {
  * 제품 폴더 만들기. dest 는 비었거나 없는 폴더다(deliver 가 이미 확인했다).
  * @returns {{ dir, commands, described, rootMetaSkipped }}
  */
-export async function deliverProduct({ lfDir, srcSite, dest, features, table, name }) {
+export async function deliverProduct({ lfDir, srcSite, dest, features, table, name }, { composeProduct = bundledComposeProduct } = {}) {
   if (features.billingProvider === 'toss-test') checkTossFiles(join(lfDir, 'template'), false, 'capability check failed')
-  const mod = await import(pathToFileURL(join(lfDir, 'scripts', 'compose', 'compose-product.mjs')).href)
   const described = describeFeatures(features, table, { loopSteps: loadLoopSteps(lfDir) })
-  const r = mod.composeProduct({ siteDir: srcSite, features, table, lfDir, to: dest, name, ...(features.billingProvider ? { billingProvider: features.billingProvider } : {}) })
+  const r = composeProduct({ siteDir: srcSite, features, table, lfDir, to: dest, name, ...(features.billingProvider ? { billingProvider: features.billingProvider } : {}) })
   if (features.billingProvider === 'toss-test') {
     if (typeof r?.dir !== 'string' || resolve(r.dir) !== resolve(dest)) throw new Error('toss-test output check failed: output folder does not match')
     checkTossFiles(dest, true, 'output check failed')
