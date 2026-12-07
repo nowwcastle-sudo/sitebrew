@@ -41,7 +41,7 @@ test("실제 Next fake Cron 경로는 인증하고 빈 배치를 실행한다", 
     assert.equal((await get(`${origin}/api/cron/toss-test`, "Bearer wrong")).status, 401)
     const valid = await get(`${origin}/api/cron/toss-test`, "Bearer fake-cron-secret")
     assert.equal(valid.status, 200)
-    assert.deepEqual(JSON.parse(valid.body), { examined: 0, paid: 0, declined: 0, unresolved: 0 })
+    assert.deepEqual(JSON.parse(valid.body), { examined: 0, paid: 0, declined: 0, failed: 0, unresolved: 0 })
   } finally {
     if (child && child.exitCode === null) {
       if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true }); else child.kill("SIGTERM")

@@ -180,3 +180,20 @@ test("0024에서 0025로 올려도 탈퇴 유예와 토스 계약·거래 원장
     assert.equal((await pg.query("SELECT status FROM toss_ledger_subscriptions WHERE id='upgrade_sub'")).rows[0].status,"canceled")
   } finally { await pg.close() }
 })
+
+test("초회 확정 4xx로 닫힌 주문은 탈퇴 파기를 보류하지 않는다", async () => {
+  let deletes = 0
+  const transport = async (url, init) => {
+    if (init.method === "DELETE") { deletes++; return new Response(null, { status: 200 }) }
+    const body = JSON.parse(init.body)
+    if (String(url).endsWith("/authorizations/issue")) return Response.json({ mId: "fake-mid", customerKey: body.customerKey, billingKey: "fake_billing_key", card: {} })
+    return Response.json({ code: "INVALID_CARD_EXPIRATION" }, { status: 400 })
+  }
+  const { ledger, sub } = await make("account_failed", transport)
+  assert.equal(await ledger.chargeInitial(sub, "account_failed"), "failed")
+  assert.equal((await deletion("account_failed")).ok, true)
+  const report = await purge(ledger)
+  assert.equal(report.purged, 1); assert.deepEqual(report.failures, [])
+  assert.equal(deletes, 1)
+  assert.equal((await d.select().from(user).where(eq(user.id, "account_failed"))).length, 0)
+})
