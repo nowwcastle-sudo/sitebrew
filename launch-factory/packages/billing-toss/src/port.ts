@@ -3,7 +3,7 @@ import type { ActionResult, BillingPort, Plan, Subscription } from "@launch-fact
 import { messages } from "@launch-factory/i18n"
 import { lockBillingUser, type LedgerDatabase, type SqlConnection, type createTestTossLedger } from "./ledger.ts"
 
-type HoldReason = "legacy_paid" | "overdue" | "credential_unavailable"
+type HoldReason = "legacy_paid" | "overdue" | "credential_unavailable" | "charge_failed"
 type TestDetail = { phase: "none" | "registering" | "registered_unpaid" | "payment_pending" | "cancel_pending" | "active" | "canceled" | "expired"; registered: boolean; paymentPending: boolean; cancelPending: boolean; scheduleHoldReason: HoldReason | null; paymentDeclined: boolean; retryAt: string | null; retryLimitReached: boolean; canChargeInitial: boolean; canCancelPeriod: boolean; amount?: number; subscription: Subscription }
 type Row = { id: string; plan_id: string; amount: number; status: string; cancel_at: Date | string | null; period_end: Date | string | null; current: boolean; paid: boolean; pending: boolean; canceled_due: boolean; schedule_hold_reason: HoldReason | null; retry_count: number; retry_at: Date | string | null; retry_ready: boolean }
 const copy = messages("ko").tossTest
