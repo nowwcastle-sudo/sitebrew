@@ -224,7 +224,7 @@ test("초회 확정 4xx는 실패로 닫혀 해지와 재등록이 막히지 않
   assert.equal(detail.phase, "registered_unpaid")
   assert.equal(detail.scheduleHoldReason, "charge_failed")
   assert.equal(detail.canChargeInitial, false)
-  assert.match(describeTossTestState(detail).holdMessage, /다시 등록/)
+  assert.match(describeTossTestState(detail).holdMessage, /카드 상태와 결제 설정을 운영자에게 확인/)
   assert.equal(await ledger.chargeInitial(sub, "port_failed"), "not_claimed")
   assert.equal((await port.cancel({ when: "now", confirmed: true })).data.status, "canceled")
   assert.equal((await adapter.query("SELECT status FROM toss_ledger_subscriptions WHERE id=$1", [sub])).rows[0].status, "canceled")
