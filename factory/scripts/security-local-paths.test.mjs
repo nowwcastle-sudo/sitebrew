@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
-import { assertNoLinkInPath, isNetworkOrDevicePath, readLocalInputFile, realInside, statLocalInputFile } from '../lib/safe-path.mjs'
+import { assertNoLinkInPath, isNetworkOrDevicePath, isSafeRelativePath, readLocalInputFile, realInside, statLocalInputFile } from '../lib/safe-path.mjs'
 import { mediaPlan, fetchMedia } from '../stamp/media.mjs'
 import { copyMediaFiles } from '../stamp/site-media.mjs'
 import { headerLogoOf, markSvg } from '../stamp/site-files.mjs'
@@ -45,12 +45,22 @@ test('isNetworkOrDevicePath: UNC·장치 경로는 참, 드라이브 문자·POS
     assert.equal(isNetworkOrDevicePath(p), false, String(p))
 })
 
+test('isSafeRelativePath: 드라이브 상대 경로와 빈 조각을 거절하고 중첩 파일 이름을 받는다', () => {
+  for (const path of [null, '', 'logo\0.svg', '/foo.svg', 'C:\\foo.svg', 'C:foo.svg', 'a//foo.svg', 'a/./foo.svg', 'a\\..\\foo.svg']) {
+    assert.equal(isSafeRelativePath(path), false, String(path))
+  }
+  for (const path of ['logo.svg', 'assets/brand/logo.svg', 'assets\\brand\\logo.svg']) {
+    assert.equal(isSafeRelativePath(path), true, path)
+  }
+})
+
 test('assertNoLinkInPath·realInside·readLocalInputFile: 링크는 거절하고 일반 파일은 읽는다', () => {
   const root = dirOf('sp'), outside = dirOf('sp-out')
   writeFileSync(join(outside, 'a.bin'), GLB(10))
   junction(outside, join(root, 'link'))
   mkdirSync(join(root, 'real'))
   writeFileSync(join(root, 'real', 'a.bin'), GLB(10))
+  assert.throws(() => assertNoLinkInPath(join(root, 'link')), { reason: 'link' })
   assert.throws(() => assertNoLinkInPath(join(root, 'link', 'a.bin'), { stopAt: root }), /링크/)
   assert.doesNotThrow(() => assertNoLinkInPath(join(root, 'real', 'a.bin'), { stopAt: root }))
   assert.doesNotThrow(() => assertNoLinkInPath(join(root, 'nothing', 'yet'), { stopAt: root }), '없는 경로는 링크가 아니다')
@@ -58,9 +68,12 @@ test('assertNoLinkInPath·realInside·readLocalInputFile: 링크는 거절하고
   assert.equal(realInside(root, join(root, 'real', 'a.bin')), true)
   assert.equal(realInside(root, join(root, 'link', 'a.bin')), false)
   assert.throws(() => readLocalInputFile(join(root, 'link')), /링크/)
+  assert.throws(() => readLocalInputFile(join(root, 'link', 'a.bin'), { root }), (e) => e.reason === 'link', '신뢰 폴더 아래 상위 junction 은 따라가지 않는다')
+  assert.throws(() => readLocalInputFile(join(outside, 'a.bin'), { root }), (e) => e.reason === 'outside', '신뢰 폴더 밖 절대 경로는 열지 않는다')
   assert.throws(() => readLocalInputFile('\\\\h\\s\\f.glb'), /네트워크/)
   assert.throws(() => readLocalInputFile(join(root, 'real', 'a.bin'), { magic: 'PNG!' }), /형식/)
   assert.throws(() => readLocalInputFile(join(root, 'real', 'a.bin'), { maxBytes: 5 }), /너무 크다/)
+  assert.deepEqual(readLocalInputFile(join(root, 'real', 'a.bin'), { root, magic: 'glTF' }), GLB(10))
   assert.deepEqual(readLocalInputFile(join(root, 'real', 'a.bin'), { magic: 'glTF' }), GLB(10))
   assert.equal(statLocalInputFile(join(root, 'real', 'a.bin')).size, GLB(10).length)
 })
@@ -76,6 +89,71 @@ test('safe-path 경계: UNC·빈 경로·폴더·없는 경로를 이유와 함�
   assert.equal(realInside(root, join(root, 'no-such')), false, '없는 경로는 안이 아니다')
   assert.equal(realInside(root, root), false, '뿌리 자신은 안이 아니다')
   assert.deepEqual(readLocalInputFile(join(root, 'a.bin'), { magic: Buffer.from('glTF') }), GLB(4))
+})
+
+test('safe-path 드라이브 경계: 다른 Windows 드라이브 경로는 모든 운영체제에서 거절한다', () => {
+  assert.throws(() => readLocalInputFile('Y:\\share\\logo.svg', { root: 'C:\\brief' }), (e) => e.reason === 'outside')
+})
+
+test('safe-path 뿌리 입력: 빈 값·네트워크·장치·상위 경로를 거절한다', () => {
+  const root = dirOf('sp-root')
+  const logo = join(root, 'logo.svg')
+  writeFileSync(logo, 'logo')
+  for (const invalid of [null, '', 42]) {
+    assert.throws(() => readLocalInputFile(logo, { root: invalid }), { reason: 'emptyRoot' })
+  }
+  for (const invalid of ['//invalid.example/share', '\\\\.\\pipe\\root']) {
+    assert.throws(() => readLocalInputFile(logo, { root: invalid }), { reason: 'networkPath' })
+  }
+  assert.throws(() => readLocalInputFile(dirname(root), { root }), { reason: 'outside' })
+  assert.throws(() => readLocalInputFile(root, { root }), { reason: 'outside' })
+  assert.throws(() => readLocalInputFile(join(logo, 'missing'), { root }), (e) => ['ENOENT', 'ENOTDIR'].includes(e.code))
+  assert.throws(() => readLocalInputFile(null, { root }), { reason: 'empty' })
+  assert.doesNotThrow(() => assertNoLinkInPath(logo, { stopAt: null }))
+})
+
+test('safe-path 뿌리 입력: 정규 경로가 선행 검사 뒤 뿌리 밖으로 바뀌면 열지 않는다', (t) => {
+  const root = dirOf('sp-canonical'), outside = dirOf('sp-canonical-out')
+  const logo = join(root, 'logo.svg'), other = join(outside, 'logo.svg')
+  writeFileSync(logo, 'local')
+  writeFileSync(other, 'outside')
+  const native = fs.realpathSync.native
+  t.mock.method(fs.realpathSync, 'native', (path) => native(path === logo ? other : path))
+  assert.throws(() => readLocalInputFile(logo, { root }), { reason: 'outside' })
+})
+
+test('safe-path 뿌리 입력: 경로 부재와 접근 거부를 구분한다', (t) => {
+  const root = dirOf('sp-stat'), logo = join(root, 'logo.svg')
+  const lstat = fs.lstatSync
+  let code = 'ENOTDIR'
+  t.mock.method(fs, 'lstatSync', (path, ...args) => {
+    if (path === logo) throw Object.assign(new Error(code), { code })
+    return lstat(path, ...args)
+  })
+  syncBuiltinESMExports()
+  try {
+    assert.doesNotThrow(() => assertNoLinkInPath(logo, { stopAt: root }))
+    code = 'EACCES'
+    assert.throws(() => readLocalInputFile(logo, { root }), { code })
+  } finally {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+  }
+})
+
+test('safe-path 뿌리 입력: 검사 때와 다른 파일이 열리면 읽기를 거절한다', (t) => {
+  const root = dirOf('sp-open'), logo = join(root, 'logo.svg'), other = join(root, 'other.svg')
+  writeFileSync(logo, 'local')
+  writeFileSync(other, 'other')
+  const open = fs.openSync
+  t.mock.method(fs, 'openSync', (path, ...args) => open(path === fs.realpathSync.native(logo) ? other : path, ...args))
+  syncBuiltinESMExports()
+  try {
+    assert.throws(() => readLocalInputFile(logo, { root }), { reason: 'swapped' })
+  } finally {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+  }
 })
 
 // ── WF-3: 미디어 모델 경로 ───────────────────────────────────────────────────────────────────────
@@ -208,12 +286,11 @@ test('SB-9 재현: UNC·장치 로고 경로는 파일 시스템을 부르지 �
 test('SB-9 정상 선례: 로컬 SVG 로고는 brand-logo, 링크로 가리킨 로고는 도형 표지', () => {
   const dir = dirOf('logo'), real = join(dir, 'real'); mkdirSync(real)
   writeFileSync(join(real, 'logo.svg'), LOGO_SVG)
-  assert.equal(markSvg('상호', { logoPath: join(real, 'logo.svg') }).source, 'brand-logo')
+  assert.equal(markSvg('상호', { logoPath: join(real, 'logo.svg'), inputRoot: dir }).source, 'brand-logo')
   assert.equal(markSvg('상호', { logoPath: 'logo.svg', baseDir: real }).source, 'brand-logo')
   junction(real, join(dir, 'via'))
-  // 링크 폴더 안의 일반 파일은 부모가 링크라도 허용한다(마지막 요소만 본다) — 로고 파일 자체가 링크일 때만 거절한다
-  assert.equal(markSvg('상호', { logoPath: join(dir, 'via', 'logo.svg') }).source, 'brand-logo')
-  assert.equal(markSvg('상호', { logoPath: join(real, 'nope.svg') }).source, 'shape')
+  assert.equal(markSvg('상호', { logoPath: join(dir, 'via', 'logo.svg'), inputRoot: dir }).source, 'shape', '상위 junction 을 따라 로고를 읽지 않는다')
+  assert.equal(markSvg('상호', { logoPath: join(real, 'nope.svg'), inputRoot: dir }).source, 'shape')
 })
 
 test('SB-9 재현(v0.2.6 headerLogoOf): UNC·장치 로고 경로는 파일 시스템을 부르지 않고 이유와 함께 거절한다', async (t) => {
@@ -240,17 +317,23 @@ test('SB-9 재현(v0.2.6 headerLogoOf): UNC·장치 로고 경로는 파일 시�
 test('SB-9 정상 선례(headerLogoOf): 로컬 SVG·PNG 와 짝 .dark 파일은 그대로 쓰고, 없는 파일·큰 파일은 이유를 단다', async () => {
   const dir = dirOf('hlogo')
   writeFileSync(join(dir, 'cc.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><path fill="currentColor" d="M0 0h8v8H0z"/></svg>')
-  const svg = await headerLogoOf(join(dir, 'cc.svg'))
+  const svg = await headerLogoOf(join(dir, 'cc.svg'), { inputRoot: dir })
   assert.deepEqual(svg, { ok: true, file: join(dir, 'cc.svg'), ext: '.svg', width: 120, height: 40, mode: 'mask' })
   assert.equal((await headerLogoOf('cc.svg', { baseDir: dir })).ok, true)
   const png = (f, w, h) => sharp({ create: { width: w, height: h, channels: 3, background: '#336699' } }).png().toFile(join(dir, f))
   await png('a.png', 300, 100); await png('a.dark.png', 300, 100)
-  const pair = await headerLogoOf(join(dir, 'a.png'))
+  const pair = await headerLogoOf(join(dir, 'a.png'), { inputRoot: dir })
   assert.equal(pair.ok, true)
   assert.equal(pair.darkFile, join(dir, 'a.dark.png'))
-  assert.equal((await headerLogoOf(join(dir, 'nope.png'))).reason, '파일을 찾지 못했어요')
+  assert.equal((await headerLogoOf(join(dir, 'nope.png'), { inputRoot: dir })).reason, '파일을 찾지 못했어요')
   writeFileSync(join(dir, 'huge.svg'), '<svg viewBox="0 0 1 1">' + ' '.repeat(1024 * 1024 + 1) + '</svg>')
-  assert.equal((await headerLogoOf(join(dir, 'huge.svg'))).reason, '파일이 1MB 를 넘어요')
+  assert.equal((await headerLogoOf(join(dir, 'huge.svg'), { inputRoot: dir })).reason, '파일이 1MB 를 넘어요')
+
+  const outside = dirOf('hlogo-outside')
+  writeFileSync(join(outside, 'outside.svg'), LOGO_SVG)
+  assert.match((await headerLogoOf(join(outside, 'outside.svg'), { inputRoot: dir })).reason, /같은 폴더/)
+  junction(outside, join(dir, 'via'))
+  assert.match((await headerLogoOf(join(dir, 'via', 'outside.svg'), { inputRoot: dir })).reason, /링크/)
 })
 
 // ── SB-12: 공개 미리보기 정적 서버───────────────────────────────────────────────────────────────

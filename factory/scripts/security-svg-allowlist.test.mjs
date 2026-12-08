@@ -83,7 +83,7 @@ for (const [name, svg, oldCaught] of ATTACKS) {
     assert.equal(r.ok, false, '허용 목록 검사가 거절한다')
     assert.ok(r.reason, '거절 이유가 있다')
     assert.throws(() => kit.faviconSet(svg, COLORS), (e) => HANGUL.test(e.message), 'faviconSet 이 한국어 메시지로 던진다')
-    const [mark, warned] = quiet(() => markSvg('상호', { logoPath: logoFile(svg) }))
+    const [mark, warned] = quiet(() => markSvg('상호', { logoPath: logoFile(svg), inputRoot: TMP }))
     assert.equal(mark.source, 'shape', '도형 표지로 대체')
     assert.ok(!/animate|<set|<a[\s>]|<use|foreignObject|<style|javascript|onload|onclick/i.test(mark.svg), '결과 SVG 에 활성 마크업이 없다')
     assert.equal(warned.length, 1, '한 줄 알림')
@@ -145,8 +145,8 @@ function digests() {
   for (const name of SHAPE_NAMES) shapes[name] = sha(markSvg(name).svg)
   return {
     shapes,
-    markCircle: sha(markSvg('x', { logoPath: logoFile(CIRCLE) }).svg),
-    markRich: sha(markSvg('x', { logoPath: logoFile(RICH) }).svg),
+    markCircle: sha(markSvg('x', { logoPath: logoFile(CIRCLE), inputRoot: TMP }).svg),
+    markRich: sha(markSvg('x', { logoPath: logoFile(RICH), inputRoot: TMP }).svg),
     kitCircle: sha(JSON.stringify(kit.faviconSet(CIRCLE, COLORS))),
     kitRich: sha(JSON.stringify(kit.faviconSet(RICH, COLORS))),
   }
@@ -168,7 +168,7 @@ test('정상 선례: 내장 도형 표지 셋이 모두 나오고 faviconSet 이
 test('정상 선례: currentColor 로고 둘(단순 원·그러데이션·클립·마스크·제목 든 로고)은 로고로 쓰이고 출력이 수정 전과 글자 단위로 같다', () => {
   for (const [svg, mark, kitKey] of [[CIRCLE, 'markCircle', 'kitCircle'], [RICH, 'markRich', 'kitRich']]) {
     assert.equal(inspectMarkSvg(svg).ok, true)
-    const [m, warned] = quiet(() => markSvg('x', { logoPath: logoFile(svg) }))
+    const [m, warned] = quiet(() => markSvg('x', { logoPath: logoFile(svg), inputRoot: TMP }))
     assert.equal(m.source, 'brand-logo')
     assert.equal(m.svg, svg, '입력 글자를 그대로 돌려준다')
     assert.equal(warned.length, 0, '알림 없음')
@@ -181,7 +181,7 @@ test('정상 선례: 수정 전에도 도형 표지로 가던 로고(currentColo
   const noColor = `<svg ${NS} viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#000"/></svg>`
   const noBox = `<svg ${NS}><circle cx="5" cy="5" r="4" fill="currentColor"/></svg>`
   for (const svg of [noColor, noBox]) {
-    const [m] = quiet(() => markSvg('x', { logoPath: logoFile(svg) }))
+    const [m] = quiet(() => markSvg('x', { logoPath: logoFile(svg), inputRoot: TMP }))
     assert.equal(m.source, 'shape')
   }
   assert.throws(() => kit.faviconSet(noColor, COLORS), /currentColor/)
@@ -190,7 +190,7 @@ test('정상 선례: 수정 전에도 도형 표지로 가던 로고(currentColo
 
 test('선택: 정상 로고에 쓰이던 <use href="#…"> 는 허용 목록 밖이라 도형 표지가 된다(계획 F 의 알려진 비용)', () => {
   const svg = wrapSvg(`<defs><path id="p" d="M0 0h10v10z"/></defs><use href="#p" fill="currentColor"/>`)
-  const [m, warned] = quiet(() => markSvg('x', { logoPath: logoFile(svg) }))
+  const [m, warned] = quiet(() => markSvg('x', { logoPath: logoFile(svg), inputRoot: TMP }))
   assert.equal(m.source, 'shape')
   assert.match(warned[0], /<use>/)
 })
