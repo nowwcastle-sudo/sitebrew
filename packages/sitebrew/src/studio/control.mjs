@@ -1,4 +1,18 @@
 import { escapeHtml, scriptJson } from './shell.mjs'
+import { resolveDesignTokens, resolveLayoutSkeleton } from '../core/tokens.mjs'
+
+const paletteKeys = ['surface', 'card', 'primary', 'ink']
+const axisKeys = ['header', 'surface', 'button', 'radius']
+
+export function describeCandidateDesign(view) {
+  const tokens = resolveDesignTokens(view)
+  const palette = (mode) => Object.fromEntries(paletteKeys.map((key) => [key, tokens[mode][key]]))
+  return {
+    recipeName: tokens.recipeName, layoutSkeleton: resolveLayoutSkeleton(view, tokens), mode: tokens.mode,
+    axes: Object.fromEntries(axisKeys.map((key) => [key, tokens.axes[key]])),
+    light: palette('light'), dark: palette('dark'), fonts: { display: tokens.fonts.display, body: tokens.fonts.body },
+  }
+}
 
 function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
   const get = (id) => document.getElementById(id)
@@ -67,11 +81,24 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
     truth.dataset.passed = String(state.truthGate.ok)
     truth.title = state.truthGate.blockers.map(({ code }) => code).join('\n')
     get('undo').disabled = state.revision < 2
-    document.querySelectorAll('[data-candidate]').forEach((button) =>
-      button.setAttribute('aria-pressed', String(button.dataset.candidate === candidate())))
+    document.querySelectorAll('[data-candidate]').forEach((button) => {
+      const id = button.dataset.candidate
+      const design = state.designs[id]
+      button.setAttribute('aria-pressed', String(id === candidate()))
+      button.querySelector('[data-recipe-name]').textContent = design.recipeName
+      button.querySelector('[data-layout-name]').textContent = design.layoutSkeleton
+      for (const dot of button.querySelectorAll('[data-swatch]')) {
+        dot.style.setProperty('--swatch', design[design.mode === 'dark' ? 'dark' : 'light'][dot.dataset.swatch])
+        dot.style.setProperty('--swatch-dark', design[design.mode === 'system' ? 'dark' : design.mode][dot.dataset.swatch])
+      }
+      for (const pill of button.querySelectorAll('[data-axis]')) pill.textContent = design.axes[pill.dataset.axis]
+    })
     for (const key of ['primary', 'secondary']) dial.elements[key].value = brand.colors[key] ?? ''
-    for (const key of ['display', 'body']) dial.elements[key].value = brand.fonts[key]
-    for (const key of ['radius', 'density', 'mode']) dial.elements[key].value = brand[key]
+    for (const key of ['display', 'body']) {
+      dial.elements[key].value = brand.fonts[key] ?? ''
+      dial.elements[key].placeholder = state.designs[candidate()].fonts[key]
+    }
+    for (const key of ['radius', 'density', 'mode']) dial.elements[key].value = brand[key] ?? ''
     updateSections()
     loadFrame()
     if (pin?.baseRevision !== state.revision) {
@@ -140,7 +167,7 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
   document.querySelectorAll('[data-candidate]').forEach((button) => button.addEventListener('click',
     () => mutate('pick', 'POST', { candidateId: button.dataset.candidate })))
   document.querySelectorAll('[data-width]').forEach((button) => button.addEventListener('click', () => {
-    frame.style.width = button.dataset.width + 'px'
+    frame.style.width = button.dataset.width === '1440' ? 'min(100%, 1440px)' : button.dataset.width + 'px'
     document.querySelectorAll('[data-width]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)))
   }))
   get('undo').addEventListener('click', () => mutate('undo', 'POST'))
@@ -181,7 +208,7 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
       if (Object.keys(changes).length) brand[group] = changes
     }
     for (const key of ['radius', 'density', 'mode']) {
-      if (values.get(key) !== view.brand[key]) brand[key] = values.get(key)
+      if (values.get(key) && values.get(key) !== view.brand[key]) brand[key] = values.get(key)
     }
     const section = view.sections[sectionSelect.value]
     const props = section ? Object.fromEntries(['headline', 'subheadline', 'ctaLabel']
@@ -213,7 +240,20 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
 }
 
 const choice = (key, label, options) => `<label>${label}<select name="${key}">
-${options.map((value) => `<option value="${value}">${value}</option>`).join('')}</select></label>`
+${options.map((value) => `<option value="${value}"${value ? '' : ' disabled'}>${value || 'Recipe default'}</option>`).join('')}</select></label>`
+
+function candidateCard(id, design, selected) {
+  const label = 'Candidate ' + id.toUpperCase()
+  const colors = design[design.mode === 'dark' ? 'dark' : 'light']
+  const dark = design[design.mode === 'system' ? 'dark' : design.mode]
+  return `<button class="candidate-card" data-candidate="${id}" aria-pressed="${selected}" aria-label="${label}" aria-describedby="candidate-${id}-design">
+    <span class="candidate-title"><span>${label}</span><span class="layout-badge" data-layout-name>${escapeHtml(design.layoutSkeleton)}</span></span>
+    <strong id="candidate-${id}-design" data-recipe-name>${escapeHtml(design.recipeName)}</strong>
+    <span class="palette" aria-hidden="true">${paletteKeys.map((key) =>
+      `<span data-swatch="${key}" title="${key}" style="--swatch:${escapeHtml(colors[key])};--swatch-dark:${escapeHtml(dark[key])}"></span>`).join('')}</span>
+    <span class="axis-pills">${axisKeys.map((key) => `<span data-axis="${key}" title="${key}">${escapeHtml(design.axes[key])}</span>`).join('')}</span>
+  </button>`
+}
 
 export function renderControlHtml(config) {
   return `<!doctype html>
@@ -226,7 +266,18 @@ button,select,input,textarea{border:1px solid #c7d0dd;border-radius:6px;backgrou
 button[aria-pressed=true],button[type=submit]{background:#173e78;color:#fff;border-color:#173e78}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,iframe:focus-visible{outline:2px solid #1d64c8;outline-offset:2px}
 .toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:12px 18px;background:#fff;border-bottom:1px solid #cbd5e1}
-.brand{font-size:16px;margin:0;margin-right:12px}.group{display:flex;gap:4px}.status{margin-left:auto;display:flex;gap:10px;align-items:center}
+.brand{font-size:19px;letter-spacing:-.03em;margin:0;margin-right:12px}.group{display:flex;flex-wrap:wrap;gap:4px}.status{margin-left:auto;display:flex;gap:10px;align-items:center}
+.viewport{padding:3px;border-radius:9px;background:#e9edf3}.viewport button{border:0;background:transparent}
+.viewport button[aria-pressed=true]{background:#173e78;color:white}
+.candidates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px;background:#f4f6fa;border-bottom:1px solid #cbd5e1}
+.candidate-card{display:grid;gap:7px;min-width:0;text-align:start;border-radius:9px;overflow-wrap:anywhere}
+.candidate-card[aria-pressed=true]{background:#eff5ff;color:#14294c;border-color:#3567aa;box-shadow:inset 0 0 0 1px #3567aa}
+.candidate-title{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between;align-items:center;font-size:12px}
+.candidate-card strong{font-size:17px;line-height:1.2}
+.layout-badge,.axis-pills span{border-radius:4px;background:#e3eaf4;color:#263f63;padding:2px 5px;font-size:11px}
+.palette,.axis-pills{display:flex;gap:5px;flex-wrap:wrap}.palette{min-height:16px}
+.palette span{width:15px;height:15px;border-radius:50%;background:var(--swatch);border:1px solid #15213a66}
+@media(prefers-color-scheme:dark){.palette span{background:var(--swatch-dark)}}
 #truth{padding:4px 8px;border-radius:5px;background:#fff0d0;color:#6d3d00}#truth[data-passed=true]{background:#e5f3eb;color:#205436}
 .layout{display:grid;grid-template-columns:minmax(16rem,19rem) minmax(0,1fr);min-height:calc(100dvh - 70px)}
 aside{padding:18px;background:#fafbfe;border-right:1px solid #cbd5e1}h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:0}
@@ -236,28 +287,29 @@ input,select,textarea{width:100%;min-width:0}textarea{resize:vertical}fieldset{m
 .pins p{margin:0}.pins ul{padding-left:20px;overflow-wrap:anywhere}.pins li small{display:block}.pins textarea{min-height:66px}
 .stage{padding:14px;min-width:0;overflow:auto}.stage-bar{display:flex;align-items:center;gap:12px;min-height:48px;margin:0 0 10px}
 .stage-bar label{display:flex;align-items:center;gap:8px}.stage-bar select{min-width:9rem}.stage-bar p{margin:0;color:#92242b}
-.frame-wrap{overflow:auto}iframe{display:block;width:1440px;height:calc(100dvh - 140px);min-height:360px;
-margin:0 auto;background:#fff;border:0;border-radius:8px}
+.frame-wrap{overflow:auto}iframe{display:block;width:min(100%,1440px);height:calc(100dvh - 140px);min-height:360px;
+margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-radius:8px}
 @media(max-width:760px){.layout{display:flex;flex-direction:column}.stage{order:-1}.status{margin-left:0}iframe{height:60dvh}}
+@media(max-width:420px){.candidates{padding-inline:8px;gap:5px}.candidate-card{padding-inline:7px}.candidate-card strong{font-size:14px}}
 </style></head>
 <body>
 <header class="toolbar">
   <h1 class="brand">Sitebrew Studio</h1>
-  <div class="group" role="group" aria-label="Candidate">
-    <button data-candidate="a" aria-pressed="true">Candidate A</button><button data-candidate="b" aria-label="Candidate B" aria-pressed="false">B</button><button data-candidate="c" aria-label="Candidate C" aria-pressed="false">C</button>
-  </div>
-  <div class="group" role="group" aria-label="Viewport width">
-    <button data-width="1440" aria-pressed="true">1440</button><button data-width="768" aria-pressed="false">768</button><button data-width="375" aria-pressed="false">375</button>
+  <div class="group viewport" role="group" aria-label="Viewport width">
+    <button data-width="1440" aria-pressed="true">Desktop 1440</button><button data-width="768" aria-pressed="false">Tablet 768</button><button data-width="375" aria-pressed="false">Mobile 375</button>
   </div>
   <button id="pin-mode" aria-pressed="false">Pin Mode</button><button id="undo" disabled>Undo</button>
   <div class="status"><span id="revision"></span><span id="truth"></span></div>
 </header>
+<div class="candidates" role="group" aria-label="Candidate">
+  ${Object.entries(config.designs).map(([id, design]) => candidateCard(id, design, config.initial.candidateId === id)).join('\n')}
+</div>
 <div class="layout">
   <aside><h2>Design Dial <small>0 LLM tokens</small></h2>
     <form id="dial">
       <div class="pairs"><label>Primary color<input name="primary" placeholder="#245e50"></label><label>Secondary color<input name="secondary" placeholder="#d1e1d9"></label>
-      <label>Display font<input name="display" required></label><label>Body font<input name="body" required></label></div>
-      ${choice('radius', 'Corner radius', ['none', 'sm', 'md', 'lg', 'full'])}
+      <label>Display font<input name="display"></label><label>Body font<input name="body"></label></div>
+      ${choice('radius', 'Corner radius', ['', 'none', 'sm', 'md', 'lg', 'full'])}
       ${choice('density', 'Spacing', ['compact', 'balanced', 'airy'])}
       ${choice('mode', 'Color mode', ['light', 'dark', 'system'])}
       <fieldset id="copy"><legend><h3>Section copy</h3></legend>

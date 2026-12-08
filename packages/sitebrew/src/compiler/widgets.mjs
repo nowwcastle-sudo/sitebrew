@@ -13,7 +13,7 @@ export function widgetTree(id, props, locale, n) {
   const button = (key, label, selected, attrs = {}) => n('button', 'widget-' + key, {
     type: 'button', 'data-sb-choice': key, 'aria-pressed': String(selected), ...attrs,
   }, label)
-  const group = (label, controls) => n('fieldset', 'widget-controls', {},
+  const group = (label, controls, className = 'sb-segmented') => n('fieldset', 'widget-controls', { className },
     n('legend', 'widget-legend', {}, label), controls)
   const output = (key, value, attrs = {}) => n('output', 'widget-value-' + key, { 'aria-live': 'polite', ...attrs }, display(value))
   const emptyState = () => n('p', 'widget-empty', {}, empty)
@@ -24,7 +24,7 @@ export function widgetTree(id, props, locale, n) {
       const names = [display(cycles[0]?.label ?? cycles[0]) || monthly, display(cycles[1]?.label ?? cycles[1]) || yearly]
       const plans = entries(props.plans ?? props.tiers)
       content = [group(billing, [button('monthly', names[0], true), button('yearly', names[1], false)]),
-        plans.length ? n('table', 'widget-plans', {},
+        plans.length ? n('table', 'widget-plans', { className: 'sb-widget-table' },
           n('thead', 'widget-plan-head', {}, n('tr', 'widget-plan-columns', {},
             n('th', 'widget-plan-label', { scope: 'col' }, plan), n('th', 'widget-cycle-label', { scope: 'col', 'data-sb-active-label': '' }, names[0]))),
           n('tbody', 'widget-plan-rows', {}, plans.map((row, i) => {
@@ -42,7 +42,7 @@ export function widgetTree(id, props, locale, n) {
         .filter(([key]) => key)).entries()]
       content = [group(category, [button('all', all, true), ...categories.map(([key, label], i) =>
         button('category-' + i, label, false, { 'data-sb-filter': key }))]),
-      items.length ? n('ul', 'widget-menu', {}, items.map((item, i) => n('li', 'widget-item-' + i,
+      items.length ? n('ul', 'widget-menu', { className: 'sb-widget-list' }, items.map((item, i) => n('li', 'widget-item-' + i,
         { 'data-sb-category': display(item.category) }, display(item.name ?? item.label), item.description ? ' — ' + display(item.description) : null)))
         : emptyState()]
       break
@@ -53,14 +53,14 @@ export function widgetTree(id, props, locale, n) {
         const disabled = slot.available === false || ['booked', 'unavailable', 'disabled'].includes(slot.status)
         const name = display(slot.label) || [display(slot.weekday ?? slot.day), display(slot.time)].filter(Boolean).join(' ')
         return button('slot-' + i, disabled ? name + ' (' + unavailable + ')' : name, false, disabled ? { disabled } : {})
-      }) : [emptyState()]), output('slot', '', { 'data-sb-active-label': '' })]
+      }) : [emptyState()], 'sb-slot-grid'), output('slot', '', { 'data-sb-active-label': '' })]
       break
     }
     case 'widget-faq-search': {
       const items = entries(props.items ?? props.faqs)
-      content = [n('label', 'widget-search-label', {}, search, n('input', 'widget-search', {
+      content = [n('label', 'widget-search-label', { className: 'sb-search-field' }, search, n('input', 'widget-search', {
         type: 'search', 'data-sb-search': '',
-      })), items.length ? n('div', 'widget-faqs', {}, items.map((item, i) =>
+      })), items.length ? n('div', 'widget-faqs', { className: 'sb-accordion' }, items.map((item, i) =>
         n('details', 'widget-faq-' + i, { 'data-sb-search-item': '' },
           n('summary', 'widget-question-' + i, {}, display(item.question)), n('p', 'widget-answer-' + i, {}, display(item.answer)))))
         : emptyState()]
@@ -69,7 +69,7 @@ export function widgetTree(id, props, locale, n) {
     case 'widget-before-after': {
       const metrics = entries(props.metrics)
       content = [group(comparison, [button('before', display(props.beforeLabel) || before, true), button('after', display(props.afterLabel) || after, false)]),
-        metrics.length ? n('dl', 'widget-metrics', {}, metrics.map((metric, i) =>
+        metrics.length ? n('dl', 'widget-metrics', { className: 'sb-metric-grid' }, metrics.map((metric, i) =>
           n('div', 'widget-metric-' + i, {}, n('dt', 'widget-metric-name-' + i, {}, display(metric.label)),
             n('dd', 'widget-metric-result-' + i, {}, output(i, metric.before,
               { 'data-sb-value-before': display(metric.before), 'data-sb-value-after': display(metric.after) }))))) : emptyState()]
@@ -77,7 +77,7 @@ export function widgetTree(id, props, locale, n) {
     }
     default: return null
   }
-  return n('div', 'widget', { 'data-sb-widget': id }, content)
+  return n('div', 'widget', { className: 'sb-widget sb-surface', 'data-sb-widget': id }, content)
 }
 
 // Shared event handler for the static shell and the compiled client component.

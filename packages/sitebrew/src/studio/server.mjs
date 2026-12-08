@@ -9,7 +9,7 @@ import { runTruthGate } from '../core/truth.mjs'
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree } from '../compiler/render-tree.mjs'
 import { confirmDeployInStudio, listDeployApprovals } from '../deploy/gate.mjs'
-import { renderControlHtml } from './control.mjs'
+import { describeCandidateDesign, renderControlHtml } from './control.mjs'
 import { renderPreviewHtml } from './shell.mjs'
 
 const HOST = '127.0.0.1'
@@ -179,7 +179,8 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         const route = previewIR.pages.find((page) => page.route === '/')?.route ?? previewIR.pages[0].route
         const framePath = '/preview/' + candidateId + route.split('/').map(encodeURIComponent).join('/')
         const initial = { candidateId, route, revision: previewIR.revision }
-        return respond(res, 200, renderControlHtml({ previewOrigin, csrfNonce, pinNonce, initial,
+        const designs = Object.fromEntries(CANDIDATE_IDS.map((id) => [id, describeCandidateDesign(resolveCandidate(previewIR, id))]))
+        return respond(res, 200, renderControlHtml({ previewOrigin, csrfNonce, pinNonce, initial, designs,
           frameUrl: previewOrigin + framePath + '?revision=' + initial.revision }), {
           'Content-Type': 'text/html; charset=utf-8',
           'Set-Cookie': cookiePrefix + sessionToken + '; HttpOnly; SameSite=Strict; Path=/',
@@ -218,7 +219,8 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         const { ir, manifest } = registry.readProject(projectRoot)
         previewIR = ir
         const candidates = Object.fromEntries(CANDIDATE_IDS.map((id) => [id, resolveCandidate(ir, id)]))
-        return respond(res, 200, { ok: true, projectId, revision: ir.revision, ir, manifest, candidates, truthGate: runTruthGate(ir) })
+        const designs = Object.fromEntries(Object.entries(candidates).map(([id, view]) => [id, describeCandidateDesign(view)]))
+        return respond(res, 200, { ok: true, projectId, revision: ir.revision, ir, manifest, candidates, designs, truthGate: runTruthGate(ir) })
       }
       const action = {
         'PATCH /api/ir/dial': 'dial', 'POST /api/pick': 'pick', 'POST /api/undo': 'undo',

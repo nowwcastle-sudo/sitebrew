@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
+import { contrastRatio } from './contrast.mjs'
 import { isRecord, nonempty } from './ir.mjs'
 
 const assets = new URL('../../assets/', import.meta.url)
@@ -12,21 +13,17 @@ const unsafe = /[;{}<>\\\0\r\n]|javascript\s*:|@import/i
 const color = /^(?:#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})|[a-z]+|(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color)\([\da-z.,% /+-]+\))$/i
 const font = /^(?:"[\p{L}\p{N} ._-]+"|'[\p{L}\p{N} ._-]+'|[\p{L}\p{N} ._-]+)(?:\s*,\s*(?:"[\p{L}\p{N} ._-]+"|'[\p{L}\p{N} ._-]+'|[\p{L}\p{N} ._-]+))*$/u
 
-// Native CSS equivalents for the shared renderer's display and surface axis hooks.
-const displayCss = {
-  d1: 'font-size: clamp(2.25rem, 4.5vw, 4.5rem); line-height: 1.1;',
-  d2: 'font-size: clamp(2.75rem, 14vw, 18rem); line-height: .88; letter-spacing: -.035em;',
-  d3: 'font-size: clamp(2.75rem, 10vw, 12rem); line-height: .95; letter-spacing: -.02em;',
-}
-const surfaceCss = {
-  c1: 'border: 1px solid var(--sb-border);',
-  c2: 'border: 1px solid var(--sb-border); border-radius: 0;',
-  c3: 'border-radius: 1rem; box-shadow: 0 .4rem 1rem color-mix(in srgb, var(--sb-fg) 15%, transparent);',
-  c4: 'border: 3px double var(--sb-border);',
-  c5: 'border: 1px solid var(--sb-border); border-radius: var(--sb-radius);',
-  c6: 'border: 2px solid var(--sb-primary);',
-  c8: 'border: 2px solid var(--sb-fg); box-shadow: .2rem .2rem var(--sb-fg);',
-}
+const semanticColors = ['background', 'foreground', 'card', 'card-foreground', 'popover', 'popover-foreground',
+  'primary', 'primary-foreground', 'secondary', 'secondary-foreground', 'muted', 'muted-foreground',
+  'accent', 'accent-foreground', 'border', 'input', 'ring']
+const optionalColors = ['field-1', 'field-1-foreground', 'block-1', 'block-2', 'block-3', 'block-4']
+const defaultAxes = { button: 'B3', display: 'D1', header: 'H1', input: 'I1', radius: 'R2', shadow: 'S0',
+  surface: 'C1', table: 'T2', texture: 'X0' }
+const sans = ["'Pretendard Variable'", "'Pretendard'", "'SUIT Variable'", "'Apple SD Gothic Neo'", "'Noto Sans KR'", 'system-ui', 'sans-serif']
+const serif = ["'Noto Serif KR'", "'Source Serif 4'", 'Georgia', 'Batang', 'serif']
+const mono = ["'IBM Plex Mono'", "'JetBrains Mono'", "'Pretendard'", 'ui-monospace', 'monospace']
+const fontRoles = ['display', 'displayKo', 'body', 'mono']
+const themeRules = readFileSync(new URL('./theme.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 function checked(value, pattern, field) {
   if (!nonempty(value) || unsafe.test(value) || !pattern.test(value.trim())) throw invalid(field)
@@ -52,10 +49,19 @@ function loadRecipe(id) {
   for (const line of block.split(/\r?\n/)) {
     const heading = /^  (light|dark):\s*$/.exec(line)
     if (heading) mode = heading[1]
-    const entry = /^    ([a-z-]+):\s+(.+?)\s*$/.exec(line)
+    const entry = /^    ([a-z\d-]+):\s+(.+?)\s*$/.exec(line)
     if (mode && entry) palette[mode][entry[1]] = entry[2].replace(/^(['"])(.*)\1$/, '$2')
   }
-  const recipe = { meta, palette }
+  const fontBlock = /^fonts:\r?\n((?: +[^\n]*\n)+)/m.exec(front)?.[1] ?? ''
+  const fonts = Object.fromEntries([...fontBlock.matchAll(/^  (display|displayKo|body|mono): \{ family: "([^"]+)"([^\r\n]*)/gm)]
+    .map(([, role, family, fields]) => {
+      const metadata = fields.split(/, tuned:/, 1)[0]
+      const weight = /, weight:\s*(\d+)/.exec(metadata)?.[1]
+      const weightKo = /, weightKo:\s*(\d+)/.exec(metadata)?.[1]
+      return [role, { family, ...(weight ? { weight: Number(weight) } : {}),
+        ...(weightKo ? { weightKo: Number(weightKo) } : {}) }]
+    }))
+  const recipe = { meta, palette, fonts }
   recipes.set(id, recipe)
   return recipe
 }
@@ -81,89 +87,109 @@ function loadAxis(group, value) {
   return axes.get(key)
 }
 
+function recipeTypography(meta, families, overrides) {
+  const editorial = /Serif|Caslon|Bodoni|Newsreader|Alegreya|Besley/i.test(families.display?.family) ||
+    meta.mood.some((mood) => /지면|인쇄/.test(mood))
+  const technical = /Mono/i.test(families.display?.family)
+  const heavy = meta.mood.some((mood) => /거침|대담/.test(mood))
+  const fallback = technical ? mono : editorial ? serif : heavy ? ["'Arial Black'", ...sans] : sans
+  const stack = (roles, entries) => [...new Set([
+    ...roles.filter((role) => families[role]).map((role) => "'" + families[role].family + "'"), ...entries,
+  ])].join(', ')
+  const koreanRoles = families.display?.weightKo ? ['body', 'display'] : ['display', 'displayKo']
+  const defaults = { display: stack(['display'], fallback), displayKo: stack(koreanRoles, fallback),
+    body: stack(['body'], sans), mono: stack(['mono'], mono) }
+  const fonts = Object.fromEntries(fontRoles.map((role) => [role, checked(
+    Object.hasOwn(overrides, role) ? overrides[role] : role === 'displayKo' && Object.hasOwn(overrides, 'display')
+      ? overrides.display : defaults[role], font, 'fonts.' + role)]))
+  const display = families.display?.weight ?? (heavy ? 800 : 600)
+  return { fonts, fontWeights: {
+    display, displayKo: families.displayKo?.weight ?? families.display?.weightKo ?? display,
+    body: families.body?.weight ?? 400, mono: families.mono?.weight ?? 400,
+  } }
+}
+
+function onPrimary(background) {
+  // The off-black leaves a narrow midtone gap. True black covers it at AA.
+  return ['#ffffff', '#111827', '#000000'].find((ink) => contrastRatio(ink, background) >= 4.5) ?? '#ffffff'
+}
+
+export function resolveLayoutSkeleton(view, tokens) {
+  const { axes, hero, signature } = tokens
+  const editorial = axes.header === 'H5' || axes.display === 'D3' || signature.includes('doc-page') ||
+    /title|stills|illustration/.test(hero)
+  const framed = ['C4', 'C5'].includes(axes.surface) || /frame|window|panel/.test(hero)
+  // Give each comparison slot its own family so any recipe combination stays distinguishable.
+  if (view.candidateId === 'a') return editorial ? 'editorial' : 'split'
+  if (view.candidateId === 'b') return framed ? 'framed' : 'bento'
+  if (view.candidateId === 'c' || /band|banner/.test(hero)) return 'band'
+  if (framed) return 'framed'
+  if (signature.includes('bento')) return 'bento'
+  return editorial ? 'editorial' : 'split'
+}
+
 export function resolveDesignTokens({ recipeId = 'r1-measure', axes: overrides = {}, brand = {}, locale }) {
   if (!isRecord(overrides) || !isRecord(brand)) throw invalid('brand or axes')
-  const { meta, palette } = loadRecipe(recipeId)
-  const chosenAxes = { ...meta.axes, ...overrides }
+  const { meta, palette, fonts: families } = loadRecipe(recipeId)
+  const chosenAxes = Object.fromEntries(Object.entries({ ...defaultAxes, ...meta.axes, ...overrides }).map(([group, value]) => {
+    if (typeof value !== 'string') throw invalid('axes.' + group)
+    return [group, value.toUpperCase()]
+  }))
   const axisCss = Object.keys(chosenAxes).sort().map((group) => loadAxis(group, chosenAxes[group])).join('\n')
-  const { colors = {}, fonts = {}, radius = 'md', density = 'balanced', mode = 'light' } = brand
+  const { colors = {}, fonts = {}, radius, density = 'balanced', mode = 'light' } = brand
   if (!isRecord(colors) || !isRecord(fonts)) throw invalid('colors or fonts')
-  if (!Object.hasOwn(radii, radius)) throw invalid('radius')
+  if (radius !== undefined && !Object.hasOwn(radii, radius)) throw invalid('radius')
   if (!Object.hasOwn(spacing, density)) throw invalid('density')
   if (!modes.includes(mode)) throw invalid('mode')
   const theme = (p) => {
     const value = (key, fallback) => Object.hasOwn(colors, key) ? colors[key] : fallback
-    const ink = checked(value('ink', p.foreground), color, 'ink')
-    const surface = checked(value('surface', p.background), color, 'surface')
+    const semantic = Object.fromEntries([...semanticColors, ...optionalColors.filter((key) => Object.hasOwn(p, key) || Object.hasOwn(colors, key))]
+      .map((key) => [key, checked(value(key, p[key]), color, key)]))
+    const ink = checked(value('ink', semantic.foreground), color, 'ink')
+    const surface = checked(value('surface', semantic.background), color, 'surface')
+    const card = Object.hasOwn(colors, 'card') ? semantic.card : checked(value('surface', semantic.card), color, 'card')
+    const cardFg = Object.hasOwn(colors, 'card-foreground') ? semantic['card-foreground']
+      : checked(value('ink', semantic['card-foreground']), color, 'card-foreground')
+    const { primary } = semantic
+    const primaryFg = Object.hasOwn(colors, 'primary') && !Object.hasOwn(colors, 'primary-foreground')
+      ? onPrimary(primary) : semantic['primary-foreground']
+    const focus = [semantic.ring, ink, '#000000', '#ffffff'].find((candidate) =>
+      [surface, card].every((background) => contrastRatio(candidate, background) >= 3)) ?? ink
     return {
-      primary: checked(value('primary', p.primary), color, 'primary'),
-      secondary: checked(value('secondary', p.secondary), color, 'secondary'),
-      ink, surface, bg: surface, fg: ink,
-      card: checked(value('surface', p.card), color, 'card'),
-      'card-fg': checked(value('ink', p['card-foreground']), color, 'card-fg'),
-      border: checked(p.border, color, 'border'),
-      ring: checked(p.ring, color, 'ring'),
+      ...semantic, background: surface, foreground: ink, card, 'card-foreground': cardFg,
+      primary, 'primary-foreground': primaryFg, ink, surface, bg: surface, fg: ink, focus,
+      'card-fg': cardFg, 'popover-fg': semantic['popover-foreground'], 'primary-fg': primaryFg,
+      'secondary-fg': semantic['secondary-foreground'], 'muted-fg': semantic['muted-foreground'],
+      'accent-fg': semantic['accent-foreground'], buttonBg: primary, buttonFg: primaryFg,
     }
   }
   return {
     light: theme(palette.light), dark: theme(palette.dark), mode, radius: radii[radius], spaceY: spacing[density],
-    fonts: {
-      display: checked(Object.hasOwn(fonts, 'display') ? fonts.display : 'system-ui', font, 'fonts.display'),
-      body: checked(Object.hasOwn(fonts, 'body') ? fonts.body : 'system-ui', font, 'fonts.body'),
-    },
+    recipeId, recipeName: meta.name, mood: meta.mood, hero: meta.hero, signature: meta.signature,
+    motion: meta.motion, colorLogic: meta.colorLogic, recipeFonts: families,
+    ...recipeTypography(meta, families, fonts),
     wordBreak: /^ko/i.test(locale ?? '') ? 'keep-all' : 'normal',
     axes: chosenAxes, axisCss,
   }
 }
 
 export function buildThemeCss(tokens) {
-  const declarations = (theme) => Object.entries(theme).map(([key, value]) => '  --sb-' + key + ': ' + value + ';').join('\n')
+  const declarations = (theme) => Object.entries(theme).map(([key, value]) =>
+    '  --sb-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()) + ': ' + value + ';').join('\n')
   const system = tokens.mode === 'system'
     ? '\n@media (prefers-color-scheme: dark) {\n:root {\n  color-scheme: dark;\n' + declarations(tokens.dark) + '\n}\n}\n' : ''
-  const display = displayCss[tokens.axes.display?.toLowerCase()]
-  const surface = surfaceCss[tokens.axes.surface?.toLowerCase()]
+  const fontVars = Object.entries(tokens.fonts).map(([role, family]) => {
+    const key = role === 'displayKo' ? 'display-ko' : role
+    return '  --sb-font-' + key + ': ' + family + ';\n  --sb-weight-' + key + ': ' + tokens.fontWeights[role] + ';'
+  }).join('\n')
   return `:root {
   color-scheme: ${tokens.mode === 'dark' ? 'dark' : 'light'};
 ${declarations(tokens.mode === 'dark' ? tokens.dark : tokens.light)}
-  --sb-radius: ${tokens.radius};
   --sb-space-y: ${tokens.spaceY};
-  --sb-font-display: ${tokens.fonts.display};
-  --sb-font-body: ${tokens.fonts.body};
+  --sb-word-break: ${tokens.wordBreak};
+${fontVars}
 }
 ${system}
-*, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; overflow-x: clip; }
-.sb-body { background: var(--sb-bg); color: var(--sb-fg); font: 1rem/1.65 var(--sb-font-body), sans-serif; word-break: ${tokens.wordBreak}; overflow-wrap: anywhere; }
-.sb-container { width: min(calc(100% - 2rem), 72rem); margin-inline: auto; }
-.sb-header { border-bottom: 1px solid var(--sb-border); }
-.sb-header > div, .sb-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.25rem; justify-content: space-between; }
-.sb-header > div { padding-block: 0.5rem; }
-.sb-hero, .sb-section { padding-block: var(--sb-space-y); }
-.sb-section + .sb-section, .sb-footer { border-top: 1px solid var(--sb-border); }
-.sb-footer { padding-block: 1.5rem; }
-.sb-body :is(h1, h2) { font-family: var(--sb-font-display), sans-serif; line-height: 1.1; margin: 0 0 0.65em; }
-.sb-body h1 { font-size: clamp(2rem, 6vw, 4.5rem); }
-.sb-body h2 { font-size: clamp(1.5rem, 3vw, 2.5rem); }
-.sb-body p { max-inline-size: 65ch; }
-.sb-body :is(a, button) { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; color: inherit; }
-.sb-body [aria-current="page"] { font-weight: 700; text-decoration-thickness: 2px; }
-.sb-body :is(a, button, input, textarea):focus-visible { outline: 2px solid var(--sb-ring); outline-offset: 3px; }
-.sb-body :is(.sb-cta, button) { border-radius: var(--sb-radius); padding-inline: 1rem; border: 1px solid var(--sb-primary); color: var(--sb-card-fg); background: var(--sb-card); }
-.sb-body img { display: block; max-width: 100%; height: auto; border-radius: var(--sb-radius); }
-.sb-body figure { margin: 1rem 0; }
-.sb-preview-badge { display: inline-block; background: var(--sb-secondary); color: var(--sb-fg); border: 1px solid var(--sb-border); padding: 0.2em 0.6em; }
-.sb-form { display: grid; gap: 0.75rem; max-width: 36rem; margin-block: 1rem; justify-items: start; }
-.sb-form label { display: grid; gap: 0.25rem; width: 100%; }
-.sb-form :is(input, textarea) { width: 100%; padding: 0.65rem; font: inherit; color: inherit; background: var(--sb-card); border: 1px solid var(--sb-border); border-radius: var(--sb-radius); }
-.sb-body :is(input, textarea, select, summary) { min-height: 44px; min-width: 44px; max-width: 100%; }
-.sb-body :is(select, summary):focus-visible { outline: 2px solid var(--sb-ring); outline-offset: 3px; }
-[data-sb-widget] fieldset { min-inline-size: 0; max-width: 100%; }
-[data-sb-widget] table { width: 100%; table-layout: fixed; text-align: start; }
-[data-sb-widget] :is(th, td) { text-align: start; overflow-wrap: anywhere; padding: 0.4rem; }
-[data-sb-widget] button[aria-pressed="true"] { font-weight: 700; outline: 2px solid var(--sb-ring); outline-offset: -3px; }
-[data-sb-widget] [hidden] { display: none; }
-${display ? '.sb-body .sb-hero h1 { ' + display + ' }' : ''}
-${surface ? '.sb-body [data-sb-widget], .sb-body [data-sb-l2-module] { padding: 1rem; margin-block: 1rem; background: var(--sb-card); color: var(--sb-card-fg); ' + surface + ' }' : ''}
-@media (max-width: 48rem) { .sb-hero, .sb-section { padding-block: min(2rem, var(--sb-space-y)); } }
-` + tokens.axisCss.replace(/@apply\s+[^;]*;/g, '')
+.sb-body { --sb-radius: ${tokens.radius ?? 'var(--sb-axis-radius, .5rem)'}; }
+` + themeRules + tokens.axisCss.replace(/@apply\s+[^;]*;/g, '')
 }

@@ -2,39 +2,46 @@ import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
 import { errorWithCode } from '../core/project.mjs'
 import { WIDGET_REGISTRY } from '../core/grammar.mjs'
 import { normalizeL2Tree } from '../core/l2-markup.mjs'
+import { resolveDesignTokens, resolveLayoutSkeleton } from '../core/tokens.mjs'
 import { localizedRoute, routeAlternates } from './og-i18n.mjs'
 
 export function buildRenderDocument(view, route = '/', { locale = view.locale, includeAlternates = false } = {}) {
   const page = view.pages.find((item) => item.route === route)
   if (!page) throw errorWithCode('INVALID_ROUTE', 'The route is missing from the site.')
   const localize = (path) => localizedRoute(path, locale, view.locale)
+  const tokens = resolveDesignTokens(view)
   const section = (id) => {
     const { componentId, kind, props, assetIds, factRefs } = view.sections[id]
     const facts = Object.fromEntries(factRefs
       .filter((key) => Object.hasOwn(view.verifiedFacts, key) && view.verifiedFacts[key] != null)
       .map((key) => [key, view.verifiedFacts[key]]))
     const custom = kind === 'l2-custom' && view.customModules?.find((module) => module.id === componentId && module.sectionId === id)
-    const copy = locale !== view.locale && view.pages.some(({ route }) => route === props.ctaHref)
-      ? { ...props, ctaHref: localize(props.ctaHref) } : props
+    const linkFields = ['ctaHref', 'secondaryCtaHref'].filter((key) =>
+      locale !== view.locale && view.pages.some(({ route }) => route === props[key]))
+    const copy = linkFields.length ? { ...props, ...Object.fromEntries(linkFields.map((key) => [key, localize(props[key])])) } : props
     return { id, componentId, kind, props: copy, facts, assets: assetIds.map((key) => view.assets[key]),
       ...(custom?.tree ? { custom: normalizeL2Tree(custom.tree) } : {}),
       ...(kind === 'widget' && Object.hasOwn(WIDGET_REGISTRY, componentId) ? { widget: componentId } : {}) }
   }
   const sections = page.sectionIds.map(section)
   const contactPage = view.pages.find((item) => item.route === '/contact') ?? view.pages[0]
-  const contact = page.id === contactPage.id ? view.forms.contactLink : undefined
+  const contact = view.forms.contactLink
   const submit = page.id === contactPage.id ? view.forms.submitForm : undefined
   const ko = /^ko(?:-|$)/i.test(locale)
+  const contactLink = contact ? { href: contact.type + ':' + contact.value.replace(/^(mailto|tel):/i, ''),
+    label: ko ? '문의하기' : 'Contact us' } : null
   return {
     candidateId: view.candidateId, locale, brandName: view.brand.name,
+    recipeId: tokens.recipeId, layoutSkeleton: resolveLayoutSkeleton(view, tokens), axes: tokens.axes,
+    designMeta: { recipeName: tokens.recipeName, mood: tokens.mood, colorLogic: tokens.colorLogic, motion: tokens.motion },
     page: locale === view.locale ? page : { ...page, route: localize(route) },
     ...(includeAlternates ? { alternates: routeAlternates(route, view) } : {}),
     header: section(view.globals.headerSectionId), footer: section(view.globals.footerSectionId), sections,
     navLinks: view.globals.navRoutes.map((path) => ({
       route: localize(path), label: view.pages.find((item) => item.route === path).title, active: path === route,
     })),
-    contactLink: contact ? { href: contact.type + ':' + contact.value.replace(/^(mailto|tel):/i, ''),
-      label: ko ? '문의하기' : 'Contact us' } : null,
+    contactLink: page.id === contactPage.id ? contactLink : null,
+    footerContactLink: contactLink,
     submitForm: submit?.enabled ? {
       provider: submit.provider, endpoint: submit.endpoint ?? (submit.provider === 'web3forms' && submit.accessKey
         ? 'https://api.web3forms.com/submit' : null),

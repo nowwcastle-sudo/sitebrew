@@ -7,6 +7,7 @@ import { buildThemeCss, resolveDesignTokens } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { analyzeOwnershipConflicts } from './ownership.mjs'
 import { buildRenderDocument } from './render-model.mjs'
+import { designAttributes } from './render-tree.mjs'
 import { canonicalSiteUrl, ogAndCrawlFiles, optbrewHandoff, routeHref } from './og-i18n.mjs'
 import { formFiles } from './forms.mjs'
 import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addon.mjs'
@@ -23,13 +24,18 @@ import type siteModel from '@/lib/site-model.json'
 ${hasForm ? "import ContactForm, { type SubmitConfig } from './ContactForm'\n" : ''}
 type Document = ${hasForm ? "Omit<(typeof siteModel)[number], 'submitForm'> & { submitForm: SubmitConfig | null }" : '(typeof siteModel)[number]'}
 
-type Node = string | { tag: string; attributes: Record<string, string | boolean>; children: Node[] }
+type ElementNode = { tag: string; attributes: Record<string, string | boolean | number>; children: Node[] }
+type Node = string | ElementNode
 
 export default function SiteRenderer({ document, basePath }: { document: Document; basePath: string }) {
   function render(node: Node, key: number): ReactNode {
     if (typeof node === 'string') return node
-    ${hasForm ? "if (node.tag === 'form' && document.submitForm) {\n" +
-      "      return <ContactForm key={key} config={document.submitForm} attributes={node.attributes} />\n    }\n    " : ''}const props = { ...node.attributes, key,
+    ${hasForm ? "if (node.tag === 'form' && node.attributes['data-sb-provider'] && document.submitForm) {\n" +
+      "      const status = node.children.at(-1) as ElementNode\n" +
+      "      return <ContactForm key={key} config={document.submitForm} attributes={node.attributes} statusAttributes={status.attributes}>\n" +
+      "        {(pending) => node.children.slice(0, -1).map((child, i) => render(\n" +
+      "          pending && typeof child !== 'string' && child.tag === 'button' ? { ...child, attributes: { ...child.attributes, disabled: true } } : child, i))}\n" +
+      "      </ContactForm>\n    }\n    " : ''}const props = { ...node.attributes, key,
       ...('data-sb-widget' in node.attributes ? { onClick: handleWidgetEvent, onInput: handleWidgetEvent } : {}) }
     return createElement(node.tag, props, ...node.children.map(render))
   }
@@ -83,7 +89,7 @@ import './globals.css'
 export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '' })}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang={${JSON.stringify(view.locale)}}><body className="sb-body">{children}</body></html>
+  return <html lang={${JSON.stringify(view.locale)}}><body className="sb-body" {...${JSON.stringify(designAttributes(documents[0]))}}>{children}</body></html>
 }
 `,
     'lib/site-model.json': json(documents),

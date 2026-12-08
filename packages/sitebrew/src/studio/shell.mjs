@@ -1,7 +1,7 @@
 import { resolveCandidate } from '../core/ir.mjs'
 import { buildThemeCss, resolveDesignTokens } from '../core/tokens.mjs'
 import { buildRenderDocument } from '../compiler/render-model.mjs'
-import { buildRenderTree, mediaUrl } from '../compiler/render-tree.mjs'
+import { buildRenderTree, designAttributes, mediaUrl } from '../compiler/render-tree.mjs'
 import { handleWidgetEvent } from '../compiler/widgets.mjs'
 
 export function escapeHtml(str) {
@@ -14,7 +14,8 @@ function html(node) {
   if (typeof node === 'string') return escapeHtml(node)
   const { tag, attributes, children } = node
   const attrs = Object.entries(attributes).map(([key, value]) => {
-    const name = key === 'className' ? 'class' : key === 'colSpan' ? 'colspan' : key === 'rowSpan' ? 'rowspan' : key
+    const name = { className: 'class', colSpan: 'colspan', rowSpan: 'rowspan', maxLength: 'maxlength',
+      autoComplete: 'autocomplete', tabIndex: 'tabindex' }[key] ?? key
     return ' ' + name + (value === true ? '' : '="' + escapeHtml(value) + '"')
   }).join('')
   return '<' + tag + attrs + '>' + (['img', 'input', 'br', 'hr'].includes(tag) ? '' : children.map(html).join('') + '</' + tag + '>')
@@ -54,6 +55,7 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
   const view = resolveCandidate(ir, candidateId)
   const tokens = resolveDesignTokens(view)
   const document = buildRenderDocument(view, route)
+  const design = Object.entries(designAttributes(document)).map(([key, value]) => ' ' + key + '="' + escapeHtml(value) + '"').join('')
   const tree = buildRenderTree(document, {
     routeUrl: (path) => '/preview/' + view.candidateId + path.split('/').map(encodeURIComponent).join('/'),
     assetUrl: (path) => previewOrigin + mediaUrl(path),
@@ -62,7 +64,7 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
 <html lang="${escapeHtml(view.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(document.page.title)}</title><meta name="description" content="${escapeHtml(document.page.description ?? '')}">
 <style>${buildThemeCss(tokens)}</style></head>
-<body class="sb-body" data-sb-page="${escapeHtml(document.page.id)}">${tree.map(html).join('\n')}
+<body class="sb-body" data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(html).join('\n')}
 ${enablePinScript && controlOrigin && pinNonce ? pinScript({ controlOrigin, pinNonce,
     candidateId: view.candidateId, pageId: document.page.id, revision: ir.revision }) : ''}
 ${[document.header, ...document.sections, document.footer].some(({ widget }) => widget) ? widgetScript(pinNonce) : ''}
