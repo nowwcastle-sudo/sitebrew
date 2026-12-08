@@ -142,7 +142,9 @@ export function validateSiteIR(ir) {
   }
   field(ir, 'customModules', (modules) => Array.isArray(modules) && modules.every((module) =>
     isRecord(module) && nonempty(module.id) && pageIds.has(module.pageId) && Object.hasOwn(sections, module.sectionId) &&
-    isSafeRelativePath(module.path)) && new Set(modules.map((module) => module.id)).size === modules.length)
+    isSafeRelativePath(module.path) && (module.files === undefined ||
+      (Array.isArray(module.files) && module.files.includes(module.path) && module.files.every(isSafeRelativePath)))) &&
+    new Set(modules.map((module) => module.id)).size === modules.length)
 
   field(ir, 'candidates', isRecord, 'ir', true)
   field(ir, 'selectedCandidate', (id) => CANDIDATE_IDS.includes(id) &&
@@ -161,6 +163,8 @@ export function validateSiteIR(ir) {
       field(delta, 'copyDelta', (value) => isRecord(value) && Object.values(value).every(string), at)
       field(delta, 'brandOverrides', isRecord, at, true)
       if (isRecord(delta.brandOverrides)) validateBrand(delta.brandOverrides, at + '.brandOverrides', field, true)
+      field(delta, 'widget', (widget) => isRecord(widget) && widget.kind === 'widget' &&
+        nonempty(widget.componentId) && isRecord(widget.props), at, true)
       field(delta, 'sectionOverrides', isRecord, at, true)
       if (!isRecord(delta.sectionOverrides)) continue
       for (const [key, override] of Object.entries(delta.sectionOverrides)) {
@@ -216,12 +220,20 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   const delta = ir.candidates?.[id]
   const sections = mergeSections(Object.fromEntries(Object.entries(ir.sections)
     .map(([key, section]) => [key, applyCopy(section, delta?.copyDelta ?? {})])), delta?.sectionOverrides)
+  const pages = [...ir.pages]
+  const pageIndex = pages.findIndex((page) => page.route === '/' && !page.legal)
+  if (delta?.widget?.kind === 'widget' && pageIndex !== -1) {
+    let widgetId = 'frontier-widget'
+    while (Object.hasOwn(sections, widgetId)) widgetId += '-extra'
+    sections[widgetId] = { ...delta.widget, id: widgetId, assetIds: [], factRefs: [] }
+    pages[pageIndex] = { ...pages[pageIndex], sectionIds: [...pages[pageIndex].sectionIds, widgetId] }
+  }
   return structuredClone({
     candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
     locale: ir.locale, verifiedFacts: ir.verifiedFacts,
-    brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages: ir.pages,
+    brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages,
     sections,
-    assets: ir.assets, forms: ir.forms,
+    assets: ir.assets, forms: ir.forms, customModules: ir.customModules,
   })
 }
 

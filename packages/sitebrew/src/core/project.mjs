@@ -193,22 +193,23 @@ function writeSnapshot(root, { ir, manifest, pins }, previousFiles, summary) {
   writeJSON(root, path + '/meta.json', { revision: ir.revision, summary, files })
 }
 
-function checkOwnership(manifest, path, bytes) {
+function checkOwnership(manifest, path, bytes, allowCustom) {
   const ownership = Object.hasOwn(manifest?.fileOwnership ?? {}, path) ? manifest.fileOwnership[path] : undefined
   if (!ownership && bytes !== null) {
     throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'An existing file is not managed by Sitebrew.', { path })
   }
-  if (ownership && (ownership.owner !== 'generated' || bytes === null || hash(bytes) !== ownership.sha256)) {
+  if (ownership && ((ownership.owner !== 'generated' && !(ownership.owner === 'custom' && allowCustom)) ||
+      bytes === null || hash(bytes) !== ownership.sha256)) {
     throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'A managed file has changed outside Sitebrew.', { path })
   }
 }
 
-function commitState(root, current, next, changes, summary) {
+function commitState(root, current, next, changes, summary, customPaths = new Set()) {
   const prior = new Map()
   const writes = new Map()
   for (const [path, nextBytes] of changes) {
     const bytes = readBytes(root, path)
-    checkOwnership(current.manifest, path, bytes)
+    checkOwnership(current.manifest, path, bytes, customPaths.has(path))
     if (bytes === null ? nextBytes === null : nextBytes !== null && bytes.equals(nextBytes)) continue
     prior.set(path, bytes)
     writes.set(path, nextBytes)
@@ -324,7 +325,7 @@ export class ProjectRegistry {
     return withLock(projectRoot, () => expectedRevision === undefined ? this.#state(project) : this.#expected(project, expectedRevision))
   }
 
-  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary, outputMode }) {
+  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary, outputMode, ownerByPath = {} }) {
     const project = this.#registeredRoot(projectRoot)
     return withLock(projectRoot, () => {
       const current = this.#expected(project, expectedRevision)
@@ -332,17 +333,21 @@ export class ProjectRegistry {
       assertIR(ir)
       if (ir.projectId !== project.projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Site IR belongs to another project.')
       const changes = changesFor(projectRoot, filesToWrite)
+      const customPaths = new Set(Object.keys(ownerByPath))
+      if ([...customPaths].some((path) => ownerByPath[path] !== 'custom' || !changes.has(path) || !path.startsWith('components/custom/'))) {
+        throw errorWithCode('INVALID_INPUT', 'Custom ownership requires a promoted file in components/custom/.')
+      }
       const fileOwnership = {
         ...current.manifest?.fileOwnership,
         ...Object.fromEntries([...changes].map(([path, bytes]) => {
           const old = Object.hasOwn(current.manifest?.fileOwnership ?? {}, path) ? current.manifest.fileOwnership[path] : undefined
-          return [path, { owner: old?.owner ?? 'generated', sha256: hash(bytes) }]
+          return [path, { owner: customPaths.has(path) ? 'custom' : old?.owner ?? 'generated', sha256: hash(bytes) }]
         })),
       }
       checkDistinct(Object.keys(fileOwnership))
       const manifest = manifestFor(project, ir, current.manifest, fileOwnership, outputMode)
       assertManifest(manifest, project.projectId)
-      return commitState(projectRoot, current, { ir, manifest, pins: current.pins }, changes, summary)
+      return commitState(projectRoot, current, { ir, manifest, pins: current.pins }, changes, summary, customPaths)
     })
   }
 
@@ -364,7 +369,9 @@ export class ProjectRegistry {
       const ir = { ...restored.ir, revision: expectedRevision + 1, restoredFromRevision: target }
       assertIR(ir)
       const manifest = { ...restored.manifest, revision: ir.revision, restoredFromRevision: target }
-      return commitState(projectRoot, current, { ir, manifest, pins: restored.pins }, changes, 'Restore revision ' + target)
+      const customPaths = new Set(Object.keys(current.manifest.fileOwnership)
+        .filter((path) => current.manifest.fileOwnership[path].owner === 'custom'))
+      return commitState(projectRoot, current, { ir, manifest, pins: restored.pins }, changes, 'Restore revision ' + target, customPaths)
     })
   }
 

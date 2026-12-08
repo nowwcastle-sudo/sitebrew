@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isSafeRelativePath, lstatIfPresent, readLocalInputFile, resolveSafeWritePath } from '../core/safe-path.mjs'
 
-export function analyzeOwnershipConflicts({ projectRoot, manifest, files }) {
+export function analyzeOwnershipConflicts({ projectRoot, manifest, files, allowCustom = false }) {
   const paths = Array.isArray(files) ? files.map((item) => typeof item === 'string' ? item : item.path) : Object.keys(files)
   const ownership = manifest?.fileOwnership ?? {}
   const conflicts = []
@@ -11,7 +11,7 @@ export function analyzeOwnershipConflicts({ projectRoot, manifest, files }) {
     }
     const path = supplied.replaceAll('\\', '/')
     const entry = Object.hasOwn(ownership, path) ? ownership[path] : undefined
-    if (entry?.owner === 'user' || entry?.owner === 'custom') {
+    if (entry?.owner === 'user' || (entry?.owner === 'custom' && !allowCustom)) {
       conflicts.push({ path, reason: entry.owner })
       continue
     }

@@ -2,6 +2,7 @@ import { resolveCandidate } from '../core/ir.mjs'
 import { buildThemeCss, resolveDesignTokens } from '../core/tokens.mjs'
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree, mediaUrl } from '../compiler/render-tree.mjs'
+import { handleWidgetEvent } from '../compiler/widgets.mjs'
 
 export function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -13,10 +14,10 @@ function html(node) {
   if (typeof node === 'string') return escapeHtml(node)
   const { tag, attributes, children } = node
   const attrs = Object.entries(attributes).map(([key, value]) => {
-    const name = key === 'className' ? 'class' : key
+    const name = key === 'className' ? 'class' : key === 'colSpan' ? 'colspan' : key === 'rowSpan' ? 'rowspan' : key
     return ' ' + name + (value === true ? '' : '="' + escapeHtml(value) + '"')
   }).join('')
-  return '<' + tag + attrs + '>' + (['img', 'input'].includes(tag) ? '' : children.map(html).join('') + '</' + tag + '>')
+  return '<' + tag + attrs + '>' + (['img', 'input', 'br', 'hr'].includes(tag) ? '' : children.map(html).join('') + '</' + tag + '>')
 }
 
 function pinScript({ controlOrigin, pinNonce, candidateId, pageId, revision }) {
@@ -43,6 +44,12 @@ parent.postMessage({ type: 'sitebrew:preview-ready', pinNonce: config.pinNonce,
 </script>`
 }
 
+function widgetScript(nonce) {
+  return '<script' + (nonce ? ' nonce="' + escapeHtml(nonce) + '"' : '') + '>\n' +
+    handleWidgetEvent.toString() + '\ndocument.addEventListener("click", handleWidgetEvent);\n' +
+    'document.addEventListener("input", handleWidgetEvent);\n</script>'
+}
+
 export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin = '', controlOrigin = '', pinNonce = '', enablePinScript = false } = {}) {
   const view = resolveCandidate(ir, candidateId)
   const tokens = resolveDesignTokens(view)
@@ -58,5 +65,6 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
 <body class="sb-body" data-sb-page="${escapeHtml(document.page.id)}">${tree.map(html).join('\n')}
 ${enablePinScript && controlOrigin && pinNonce ? pinScript({ controlOrigin, pinNonce,
     candidateId: view.candidateId, pageId: document.page.id, revision: ir.revision }) : ''}
+${[document.header, ...document.sections, document.footer].some(({ widget }) => widget) ? widgetScript(pinNonce) : ''}
 </body></html>`
 }

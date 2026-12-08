@@ -1,3 +1,5 @@
+import { widgetTree } from './widgets.mjs'
+
 export const mediaUrl = (path) => '/media/' + path.split(/[\\/]/).map(encodeURIComponent).join('/')
 
 // Both surfaces consume the same text nodes, elements and Sitebrew identities.
@@ -16,16 +18,24 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
   })
   const text = (value) => typeof value === 'string' && value.trim() ? value : null
   const home = navLinks.find(({ route }) => route === '/')?.route ?? navLinks[0]?.route ?? page.route
+  const hasHeading = (item) => typeof item !== 'string' && (item.tag === 'h1' || item.children.some(hasHeading))
   const contents = (region, index) => {
     const n = (tag, id, attributes, ...children) => node(region, tag, id, attributes, ...children)
     const { headline, title, subheadline, body, ctaLabel, ctaHref } = region.props
-    const heading = text(headline) ?? text(title) ?? (index === 0 ? page.title : null)
+    const customHeading = index === 0 && region.custom && hasHeading(region.custom)
+    const heading = customHeading ? null : text(headline) ?? text(title) ?? (index === 0 ? page.title : null)
     const target = navLinks.find(({ route }) => route === ctaHref)?.route ??
       (ctaHref === '/' || ctaHref === page.route ? ctaHref : null)
     return [
       heading && n(index === 0 ? 'h1' : index > 0 ? 'h2' : 'p', 'headline', {}, heading),
       text(subheadline) && n('p', 'subheadline', {}, subheadline),
       text(body) && n('p', 'body', {}, body),
+      region.widget && widgetTree(region.widget, region.props, document.locale, n),
+      region.custom && n('div', 'custom', { 'data-sb-l2-module': region.componentId },
+        (function customNode(item, key) {
+          if (typeof item === 'string') return item
+          return n(item.tag, key, item.attributes, item.children.map((child, i) => customNode(child, key + '-' + i)))
+        })(region.custom, 'custom-content')),
       text(ctaLabel) && (target || contactLink
         ? n('a', 'cta', { className: 'sb-cta', href: target ? routeUrl(target) : contactLink.href }, ctaLabel)
         : n('span', 'cta', {}, ctaLabel)),

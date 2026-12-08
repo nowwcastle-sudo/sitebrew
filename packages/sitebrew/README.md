@@ -7,7 +7,7 @@ Node.js `>=22.12.0`에서 동작합니다. `outputMode: "server"`에는 Node.js 
 | --- | --- |
 | `sitebrew mcp` | 표준 입출력으로 MCP를 시작합니다. 한 줄 JSON과 `Content-Length` 프레임을 지원합니다. |
 | `sitebrew preflight --json --project .` | Node 버전, 브라우저, 배포 CLI를 확인하고 로컬 프로젝트를 등록합니다. |
-| `sitebrew new --json --project ./my-site --input brief.json` | `brief`, `contentCore`, `deltas`로 후보 세 개를 해석하고 리비전 1을 저장합니다. |
+| `sitebrew new --json --project ./my-site --input brief.json` | `brief`, `contentCore`와 선택 사항인 `deltas`로 후보 세 개를 만들고 리비전 1을 저장합니다. |
 | `sitebrew revise --json --project ./my-site --input patch.json` | `mode: "L1"`, `expectedRevision`, `payload`로 Site IR을 수정합니다. |
 | `sitebrew revise --json --project ./my-site --mode undo --expected-revision 2` | 이전 스냅샷을 리비전 3으로 복원합니다. `--target-revision`으로 복원 대상을 지정할 수 있습니다. |
 | `sitebrew studio --json --project ./my-site` | Studio를 열고 로컬 접속 주소를 JSON으로 한 줄 출력합니다. |
@@ -27,6 +27,18 @@ Node.js `>=22.12.0`에서 동작합니다. `outputMode: "server"`에는 Node.js 
 `CUSTOM_MEDIA_DIR`에 로컬 미디어 폴더를 지정할 수 있습니다. 비어 있으면 기존 `HIGGSFIELD_DIR`를 읽습니다. `--media`로 해당 호출의 경로를 지정할 수 있습니다. `preflight --require-server true` 또는 `--node true`로 서버 모드의 Node 최소 버전을 확인합니다.
 
 프로젝트 상태와 스냅샷은 `.sitebrew/`에 저장됩니다. 복원은 선택한 리비전의 IR, 관리 파일, 핀을 되돌린 뒤 새 리비전과 `restoredFromRevision`을 기록합니다. MCP로 이어서 작업할 때는 같은 세션에서 프로젝트를 먼저 등록합니다.
+
+## 후보 품질과 레퍼런스
+
+`sitebrew_extract_reference`에 `projectId`와 `url` 또는 `imagePath` 하나를 넘깁니다. 이미지 경로는 등록한 미디어 폴더를 기준으로 읽습니다. 미디어 폴더 등록을 생략하면 프로젝트 폴더를 기준으로 읽습니다. 반환된 `referenceDna`를 후보 생성 입력에 넣으면 B안의 스타일에 반영합니다.
+
+후보 생성 결과의 `qaReport`에서 점수와 개별 필수 검사를 확인할 수 있습니다. `runBrowserSmoke: true`를 입력하면 설치된 브라우저에서 1440·768·375px의 넘침과 터치 영역을 측정합니다. 브라우저 미측정은 `unmeasured`로 표시합니다. 원본 사진이 필요한 칸의 대체 이미지는 미리보기 전용입니다.
+
+## L2 수정
+
+1. `sitebrew_revise`에 `mode: "L2_prepare"`, `expectedRevision`, `payload.targetSectionId`를 넘깁니다.
+2. 반환된 `workspaceRelDir`의 `allowedPaths`에 기본 내보내기 함수와 정적 JSX로 작성한 컴포넌트를 저장합니다. JSX 안에서 쓸 수 있는 요소는 제목·문단·표·목록·펼침 항목 등 의미가 정해진 HTML 요소입니다.
+3. 같은 개정 번호로 `mode: "L2_verify"`와 `payload.l2SessionId`를 넘깁니다. 파일을 `payload.stagedFiles`의 경로와 소스 문자열로 바로 보낼 수도 있습니다. 검증을 통과하면 새 개정에 확정하며 `undo`로 복원할 수 있습니다.
 
 ## Studio와 컴파일
 
