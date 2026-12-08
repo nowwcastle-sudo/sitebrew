@@ -42,7 +42,7 @@ export async function submitStaticForm(formConfig, payload, { fetchFn = fetch } 
 const component = `'use client'
 
 import { useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { submitStaticForm } from './submit-form.mjs'
 
 type State = 'idle' | 'pending' | 'success' | 'error'
@@ -52,9 +52,11 @@ export type SubmitConfig = {
   status: { pending: string; success: string; error: string }
 }
 
-export default function ContactForm({ config, attributes }: {
+export default function ContactForm({ config, attributes, statusAttributes, children }: {
   config: SubmitConfig
-  attributes: Record<string, string | boolean>
+  attributes: Record<string, string | boolean | number>
+  statusAttributes: Record<string, string | boolean | number>
+  children: (pending: boolean) => ReactNode
 }) {
   const [state, setState] = useState<State>('idle')
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -68,11 +70,8 @@ export default function ContactForm({ config, attributes }: {
     setState(result.ok ? 'success' : 'error')
   }
   return <form {...attributes} onSubmit={submit}>
-    <label>{config.emailLabel}<input name="email" type="email" required maxLength={254} autoComplete="email" /></label>
-    <label>{config.messageLabel}<textarea name="message" required maxLength={5000} /></label>
-    <div hidden><input name="website" tabIndex={-1} autoComplete="off" aria-label="Leave this blank" /></div>
-    <button type="submit" disabled={!config.endpoint || state === 'pending'}>{config.submitLabel}</button>
-    <output data-state={state} role="status" aria-live="polite">{state === 'idle' ? '' : config.status[state]}</output>
+    {children(state === 'pending')}
+    <output {...statusAttributes} data-state={state} role="status" aria-live="polite">{state === 'idle' ? '' : config.status[state]}</output>
   </form>
 }
 `

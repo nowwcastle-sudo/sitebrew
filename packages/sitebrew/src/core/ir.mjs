@@ -20,14 +20,15 @@ function validateBrand(brand, at, field, partial = false) {
     (value.type === 'file' ? isSafeRelativePath(value.value) : nonempty(value.value)) && string(value.alt), at, true)
   field(brand, 'colors', isRecord, at, partial)
   if (isRecord(brand.colors)) {
-    field(brand.colors, 'primary', nonempty, at + '.colors', partial)
-    for (const key of ['secondary', 'ink', 'surface']) field(brand.colors, key, nonempty, at + '.colors', true)
+    for (const key of ['primary', 'primary-foreground', 'secondary', 'ink', 'surface']) {
+      field(brand.colors, key, nonempty, at + '.colors', true)
+    }
   }
   field(brand, 'fonts', isRecord, at, partial)
   if (isRecord(brand.fonts)) {
-    for (const key of ['display', 'body']) field(brand.fonts, key, nonempty, at + '.fonts', partial)
+    for (const key of ['display', 'displayKo', 'body', 'mono']) field(brand.fonts, key, nonempty, at + '.fonts', true)
   }
-  field(brand, 'radius', oneOf('none', 'sm', 'md', 'lg', 'full'), at, partial)
+  field(brand, 'radius', oneOf('none', 'sm', 'md', 'lg', 'full'), at, true)
   field(brand, 'density', oneOf('compact', 'balanced', 'airy'), at, partial)
   field(brand, 'mode', oneOf('light', 'dark', 'system'), at, partial)
 }
@@ -261,8 +262,8 @@ export function composeSiteIRFromBrief({ projectId, brief = {}, contentCore = {}
   }
   const defaults = {
     name: input.name ?? input.brandName ?? 'Sitebrew',
-    colors: { primary: '#2563eb' }, fonts: { display: 'system-ui', body: 'system-ui' },
-    radius: 'md', density: 'balanced', mode: 'light',
+    colors: {}, fonts: {},
+    density: 'balanced', mode: 'light',
   }
   const brand = mergeBrand(mergeBrand(defaults, brief.brand), contentCore.brand)
   const globals = {
