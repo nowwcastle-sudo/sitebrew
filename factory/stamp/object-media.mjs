@@ -1,5 +1,5 @@
 // 3D 오브젝트 칸의 재료(FV1 3D-GEN) — 3D 히어로(object-3d-orbit)는 **이미지에서 시작한다**: 원본 이미지(판매 대상은 실제 사진 · 상징 오브젝트는 생성 이미지) → 이미지-3D 변환 GLB → 화면은 표시만.
-// 생성 이미지의 우선순위는 ① Higgsfield(HIGGSFIELD_DIR 의 파일 · 요청 파일) ② OpenAI 이미지 API(WF_CODEX_IMAGES=1 일 때만, 옛 스위치 이름 유지) ③ ChatGPT(사람이 수동으로 만들어 폴더에 둔다).
+// 생성 이미지의 우선순위는 ① Higgsfield(CUSTOM_MEDIA_DIR 의 파일 · 요청 파일) ② OpenAI 이미지 API(WF_CODEX_IMAGES=1 일 때만, 옛 스위치 이름 유지) ③ ChatGPT(사람이 수동으로 만들어 폴더에 둔다).
 // 이 모듈은 (1) 03 이 쓰는 「이 사용자가 재료를 만들 수 있나」 판정, (2) 05 의 요청 줄 모양, (3) 도구 권한이 없는 전용 이미지 API 래퍼를 담는다.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { Buffer } from 'node:buffer'
@@ -16,7 +16,7 @@ export const OPENAI_IMAGE_MAX_BYTES = 25 * 1024 * 1024
 /** 이미지 생성을 켜는 옛 스위치. 켜지 않으면 API 는 부르지 않는다(비용·계정을 쓰는 길이라 명시적으로만). */
 export const codexImagesEnabled = (env = process.env) => env.WF_CODEX_IMAGES === '1'
 
-/** Higgsfield 원본 폴더(HIGGSFIELD_DIR → $WF_DESIGN_RULES_DIR/factory/media/higgsfield). 폴더가 실제로 있을 때만. */
+/** Higgsfield 원본 폴더(CUSTOM_MEDIA_DIR → $WF_DESIGN_RULES_DIR/factory/media/higgsfield). 폴더가 실제로 있을 때만. */
 export function higgsfieldDirOf(env = process.env, exists = existsSync) {
   return higgsfieldDir({ env, isDir: exists }).dir
 }
@@ -33,7 +33,7 @@ export function imagePrompt(prompt) {
 /**
  * 이 사용자가 3D 오브젝트 재료(원본 이미지)를 만들 길이 있는가 — 03 이 쓴다. { higgsfield, codex, any }.
  * 길이 하나도 없으면 any:false 이고 03 은 이 히어로를 고르지 않는다(다른 히어로가 있는 한).
- * 대표(사용자)가 실제 사진 파일을 직접 주는 길(content.media[칸].file)은 04 뒤에야 알 수 있어 여기서 세지 않는다 — 그 사용자는 HIGGSFIELD_DIR 에 원본을 두거나 전용 이미지 API를 켜면 된다.
+ * 대표(사용자)가 실제 사진 파일을 직접 주는 길(content.media[칸].file)은 04 뒤에야 알 수 있어 여기서 세지 않는다 — 그 사용자는 CUSTOM_MEDIA_DIR 에 원본을 두거나 전용 이미지 API를 켜면 된다.
  */
 export async function objectMediaTools({ env = process.env, exists = existsSync } = {}) {
   const higgsfield = Boolean(higgsfieldDirOf(env, exists))

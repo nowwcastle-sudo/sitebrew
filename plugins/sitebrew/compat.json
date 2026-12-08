@@ -1,46 +1,55 @@
 {
   "schema": 1,
   "repository": "https://github.com/nowwcastle-sudo/sitebrew.git",
+  "kitIntegrity": {
+    "algorithm": "sha256-tree-v1",
+    "factory": "9fe88a8811d5904e9db568a7f53d68f34c7b8d7043c1e8203ef22741e0e4e5e8",
+    "packageJson": "96e3f9c961efec82e2ac49dd9cdfa3b7054cfd4afedf56e39df604f1e1ce779e",
+    "packageLock": "c4ab50b32cb051f48e2649ef95af011d81fc3e46cdddb9eb73d539ddeeccebf4"
+  },
   "engines": { "node": ">=24.13.0", "npm": ">=11.6.2" },
   "guides": {
+    "0.2.10": {
+      "sitebrew": { "tag": "v0.2.10", "commit": "a30c2922eb66e27d475e5c392419044ccb24f518", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+    },
     "0.2.9": {
-      "sitebrew": { "tag": "v0.2.9", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.9", "commit": "a30c2922eb66e27d475e5c392419044ccb24f518", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.8": {
-      "sitebrew": { "tag": "v0.2.8", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.8", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.7": {
-      "sitebrew": { "tag": "v0.2.7", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.7", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.6": {
-      "sitebrew": { "tag": "v0.2.6", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.6", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.5": {
-      "sitebrew": { "tag": "v0.2.5", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.5", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.4": {
-      "sitebrew": { "tag": "v0.2.4", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.4", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.3": {
-      "sitebrew": { "tag": "v0.2.3", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.3", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.2": {
-      "sitebrew": { "tag": "v0.2.2", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.2", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.1": {
-      "sitebrew": { "tag": "v0.2.1", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.1", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.2.0": {
-      "sitebrew": { "tag": "v0.2.0", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
+      "sitebrew": { "tag": "v0.2.0", "status": "released", "range": ">=0.2.0 <0.3.0" }
     },
     "0.1.2": {
-      "sitebrew": { "tag": "v0.1.2", "status": "pending-release", "range": ">=0.1.0 <0.2.0" }
+      "sitebrew": { "tag": "v0.1.2", "status": "released", "range": ">=0.1.0 <0.2.0" }
     },
     "0.1.1": {
-      "sitebrew": { "tag": "v0.1.1", "status": "pending-release", "range": ">=0.1.0 <0.2.0" }
+      "sitebrew": { "tag": "v0.1.1", "status": "released", "range": ">=0.1.0 <0.2.0" }
     },
     "0.1.0": {
-      "sitebrew": { "tag": "v0.1.0", "status": "pending-release", "range": ">=0.1.0 <0.2.0" }
+      "sitebrew": { "tag": "v0.1.0", "status": "released", "range": ">=0.1.0 <0.2.0" }
     }
   },
   "internal": { "web-factory": "v0.0.16", "launch-factory": "v0.2.2" }

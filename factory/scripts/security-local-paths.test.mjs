@@ -189,7 +189,7 @@ test('WF-3 재현: 절대·상위·링크 경로의 정상 GLB 도 HIGGSFIELD_DI
   const { dir, hf, out } = await mediaFolder(), outside = join(dir, 'outside')
   mkdirSync(outside); writeFileSync(join(outside, 'private.glb'), GLB())
   for (const model of [join(outside, 'private.glb'), '../outside/private.glb']) {
-    await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: model }), out, { higgsfieldDir: hf }), /HIGGSFIELD_DIR 안의 상대 경로/)
+    await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: model }), out, { higgsfieldDir: hf }), /CUSTOM_MEDIA_DIR 안의 상대 경로/)
   }
   junction(outside, join(hf, 'linked'))
   await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'linked/private.glb' }), out, { higgsfieldDir: hf }), /링크|밖/)

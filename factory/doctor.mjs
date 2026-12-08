@@ -4,7 +4,7 @@
 //   키는 프로세스 환경에서 읽고(secret-env; Windows 사용자 환경 대체 읽기는 FACTORY_USER_ENV=1 일 때만), 값은 어떤 출력에도 싣지 않는다.
 //   찍어내기는 doctor 가 0일 때만 시작한다.
 //
-// 선택 항목(D24 · 키가 하나도 없는 사용자): LAW_API_OC · PEXELS_API_KEY · HIGGSFIELD_DIR 는 **없어도** 공장이 돈다 — 느슨한 모드(기본)에서는
+// 선택 항목(D24 · 키가 하나도 없는 사용자): LAW_API_OC · PEXELS_API_KEY · CUSTOM_MEDIA_DIR 는 **없어도** 공장이 돈다 — 느슨한 모드(기본)에서는
 //   없을 때 실패가 아니라 `note` 줄(한국어 한 줄 + 영어 한 줄: 무엇이 꺼지는지)로 알리고 0 으로 끝난다. 사이트는 미리보기 모드로 만들어진다.
 //   엄격 모드(--strict 또는 WF_REQUIRE_KEYS=1)는 예전 그대로다: 없으면 실패한다(법률 검토를 조용히 건너뛰는 일을 막으려는 운영자용).
 //   키가 **있는데** 호출이 실패하면(잘못된 키·망 끊김) 느슨한 모드에서도 실패다 — 없는 것과 틀린 것은 다르다.
@@ -82,15 +82,15 @@ const pexelsCheck = {
 }
 
 const higgsfieldCheck = {
-  id: 'HIGGSFIELD_DIR',
-  guide: 'Higgsfield 원본 폴더를 만들거나 경로를 환경 변수 HIGGSFIELD_DIR 로 넣는다',
+  id: 'CUSTOM_MEDIA_DIR',
+  guide: 'Higgsfield 원본 폴더를 만들거나 경로를 환경 변수 CUSTOM_MEDIA_DIR 로 넣는다',
   async run(ctx) {
     const { candidate: dir, explicit } = higgsfieldDir({ env: ctx.env, isDir: ctx.isDir, rulesPath: ctx.designRulesPath })
     const absent = () => note(
-      '선택: HIGGSFIELD_DIR 없음 — 생성 이미지 칸은 만들지 않고 higgsfield.request.json 요청으로 남긴다. 생성한 파일 폴더를 HIGGSFIELD_DIR 로 넣으면 쓴다.',
-      'optional: HIGGSFIELD_DIR not set - generated-image slots are not produced; they are written to higgsfield.request.json as requests. Point HIGGSFIELD_DIR at a folder of generated files to use them.',
+      '선택: CUSTOM_MEDIA_DIR 없음 — 생성 이미지 칸은 만들지 않고 higgsfield.request.json 요청으로 남긴다. 생성한 파일 폴더를 CUSTOM_MEDIA_DIR 로 넣으면 쓴다.',
+      'optional: CUSTOM_MEDIA_DIR not set - generated-image slots are not produced; they are written to higgsfield.request.json as requests. Point CUSTOM_MEDIA_DIR at a folder of generated files to use them.',
     )
-    if (!dir) return ctx.strict ? { ok: false, message: `도구 실패: Higgsfield 원본 폴더 없음(HIGGSFIELD_DIR 미설정) — ${this.guide}` } : absent()
+    if (!dir) return ctx.strict ? { ok: false, message: `도구 실패: Higgsfield 원본 폴더 없음(CUSTOM_MEDIA_DIR 미설정) — ${this.guide}` } : absent()
     if (!ctx.isDir(dir)) {
       // 직접 가리킨 경로가 틀렸거나 엄격 모드면 실패. 비공개 자료 폴더 아래 기본 자리에 없는 것은 「없음」이다.
       if (explicit || ctx.strict) return { ok: false, message: `도구 실패: Higgsfield 원본 폴더 없음(${dir}) — ${this.guide}` }
@@ -100,17 +100,17 @@ const higgsfieldCheck = {
   },
 }
 
-// 3D 오브젝트 히어로(object-3d-orbit)의 재료(FV1 3D-GEN): 3D 는 이미지에서 시작한다. 원본 이미지를 만들 길 — Higgsfield 폴더(HIGGSFIELD_DIR) 또는 전용 OpenAI 이미지 API(WF_CODEX_IMAGES=1, OPENAI_API_KEY) — 이 하나도 없으면
+// 3D 오브젝트 히어로(object-3d-orbit)의 재료(FV1 3D-GEN): 3D 는 이미지에서 시작한다. 원본 이미지를 만들 길 — Higgsfield 폴더(CUSTOM_MEDIA_DIR) 또는 전용 OpenAI 이미지 API(WF_CODEX_IMAGES=1, OPENAI_API_KEY) — 이 하나도 없으면
 // 모델 대신 2.5D(이미지는 사용자가 직접 주면), 이미지도 없으면 포스터만 그리고 03 은 이 히어로를 고르지 않는다. 막는 것이 아니라 알리는 것이라 엄격 모드에서도 실패가 아니다(종료 코드 그대로).
 const objectHeroCheck = {
   id: '3D_OBJECT_HERO',
-  guide: 'HIGGSFIELD_DIR 에 Higgsfield 원본 폴더를 두거나, WF_CODEX_IMAGES=1 과 OPENAI_API_KEY 로 OpenAI 이미지 API를 켠다',
+  guide: 'CUSTOM_MEDIA_DIR 에 Higgsfield 원본 폴더를 두거나, WF_CODEX_IMAGES=1 과 OPENAI_API_KEY 로 OpenAI 이미지 API를 켠다',
   async run(ctx) {
     if (higgsfieldDir({ env: ctx.env, isDir: ctx.isDir, rulesPath: ctx.designRulesPath }).dir) return { ok: true, message: '3D 오브젝트 히어로 재료 있음 — Higgsfield 원본 폴더로 이미지·모델을 쓴다' }
     if (ctx.env.WF_CODEX_IMAGES === '1' && typeof ctx.env.OPENAI_API_KEY === 'string' && ctx.env.OPENAI_API_KEY.trim()) return { ok: true, message: '3D 오브젝트 히어로 재료 있음 — OpenAI 이미지 API(WF_CODEX_IMAGES=1)로 이미지를 만든다(모델은 이미지-3D 변환 도구가 필요하다)' }
     return note(
-      '선택: 3D 오브젝트 히어로(object-3d-orbit) — 모델 대신 2.5D/포스터, 이미지도 없으면 이 히어로를 고르지 않는다. 재료(Higgsfield 폴더 HIGGSFIELD_DIR · OpenAI 이미지 API WF_CODEX_IMAGES=1 + OPENAI_API_KEY)가 없다.',
-      'optional: 3D object hero (object-3d-orbit) - 2.5D/poster instead of a model; with no image at all this hero is not chosen. No source found (Higgsfield folder HIGGSFIELD_DIR / OpenAI image API with WF_CODEX_IMAGES=1 and OPENAI_API_KEY).',
+      '선택: 3D 오브젝트 히어로(object-3d-orbit) — 모델 대신 2.5D/포스터, 이미지도 없으면 이 히어로를 고르지 않는다. 재료(Higgsfield 폴더 CUSTOM_MEDIA_DIR · OpenAI 이미지 API WF_CODEX_IMAGES=1 + OPENAI_API_KEY)가 없다.',
+      'optional: 3D object hero (object-3d-orbit) - 2.5D/poster instead of a model; with no image at all this hero is not chosen. No source found (Higgsfield folder CUSTOM_MEDIA_DIR / OpenAI image API with WF_CODEX_IMAGES=1 and OPENAI_API_KEY).',
     )
   },
 }

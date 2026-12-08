@@ -2,21 +2,21 @@
 
 # sitebrew
 
-sitebrew 是包含五个技能的 Claude Code 插件。这些技能带你使用 web-factory（shadcn 注册表和站点生成流水线）与 launch-factory（负责认证、支付、邮件和分析的后端启动套件）。它始终使用下面固定的发布标签，从不使用 `main`。每个指南版本固定了哪些套件标签，见 `compat.json`。
+sitebrew 是包含八个技能的 Claude Code 插件。这些技能带你使用 web-factory（shadcn 注册表和站点生成流水线）与 launch-factory（负责认证、支付、邮件和分析的后端启动套件）。每个指南版本都通过 `compat.json` 固定到已发布的不可变提交。
 
 ## 固定版本
 
 | 部分 | 标签 |
 |---|---|
-| web-factory | `v0.2.9` |
-| launch-factory | `v0.2.9` |
+| web-factory | `v0.2.10` |
+| launch-factory | `v0.2.10` |
 
 ## 安装
 
 通过本仓库的插件市场安装：
 
 ```bash
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.9
+/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.10
 /plugin install sitebrew@sitebrew
 ```
 
@@ -25,7 +25,7 @@ sitebrew 是包含五个技能的 Claude Code 插件。这些技能带你使用 
 在 Codex 中，先添加市场，再安装插件（两条命令见 `codex plugin --help`）：
 
 ```bash
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.9
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.10
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -55,16 +55,16 @@ codex plugin add sitebrew@sitebrew
 
 开始使用不需要任何密钥。没有密钥时，套件会以预览模式生成站点：图库照片位置保留为“图片准备中”占位框，法律页面保持“未审核”，结果会标明不可发布。每个缺失项都会用一行说明它关闭了什么。
 
-启用插件时，Claude Code 会询问四个可选值（`userConfig`）。留空即可保持预览模式。通过命令行安装（`claude plugin install`）时不会询问这些值；需要时可在 Claude Code 中用 `/plugin configure sitebrew@sitebrew` 之后再设置。
+Claude Code 的插件设置只提供非敏感的 `CUSTOM_MEDIA_DIR` 文件夹。提供商凭据不作为插件选项，因为会话钩子会让这些值对每条 shell 命令可见。请只把凭据作为环境变量传给确实需要它的受信任套件操作。
 
 | 名称 | 敏感值 | 带来什么 |
 |---|---|---|
 | `PEXELS_API_KEY` | 是 | 用真实图库照片取代占位框。 |
 | `LAW_API_OC` | 是 | 对照法律条文核对法律页面。 |
 | `VERCEL_TOKEN` | 是 | 在线预览链接。 |
-| `HIGGSFIELD_DIR` | 否（文件夹） | 你自己生成的图片。 |
+| `CUSTOM_MEDIA_DIR` | 否（文件夹） | 你自己生成的图片。 |
 
-三个密钥保存在 Claude Code 的安全凭据存储中，而不是设置文件里。套件读取普通环境变量，所以每次会话开始时，本插件的钩子会把你填写的选项复制到该会话的 shell 环境中（修改选项后请重启 Claude Code）。你自己设置的环境变量（例如用 `setx`）始终优先。复制内容以明文文件保存在你的 Claude 配置文件夹的 `session-env` 目录中，不会被自动删除；如果不希望这样，请改用普通环境变量。插件从不输出密钥的值：它的 doctor 只报告名称、是否已设置和长度。 该副本位于 `~/.claude/session-env/<会话 id>/`（删除该文件夹即可清除）；在 Windows 上，其访问权限遵循你用户配置文件的权限。
+会话启动钩子只复制 `CUSTOM_MEDIA_DIR`，绝不会把 `PEXELS_API_KEY`、`LAW_API_OC` 或 `VERCEL_TOKEN` 写入会话环境。插件从不输出密钥值；doctor 只报告名称、是否已设置和长度。
 
 3D 物体主视觉（`object-3d-orbit`）从一张图片开始：图片 → GLB 模型 → 显示。没有相应工具时，会降级为 2.5D，再降级为海报；如果完全没有图片，套件就不会选择这个主视觉。
 
@@ -82,7 +82,7 @@ codex plugin add sitebrew@sitebrew
 
 ## sitebrew 的作用
 
-- 用 `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.9 -y -o` 把 web-factory 的组件装进 Next.js 项目。
+- 用 `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.10 -y -o` 把 web-factory 的组件装进 Next.js 项目。
 - 逐步带你运行 `npm run stamp`，把一份需求简述变成站点候选方案。
 - 以 mock 模式启动 launch-factory 模板，再列出 live 模式所需的内容。
 - 告诉你哪些密钥需要自己创建。只列出名称，从不向你索要具体值。

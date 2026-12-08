@@ -3,12 +3,14 @@
 // The kit is the repository root two folders above the plugin; set SITEBREW_KIT to test against another checkout. Without a kit the kit tests are skipped
 // and their names say so. Node built-ins only.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { after, describe, it } from 'node:test'
+import { plan as bridgePlan } from '../scripts/env-bridge.mjs'
+import { clearSensitiveEnv, digestFactory, digestManifest, findKit, kitIntegrity, verifiesRelease } from '../scripts/lib/kit.mjs'
 
 const PLUGIN = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const kitCandidates = [process.env.SITEBREW_KIT, resolve(PLUGIN, '..', '..')].filter(Boolean)
@@ -124,6 +126,63 @@ describe('the guides say what is true', () => {
   })
 })
 
+describe('kit provenance and credential boundaries', () => {
+  const dirs = []
+  const scratch = () => { const d = mkdtempSync(join(tmpdir(), 'sitebrew-trust-')); dirs.push(d); return d }
+  after(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
+
+  it('requires both the pinned checkout and the matching factory and dependency manifests for an external kit', () => {
+    const dir = scratch()
+    const repository = 'https://example.invalid/sitebrew.git'
+    const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8' }).trim()
+    const factory = '// factory fixture\n'
+    const pkg = '{"name":"sitebrew"}\n'
+    const lock = '{}\n'
+    mkdirSync(join(dir, 'factory'))
+    writeFileSync(join(dir, 'factory', 'doctor.mjs'), factory)
+    writeFileSync(join(dir, 'package.json'), pkg)
+    writeFileSync(join(dir, 'package-lock.json'), lock)
+    git('init', '--quiet')
+    git('remote', 'add', 'origin', repository)
+    git('add', '.')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture')
+    const commit = git('rev-parse', 'HEAD')
+    const integrity = {
+      algorithm: 'sha256-tree-v1',
+      factory: digestFactory([{ path: 'doctor.mjs', mode: '100644', bytes: Buffer.from(factory) }]),
+      packageJson: digestManifest(Buffer.from(pkg), 'package.json'),
+      packageLock: digestManifest(Buffer.from(lock), 'package-lock.json'),
+    }
+    const pin = { commit, repository, integrity }
+    assert.equal(findKit({ arg: dir, ...pin }).dir, dir)
+    assert.equal(findKit({ cwd: dir, ...pin, discover: true }).dir, dir)
+    assert.equal(findKit({ cwd: dir, ...pin }).missing, true)
+    assert.equal(findKit({ arg: dir, ...pin, commit: 'a'.repeat(40) }).missing, true)
+    assert.equal(findKit({ arg: dir, ...pin, repository: 'https://example.invalid/other.git' }).missing, true)
+    writeFileSync(join(dir, 'factory', 'extra.mjs'), '// untracked executable\n')
+    assert.equal(verifiesRelease(dir, integrity), false)
+    assert.equal(findKit({ arg: dir, ...pin }).missing, true)
+    if (!SKIP_KIT) assert.equal(findKit({ pluginRoot: PLUGIN, integrity: kitIntegrity(PLUGIN) }).dir, KIT)
+  })
+
+  it('never bridges provider credentials and clears both normal and host-option copies before kit imports', () => {
+    const env = {
+      PATH: '/bin', CUSTOM_MEDIA_DIR: '/images', PEXELS_API_KEY: 'pexels', law_api_oc: 'law', VERCEL_TOKEN: 'vercel',
+      CLAUDE_PLUGIN_OPTION_PEXELS_API_KEY: 'host-pexels', CLAUDE_PLUGIN_OPTION_HIGGSFIELD_DIR: '/host-images',
+    }
+    clearSensitiveEnv(env)
+    assert.deepEqual(env, { PATH: '/bin', CUSTOM_MEDIA_DIR: '/images' })
+    assert.deepEqual(bridgePlan({ CLAUDE_PLUGIN_OPTION_PEXELS_API_KEY: 'secret', CLAUDE_PLUGIN_OPTION_HIGGSFIELD_DIR: '/images' }).lines, ["export CUSTOM_MEDIA_DIR='/images'\n"])
+    assert.deepEqual(bridgePlan({ HIGGSFIELD_DIR: '/legacy' }).lines, ["export CUSTOM_MEDIA_DIR='/legacy'\n"])
+    assert.deepEqual(bridgePlan({ HIGGSFIELD_DIR: '/legacy', CLAUDE_PLUGIN_OPTION_CUSTOM_MEDIA_DIR: '/new' }).lines, ["export CUSTOM_MEDIA_DIR='/new'\n"])
+    assert.deepEqual(bridgePlan({ CUSTOM_MEDIA_DIR: '/shell', CLAUDE_PLUGIN_OPTION_CUSTOM_MEDIA_DIR: '/new' }).lines, [])
+    const manifest = JSON.parse(read(PLUGIN, '.claude-plugin', 'plugin.json'))
+    assert.deepEqual(Object.keys(manifest.userConfig), ['CUSTOM_MEDIA_DIR'])
+    const intake = read(PLUGIN, 'scripts', 'intake.mjs')
+    assert.ok(intake.indexOf('clearSensitiveEnv(process.env)') < intake.indexOf('const load ='), 'intake must clear credentials before defining the dynamic kit loader')
+  })
+})
+
 describe('logo drafts (intake.mjs logo-candidates)', () => {
   const INTAKE = join(PLUGIN, 'scripts', 'intake.mjs')
   const dirs = []
@@ -134,13 +193,13 @@ describe('logo drafts (intake.mjs logo-candidates)', () => {
     return { code: r.status, err: r.stderr.trim() }
   }
 
-  it('a kit that predates logo drafts says so in one line; answers without a name stop before any browser starts', () => {
+  it('an unverified kit that predates logo drafts is rejected before any of its code or a browser starts', () => {
     const old = scratch()
     mkdirSync(join(old, 'factory', 'intake'), { recursive: true })
     writeFileSync(join(old, 'factory', 'doctor.mjs'), '// old kit\n')
     const r1 = run(['--kit', old, 'logo-candidates', '--input', join(old, 'a.json'), '--out', join(old, 'out')])
     assert.equal(r1.code, 1)
-    assert.match(r1.err, /no logo drafts yet/)
+    assert.match(r1.err, /clone not found/)
     assert.ok(!existsSync(join(old, 'out')))
   })
 
@@ -155,7 +214,7 @@ describe('logo drafts (intake.mjs logo-candidates)', () => {
   })
 })
 
-describe(`the plugin doctor and the kit read HIGGSFIELD_DIR the same way (${SKIP_KIT || 'kit found'})`, { skip: SKIP_KIT }, () => {
+describe(`the plugin doctor and the kit read CUSTOM_MEDIA_DIR the same way (${SKIP_KIT || 'kit found'})`, { skip: SKIP_KIT }, () => {
   it('same environment, same verdict: found folder -> ok, nothing -> note, a wrong explicit path -> fail', async () => {
     const { diagnose } = await import(pathToFileURL(join(PLUGIN, 'scripts', 'doctor.mjs')).href)
     const { higgsfieldDir } = await import(pathToFileURL(join(KIT, 'factory', 'lib', 'higgsfield-dir.mjs')).href)
@@ -166,13 +225,16 @@ describe(`the plugin doctor and the kit read HIGGSFIELD_DIR the same way (${SKIP
       const cases = [
         { env: {}, status: 'note' },
         { env: { HIGGSFIELD_DIR: mine }, status: 'ok' },
+        { env: { CUSTOM_MEDIA_DIR: mine, HIGGSFIELD_DIR: join(base, 'nope') }, status: 'ok' },
+        { env: { CUSTOM_MEDIA_DIR: join(base, 'nope'), HIGGSFIELD_DIR: mine }, status: 'fail' },
+        { env: { CUSTOM_MEDIA_DIR: ' ', HIGGSFIELD_DIR: mine }, status: 'ok' },
         { env: { WF_DESIGN_RULES_DIR: rules }, status: 'ok' },
         { env: { HIGGSFIELD_DIR: join(base, 'nope'), WF_DESIGN_RULES_DIR: rules }, status: 'fail' },
         { env: { WF_DESIGN_RULES_DIR: base }, status: 'note' },
       ]
       for (const c of cases) {
         const env = { PATH: process.env.PATH, ...c.env }
-        const row = diagnose({ env, cwd: KIT }).results.find((r) => r.id === 'HIGGSFIELD_DIR')
+        const row = diagnose({ env, cwd: KIT }).results.find((r) => r.id === 'CUSTOM_MEDIA_DIR')
         assert.equal(row.status, c.status, JSON.stringify(c.env))
         assert.equal(row.status === 'ok', higgsfieldDir({ env }).dir !== null, `kit disagrees for ${JSON.stringify(c.env)}`)
       }
@@ -197,16 +259,17 @@ describe('feature questions (intake.mjs features, features-write)', () => {
     return lf
   }
 
-  it('a kit without factory/intake/features.mjs: features prints [] and features-write skips with one line, both exit 0', () => {
+  it('a marker-only kit without factory/intake/features.mjs is rejected before compatibility handling', () => {
     const kit = scratch()
     mkdirSync(join(kit, 'factory'))
     writeFileSync(join(kit, 'factory', 'doctor.mjs'), '// old kit\n')
     const q = run(['--kit', kit, 'features', 'saas'])
-    assert.deepEqual([q.code, q.out], [0, '[]'])
+    assert.notEqual(q.code, 0)
+    assert.match(q.err, /clone not found/)
     const runDir = join(scratch(), 'run')
     const w = run(['--kit', kit, 'features-write', '--input', join(kit, 'none.json'), '--run', runDir])
-    assert.equal(w.code, 0)
-    assert.match(w.out, /^[^\r\n]+$/)
+    assert.notEqual(w.code, 0)
+    assert.match(w.err, /clone not found/)
     assert.ok(!existsSync(join(runDir, 'features.json')))
   })
 
@@ -276,7 +339,7 @@ describe('feature questions (intake.mjs features, features-write)', () => {
     writeFileSync(answers, JSON.stringify({ payments: true }))
     const ignored = run(['--kit', oldKit, 'features-write', '--archetype', 'saas', '--input', answers, '--run', runDir, '--lf', lf, '--billing-provider', 'toss-test'])
     assert.notEqual(ignored.code, 0)
-    assert.match(ignored.err, /cannot record the test billing provider/)
+    assert.match(ignored.err, /clone not found/)
   })
 
   it(`an archetype the intake does not know is an error, not an empty list (${SKIP_KIT || 'kit found'})`, { skip: SKIP_KIT }, () => {
@@ -318,14 +381,15 @@ describe('feature questions (intake.mjs features, features-write)', () => {
     assert.notEqual(run(['--kit', KIT, 'features', 'saas', '--lf']).code, 0) // --lf needs a value
   })
 
-  it(`launch-factory not found: features prints [] and exits 0 (${SKIP_KIT || 'kit found'})`, { skip: SKIP_KIT }, () => {
+  it(`copied feature modules without release provenance do not run (${SKIP_KIT || 'kit found'})`, { skip: SKIP_KIT }, () => {
     const kit = scratch() // a kit that has the feature files but no launch-factory/ folder beside them
     for (const f of ['intake/features.mjs', 'intake/resolve-lf.mjs', 'intake/config.json', 'doctor.mjs']) {
       mkdirSync(dirname(join(kit, 'factory', f)), { recursive: true })
       writeFileSync(join(kit, 'factory', f), readFileSync(join(KIT, 'factory', f)))
     }
     const r = run(['--kit', kit, 'features', 'saas'], { LF_DIR: scratch() })
-    assert.deepEqual([r.code, r.out], [0, '[]'])
+    assert.notEqual(r.code, 0)
+    assert.match(r.err, /clone not found/)
   })
 
   it('the new skill asks the feature questions the bridge returns and writes them with the same --run as the stamp', () => {

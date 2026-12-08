@@ -18,7 +18,7 @@ mkdirSync(TMP, { recursive: true })
 const made = []
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }) })
 
-const STRIP = ['WF_DESIGN_RULES_DIR', 'HIGGSFIELD_DIR', 'PEXELS_API_KEY', 'LAW_API_OC', 'WF_VISUAL_BASELINE', 'WF_PAGE_VISUAL_BASELINE', 'HARVEST_V2_DIR', 'WF_MOTION_LINKED_INDEX', 'WF_REQUIRE_KEYS', 'WF_MEDIA_PREVIEW']
+const STRIP = ['WF_DESIGN_RULES_DIR', 'CUSTOM_MEDIA_DIR', 'HIGGSFIELD_DIR', 'PEXELS_API_KEY', 'LAW_API_OC', 'WF_VISUAL_BASELINE', 'WF_PAGE_VISUAL_BASELINE', 'HARVEST_V2_DIR', 'WF_MOTION_LINKED_INDEX', 'WF_REQUIRE_KEYS', 'WF_MEDIA_PREVIEW']
 /** 소유자의 환경을 비운 자식용 환경. WF_NO_USER_ENV=1 은 환경 변수 읽기를 끈다(secret-env). */
 export const cleanEnv = (extra = {}) => {
   const e = { ...process.env }
@@ -121,7 +121,7 @@ test('doctor(키·폴더·WF_DESIGN_RULES_DIR 없음): 단계마다 종료 0 + �
   for (const [id, ko, en] of [
     ['LAW_API_OC', /법/, /legal/i],
     ['PEXELS_API_KEY', /스톡|사진/, /stock/i],
-    ['HIGGSFIELD_DIR', /생성/, /generated/i],
+    ['CUSTOM_MEDIA_DIR', /생성/, /generated/i],
     ['3D_OBJECT_HERO', /2\.5D\/포스터/, /2\.5D\/poster/i],
     ['WF_DESIGN_RULES_DIR', /선택 자료/, /optional/i],
   ]) {
@@ -184,7 +184,7 @@ test('기본 경로: 시각 기준·Higgsfield 기본값이 design-rules 를 가
     const a = await import('./factory/board/block-board/jobs.mjs')
     const b = await import('./factory/qa/page-visual.mjs')
     const c = await import('./factory/media/build-media.mjs')
-    console.log(JSON.stringify({ blocks: a.BASELINE_DIR, pages: b.PAGE_BASELINE_ROOT, hf: c.HIGGSFIELD_DIR ?? null }))`
+    console.log(JSON.stringify({ blocks: a.BASELINE_DIR, pages: b.PAGE_BASELINE_ROOT, hf: c.CUSTOM_MEDIA_DIR ?? null }))`
   const r = await run(['--input-type=module', '-e', probe])
   assert.equal(r.code, 0, r.out)
   const v = JSON.parse(r.out.trim().split('\n').at(-1))
@@ -197,7 +197,7 @@ test('기본 경로: WF_DESIGN_RULES_DIR 를 주면 세 길이 그 아래를 읽
     const a = await import('./factory/board/block-board/jobs.mjs')
     const b = await import('./factory/qa/page-visual.mjs')
     const c = await import('./factory/media/build-media.mjs')
-    console.log(JSON.stringify({ blocks: a.BASELINE_DIR, pages: b.PAGE_BASELINE_ROOT, hf: c.HIGGSFIELD_DIR }))`
+    console.log(JSON.stringify({ blocks: a.BASELINE_DIR, pages: b.PAGE_BASELINE_ROOT, hf: c.CUSTOM_MEDIA_DIR }))`
   const root = mkdtempSync(join(tmpdir(), 'fv1-dr-'))
   made.push(root)
   mkdirSync(join(root, 'factory', 'media', 'higgsfield'), { recursive: true })

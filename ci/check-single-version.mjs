@@ -52,6 +52,13 @@ const marketVersion = (file, label, optional) => ({
   },
 })
 
+const taggedVersion = (file, re) => ({
+  file,
+  label: 'installer release',
+  actual: (t) => re.exec(t)?.[2].slice(1),
+  write: (t, v) => t.replace(re, (_m, before, _tag, after) => before + 'v' + v + after),
+})
+
 export const SITES = [
   jsonVersion('package.json', 'web-factory (repository root)'),
   lockVersion('package-lock.json', 'web-factory lock file'),
@@ -62,6 +69,9 @@ export const SITES = [
   marketVersion('.claude-plugin/marketplace.json', 'marketplace (Claude Code)', false),
   marketVersion('.agents/plugins/marketplace.json', 'marketplace (Codex)', true),
   jsonVersion('packages/create-sitebrew/package.json', 'npx package'),
+  taggedVersion('get.ps1', /(\$tag\s*=\s*')(v\d+\.\d+\.\d+)(')/),
+  taggedVersion('install.ps1', /(\[string\]\$Tag\s*=\s*')(v\d+\.\d+\.\d+)(')/),
+  taggedVersion('packages/create-sitebrew/lib/constants.mjs', /(export const TAG = ')(v\d+\.\d+\.\d+)(')/),
 ]
 export const COMPAT = 'plugins/sitebrew/compat.json'
 

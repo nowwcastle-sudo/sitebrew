@@ -63,7 +63,7 @@ test("doctor: a thrown error carrying the key is masked", async () => {
 
 test("doctor: stamp = legal + media; unknown stage throws", async () => {
   const r = await runDoctor("stamp", { readSecret: () => null, isDir: () => false })
-  assert.deepEqual(r.results.map((x) => x.id), ["LAW_API_OC", "PEXELS_API_KEY", "HIGGSFIELD_DIR", "3D_OBJECT_HERO"])
+  assert.deepEqual(r.results.map((x) => x.id), ["LAW_API_OC", "PEXELS_API_KEY", "CUSTOM_MEDIA_DIR", "3D_OBJECT_HERO"])
   await assert.rejects(runDoctor("nope"))
 })
 

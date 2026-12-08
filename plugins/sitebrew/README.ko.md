@@ -2,21 +2,21 @@
 
 # sitebrew
 
-sitebrew 는 스킬 다섯 개를 담은 Claude Code 플러그인이다. 스킬은 web-factory(shadcn 레지스트리와 사이트 찍어내기 파이프라인)와 launch-factory(인증·결제·메일·분석을 맡는 백엔드 출시 키트)를 쓰는 길을 안내한다. 항상 아래의 고정 릴리스 태그만 쓰고 `main` 은 쓰지 않는다. 안내 판마다 고정한 키트 태그는 `compat.json` 에 있다.
+sitebrew 는 스킬 여덟 개를 담은 Claude Code 플러그인이다. 스킬은 web-factory(shadcn 레지스트리와 사이트 찍어내기 파이프라인)와 launch-factory(인증·결제·메일·분석을 맡는 백엔드 출시 키트)를 쓰는 길을 안내한다. 안내 판마다 게시된 불변 키트 커밋을 `compat.json` 에 고정한다.
 
 ## 고정 버전
 
 | 부분 | 태그 |
 |---|---|
-| web-factory | `v0.2.9` |
-| launch-factory | `v0.2.9` |
+| web-factory | `v0.2.10` |
+| launch-factory | `v0.2.10` |
 
 ## 설치
 
 이 저장소의 마켓플레이스로 설치한다.
 
 ```bash
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.9
+/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.10
 /plugin install sitebrew@sitebrew
 ```
 
@@ -25,7 +25,7 @@ sitebrew 는 스킬 다섯 개를 담은 Claude Code 플러그인이다. 스킬�
 Codex 에서는 마켓플레이스를 먼저 추가한 뒤 플러그인을 설치한다 (두 명령은 `codex plugin --help` 에 나온다).
 
 ```bash
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.9
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.10
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -55,16 +55,16 @@ codex plugin add sitebrew@sitebrew
 
 시작하는 데 키는 필요 없다. 키가 없으면 키트는 사이트를 미리보기 모드로 만든다. 스톡 사진 칸은 「이미지 준비 중」 틀로 남고, 법정 쪽은 「검토 안 됨」으로 남고, 결과에는 공개 불가 표시가 붙는다. 빠진 항목마다 무엇이 꺼지는지 한 줄로 알려 준다.
 
-플러그인을 켜면 Claude Code 가 선택 값 네 개(`userConfig`)를 묻는다. 비워 두면 미리보기 모드로 남는다. 명령줄 설치(`claude plugin install`)는 이 값을 묻지 않는다. 필요하면 Claude Code 안에서 `/plugin configure sitebrew@sitebrew` 로 나중에 넣는다.
+Claude Code 플러그인 설정에는 민감하지 않은 `CUSTOM_MEDIA_DIR` 폴더만 있다. 공급자 자격 증명을 플러그인 옵션에 넣으면 세션 훅이 모든 셸 명령에 그 값을 퍼뜨리므로 키는 옵션으로 받지 않는다. 공급자 키는 그 키가 필요한 신뢰된 키트 작업에만 환경 변수로 건넨다.
 
 | 이름 | 민감 값 | 더해지는 것 |
 |---|---|---|
 | `PEXELS_API_KEY` | 예 | 틀 대신 실제 스톡 사진. |
 | `LAW_API_OC` | 예 | 법령 조문과 대조한 법정 쪽. |
 | `VERCEL_TOKEN` | 예 | 온라인 미리보기 주소. |
-| `HIGGSFIELD_DIR` | 아니오(폴더) | 직접 만든 생성 이미지. |
+| `CUSTOM_MEDIA_DIR` | 아니오(폴더) | 직접 만든 생성 이미지. |
 
-키 세 개는 설정 파일이 아니라 Claude Code 의 보안 자격 증명 저장소에 들어간다. 키트는 일반 환경 변수를 읽으므로, 세션이 시작될 때마다 이 플러그인의 훅이 입력한 옵션을 그 세션의 셸 환경에 복사한다 (옵션을 바꾼 뒤에는 Claude Code 를 다시 시작한다). `setx` 등으로 직접 설정한 환경 변수가 항상 우선한다. 복사본은 Claude 프로필의 `session-env` 폴더에 일반 텍스트 파일로 남고 자동으로 지워지지 않는다. 원하지 않으면 일반 환경 변수를 대신 쓴다. 플러그인은 키 값을 출력하지 않는다. doctor 는 이름과 설정 여부, 길이만 알려 준다. 복사본은 `~/.claude/session-env/<세션 id>/` 에 있다 (지우려면 그 폴더를 삭제한다). Windows 에서는 파일 접근 권한이 사용자 프로필의 권한을 따른다.
+세션 시작 훅은 `CUSTOM_MEDIA_DIR` 만 복사한다. `PEXELS_API_KEY`·`LAW_API_OC`·`VERCEL_TOKEN` 은 세션 환경 파일에 쓰지 않는다. 플러그인은 키 값을 출력하지 않고 doctor 는 이름과 설정 여부, 길이만 알려 준다.
 
 3D 오브젝트 히어로(`object-3d-orbit`)는 이미지에서 시작한다. 이미지 → GLB 모델 → 화면 표시 순서다. 그 도구가 없으면 2.5D 로, 그다음은 포스터로 내려가고, 이미지가 하나도 없으면 키트는 이 히어로를 고르지 않는다.
 
@@ -82,7 +82,7 @@ codex plugin add sitebrew@sitebrew
 
 ## sitebrew 가 하는 일
 
-- `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.9 -y -o` 로 web-factory 부품을 Next.js 프로젝트에 설치한다.
+- `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.10 -y -o` 로 web-factory 부품을 Next.js 프로젝트에 설치한다.
 - 브리프를 사이트 후보로 바꾸는 `npm run stamp` 를 단계별로 안내한다.
 - launch-factory 템플릿을 mock 모드로 켜고, live 모드에 필요한 것을 정리해 준다.
 - 직접 만들어야 하는 키를 알려 준다. 이름만 알려 주고 값은 묻지 않는다.

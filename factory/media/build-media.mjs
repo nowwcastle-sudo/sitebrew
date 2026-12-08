@@ -1,5 +1,5 @@
 // 히어로 미디어 빌드(Task 12): node factory/media/build-media.mjs [--only <recipe/slot,…>] [--out <폴더> — 기본 public/media]
-// media-sources.json 의 칸마다 원본(.tmp/media-src 의 Pexels 원본 · HIGGSFIELD_DIR 의 생성 영상)을 웹 자산으로 만든다 → public/media/<recipe>/<slot>…
+// media-sources.json 의 칸마다 원본(.tmp/media-src 의 Pexels 원본 · CUSTOM_MEDIA_DIR 의 생성 영상)을 웹 자산으로 만든다 → public/media/<recipe>/<slot>…
 //   정지 그림  sharp: 폭마다 AVIF + WebP(<slot>-<w>.avif|webp). 원본보다 크게 늘리지 않는다. 가장 큰 WebP 가 예산(STILL_BUDGET)을 넘으면 품질을 내린다.
 //   hyperframes  source:"hyperframes" 칸(kind video)은 HYPERFRAMES_DIR/<recipe>/<slot>.mp4(render-hyperframes.mjs 가 만든 렌더)를 영상으로 빌드한다. template·inputs(원본 칸 id 목록)를 적으면 inputs 칸의 출처 줄이 credits 에 이어진다.
 //   영상       ffmpeg: H.264 MP4(crf 23 부터, 소리 없음, +faststart) + WebM VP9(crf 36 부터) — 각 ≤ 3MB(VIDEO_BUDGET). 넘으면 crf 를 올리고, 그래도 넘으면 폭을 1280 으로.
@@ -18,8 +18,8 @@ export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 export const SOURCES = join(ROOT, 'factory', 'media', 'media-sources.json')
 export const SRC_DIR = join(ROOT, '.tmp', 'media-src')
 export const OUT_DIR = join(ROOT, 'public', 'media')
-// Higgsfield 생성물 폴더(선택). HIGGSFIELD_DIR → $WF_DESIGN_RULES_DIR/factory/media/higgsfield → null(폴더가 실제로 있을 때만 — 해석은 lib/higgsfield-dir.mjs 한 곳). null 이면 생성 칸은 higgsfield.request.json 요청으로 남고 공장은 계속 돈다(D24).
-export const HIGGSFIELD_DIR = higgsfieldDir().dir
+// Higgsfield 생성물 폴더(선택). CUSTOM_MEDIA_DIR → $WF_DESIGN_RULES_DIR/factory/media/higgsfield → null(폴더가 실제로 있을 때만 — 해석은 lib/higgsfield-dir.mjs 한 곳). null 이면 생성 칸은 higgsfield.request.json 요청으로 남고 공장은 계속 돈다(D24).
+export const CUSTOM_MEDIA_DIR = higgsfieldDir().dir
 // hyperframes 렌더 결과(영상 원본) 폴더 — <폴더>/<recipe>/<slot>.mp4. 렌더 래퍼(render-hyperframes.mjs)가 쓰고 build-media 가 읽는다.
 export const HYPERFRAMES_DIR = process.env.HYPERFRAMES_DIR ?? join(ROOT, '.tmp', 'hyperframes')
 export const HF_LICENSE = 'Apache-2.0 도구로 합성, 내용은 공장 생성'
@@ -140,7 +140,7 @@ if (isMain) {
   try {
     const sharp = createRequire(join(ROOT, 'package.json'))('sharp')
     const cfg = JSON.parse(readFileSync(SOURCES, 'utf8'))
-    const hfCredits = HIGGSFIELD_DIR && existsSync(join(HIGGSFIELD_DIR, 'credits.json')) ? JSON.parse(readFileSync(join(HIGGSFIELD_DIR, 'credits.json'), 'utf8')) : []
+    const hfCredits = CUSTOM_MEDIA_DIR && existsSync(join(CUSTOM_MEDIA_DIR, 'credits.json')) ? JSON.parse(readFileSync(join(CUSTOM_MEDIA_DIR, 'credits.json'), 'utf8')) : []
     const manPath = join(outDir, 'manifest.json'), credPath = join(outDir, 'credits.json')
     const prevAssets = existsSync(manPath) ? JSON.parse(readFileSync(manPath, 'utf8')).assets : []
     const prevCredits = existsSync(credPath) ? JSON.parse(readFileSync(credPath, 'utf8')) : []
@@ -152,37 +152,37 @@ if (isMain) {
         if (a && c) { assets.push(a); credits.push(c) }
         continue
       }
-      if (s.source === 'higgsfield' && !HIGGSFIELD_DIR) {
+      if (s.source === 'higgsfield' && !CUSTOM_MEDIA_DIR) {
         // 선택 자료(D24): 생성물 폴더가 없으면 이 칸은 건너뛰고 이미 만든 자산이 있으면 그대로 둔다.
         const a = prevAssets.find((x) => `${x.recipe}/${x.slot}` === id), c = prevCredits.find((x) => `${x.recipe}/${x.slot}` === id)
         if (a && c) { assets.push(a); credits.push(c) }
-        console.log(`${id}: 선택 자료 없음 — HIGGSFIELD_DIR 를 설정하면 생성물을 쓴다 / optional input absent — set HIGGSFIELD_DIR to use generated media${a && c ? ' (기존 자산 유지)' : ''}`)
+        console.log(`${id}: 선택 자료 없음 — CUSTOM_MEDIA_DIR 를 설정하면 생성물을 쓴다 / optional input absent — set CUSTOM_MEDIA_DIR to use generated media${a && c ? ' (기존 자산 유지)' : ''}`)
         continue
       }
       mkdirSync(join(outDir, s.recipe), { recursive: true })
       let asset
       if (s.kind === 'model') {
-        // 3D 모델 한 칸: 원본 이미지(s.file — 포스터·2.5D) + 이미지-3D 변환 GLB(s.model, 크면 optimize-glb 로 예산 안으로). 둘 다 HIGGSFIELD_DIR 안, 기록은 그 폴더 credits.json.
+        // 3D 모델 한 칸: 원본 이미지(s.file — 포스터·2.5D) + 이미지-3D 변환 GLB(s.model, 크면 optimize-glb 로 예산 안으로). 둘 다 CUSTOM_MEDIA_DIR 안, 기록은 그 폴더 credits.json.
         const hfImg = hfCredits.find((x) => x.file === s.file), hfGlb = hfCredits.find((x) => x.file === s.model)
-        if (!hfImg || !hfGlb) throw new Error(`Higgsfield 기록 없음 — ${s.file} / ${s.model}(HIGGSFIELD_DIR/credits.json)`)
-        const st = await stills(sharp, join(HIGGSFIELD_DIR, s.file), s.recipe, s.slot, s.widths, { outDir })
+        if (!hfImg || !hfGlb) throw new Error(`Higgsfield 기록 없음 — ${s.file} / ${s.model}(CUSTOM_MEDIA_DIR/credits.json)`)
+        const st = await stills(sharp, join(CUSTOM_MEDIA_DIR, s.file), s.recipe, s.slot, s.widths, { outDir })
         const rel = `${s.recipe}/${s.slot}.glb`, out = join(outDir, rel)
         const { optimizeGlb } = await import('./optimize-glb.mjs')
-        const r = await optimizeGlb(join(HIGGSFIELD_DIR, s.model), out, { budget: GLB_BUDGET })
+        const r = await optimizeGlb(join(CUSTOM_MEDIA_DIR, s.model), out, { budget: GLB_BUDGET })
         console.log(`${id}: GLB ${r.before} → ${r.after} 바이트`)
         asset = { recipe: s.recipe, slot: s.slot, hero: s.hero, kind: 'model', source: s.source, model: { glb: rel, bytes: r.after }, ...st, files: [...st.files, { file: rel, bytes: r.after, role: 'glb' }] }
         credits.push(creditRow(s, { higgsfield: hfImg, license: `생성물 — 운영자 계정 Higgsfield 생성(${hfImg.created}) · 갤러리 예시 전용, 공개 키트 포함 전 약관 확인 필요`, licenseUrl: cfg.higgsfieldLicenseUrl ?? null, file: st.files[0].file }))
         credits.push(creditRow({ ...s, file: s.model }, { higgsfield: hfGlb, license: `생성물 — 운영자 계정 Higgsfield 생성(${hfGlb.created}) · 갤러리 예시 전용, 공개 키트 포함 전 약관 확인 필요`, licenseUrl: cfg.higgsfieldLicenseUrl ?? null, file: rel }))
       } else if (s.kind === 'image') {
-        // 정지 그림 원본: pexels = .tmp/media-src/<recipe>/<slot>.jpg + 출처 기록 · higgsfield = HIGGSFIELD_DIR/<file>(png·jpg) + 그 폴더 credits.json
+        // 정지 그림 원본: pexels = .tmp/media-src/<recipe>/<slot>.jpg + 출처 기록 · higgsfield = CUSTOM_MEDIA_DIR/<file>(png·jpg) + 그 폴더 credits.json
         const hf = s.source === 'higgsfield' ? hfCredits.find((x) => x.file === s.file) : null
-        const src = s.source === 'higgsfield' ? join(HIGGSFIELD_DIR, s.file) : join(SRC_DIR, s.recipe, `${s.slot}.jpg`)
+        const src = s.source === 'higgsfield' ? join(CUSTOM_MEDIA_DIR, s.file) : join(SRC_DIR, s.recipe, `${s.slot}.jpg`)
         const rec = s.source === 'pexels' ? JSON.parse(readFileSync(join(SRC_DIR, s.recipe, `${s.slot}.json`), 'utf8')) : null
         const st = await stills(sharp, src, s.recipe, s.slot, s.widths, { outDir })
         asset = { recipe: s.recipe, slot: s.slot, hero: s.hero, kind: 'image', source: s.source, ...st }
         credits.push(creditRow(s, { pexels: rec, higgsfield: hf, license: hf ? `생성물 — 운영자 계정 Higgsfield 생성(${hf.created})` : undefined, licenseUrl: cfg.higgsfieldLicenseUrl ?? null, file: st.files[0].file }))
       } else {
-        const src = s.source === 'higgsfield' ? join(HIGGSFIELD_DIR, s.file) : s.source === 'hyperframes' ? join(HYPERFRAMES_DIR, s.file ?? `${s.recipe}/${s.slot}.mp4`) : join(SRC_DIR, s.recipe, `${s.slot}.mp4`)
+        const src = s.source === 'higgsfield' ? join(CUSTOM_MEDIA_DIR, s.file) : s.source === 'hyperframes' ? join(HYPERFRAMES_DIR, s.file ?? `${s.recipe}/${s.slot}.mp4`) : join(SRC_DIR, s.recipe, `${s.slot}.mp4`)
         const v = await videoAsset(sharp, src, s.recipe, s.slot, { widths: s.widths, videoWidth: s.videoWidth, outDir })
         asset = { recipe: s.recipe, slot: s.slot, hero: s.hero, kind: 'video', source: s.source, ...v }
         const hf = s.source === 'higgsfield' ? hfCredits.find((x) => x.file === s.file) : null

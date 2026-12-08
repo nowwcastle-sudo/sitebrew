@@ -21,7 +21,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { findKit, kitRange } from './lib/kit.mjs'
+import { clearSensitiveEnv, findKit } from './lib/kit.mjs'
+import { readCompat } from './lib/install-facts.mjs'
 
 const PLUGIN_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const USAGE = 'usage: node intake.mjs archetypes | questions <archetype> | brief --input <answers.json> --out <brief.json> [--facts <facts.json>] | features <archetype> | features-write --archetype <archetype> --input <answers.json> --run <folder> [--billing-provider toss-test] | logo-candidates --input <answers.json> --out <folder>   [--kit <folder>] [--lf <folder>]'
@@ -96,8 +97,11 @@ async function main(argv) {
   const [cmd, archetype] = o.positional
   if (!['archetypes', 'questions', 'brief', 'features', 'features-write', 'logo-candidates'].includes(cmd)) throw new Error(USAGE)
   if (o['billing-provider'] !== undefined && (cmd !== 'features-write' || o['billing-provider'] !== 'toss-test')) throw new Error('--billing-provider is only available for features-write with toss-test')
-  const kit = findKit({ arg: o.kit, pluginRoot: PLUGIN_ROOT, range: kitRange(PLUGIN_ROOT) })
+  const { integrity, commit, repository } = readCompat(PLUGIN_ROOT)
+  const kit = findKit({ arg: o.kit, pluginRoot: PLUGIN_ROOT, integrity, commit, repository })
   if (kit.missing) throw new Error('Sitebrew clone not found - pass --kit <folder> or set SITEBREW_DIR (run doctor.mjs for the fix)')
+  // Intake never needs provider credentials. Remove both normal variables and host plugin-option copies before executable kit code is loaded.
+  clearSensitiveEnv(process.env)
   const load = (file) => import(pathToFileURL(join(kit.dir, 'factory', 'intake', file)).href)
   if (cmd.startsWith('features')) return features({ cmd, archetype, o, kit, load })
   if (cmd === 'logo-candidates') return logoCandidates({ o, kit, load })

@@ -2,21 +2,21 @@
 
 # sitebrew
 
-sitebrew is a Claude Code plugin with five skills. They guide you through web-factory (a shadcn registry and site-stamping pipeline) and launch-factory (a back-end launch kit for auth, billing, email and analytics). It always uses the pinned release tags below, never `main`. `compat.json` lists which kit tags each guide version pins.
+sitebrew is a Claude Code plugin with eight skills. They guide you through web-factory (a shadcn registry and site-stamping pipeline) and launch-factory (a back-end launch kit for auth, billing, email and analytics). Each guide version pins the published immutable kit commit in `compat.json`.
 
 ## Pinned versions
 
 | Part | Tag |
 |---|---|
-| web-factory | `v0.2.9` |
-| launch-factory | `v0.2.9` |
+| web-factory | `v0.2.10` |
+| launch-factory | `v0.2.10` |
 
 ## Install
 
 From the marketplace in this repository:
 
 ```bash
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.9
+/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.10
 /plugin install sitebrew@sitebrew
 ```
 
@@ -25,7 +25,7 @@ To try it without installing, start Claude Code with `claude --plugin-dir <path>
 In Codex, add the marketplace first and then the plugin (`codex plugin --help` lists both commands):
 
 ```bash
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.9
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.10
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -55,16 +55,16 @@ Start with these two:
 
 No key is needed to start. Without keys the kit builds sites in preview mode: stock photo slots stay as "image in progress" placeholders, legal pages stay "unverified", and the result is marked not publishable. Each missing item is reported with one line that says what it turns off.
 
-When you enable the plugin, Claude Code asks for four optional values (`userConfig`). Leave them empty to stay in preview mode. Installing from the command line (`claude plugin install`) does not ask for these values; set them afterwards with `/plugin configure sitebrew@sitebrew` inside Claude Code.
+Claude Code's plugin settings expose only the non-secret `CUSTOM_MEDIA_DIR` folder. Provider credentials are not plugin options, because a session hook would make those values ambient to every shell command. Supply a provider credential as an environment variable only to the trusted kit operation that needs it.
 
 | Name | Sensitive | What it adds |
 |---|---|---|
 | `PEXELS_API_KEY` | yes | Real stock photos instead of placeholders. |
 | `LAW_API_OC` | yes | Legal pages checked against the statute text. |
 | `VERCEL_TOKEN` | yes | Online preview links. |
-| `HIGGSFIELD_DIR` | no (a folder) | Your own generated images. |
+| `CUSTOM_MEDIA_DIR` | no (a folder) | Your own generated images. |
 
-Claude Code keeps the three keys in its secure credential store, not in a settings file. The kit reads plain environment variables, so at every session start a hook of this plugin copies each option you filled in into that session's shell environment (restart Claude Code after you change an option). A variable you set yourself, for example with `setx`, always wins. The copy is a plain-text file in the `session-env` folder of your Claude profile and is not removed automatically; if you do not want that, set a normal environment variable instead. The plugin never prints a key value: its doctor reports a name, whether it is set, and its length. The copy lives at `~/.claude/session-env/<session id>/` (delete that folder to remove it); on Windows its access follows the permissions of your user profile.
+The session-start hook copies only `CUSTOM_MEDIA_DIR`; it never writes `PEXELS_API_KEY`, `LAW_API_OC`, or `VERCEL_TOKEN` into the session environment. The plugin never prints a key value: its doctor reports a name, whether it is set, and its length.
 
 The 3D object hero (`object-3d-orbit`) starts from an image: image → GLB model → shown. Without the tools for that, it falls back to 2.5D, then to a poster, and with no image at all the kit does not pick this hero.
 
@@ -82,7 +82,7 @@ Setting up the kit downloads the repository from GitHub and packages from the np
 
 ## What sitebrew does
 
-- Installs web-factory parts into a Next.js project with `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.9 -y -o`.
+- Installs web-factory parts into a Next.js project with `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.10 -y -o`.
 - Walks you through `npm run stamp`, which turns a brief into site candidates.
 - Starts the launch-factory template in mock mode, then lists what live mode needs.
 - Tells you which keys you must create yourself. It lists names only and never asks you for a value.

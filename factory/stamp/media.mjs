@@ -7,13 +7,13 @@
 //   real-required  콘텐츠에 운영자가 준 파일(content.media[칸].file)이 있으면 그것(brand), 없으면 placeholder —
 //                  화면은 「실제 사진 필요」 틀을 그린다. 스톡으로 대신하지 않는다(가게 사진을 스톡으로 채우면 거짓이다).
 //   stock-ok       Pexels(검색어 content.media[칸].query, 없으면 섹션·칸 이름). 사람 없는 사진 → 폭 1440 이상 → 칸 비율 → 레시피 주색 색조 순.
-//   generated-ok   Higgsfield — HIGGSFIELD_DIR 에 이미 있는 파일(content.media[칸].higgsfield)만 쓴다. 이름이 없으면 새로 만들지 않고
+//   generated-ok   Higgsfield — CUSTOM_MEDIA_DIR 에 이미 있는 파일(content.media[칸].higgsfield)만 쓴다. 이름이 없으면 새로 만들지 않고
 //                  요청 파일(higgsfield.request.json)에 올리고 그 칸은 「이미지 준비 중」 틀로 둔다. 생성은 에이전트가
 //                  Higgsfield 로 하고(배치마다 장부 기록) credits.json 에 한 줄을 더한 뒤 다시 돈다 — 스크립트는 생성기를 부르지 않는다.
 //   none           계획에 넣지 않는다.
 //   3D 오브젝트 칸(FV1 3D-GEN): 고른 블록의 meta.media 에 `scene3d` 가 있으면(object-3d-orbit) 섹션의 첫 이미지 칸이 오브젝트 칸이다 — 3D 는 이미지에서 시작한다.
-//                  ① 원본 이미지: 대표 파일(content.media[칸].file — real-required 칸은 이것뿐, 스톡·생성으로 대신하지 않는다) → HIGGSFIELD_DIR 의 content.media[칸].higgsfield → WF_CODEX_IMAGES=1 이면 전용 OpenAI 이미지 API(실사 필수 칸 제외).
-//                  ② GLB 모델: HIGGSFIELD_DIR 의 content.media[칸].higgsfieldModel(≤ 2 MB 로 줄여 둔 것이면 그대로, 크면 optimize-glb 로 줄인다).
+//                  ① 원본 이미지: 대표 파일(content.media[칸].file — real-required 칸은 이것뿐, 스톡·생성으로 대신하지 않는다) → CUSTOM_MEDIA_DIR 의 content.media[칸].higgsfield → WF_CODEX_IMAGES=1 이면 전용 OpenAI 이미지 API(실사 필수 칸 제외).
+//                  ② GLB 모델: CUSTOM_MEDIA_DIR 의 content.media[칸].higgsfieldModel(≤ 2 MB 로 줄여 둔 것이면 그대로, 크면 optimize-glb 로 줄인다).
 //                  이미지가 없으면 higgsfield.request.json 에 「이미지 생성 → generate_3d」 두 줄, 이미지만 있으면 generate_3d 한 줄(그 칸은 2.5D 로 간다). 스톡(Pexels) 사진으로 3D 를 만들지 않는다 — 제3자 사진에서 만든 파생물이 된다.
 // 03 변형(variants)을 알면(MOTKIT-M): 고른 블록의 meta.media 가 `video` 면 그 섹션의 첫 스톡·생성 칸을 Pexels 영상 한 줄로, `stills` 면 사진 4줄(`<칸>#0…#3`)로 바꾼다. 그 이름이 없으면 위 그대로.
 // 보드 미리보기 전용 모드(WF_MEDIA_PREVIEW=1 → mediaPlan({ preview })): real-required 칸도 스톡으로 채우되 자산·출처 줄에 previewOnly: true 를 달고 칸은 placeholders 에 「실제 사진 필요」로 남긴다
@@ -22,7 +22,7 @@
 // 칸 이름은 "<page>/<section kind>/<slot id>". 예산은 build-media 와 같다(WebP 1440 ≤ 250KB, 영상 ≤ 3MB) — 넘으면 던진다.
 // Pexels 키는 stock-ok 칸이 있을 때만 읽고, 없으면 doctor(--stage media)와 같은 문장으로 던진다. 오류 문장에서 키 값은 *** 로 가린다.
 //   예외(D24 · 키 없는 미리보기): deps.pexelsOptional 이면 키가 없을 때 던지지 않고 스톡 칸을 placeholders(reason "stock-pending", 「이미지 준비 중」 틀)로 남긴다 —
-//   06 이 「공개 불가 — 사진 필요」 blocker 로 받아 사이트는 만들어진다. Higgsfield 폴더(HIGGSFIELD_DIR)가 없어도 생성 칸은 요청 파일로 남고 계속된다.
+//   06 이 「공개 불가 — 사진 필요」 blocker 로 받아 사이트는 만들어진다. Higgsfield 폴더(CUSTOM_MEDIA_DIR)가 없어도 생성 칸은 요청 파일로 남고 계속된다.
 import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join, extname, basename, resolve, dirname } from 'node:path'
 import { createRequire } from 'node:module'
@@ -30,7 +30,7 @@ import { readSecret as readSecretEnv, maskSecrets } from '../lib/secret-env.mjs'
 import { safeFetch, bareUrl, HOSTS, LIMITS } from '../lib/safe-fetch.mjs'
 import { missingKey, PEXELS_WHERE } from '../doctor.mjs'
 import { searchUrl, candidate, rankCandidates, filterMinDuration, pickVideoDownload, sourceRecord } from '../media/fetch-pexels.mjs'
-import { ROOT, SOURCES, HIGGSFIELD_DIR, stills, videoAsset, creditRow, overBudget } from '../media/build-media.mjs'
+import { ROOT, SOURCES, CUSTOM_MEDIA_DIR, stills, videoAsset, creditRow, overBudget } from '../media/build-media.mjs'
 import { hyperframesAvailable, renderTemplate } from '../media/render-hyperframes.mjs'
 import { assertNoLinkInPath, isNetworkOrDevicePath, isSafeRelativePath, readLocalInputFile, realInside, statLocalInputFile } from '../lib/safe-path.mjs'
 import { codexImage, codexImagesEnabled, defaultObjectPrompt, objectRequests, GLB_BUDGET } from './object-media.mjs'
@@ -195,7 +195,7 @@ function assertGlb(bytes) {
 export async function fetchMedia(plan, outDir, deps = {}) {
   const fetch = deps.fetch ?? globalThis.fetch
   // null 은 「폴더 없음」을 뜻한다 — ?? 로 쓰면 null 이 기본 폴더($WF_DESIGN_RULES_DIR/…)로 바뀐다
-  const hfDir = 'higgsfieldDir' in deps ? deps.higgsfieldDir : HIGGSFIELD_DIR
+  const hfDir = 'higgsfieldDir' in deps ? deps.higgsfieldDir : CUSTOM_MEDIA_DIR
   const buildVideo = deps.buildVideo ?? videoAsset
   const at = deps.now ?? now
   const srcDir = join(outDir, '.src')
@@ -250,19 +250,19 @@ export async function fetchMedia(plan, outDir, deps = {}) {
     try { statLocalInputFile(src) } catch (e) { throw new Error(`대표 제공 파일을 쓸 수 없다 — ${slot}: ${e.message}`) }
     return src
   }
-  // 에이전트가 쓰는 Higgsfield 파일 이름은 운영자가 고른 HIGGSFIELD_DIR 아래의 상대 경로만 받는다. 내부 링크로 루트를 빠져나가는 길도 막는다.
+  // 에이전트가 쓰는 Higgsfield 파일 이름은 운영자가 고른 CUSTOM_MEDIA_DIR 아래의 상대 경로만 받는다. 내부 링크로 루트를 빠져나가는 길도 막는다.
   const higgsfieldFile = (name, slot, kind = 'Higgsfield 원본') => {
     if (isNetworkOrDevicePath(name)) throw new Error(`${kind} 경로가 네트워크·장치 경로라 쓰지 않는다 — ${slot}`)
-    if (!hfDir) throw new Error(`Higgsfield 원본 폴더가 없다(HIGGSFIELD_DIR 미설정) — ${slot}: ${name} 를 쓰려면 폴더를 설정한다`)
-    if (isNetworkOrDevicePath(hfDir) || isNetworkOrDevicePath(resolve(hfDir))) throw new Error('HIGGSFIELD_DIR 가 네트워크·장치 경로라 쓰지 않는다')
-    if (!isSafeRelativePath(name)) throw new Error(`${kind} 경로는 HIGGSFIELD_DIR 안의 상대 경로여야 한다 — ${slot}`)
+    if (!hfDir) throw new Error(`Higgsfield 원본 폴더가 없다(CUSTOM_MEDIA_DIR 미설정) — ${slot}: ${name} 를 쓰려면 폴더를 설정한다`)
+    if (isNetworkOrDevicePath(hfDir) || isNetworkOrDevicePath(resolve(hfDir))) throw new Error('CUSTOM_MEDIA_DIR 가 네트워크·장치 경로라 쓰지 않는다')
+    if (!isSafeRelativePath(name)) throw new Error(`${kind} 경로는 CUSTOM_MEDIA_DIR 안의 상대 경로여야 한다 — ${slot}`)
     const src = join(hfDir, name)
     if (!existsSync(src)) return src
     try {
       assertNoLinkInPath(src, { stopAt: hfDir })
       statLocalInputFile(src)
     } catch (e) { throw new Error(`${kind} 파일을 쓸 수 없다 — ${slot}: ${e.message}`) }
-    if (!realInside(hfDir, src)) throw new Error(`${kind} 파일이 HIGGSFIELD_DIR 밖을 가리킨다 — ${slot}`)
+    if (!realInside(hfDir, src)) throw new Error(`${kind} 파일이 CUSTOM_MEDIA_DIR 밖을 가리킨다 — ${slot}`)
     return src
   }
   // `model`은 예전 별칭으로만 남기고 `higgsfieldModel`과 같은 신뢰 경계를 쓴다.
@@ -420,7 +420,7 @@ export async function fetchMedia(plan, outDir, deps = {}) {
   const reqPath = join(outDir, REQUEST_FILE)
   if (requests.length) {
     writeFileSync(reqPath, JSON.stringify({
-      how: `Higgsfield 로 칸마다 만들고(배치마다 장부 기록), 파일을 ${hfDir ?? 'HIGGSFIELD_DIR 로 정한 폴더'} 에 두고 그 폴더 credits.json 에 { file, job, model, credits, slot, created } 한 줄을 더한 뒤, 콘텐츠 media["<칸>"].higgsfield 에 파일 이름을 적고 05-media 를 다시 돈다. step 이 generate_image 면 이미지, generate_3d 면 그 이미지를 3D 모델(GLB)로 바꾸는 요청이다(결과 파일 이름은 media["<칸>"].higgsfieldModel). WF_CODEX_IMAGES=1 과 OPENAI_API_KEY 가 있으면 이미지 줄은 전용 OpenAI 이미지 API로도 만들 수 있다.`,
+      how: `Higgsfield 로 칸마다 만들고(배치마다 장부 기록), 파일을 ${hfDir ?? 'CUSTOM_MEDIA_DIR 로 정한 폴더'} 에 두고 그 폴더 credits.json 에 { file, job, model, credits, slot, created } 한 줄을 더한 뒤, 콘텐츠 media["<칸>"].higgsfield 에 파일 이름을 적고 05-media 를 다시 돈다. step 이 generate_image 면 이미지, generate_3d 면 그 이미지를 3D 모델(GLB)로 바꾸는 요청이다(결과 파일 이름은 media["<칸>"].higgsfieldModel). WF_CODEX_IMAGES=1 과 OPENAI_API_KEY 가 있으면 이미지 줄은 전용 OpenAI 이미지 API로도 만들 수 있다.`,
       requests,
     }, null, 2) + '\n')
   } else rmSync(reqPath, { force: true })
