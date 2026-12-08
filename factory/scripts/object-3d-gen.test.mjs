@@ -21,6 +21,16 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 const sharp = createRequire(join(ROOT, 'package.json'))('sharp')
 const cand = { id: 'a', slot: 'safe', source: 'library', recipe: 'r5-celadon' }
 
+const glb = (binBytes = 0) => {
+  const json = Buffer.from('{"asset":{"version":"2.0"}} ')
+  const binLength = Math.ceil(binBytes / 4) * 4
+  const out = Buffer.alloc(12 + 8 + json.length + (binLength ? 8 + binLength : 0))
+  out.write('glTF', 0, 'latin1'); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8)
+  out.writeUInt32LE(json.length, 12); out.writeUInt32LE(0x4e4f534a, 16); json.copy(out, 20)
+  if (binLength) { const at = 20 + json.length; out.writeUInt32LE(binLength, at); out.writeUInt32LE(0x004e4942, at + 4) }
+  return out
+}
+
 const arch = (source) => ({ id: 'landing', pages: [{ id: 'home', route: '/', sections: [{ kind: 'hero', imageSlots: [{ id: 'hero-visual', aspect: '4:3', source }] }] }] })
 const MEDIA = { [OBJECT_HERO_BLOCK]: ['scene3d', 'image'] }
 const mediaOf = (b) => MEDIA[b] ?? []
@@ -34,7 +44,7 @@ async function folder() {
   await mkdir(out, { recursive: true })
   const img = join(hf, 'obj.png')
   await sharp({ create: { width: 1024, height: 768, channels: 3, background: { r: 40, g: 80, b: 170 } } }).png().toFile(img)
-  await writeFile(join(hf, 'obj.glb'), Buffer.concat([Buffer.from('glTF'), Buffer.alloc(2000, 7)])) // 예산 안의 작은 GLB(내용은 읽지 않는다)
+  await writeFile(join(hf, 'obj.glb'), glb(2000))
   await writeFile(join(hf, 'credits.json'), JSON.stringify([
     { file: 'obj.png', job: 'job-img', model: 'gpt_image_2_5', credits: 0.25, slot: 'home/hero/hero-visual', created: '2026-10-11' },
     { file: 'obj.glb', job: 'job-3d', model: 'image_to_3d', credits: 30, slot: 'home/hero/hero-visual', created: '2026-10-11' },
@@ -105,15 +115,15 @@ test('05 fetch: 이미지와 GLB 가 모두 있으면 모델 자산(kind model) 
 
 test('05 fetch: 큰 GLB 는 줄이는 도구를 거친다 · 줄여도 예산을 넘으면 던진다', async () => {
   const { hf, out } = await folder()
-  await writeFile(join(hf, 'obj.glb'), Buffer.concat([Buffer.from('glTF'), Buffer.alloc(GLB_BUDGET + 10, 7)]))
+  await writeFile(join(hf, 'obj.glb'), glb(GLB_BUDGET + 10))
   const p = plan('generated-ok', { 'home/hero/hero-visual': { higgsfield: 'obj.png', higgsfieldModel: 'obj.glb' } })
   let called = 0
-  const ok = async (a, b) => { called++; await writeFile(b, Buffer.alloc(900_000, 1)) }
+  const ok = async (a, b) => { called++; await writeFile(b, glb(899_944)) }
   const r = await fetchMedia(p, out, { higgsfieldDir: hf, optimizeGlb: ok })
   assert.equal(called, 1)
   assert.equal(r.manifest.assets[0].model.bytes, 900_000)
   const { out: out2 } = await folder()
-  const huge = async (a, b) => { await writeFile(b, Buffer.alloc(GLB_BUDGET + 5, 1)) }
+  const huge = async (a, b) => { await writeFile(b, glb(GLB_BUDGET + 5)) }
   await assert.rejects(() => fetchMedia(p, out2, { higgsfieldDir: hf, optimizeGlb: huge }), /예산 초과/)
 })
 

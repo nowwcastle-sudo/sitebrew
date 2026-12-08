@@ -3,15 +3,13 @@
 //   · 그 칸의 자산을 히어로 블록의 media props(block-contract ImageSlot·VideoSlot)로 바꾼다 — app/qa/recipes/heroes/media.tsx 와 같은 규칙(AVIF → WebP srcSet, 영상은 포스터 + mp4·webm).
 //   · 「실제 사진 필요」·「이미지 준비 중」 자리 표시는 media 를 비워 두고(블록은 media 없이 그려진다) 공개 불가 사유로 남는다(gen-pages BLOCKER.photo).
 //   칸 이름은 "<쪽>/<섹션>/<칸 id>" — 05-media 의 slot 과 같다. 자산은 후보 레시피의 것만 쓴다(다른 레시피 자산이 섞여 들어오지 않게).
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
-import { dirname, isAbsolute, join, posix, win32 } from 'node:path'
-import { assertNoLinkInPath, isNetworkOrDevicePath, realInside, statLocalInputFile } from '../lib/safe-path.mjs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { assertNoLinkInPath, isSafeRelativePath, readLocalInputFile, realInside } from '../lib/safe-path.mjs'
 
 /** 05-media 안 상대 경로로 쓸 수 있는 글인가(절대·드라이브·UNC·`..`·빈 조각·NUL 은 아니다). */
 export function isSafeRel(rel) {
-  if (typeof rel !== 'string' || rel === '' || rel.includes('\0')) return false
-  if (isAbsolute(rel) || posix.isAbsolute(rel) || win32.isAbsolute(rel) || isNetworkOrDevicePath(rel) || /^[a-zA-Z]:/.test(rel)) return false
-  return rel.split(/[\\/]/).every((seg) => seg !== '' && seg !== '..' && seg !== '.')
+  return isSafeRelativePath(rel)
 }
 
 const BASE = '/media/'
@@ -65,24 +63,46 @@ export function modelSlotOf(asset, given = {}, { previewLabel } = {}) {
 /** 05-media 의 mediaPlan 이 칸마다 적는 레시피 이름(media.mjs recipeId 와 같은 규칙). */
 export const mediaRecipeOf = (cand) => (typeof cand?.recipe === 'string' ? cand.recipe : cand?.recipe?.id ?? cand?.id)
 
-/** 사이트에 복사할 자산 파일(05-media 안 상대 경로). */
-export const filesOf = (asset) => [...new Set((asset.files ?? []).map((f) => f.file))]
+const assetBase = (asset) => `${asset.recipe}/${asset.slot.split('/').join('.').replace('#', '.')}`
+
+/** 사이트가 실제로 참조하는 엄격한 manifest 파일 목록. 안전하지 않은 이름은 실패하고, 스키마 밖의 안전한 여분은 공개하지 않는다. */
+export function filesOf(asset) {
+  const rows = Array.isArray(asset?.files) ? asset.files : []
+  for (const row of rows) if (!row || !isSafeRel(row.file)) throw new Error(`미디어 파일 경로가 안전하지 않다: ${String(row?.file)} — 05-media manifest 를 확인한다`)
+  if (!asset || typeof asset.recipe !== 'string' || typeof asset.slot !== 'string' || !['image', 'video', 'model'].includes(asset.kind)) throw new Error('미디어 manifest 자산 모양이 맞지 않는다')
+  const base = assetBase(asset), widths = new Set(Array.isArray(asset.widths) ? asset.widths.filter((w) => Number.isInteger(w) && w > 0) : [])
+  const poster = asset.kind === 'video' ? '-poster' : ''
+  const selected = rows.filter((row) => {
+    if ((row.role === 'still' || row.role === 'still-max') && widths.has(row.w)) {
+      const ext = row.file.endsWith('.webp') ? 'webp' : row.file.endsWith('.avif') ? 'avif' : null
+      return ext !== null && row.file === `${base}${poster}-${row.w}.${ext}`
+    }
+    if (asset.kind === 'video') return (row.role === 'mp4' && row.file === `${base}.mp4`) || (row.role === 'webm' && row.file === `${base}.webm`)
+    return asset.kind === 'model' && row.role === 'glb' && row.file === `${base}.glb`
+  })
+  if (asset.kind === 'video' && (asset.video?.mp4 !== `${base}.mp4` || asset.video?.webm !== `${base}.webm`)) throw new Error('미디어 manifest 영상 파일 선언이 맞지 않는다')
+  if (asset.kind === 'model' && asset.model?.glb !== `${base}.glb`) throw new Error('미디어 manifest 모델 파일 선언이 맞지 않는다')
+  return [...new Set(selected.map((row) => row.file))]
+}
 
 /** 자산 파일을 05-media 폴더에서 siteDir/public/media 로 복사한다. → 복사한 상대 경로[] (없는 파일은 던진다). */
 export function copyMediaFiles(mediaDir, siteDir, assets) {
   const copied = []
   const mediaRoot = join(siteDir, 'public', 'media')
+  assertNoLinkInPath(mediaDir, { stopAt: dirname(mediaDir) }) // 재개한 05-media 폴더 자체도 링크일 수 없다
   for (const a of assets) for (const rel of filesOf(a)) {
     // manifest 는 재개 산출물이라 믿지 않는다: 상대 경로·`..` 없음·05-media 안의 일반 파일(링크 아님)만 읽고, 사이트 public/media 안에만 쓴다.
     if (!isSafeRel(rel)) throw new Error(`미디어 파일 경로가 안전하지 않다: ${String(rel)} — 05-media manifest 를 확인한다`)
     const from = join(mediaDir, rel)
     if (!existsSync(from)) throw new Error(`미디어 파일이 없다: ${from} — 05-media 를 다시 돈다`)
-    try { statLocalInputFile(from) } catch (e) { throw new Error(`미디어 파일을 쓸 수 없다: ${rel} — ${e.message}`) }
     if (!realInside(mediaDir, from)) throw new Error(`미디어 파일이 05-media 폴더 밖을 가리킨다: ${rel}`)
+    let bytes
+    try { bytes = readLocalInputFile(from) } catch (e) { throw new Error(`미디어 파일을 쓸 수 없다: ${rel} — ${e.message}`) }
+    if (!realInside(mediaDir, from)) throw new Error(`미디어 파일이 읽는 동안 05-media 폴더 밖으로 바뀌었다: ${rel}`)
     const to = join(mediaRoot, rel)
     mkdirSync(dirname(to), { recursive: true })
     assertNoLinkInPath(to, { stopAt: siteDir }) // 목적지 쪽에 링크가 낀 경로로 쓰지 않는다
-    copyFileSync(from, to)
+    writeFileSync(to, bytes)
     copied.push(rel)
   }
   return copied

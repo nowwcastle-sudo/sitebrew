@@ -27,7 +27,15 @@ after(() => rmSync(TMP, { recursive: true, force: true }))
 let n = 0
 const dirOf = (name) => { const d = join(TMP, `${name}-${++n}`); mkdirSync(d, { recursive: true }); return d }
 const junction = (target, path) => symlinkSync(target, path, 'junction')
-const GLB = (len = 2000) => Buffer.concat([Buffer.from('glTF'), Buffer.alloc(len, 7)])
+const GLB = (binBytes = 2000) => {
+  const json = Buffer.from('{"asset":{"version":"2.0"}} ')
+  const binLength = Math.ceil(binBytes / 4) * 4
+  const out = Buffer.alloc(12 + 8 + json.length + (binLength ? 8 + binLength : 0))
+  out.write('glTF', 0, 'latin1'); out.writeUInt32LE(2, 4); out.writeUInt32LE(out.length, 8)
+  out.writeUInt32LE(json.length, 12); out.writeUInt32LE(0x4e4f534a, 16); json.copy(out, 20)
+  if (binLength) { const at = 20 + json.length; out.writeUInt32LE(binLength, at); out.writeUInt32LE(0x004e4942, at + 4) }
+  return out
+}
 
 // ── safe-path 단위 ───────────────────────────────────────────────────────────────────────────────
 test('isNetworkOrDevicePath: UNC·장치 경로는 참, 드라이브 문자·POSIX 절대·상대 경로는 거짓', () => {
@@ -54,7 +62,7 @@ test('assertNoLinkInPath·realInside·readLocalInputFile: 링크는 거절하고
   assert.throws(() => readLocalInputFile(join(root, 'real', 'a.bin'), { magic: 'PNG!' }), /형식/)
   assert.throws(() => readLocalInputFile(join(root, 'real', 'a.bin'), { maxBytes: 5 }), /너무 크다/)
   assert.deepEqual(readLocalInputFile(join(root, 'real', 'a.bin'), { magic: 'glTF' }), GLB(10))
-  assert.equal(statLocalInputFile(join(root, 'real', 'a.bin')).size, 14)
+  assert.equal(statLocalInputFile(join(root, 'real', 'a.bin')).size, GLB(10).length)
 })
 
 test('safe-path 경계: UNC·빈 경로·폴더·없는 경로를 이유와 함께 거절하고, 링크 아닌 단독 경로·Buffer 형식표는 통과한다', () => {
@@ -84,27 +92,43 @@ async function mediaFolder() {
 }
 
 test('WF-3 재현: 모델 칸에 비밀 텍스트 파일 경로를 적으면 복사되지 않고 실패한다 · 정상 GLB 는 복사된다', async () => {
-  const { dir, hf, out } = await mediaFolder()
-  const secret = join(dir, 'secret.txt')
+  const { hf, out } = await mediaFolder()
+  const secret = join(hf, 'secret.txt')
   writeFileSync(secret, 'private notes: do not publish')
-  const bad = planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: secret })
+  const bad = planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'secret.txt' })
   await assert.rejects(() => fetchMedia(bad, out, { higgsfieldDir: hf }), /모델 파일을 쓸 수 없다/)
   const leaked = existsSync(join(out, 'r5-celadon')) ? readdirSync(join(out, 'r5-celadon')).filter((f) => f.endsWith('.glb')) : []
   assert.deepEqual(leaked, [], '비밀 파일이 .glb 로 복사되면 안 된다')
 
-  const good = join(dir, 'ok.glb')
+  const good = join(hf, 'ok.glb')
   writeFileSync(good, GLB())
-  const r = await fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: good }), out, { higgsfieldDir: hf })
+  const r = await fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'ok.glb' }), out, { higgsfieldDir: hf })
   assert.equal(r.manifest.assets[0].kind, 'model')
   assert.deepEqual(readFileSync(join(out, r.manifest.assets[0].model.glb)), GLB())
 })
 
+test('WF-3 재현: 절대·상위·링크 경로의 정상 GLB 도 HIGGSFIELD_DIR 밖이면 거절한다', async () => {
+  const { dir, hf, out } = await mediaFolder(), outside = join(dir, 'outside')
+  mkdirSync(outside); writeFileSync(join(outside, 'private.glb'), GLB())
+  for (const model of [join(outside, 'private.glb'), '../outside/private.glb']) {
+    await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: model }), out, { higgsfieldDir: hf }), /HIGGSFIELD_DIR 안의 상대 경로/)
+  }
+  junction(outside, join(hf, 'linked'))
+  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'linked/private.glb' }), out, { higgsfieldDir: hf }), /링크|밖/)
+})
+
+test('WF-3 재현: glTF 네 글자만 맞고 GLB 2.0 구조가 아닌 파일은 복사하지 않는다', async () => {
+  const { hf, out } = await mediaFolder()
+  writeFileSync(join(hf, 'fake.glb'), Buffer.concat([Buffer.from('glTF'), Buffer.alloc(64)]))
+  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'fake.glb' }), out, { higgsfieldDir: hf }), /모델 파일을 쓸 수 없다/)
+})
+
 test('WF-3 재현: 2 MB 를 넘는 큰 비 GLB 파일은 줄이는 도구에도 넘기지 않는다', async () => {
-  const { dir, hf, out } = await mediaFolder()
-  const big = join(dir, 'big.txt')
+  const { hf, out } = await mediaFolder()
+  const big = join(hf, 'big.txt')
   writeFileSync(big, Buffer.alloc(2 * 1024 * 1024 + 64, 65))
   let called = 0
-  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: big }), out, { higgsfieldDir: hf, optimizeGlb: async () => { called++ } }), /모델 파일을 쓸 수 없다/)
+  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'big.txt' }), out, { higgsfieldDir: hf, optimizeGlb: async () => { called++ } }), /모델 파일을 쓸 수 없다/)
   assert.equal(called, 0)
 })
 
@@ -129,22 +153,36 @@ test('WF-3 재현: manifest 의 상대 경로가 ../ 로 나가면 거절하고,
   const dir = dirOf('manifest'), mediaDir = join(dir, 'run', '05-media'), siteDir = join(dir, 'run', 'site')
   mkdirSync(join(mediaDir, 'r1'), { recursive: true }); mkdirSync(siteDir, { recursive: true })
   writeFileSync(join(dir, 'run', 'secret.txt'), 'secret')
-  writeFileSync(join(mediaDir, 'r1', 'a.webp'), 'img')
+  writeFileSync(join(mediaDir, 'r1', 'a-1.webp'), 'img')
+  const asset = (files) => ({ recipe: 'r1', slot: 'a', kind: 'image', width: 1, height: 1, widths: [1], files })
   for (const rel of ['../secret.txt', 'r1/../../secret.txt', '/etc/passwd', 'C:\\Windows\\win.ini', '\\\\h\\s\\x', '..\\secret.txt']) {
-    assert.throws(() => copyMediaFiles(mediaDir, siteDir, [{ files: [{ file: rel }] }]), /안전하지 않다/, rel)
+    assert.throws(() => copyMediaFiles(mediaDir, siteDir, [asset([{ file: 'r1/a-1.webp', role: 'still-max', w: 1 }, { file: rel }])]), /안전하지 않다/, rel)
   }
   assert.equal(existsSync(join(siteDir, 'secret.txt')), false)
-  assert.deepEqual(copyMediaFiles(mediaDir, siteDir, [{ files: [{ file: 'r1/a.webp' }] }]), ['r1/a.webp'])
-  assert.equal(readFileSync(join(siteDir, 'public', 'media', 'r1', 'a.webp'), 'utf8'), 'img')
+  writeFileSync(join(mediaDir, 'credits.json'), 'private credits')
+  assert.deepEqual(copyMediaFiles(mediaDir, siteDir, [asset([{ file: 'r1/a-1.webp', role: 'still-max', w: 1 }, { file: 'credits.json', role: 'extra' }])]), ['r1/a-1.webp'])
+  assert.equal(readFileSync(join(siteDir, 'public', 'media', 'r1', 'a-1.webp'), 'utf8'), 'img')
+  assert.equal(existsSync(join(siteDir, 'public', 'media', 'credits.json')), false, '스키마 밖 여분 파일은 공개하지 않는다')
 })
 
 test('WF-3 재현: 05-media 안의 폴더 링크가 밖을 가리키면 그 파일을 읽지 않는다', () => {
   const dir = dirOf('manifest-link'), mediaDir = join(dir, '05-media'), siteDir = join(dir, 'site'), outside = join(dir, 'outside')
   mkdirSync(mediaDir, { recursive: true }); mkdirSync(siteDir); mkdirSync(outside)
-  writeFileSync(join(outside, 'x.webp'), 'secret')
+  writeFileSync(join(outside, 'x-1.webp'), 'secret')
   junction(outside, join(mediaDir, 'evil'))
-  assert.throws(() => copyMediaFiles(mediaDir, siteDir, [{ files: [{ file: 'evil/x.webp' }] }]), /링크|밖/)
-  assert.equal(existsSync(join(siteDir, 'public', 'media', 'evil', 'x.webp')), false)
+  const asset = { recipe: 'evil', slot: 'x', kind: 'image', width: 1, height: 1, widths: [1], files: [{ file: 'evil/x-1.webp', role: 'still-max', w: 1 }] }
+  assert.throws(() => copyMediaFiles(mediaDir, siteDir, [asset]), /링크|밖/)
+  assert.equal(existsSync(join(siteDir, 'public', 'media', 'evil', 'x-1.webp')), false)
+})
+
+test('WF-3 재현: 05-media 폴더 자체가 링크면 재개 manifest 파일을 공개하지 않는다', () => {
+  const dir = dirOf('manifest-root-link'), real = join(dir, 'real'), siteDir = join(dir, 'site')
+  mkdirSync(join(real, 'r1'), { recursive: true }); mkdirSync(siteDir)
+  writeFileSync(join(real, 'r1', 'a-1.webp'), 'secret')
+  junction(real, join(dir, '05-media'))
+  const asset = { recipe: 'r1', slot: 'a', kind: 'image', width: 1, height: 1, widths: [1], files: [{ file: 'r1/a-1.webp', role: 'still-max', w: 1 }] }
+  assert.throws(() => copyMediaFiles(join(dir, '05-media'), siteDir, [asset]), /링크/)
+  assert.equal(existsSync(join(siteDir, 'public', 'media', 'r1', 'a-1.webp')), false)
 })
 
 // ── SB-9: 로고 경로 ──────────────────────────────────────────────────────────────────────────────
