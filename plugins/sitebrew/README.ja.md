@@ -7,5 +7,5 @@
 MCP サーバーを 直接 起動する コマンドです。
 
 ```sh
-npx -y sitebrew@0.9.0 mcp
+npx -y sitebrew@1.0.0 mcp
 ```

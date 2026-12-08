@@ -7,5 +7,5 @@ Usa **new** para crear propuestas, **revise** para aplicar las notas de Studio o
 Para iniciar MCP directamente:
 
 ```sh
-npx -y sitebrew@0.9.0 mcp
+npx -y sitebrew@1.0.0 mcp
 ```

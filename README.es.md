@@ -4,9 +4,9 @@
 
 **Responde unas pocas preguntas. Recibe tres sitios web terminados. Quédate con el que te guste.**
 
-Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos distintos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas saber programar ni una clave de API para empezar.
+Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos distintos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas saber programar ni una clave de API para empezar. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
 
-Versión actual `v0.9.0` · licencia MIT · Windows 10 y 11
+Versión actual `v1.0.0` · licencia MIT · Windows, macOS y Linux
 
 ## Galería de recetas
 
@@ -44,7 +44,7 @@ Versión actual `v0.9.0` · licencia MIT · Windows 10 y 11
 | Git | Última | Sí | `winget install Git.Git` |
 | Chrome | Última | No | `winget install Google.Chrome` |
 
-Cada instalador de abajo detecta lo que falta y te lo dice. Pregunta antes de instalar cualquier cosa. Abre PowerShell como usuario normal, no como administrador.
+El plugin inicia el entorno de ejecución MCP `sitebrew@1.0.0` sin clonar el repositorio. El entorno requiere Node >=22.12.0. La tabla indica los requisitos del kit completo y de los instaladores para Windows. El modo servidor de Launch Add-on requiere Node >=24.13.0. Ejecuta el instalador de PowerShell como usuario normal.
 
 ### Elige una de cinco formas
 
@@ -56,18 +56,18 @@ Cada instalador de abajo detecta lo que falta y te lo dice. Pregunta antes de in
 | 4. Plugin | Solo quieres añadir el plugin a Claude Code o Codex |
 | 5. Tu agente de IA | Quieres que Claude Code o Codex haga la instalación por ti |
 
-Las cinco terminan igual: Sitebrew en una carpeta `sitebrew` y el plugin en tu agente.
+La opción del plugin inicia el entorno desde npm. Los instaladores de npm, npx y PowerShell también descargan el kit completo a una carpeta `sitebrew`. Tu agente puede guiarte por cualquiera de las dos vías.
 
 #### 1. npm
 
 ```powershell
-npm create sitebrew@0.2.10 sitebrew
+npm create sitebrew@1.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@0.2.10 sitebrew
+npx create-sitebrew@1.0.0 sitebrew
 ```
 
 Las dos aceptan las mismas opciones: `--dry-run` muestra el plan sin cambiar nada, `--yes` responde que sí a todas las preguntas y `--tool` elige `claude`, `codex` o `both`.
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 En Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.9.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 En Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.9.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -117,11 +117,10 @@ Si una instalación se detiene, su código de salida y lo que debes hacer están
 Abre Claude Code en una carpeta vacía y ejecuta:
 
 ```text
-/sitebrew:doctor
 /sitebrew:new
 ```
 
-`/sitebrew:doctor` muestra lo que falta, con una línea sobre cómo arreglar cada cosa. En Codex, di "crea un sitio con la skill sitebrew new". Las claves opcionales y la lista completa de skills están en la [guía del plugin](plugins/sitebrew/README.md).
+`/sitebrew:new` comprueba el entorno y abre Studio cuando las propuestas están listas. Usa `/sitebrew:revise` para hacer cambios y `/sitebrew:deliver` para compilar y desplegar. En Codex, pide la habilidad sitebrew new. Consulta la [guía del plugin](plugins/sitebrew/README.md).
 
 ## Para desarrolladores
 
@@ -139,8 +138,8 @@ La comprobación antes de una fusión es `npm run ci:verify`. La guía para agen
 También puedes añadir las piezas a otro proyecto de Next.js. Fija siempre la etiqueta:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v0.9.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v0.9.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
 ```
 
 ## Contribuir
@@ -153,11 +152,9 @@ MIT. Consulta [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.
 
 ## Historial de versiones
 
-`v0.2.10` sin publicar · Instaladores fijados a un commit, verificación del kit, credenciales de alcance limitado y tres capturas de recetas.
-
 | Etiqueta | Fecha | Cambios | Registro |
 |---|---|---|---|
-| `v0.9.0` | 2026-12-08 | Transición a la versión preliminar v1.0 con el entorno de ejecución MCP de `sitebrew` sin clonar el repositorio, Studio con dos orígenes, siete destinos de despliegue y tres habilidades simplificadas. | — |
+| `v1.0.0` | 2026-12-08 | Entorno MCP `sitebrew` sin clonar el repositorio en Windows, macOS y Linux, Sitebrew Studio, siete destinos de despliegue, tres habilidades e integración con `optbrew`. Los instaladores usan un commit inmutable y verifican los resúmenes criptográficos del kit. Se limita el alcance de las credenciales y se añaden tres capturas de recetas. | — |
 | `v0.2.9` | 2026-11-27 | Se añaden el ensamblaje de suscripciones de prueba de Toss Payments y flujos de pago simulados; los pagos de producción y la verificación en la tienda de prueba oficial aún no están disponibles. | — |
 | `v0.2.8` | 2026-11-24 | Versión de mantenimiento. Dependencias: next 16.4.6 (corrección de seguridad) en la raíz del repositorio, el kit de lanzamiento, la plantilla y los sitios generados, más siete actualizaciones menores y de parche de npm · web-factory: los precios de las listas de productos (tarjetas en cuadrícula, lista ordenada) siguen el idioma de la página · pruebas de funciones de palette-lib añadidas · correcciones de CI: el preload de la semilla de e2e-admin funciona en Windows y la comprobación gitleaks del árbol conserva LF · el texto del cambio de comportamiento de v0.2.7 indica la condición real | — |
 | `v0.2.7` | 2026-11-13 | Versión de seguridad (revisión daybreak). web-factory: los procesos hijo ya no reciben variables de entorno secretas · npm, npx y vercel se ejecutan desde rutas absolutas de confianza sin shell · se comprueban las rutas de archivos locales (rutas de red, enlaces, salidas) · dependencias del registro fijadas a las versiones exactas del lock · descargas externas limitadas por host, tamaño y redirecciones · corregida la carrera al iniciar el túnel de vista previa y los servidores de QA solo escuchan en este equipo · los SVG de logotipo y favicon pasan una lista de permitidos · las claves de idempotencia de los formularios llegan a los puertos · la puerta del logotipo rechaza un logotipo oculto o transparente y la comprobación del color de marca ya no cuenta el color cubierto por imágenes. Kit de lanzamiento: confirmación del boletín por POST · carrera entre reembolso y envío · una oferta de retención se usa una sola vez · las direcciones de subida no se reutilizan · los cuerpos de las peticiones se leen solo hasta un límite · suscripciones push limitadas por cuenta · el registro ya no revela si un correo está registrado — **cambio de comportamiento: solo cuando existen los dos correos `verifyEmail` y `existingAccount`, el registro usa conceal por defecto y una cuenta nueva no puede iniciar sesión antes de verificar el correo (se desactiva con `signUpEnumeration: "reveal"`)**. Instalación: la línea de PowerShell puede fijar el commit de la versión y rechaza una etiqueta movida. Dependencias: next 16.4.5, hono 4.13.16 | — |

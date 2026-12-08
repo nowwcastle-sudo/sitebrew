@@ -2,11 +2,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, openSync, readFileSync } from 'node:fs'
 import { relative, sep } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import {
   atomicWriteFileSafe, ensureSafeDirectory, isSafeRelativePath, localDirectory, lstatIfPresent,
   readLocalInputFile, resolveSafeWritePath, safeRemoveFile,
 } from './safe-path.mjs'
-import { CANDIDATE_IDS, isRecord, isRevision, nonempty, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
+import { CANDIDATE_IDS, isRecord, isRevision, nonempty, resolveCandidate, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
 import { runTruthGate } from './truth.mjs'
 
 export const COMPILER_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
@@ -50,7 +51,8 @@ function assertIR(ir) {
 function assertManifest(manifest, projectId) {
   if (!isRecord(manifest) || manifest.schemaVersion !== SCHEMA_VERSION || manifest.projectId !== projectId ||
       manifest.irPath !== IR_PATH || !isRevision(manifest.revision) || !['static', 'server'].includes(manifest.outputMode) ||
-      !isRecord(manifest.fileOwnership) || !isRecord(manifest.handoff?.optbrew)) {
+      !isRecord(manifest.fileOwnership) || !isRecord(manifest.handoff?.optbrew) ||
+      (manifest.deployments !== undefined && !Array.isArray(manifest.deployments))) {
     throw errorWithCode('PROJECT_STATE_INVALID', 'The project manifest is inconsistent.')
   }
 }
@@ -134,7 +136,34 @@ function changesFor(root, files) {
 function pinRecord(pin) {
   return isRecord(pin) && ['pinId', 'pageId', 'sectionId', 'elementId', 'note', 'createdAt'].every((key) => nonempty(pin[key])) &&
     CANDIDATE_IDS.includes(pin.candidateId) && isRevision(pin.baseRevision) && PIN_STATUSES.includes(pin.status) &&
+    (pin.locked === undefined || typeof pin.locked === 'boolean') &&
     Number.isFinite(Date.parse(pin.createdAt)) && (pin.appliedRevision === undefined || isRevision(pin.appliedRevision))
+}
+
+function pinnedSection(ir, { candidateId, pageId, sectionId }) {
+  const { pages, sections, globals } = resolveCandidate(ir, candidateId)
+  const page = pages.find(({ id }) => id === pageId)
+  if (page && (page.sectionIds.includes(sectionId) || sectionId === globals.headerSectionId || sectionId === globals.footerSectionId)) {
+    return sections[sectionId]
+  }
+}
+
+function revisePins(current, ir, ackPinIds) {
+  if (!Array.isArray(ackPinIds) || !ackPinIds.every(nonempty)) {
+    throw errorWithCode('INVALID_INPUT', 'Provide pin IDs to acknowledge.')
+  }
+  const ids = new Set(ackPinIds)
+  if ([...ids].some((id) => !current.pins.some(({ pinId }) => pinId === id))) {
+    throw errorWithCode('UNKNOWN_PIN_ID', 'One or more pin IDs do not exist.')
+  }
+  const conflicts = current.pins.filter((pin) => pin.locked && pin.status === 'open' && !ids.has(pin.pinId) &&
+    !isDeepStrictEqual(pinnedSection(current.ir, pin), pinnedSection(ir, pin)))
+  if (conflicts.length) {
+    throw errorWithCode('PIN_CONFLICT', 'Acknowledge the locks on the sections this revision changes.',
+      { pinIds: conflicts.map(({ pinId }) => pinId) })
+  }
+  return current.pins.map((pin) => ids.has(pin.pinId) && pin.status !== 'acked'
+    ? { ...pin, status: 'acked', appliedRevision: ir.revision } : pin)
 }
 
 function readPins(root, path = PINS_PATH) {
@@ -330,13 +359,14 @@ export class ProjectRegistry {
     return withLock(projectRoot, () => expectedRevision === undefined ? this.#state(project) : this.#expected(project, expectedRevision))
   }
 
-  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary, outputMode, ownerByPath = {}, compilation }) {
+  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary, outputMode, ownerByPath = {}, compilation, ackPinIds = [] }) {
     const project = this.#registeredRoot(projectRoot)
     return withLock(projectRoot, () => {
       const current = this.#expected(project, expectedRevision)
       const ir = { ...nextIR, revision: expectedRevision + 1 }
       assertIR(ir)
       if (ir.projectId !== project.projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Site IR belongs to another project.')
+      const pins = revisePins(current, ir, ackPinIds)
       const changes = changesFor(projectRoot, filesToWrite)
       const customPaths = new Set(Object.keys(ownerByPath))
       if ([...customPaths].some((path) => ownerByPath[path] !== 'custom' || !changes.has(path) || !path.startsWith('components/custom/'))) {
@@ -366,7 +396,7 @@ export class ProjectRegistry {
         else delete manifest.launchAddon
       }
       assertManifest(manifest, project.projectId)
-      return commitState(projectRoot, current, { ir, manifest, pins: current.pins }, changes, summary, customPaths)
+      return commitState(projectRoot, current, { ir, manifest, pins }, changes, summary, customPaths)
     })
   }
 
@@ -389,7 +419,8 @@ export class ProjectRegistry {
       assertIR(ir)
       const manifest = { ...restored.manifest, revision: ir.revision, restoredFromRevision: target,
         lastDeploy: current.manifest.lastDeploy, adapterId: current.manifest.adapterId,
-        remoteProjectId: current.manifest.remoteProjectId, deployExports: current.manifest.deployExports }
+        remoteProjectId: current.manifest.remoteProjectId, deployExports: current.manifest.deployExports,
+        deployments: current.manifest.deployments }
       if (manifest.compilation?.revision === target) manifest.compilation.revision = ir.revision
       const customPaths = new Set(Object.keys(current.manifest.fileOwnership)
         .filter((path) => current.manifest.fileOwnership[path].owner === 'custom'))
@@ -443,7 +474,7 @@ export class ProjectRegistry {
       }
       const updated = pins.map((pin) => {
         if (ids.has(pin.pinId) && pin.status !== 'acked') return { ...pin, status: 'acked', appliedRevision }
-        if (pin.status === 'open' && pin.baseRevision < appliedRevision) return { ...pin, status: 'stale' }
+        if (pin.status === 'open' && !pin.locked && pin.baseRevision < appliedRevision) return { ...pin, status: 'stale' }
         return pin
       })
       writeJSON(projectRoot, PINS_PATH, updated)

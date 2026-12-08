@@ -97,9 +97,11 @@ function dialPatch(ir, patch) {
   return next
 }
 
-function validatePin(ir, { candidateId, pageId, sectionId, elementId, note, baseRevision }) {
+function validatePin(ir, { candidateId, pageId, sectionId, elementId, note, baseRevision, locked }) {
   if (!CANDIDATE_IDS.includes(candidateId) || ![pageId, sectionId, elementId, note].every(nonempty) ||
-      !isRevision(baseRevision) || note.length > 4000) throw invalid('Invalid pin fields.')
+      !isRevision(baseRevision) || note.length > 4000 || (locked !== undefined && typeof locked !== 'boolean')) {
+    throw invalid('Invalid pin fields.')
+  }
   if (baseRevision !== ir.revision) {
     throw errorWithCode('REVISION_CONFLICT', 'The preview changed. Select a pin again.', { currentRevision: ir.revision })
   }
@@ -109,7 +111,7 @@ function validatePin(ir, { candidateId, pageId, sectionId, elementId, note, base
     node.attributes['data-sb-section'] === sectionId && node.attributes['data-sb-element'] === elementId
   ) || node.children.some(match))
   if (!tree.some(match)) throw invalid('The pin target is not in this preview.')
-  return { candidateId, pageId, sectionId, elementId, note: note.trim(), baseRevision }
+  return { candidateId, pageId, sectionId, elementId, note: note.trim(), baseRevision, ...(locked === undefined ? {} : { locked }) }
 }
 
 function listen(server) {
@@ -254,7 +256,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       respond(res, 200, onRevision(state))
     } catch (error) {
       if (res.destroyed || res.headersSent) return
-      const status = { INVALID_INPUT: 400, REVISION_CONFLICT: 409, PROJECT_BUSY: 409, SNAPSHOT_NOT_FOUND: 404,
+      const status = { INVALID_INPUT: 400, REVISION_CONFLICT: 409, PIN_CONFLICT: 409, PROJECT_BUSY: 409, SNAPSHOT_NOT_FOUND: 404,
         APPROVAL_NOT_FOUND: 404, APPROVAL_ALREADY_USED: 409, APPROVAL_HASH_MISMATCH: 409, APPROVAL_CONFIRMATION_MISMATCH: 409,
         BODY_TOO_LARGE: 413 }[error.code] ?? 500
       deny(res, status, status === 500 ? 'OPERATION_FAILED' : error.code,

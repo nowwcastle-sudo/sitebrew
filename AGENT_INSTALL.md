@@ -1,8 +1,8 @@
 # Installing Sitebrew — instructions for AI agents
 
-You are an AI coding agent (Claude Code, Codex or similar) and a person asked you to install Sitebrew for them. Follow the steps in order. Each step has a command, how to tell it worked, and what to do when it did not. Run every command in **PowerShell** unless a step says otherwise.
+You are an AI coding agent (Claude Code, Codex or similar) and a person asked you to install Sitebrew for them. Follow the steps in order. The full-kit commands use PowerShell on Windows. Run the plugin commands in Claude Code or in the terminal as shown.
 
-Sitebrew version: `v0.2.10` · npm package: `create-sitebrew@0.2.10` · repository: `https://github.com/nowwcastle-sudo/sitebrew`
+Sitebrew version: `v1.0.0` · core MCP runtime: `sitebrew@1.0.0` · full-kit installer: `create-sitebrew@1.0.0` · repository: `https://github.com/nowwcastle-sudo/sitebrew`
 
 ## Rules for you
 
@@ -10,21 +10,18 @@ Sitebrew version: `v0.2.10` · npm package: `create-sitebrew@0.2.10` · reposito
 - **Ask the person which agent to set up**: `claude`, `codex` or `both`. Do not pick for them.
 - **Never ask for, read or print an API key or token.** Sitebrew works without keys. Keys are added later by the person with `/plugin configure sitebrew@sitebrew`, not in chat.
 - **Do not run anything as administrator.** The installer refuses to start in an administrator window.
-- **Pin the version.** Use `create-sitebrew@0.2.10`; that exact package records the immutable commit published for `v0.2.10`. Do not use `@latest`, a tag as a Git ref, or the `main` branch for the install.
+- **Pin the version.** Use `create-sitebrew@1.0.0` for the full kit. The published package records the immutable commit for `v1.0.0`. Use the pinned release in the marketplace commands below for the plugin installation.
 - When a step fails twice for the same reason, stop and tell the person the command, the exit code and the last 20 lines of output.
 
 ## Step 1 — Check the operating system
 
-```powershell
-[System.Environment]::OSVersion.VersionString
-```
+Sitebrew's MCP runtime supports Windows, macOS, and Linux. On macOS or Linux, run `uname -s` and check for `Darwin` or `Linux`. On Windows, run `[System.Environment]::OSVersion.VersionString` in PowerShell and check for `Microsoft Windows NT 10.0` (Windows 10 and 11 both report 10.0).
 
-- **Works:** the output starts with `Microsoft Windows NT 10.0` (Windows 10 and 11 both report 10.0).
-- **Otherwise:** tell the person that Sitebrew is built and tested on Windows 10 and 11 only, and stop.
+Use the plugin-only steps on any of these systems. For the full repository kit on Windows, also follow Steps 3–5.
 
 ## Step 2 — Check the tools
 
-First ask the person which agent to set up: `claude`, `codex` or `both`. Then run the lines below and compare with the minimum. Skip `claude --version` or `codex --version` when the person did not choose that agent.
+First ask the person which agent to set up: `claude`, `codex` or `both`. Then run the relevant lines below. Check Git for the full kit. Check only the agent or agents the person chose.
 
 ```powershell
 node -v
@@ -34,17 +31,35 @@ claude --version
 codex --version
 ```
 
-| Tool | Works when | Install command (ask first) |
+| Tool | Works when | Windows install command (ask first) |
 |---|---|---|
-| Node | `v24.13.0` or newer (any newer version is fine) | `winget install --id OpenJS.NodeJS.LTS -e` |
-| npm | `11.6.2` or newer (any newer version is fine) | comes with Node |
-| Git | any version prints | `winget install --id Git.Git -e` |
+| Node | `>=22.12.0` for the core runtime. `>=24.13.0` for the full kit and Launch Add-on server output | `winget install --id OpenJS.NodeJS.LTS -e` |
+| npm | `npx` is available. The full kit requires npm `>=11.6.2` | comes with Node |
+| Git (full kit) | any version prints | `winget install --id Git.Git -e` |
 | Claude Code | prints a version (only if the person chose `claude` or `both`) | `winget install --id Anthropic.ClaudeCode -e` |
 | Codex | prints a version (only if the person chose `codex` or `both`) | `winget install --id OpenAI.Codex -e` |
 
 - A command that is "not recognized" means the tool is missing.
-- After you install Node or Git, **open a new PowerShell** (the old one does not see the new program) and run Step 2 again.
+- After you install a missing tool, open a new terminal and repeat its version check.
 - Claude Code and Codex need the person to sign in once with their own account. Ask them to do it; do not do it for them.
+
+### Plugin-only installation
+
+In Claude Code:
+
+```text
+/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
+/plugin install sitebrew@sitebrew
+```
+
+For Codex, run in the terminal:
+
+```sh
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
+codex plugin add sitebrew@sitebrew
+```
+
+Continue at Step 6. The plugin starts `npx -y sitebrew@1.0.0 mcp` and needs no repository clone.
 
 ## Step 3 — Choose the folder
 
@@ -64,7 +79,7 @@ Test-Path "$HOME\sitebrew"
 Replace `<tool>` with the person's answer (`claude`, `codex` or `both`). This changes nothing.
 
 ```powershell
-npx --yes create-sitebrew@0.2.10 sitebrew --dry-run --tool <tool>
+npx --yes create-sitebrew@1.0.0 sitebrew --dry-run --tool <tool>
 ```
 
 - **Works:** exit code `0` and lines that start with `[dry-run] would run:`. The Git plan initializes an empty repository, fetches a 40-character commit, and checks it out detached.
@@ -74,11 +89,11 @@ npx --yes create-sitebrew@0.2.10 sitebrew --dry-run --tool <tool>
 ## Step 5 — Install
 
 ```powershell
-npx --yes create-sitebrew@0.2.10 sitebrew --yes --tool <tool>
+npx --yes create-sitebrew@1.0.0 sitebrew --yes --tool <tool>
 "exit=$LASTEXITCODE"
 ```
 
-`--yes` answers yes to the installer's own questions: it fetches Sitebrew's published commit into `sitebrew`, saves that folder in the user environment variable `SITEBREW_DIR` (so the tools find it from any folder), runs the environment check and installs the plugin. Tell the person this before you run it.
+`--yes` answers yes to the installer's own questions. It fetches Sitebrew's published commit into `sitebrew`, saves that folder in the user environment variable `SITEBREW_DIR`, and installs the plugin. Tell the person this before you run it.
 
 | Exit code | Meaning | What you do |
 |---|---|---|
@@ -92,13 +107,10 @@ The one-line PowerShell installer (`get.ps1`) uses the same exit codes.
 
 ## Step 6 — Check the result
 
-```powershell
-node "$HOME\sitebrew\plugins\sitebrew\scripts\doctor.mjs" --kit "$HOME\sitebrew"
-"exit=$LASTEXITCODE"
-```
+Restart the chosen agent so it loads the plugin. In that agent, call the `sitebrew_preflight` MCP tool with an existing site or empty project directory as `projectDir`. Set `create: false` when checking an existing directory.
 
-- **Works:** exit code `0`. Each line starts with `ok`, `note` or `info`, and the last line reads `doctor: N/M ok`. A `note` about an optional key (such as `VERCEL_TOKEN`) is fine: Sitebrew runs in preview mode without it.
-- Exit code `1`: at least one line starts with `FAIL`. That line says how to fix it. Ask before installing anything it names. The doctor installs nothing itself; once the plugin is loaded, the `setup` skill (`/sitebrew:setup` in Claude Code; ask for it by name in Codex) installs what is missing, one item at a time and only after a yes to that item.
+- **Works:** the tool reports `ok: true`. A reminder about an optional browser or provider is fine for a local preview.
+- If the tool reports a blocker, show its message and ask before installing anything it requires. If the tool is unavailable, check the plugin installation and that `node` and `npx` are on the agent's PATH.
 
 If the person chose `claude` or `both`, also run:
 
@@ -112,9 +124,9 @@ claude plugin list
 
 Tell them, in their language:
 
-1. The install is done, and where Sitebrew is (`$HOME\sitebrew`).
-2. Restart Claude Code or Codex so the plugin loads.
-3. Open the agent in an **empty folder** for the new site and run `/sitebrew:doctor`, then `/sitebrew:new`. In Codex, say "make a site with the sitebrew new skill".
+1. Which agent passed MCP preflight and which path holds the full kit, if installed.
+2. Open the agent in an **empty folder** for the new site and run `/sitebrew:new`. In Codex, ask for the sitebrew new skill.
+3. Use `/sitebrew:revise` to make changes and `/sitebrew:deliver` to compile and deploy. In Codex, ask for those skills by name.
 4. Optional keys (real photos, legal checks, preview links) are added with `/plugin configure sitebrew@sitebrew`. Never paste a key into the chat.
 
 Then show them the last lines of the installer output.
@@ -124,7 +136,7 @@ Then show them the last lines of the installer output.
 If `npx` cannot be used, the same install is available as:
 
 ```powershell
-npm create sitebrew@0.2.10 sitebrew -- --yes --tool <tool>
+npm create sitebrew@1.0.0 sitebrew -- --yes --tool <tool>
 ```
 
 ```powershell

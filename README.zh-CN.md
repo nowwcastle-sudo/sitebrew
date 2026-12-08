@@ -4,9 +4,9 @@
 
 **回答几个问题，得到三个完成的网站，留下你喜欢的那一个。**
 
-Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要会写代码，开始时也不需要 API 密钥。
+Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要会写代码，开始时也不需要 API 密钥。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
 
-当前版本 `v0.9.0` · MIT 许可证 · Windows 10 和 11
+当前版本 `v1.0.0` · MIT 许可证 · Windows、macOS 和 Linux
 
 ## 配方展示
 
@@ -44,7 +44,7 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 | Git | 最新 | 是 | `winget install Git.Git` |
 | Chrome | 最新 | 否 | `winget install Google.Chrome` |
 
-下面每种安装方式都会找出缺少的东西并告诉你。安装任何东西之前都会先问你。请以普通用户身份打开 PowerShell，不要用管理员身份。
+插件无需克隆仓库即可启动 `sitebrew@1.0.0` MCP 运行时。运行时需要 Node >=22.12.0。下表列出完整套件和 Windows 安装程序的要求。Launch Add-on 的服务器输出需要 Node >=24.13.0。请以普通用户身份运行 PowerShell 安装程序。
 
 ### 五种方式任选其一
 
@@ -56,18 +56,18 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 | 4. 插件 | 只想把插件加到 Claude Code 或 Codex |
 | 5. AI 代理 | 想让 Claude Code 或 Codex 替你安装 |
 
-五种方式的结果相同：Sitebrew 放在 `sitebrew` 文件夹中，插件装进你的代理。
+插件方式通过 npm 启动运行时。npm、npx 和 PowerShell 安装程序还会把完整套件下载到 `sitebrew` 文件夹。AI 代理可以引导你使用任一方式。
 
 #### 1. npm
 
 ```powershell
-npm create sitebrew@0.2.10 sitebrew
+npm create sitebrew@1.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@0.2.10 sitebrew
+npx create-sitebrew@1.0.0 sitebrew
 ```
 
 两者的选项相同：`--dry-run` 只显示计划，不做任何改动；`--yes` 对所有问题回答“是”；`--tool` 从 `claude`、`codex`、`both` 中选择。
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 在 Claude Code 中：
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.9.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 在 Codex 中：
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.9.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -117,11 +117,10 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 在一个空文件夹中打开 Claude Code，然后运行：
 
 ```text
-/sitebrew:doctor
 /sitebrew:new
 ```
 
-`/sitebrew:doctor` 列出缺少的东西，每项附一行修复方法。在 Codex 中，说“用 sitebrew new 技能做一个网站”。可选密钥和完整的技能列表在[插件说明](plugins/sitebrew/README.md)中。
+`/sitebrew:new` 会检查运行环境，并在方案就绪后打开 Studio。用 `/sitebrew:revise` 修改，用 `/sitebrew:deliver` 编译和部署。在 Codex 中，请求使用 sitebrew new 技能。参见[插件说明](plugins/sitebrew/README.md)。
 
 ## 面向开发者
 
@@ -139,8 +138,8 @@ npm run dev
 也可以只把部件加到另一个 Next.js 项目中。地址里一定要带上标签：
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v0.9.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v0.9.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
 ```
 
 ## 参与贡献
@@ -153,11 +152,9 @@ MIT。见 [LICENSE](LICENSE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md
 
 ## 发布记录
 
-未发布的 `v0.2.10` · 固定安装提交、验证套件摘要、限制凭据传递范围，并新增三张配方截图。
-
 | 标签 | 日期 | 变更 | 记录 |
 |---|---|---|---|
-| `v0.9.0` | 2026-12-08 | 切换至 v1.0 预发布版本，包含无需克隆仓库的 `sitebrew` MCP 运行时、双源 Studio、7 个部署目标和 3 项精简技能。 | — |
+| `v1.0.0` | 2026-12-08 | 新增 Windows、macOS 和 Linux 上无需克隆仓库的 `sitebrew` MCP 运行时、Sitebrew Studio、七个部署目标、三项技能和 `optbrew` 交接。安装程序固定到不可变的提交并验证套件摘要，限制凭据传递范围，新增三张配方截图。 | — |
 | `v0.2.9` | 2026-11-27 | 新增仅供测试的 Toss Payments 订阅组装和模拟付款流程；尚不支持生产付款，也未完成官方测试商店验证。 | — |
 | `v0.2.8` | 2026-11-24 | 维护版本。依赖：仓库根目录、启动套件、模板和生成物升级到 next 16.4.6（安全修复版），另有 7 项 npm 小版本和补丁更新 · web-factory：商品列表（网格卡片、排行列表）的价格跟随页面的区域设置 · 新增 palette-lib 函数测试 · CI 修复：e2e-admin 种子 preload 可在 Windows 上运行，gitleaks 树检查保持 LF · v0.2.7 行为变更的说明改为实际条件 | — |
 | `v0.2.7` | 2026-11-13 | 安全版本（daybreak 审查）。web-factory：子进程不再收到机密环境变量 · npm、npx 和 vercel 以可信绝对路径、不经 shell 运行 · 检查本地文件路径（网络路径、链接、越界） · 注册表依赖固定为锁文件中的确切版本 · 外部下载按主机、大小和重定向限制 · 修复预览隧道启动竞争，QA 服务器只绑定本机 · 标志和网站图标 SVG 按允许列表检查 · 表单幂等键传到端口 · 标志关卡拒绝隐藏或透明的标志，品牌色检查不再计入被图片覆盖的颜色。启动套件：新闻通讯确认改用 POST · 退款与发货竞争 · 挽留优惠只能使用一次 · 上传地址不能重复使用 · 请求正文只读到上限 · 每个账户的推送订阅有上限 · 注册响应不再透露邮箱是否已注册 — **行为变更：只有同时配置 `verifyEmail` 和 `existingAccount` 邮件发送器时，注册默认使用 conceal，新账户在验证邮箱前不能登录（可用 `signUpEnumeration: "reveal"` 关闭）**。安装：PowerShell 命令可以固定发布提交，被移动的标签会被拒绝。依赖：next 16.4.5, hono 4.13.16 | — |

@@ -30,12 +30,25 @@ export function ogAndCrawlFiles({ documents, tokens, siteUrl }) {
   const { primary, surface, ink } = tokens[tokens.mode === 'dark' ? 'dark' : 'light']
   const brand = cardText(main.brandName, 38)
   const headline = cardText(hero?.props.headline ?? main.page.title, 52)
+  const sitemap = documents.map(({ page }) => ({ url: xml(routeHref(page.route, siteUrl)) }))
+  const robots = { rules: { userAgent: '*', allow: '/' }, sitemap: routeHref('/sitemap.xml', siteUrl) }
   return {
-    'public/sitemap.xml': '<?xml version="1.0" encoding="UTF-8"?>\n' +
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
-      documents.map(({ page }) => '  <url><loc>' + xml(routeHref(page.route, siteUrl)) + '</loc></url>\n').join('') +
-      '</urlset>\n',
-    'public/robots.txt': 'User-agent: *\nAllow: /\nSitemap: ' + routeHref('/sitemap.xml', siteUrl) + '\n',
+    'app/sitemap.ts': `import type { MetadataRoute } from 'next'
+
+export const dynamic = 'force-static'
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  return ${JSON.stringify(sitemap)}
+}
+`,
+    'app/robots.ts': `import type { MetadataRoute } from 'next'
+
+export const dynamic = 'force-static'
+
+export default function robots(): MetadataRoute.Robots {
+  return ${JSON.stringify(robots)}
+}
+`,
     'public/og-card.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img">
   <title>${brand}</title>
   <rect width="1200" height="630" fill="${xml(surface)}"/>

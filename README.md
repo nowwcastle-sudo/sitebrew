@@ -4,9 +4,9 @@
 
 **Answer a few questions. Get three finished websites. Keep the one you like.**
 
-Sitebrew is a plugin for Claude Code and Codex. You describe your site in plain words. It builds three different candidates, you pick one, you adjust it in the conversation, and you take the code into your own folder. You do not need to know how to code, and you do not need an API key to start.
+Sitebrew is a plugin for Claude Code and Codex. You describe your site in plain words. It builds three different candidates, you pick one, you adjust it in the conversation, and you take the code into your own folder. You do not need to know how to code, and you do not need an API key to start. Open Sitebrew Studio to compare the three designs in your browser. Choose from seven deployment targets and hand the site off to `optbrew` for search and AI discovery audits.
 
-Current version `v0.9.0` · MIT license · Windows 10 and 11
+Current version `v1.0.0` · MIT license · Windows, macOS, and Linux
 
 ## Recipe showcase
 
@@ -44,7 +44,7 @@ Current version `v0.9.0` · MIT license · Windows 10 and 11
 | Git | Latest | Yes | `winget install Git.Git` |
 | Chrome | Latest | No | `winget install Google.Chrome` |
 
-Every installer below finds what is missing and tells you. It asks before it installs anything. Open PowerShell as a normal user, not as administrator.
+The plugin starts the `sitebrew@1.0.0` MCP runtime without cloning this repository. The runtime needs Node >=22.12.0. The table lists requirements for the full kit and Windows installers. Launch Add-on server output requires Node >=24.13.0. Run the PowerShell installer as a regular user.
 
 ### Pick one of five ways
 
@@ -56,18 +56,18 @@ Every installer below finds what is missing and tells you. It asks before it ins
 | 4. Plugin | You only want to add the plugin to Claude Code or Codex |
 | 5. Your AI agent | You want Claude Code or Codex to do the install for you |
 
-All five end in the same place: Sitebrew in a `sitebrew` folder and the plugin in your agent.
+The plugin option starts the runtime from npm. The npm, npx, and PowerShell installers also fetch the full kit into a `sitebrew` folder. Your agent can follow either path.
 
 #### 1. npm
 
 ```powershell
-npm create sitebrew@0.2.10 sitebrew
+npm create sitebrew@1.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@0.2.10 sitebrew
+npx create-sitebrew@1.0.0 sitebrew
 ```
 
 Both take the same options: `--dry-run` shows the plan and changes nothing, `--yes` answers yes to every question, and `--tool` chooses `claude`, `codex` or `both`.
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 In Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.9.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 In Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.9.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -117,11 +117,10 @@ If an install stops, its exit code and what to do are in [AGENT_INSTALL.md](AGEN
 Open Claude Code in an empty folder and run:
 
 ```text
-/sitebrew:doctor
 /sitebrew:new
 ```
 
-`/sitebrew:doctor` lists what is missing, with one line on how to fix each item. In Codex, say "make a site with the sitebrew new skill". The optional keys and the full skill list are in the [plugin guide](plugins/sitebrew/README.md).
+`/sitebrew:new` checks the runtime and opens Studio when the candidates are ready. Use `/sitebrew:revise` to make changes and `/sitebrew:deliver` to compile and deploy. In Codex, ask for the sitebrew new skill. See the [plugin guide](plugins/sitebrew/README.md).
 
 ## For developers
 
@@ -139,8 +138,8 @@ The check before a merge is `npm run ci:verify`. The guide for agents is [docs/a
 You can also add the parts to another Next.js project. Always pin the tag:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v0.9.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v0.9.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
 ```
 
 ## Contributing
@@ -153,11 +152,9 @@ MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 ## Release history
 
-Unreleased `v0.2.10` · Commit-pinned installers, verified kit digests, scoped credentials, and three recipe screenshots.
-
 | Tag | Date | Changes | Record |
 |---|---|---|---|
-| `v0.9.0` | 2026-12-08 | v1.0 prerelease cutover with the zero-clone `sitebrew` MCP runtime, dual-origin Studio, seven deployment targets, and three streamlined skills. | — |
+| `v1.0.0` | 2026-12-08 | Zero-clone `sitebrew` MCP runtime for Windows, macOS, and Linux, Sitebrew Studio, seven deployment targets, three skills, and `optbrew` handoff. Installers use an immutable commit and verify kit digests. Credentials stay scoped. Three recipe screenshots added. | — |
 | `v0.2.9` | 2026-11-27 | Test-only Toss Payments subscription assembly and mock billing flows; production payments and official test-store verification are not supported yet. | — |
 | `v0.2.8` | 2026-11-24 | Maintenance release. Dependencies: next 16.4.6 (security fix) in the repository root, the launch kit, the template and generated sites, plus seven npm minor and patch updates · web-factory: price lists (grid cards, ranked list) follow the locale of the page · palette-lib function tests added · CI fixes: the e2e-admin seed preload works on Windows and the gitleaks tree check keeps LF · the v0.2.7 behaviour-change wording now states the real condition | — |
 | `v0.2.7` | 2026-11-13 | Security release (daybreak review). web-factory: child processes no longer receive secret environment variables · npm, npx and vercel run from trusted absolute paths without a shell · local file paths are checked (network paths, links, escapes) · registry dependencies pinned to the exact lock versions · external downloads limited by host, size and redirects · preview tunnel start race fixed and QA servers bound to this computer · logo and favicon SVGs pass an allow list · form idempotency keys reach the ports · the logo gate rejects a hidden or transparent logo and the brand-colour check no longer counts colour covered by images. Launch kit: newsletter confirmation by POST · refund and shipping race · a retention offer is used once · upload addresses cannot be reused · request bodies are read only up to a limit · push subscriptions capped per account · sign-up no longer reveals whether an email is registered — **behaviour change: when both the `verifyEmail` and `existingAccount` mailers are set, sign-up defaults to conceal and a new account cannot sign in before the email is verified (turn it off with `signUpEnumeration: "reveal"`)**. Install: the PowerShell line can pin the release commit, and a moved tag is refused. Dependencies: next 16.4.5, hono 4.13.16 | — |

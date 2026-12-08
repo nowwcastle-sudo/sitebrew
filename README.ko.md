@@ -4,9 +4,9 @@
 
 **몇 가지 질문에 답하면, 완성된 웹사이트 세 개가 나옵니다. 마음에 드는 하나를 가지세요.**
 
-Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코딩을 몰라도 되고, 처음 시작할 때 API 키도 필요 없습니다.
+Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코딩을 몰라도 되고, 처음 시작할 때 API 키도 필요 없습니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
 
-현재 버전 `v0.9.0` · MIT 라이선스 · Windows 10·11
+현재 버전 `v1.0.0` · MIT 라이선스 · Windows, macOS, Linux
 
 ## 레시피 쇼케이스
 
@@ -44,7 +44,7 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 | Git | 최신 | 예 | `winget install Git.Git` |
 | Chrome | 최신 | 아니오 | `winget install Google.Chrome` |
 
-아래 설치 방식은 모두 빠진 것을 찾아 알려 줍니다. 무엇이든 설치하기 전에 먼저 묻습니다. PowerShell은 관리자가 아닌 일반 사용자로 엽니다.
+플러그인은 저장소를 복제하지 않고 `sitebrew@1.0.0` MCP 런타임을 실행합니다. 런타임에는 Node >=22.12.0이 필요합니다. 표는 전체 키트와 Windows 설치 프로그램 기준입니다. Launch Add-on 서버 출력에는 Node >=24.13.0이 필요합니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
 
 ### 다섯 가지 중 하나를 고르세요
 
@@ -56,18 +56,18 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 | 4. 플러그인 | Claude Code나 Codex에 플러그인만 더하고 싶을 때 |
 | 5. AI 에이전트 | Claude Code나 Codex가 대신 설치하게 하고 싶을 때 |
 
-다섯 방식 모두 끝은 같습니다. `sitebrew` 폴더에 Sitebrew가 들어오고, 에이전트에 플러그인이 설치됩니다.
+플러그인 방식은 npm에서 런타임을 실행합니다. npm, npx, PowerShell 설치 프로그램은 전체 키트도 `sitebrew` 폴더에 내려받습니다. 에이전트는 두 방식 모두 안내할 수 있습니다.
 
 #### 1. npm
 
 ```powershell
-npm create sitebrew@0.2.10 sitebrew
+npm create sitebrew@1.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@0.2.10 sitebrew
+npx create-sitebrew@1.0.0 sitebrew
 ```
 
 두 방식은 옵션이 같습니다. `--dry-run` 은 아무것도 바꾸지 않고 할 일만 보여 줍니다. `--yes` 는 모든 질문에 「예」로 답합니다. `--tool` 은 `claude`, `codex`, `both` 중에서 고릅니다.
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 Claude Code에서:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.9.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex에서:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.9.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -117,11 +117,10 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 빈 폴더에서 Claude Code를 열고 실행하세요.
 
 ```text
-/sitebrew:doctor
 /sitebrew:new
 ```
 
-`/sitebrew:doctor` 는 빠진 것을 고치는 방법 한 줄과 함께 보여 줍니다. Codex에서는 「sitebrew new 스킬로 사이트 만들어 줘」라고 말하세요. 선택 키와 전체 스킬 목록은 [플러그인 안내](plugins/sitebrew/README.md)에 있습니다.
+`/sitebrew:new`는 실행 환경을 점검하고 후보가 준비되면 Studio를 엽니다. 수정은 `/sitebrew:revise`로, 컴파일과 배포는 `/sitebrew:deliver`로 합니다. Codex에서는 sitebrew new 스킬을 요청하세요. [플러그인 안내](plugins/sitebrew/README.md)를 참고하세요.
 
 ## 개발자용
 
@@ -139,8 +138,8 @@ npm run dev
 부품만 다른 Next.js 프로젝트에 넣을 수도 있습니다. 주소에는 늘 태그를 붙이세요.
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v0.9.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v0.9.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
 ```
 
 ## 기여하기
@@ -153,11 +152,9 @@ MIT. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 �
 
 ## 릴리스 기록
 
-미출시 `v0.2.10` · 설치 커밋 고정, 키트 해시 검증, 자격 증명 전달 범위 제한, 레시피 화면 3종 추가.
-
 | 태그 | 날짜 | 바뀐 것 | 기록 |
 |---|---|---|---|
-| `v0.9.0` | 2026-12-08 | v1.0 사전 릴리스 전환. 저장소 복제 없이 실행되는 `sitebrew` MCP 런타임, 두 오리진을 쓰는 Studio, 배포 대상 7종, 간소화한 스킬 3개. | — |
+| `v1.0.0` | 2026-12-08 | Windows, macOS, Linux에서 저장소 복제 없이 쓰는 `sitebrew` MCP 런타임, Sitebrew Studio, 배포 대상 7종, 스킬 3개, `optbrew` 인계. 설치 커밋을 고정하고 키트 해시를 검증합니다. 자격 증명 전달 범위를 제한하고 레시피 화면 3종을 추가했습니다. | — |
 | `v0.2.9` | 2026-11-27 | 토스페이먼츠 시험 전용 구독 조립과 모의 결제 흐름 추가; 운영 결제 및 공식 테스트 상점 검증은 아직 지원하지 않음. | — |
 | `v0.2.8` | 2026-11-24 | 유지보수 릴리스. 의존성: 저장소 루트·출시 키트·템플릿·생성물의 next 16.4.6(보안 수정판)과 npm 마이너·패치 7건 · web-factory: 상품 목록(그리드 카드·순위 목록)의 가격이 페이지의 로캘을 따름 · palette-lib 함수 시험 추가 · CI 수정: e2e-admin 시드 preload 가 Windows 에서 동작하고 gitleaks 트리 검사가 LF 를 그대로 유지 · v0.2.7 동작 변경 문구를 실제 조건으로 고침 | — |
 | `v0.2.7` | 2026-11-13 | 보안 릴리스(daybreak 검토). web-factory: 자식 프로세스에 비밀 환경 변수를 넘기지 않음 · npm·npx·vercel 을 셸 없이 신뢰한 절대 경로로 실행 · 로컬 파일 경로 검사(네트워크 경로·링크·경로 이탈) · 레지스트리 의존을 잠금의 정확한 판으로 고정 · 외부 내려받기를 호스트·크기·리디렉션으로 제한 · 미리보기 터널 시작 경쟁을 고치고 QA 서버를 이 컴퓨터에만 열기 · 로고·파비콘 SVG 를 허용 목록으로 검사 · 폼 멱등 키를 포트까지 전달 · 로고 관문이 숨김·투명 로고를 거절하고 브랜드 색 검사가 그림이 덮은 색을 세지 않음. 출시 키트: 뉴스레터 확인을 POST 로 · 환불·배송 경합 · 구독 유지 제안은 한 번만 · 업로드 주소 재사용 막음 · 요청 본문을 상한까지만 읽음 · 계정마다 푸시 구독 상한 · 가입 응답이 이메일 등록 여부를 드러내지 않음 — **동작 변경: 인증 메일(`verifyEmail`)과 기존 계정 안내 메일(`existingAccount`) 메일러가 둘 다 있을 때만 가입 응답 기본값이 conceal 이 되어 새 계정은 메일 인증 전 로그인할 수 없음(`signUpEnumeration: "reveal"` 로 끌 수 있음)**. 설치: PowerShell 줄이 릴리스 커밋을 고정할 수 있고 옮겨진 태그를 거절. 의존성: next 16.4.5, hono 4.13.16 | — |

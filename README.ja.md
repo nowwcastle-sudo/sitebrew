@@ -4,9 +4,9 @@
 
 **いくつかの質問に答えるだけ。完成したウェブサイトが三つできます。気に入った一つを残してください。**
 
-Sitebrew は Claude Code と Codex で使うプラグインです。作りたいサイトをふだんの言葉で説明すると、違う候補を三つ作ります。一つを選び、会話で直して、コードを自分のフォルダーに持ち帰ります。コードの知識も、始めるときの API キーもいりません。
+Sitebrew は Claude Code と Codex で使うプラグインです。作りたいサイトをふだんの言葉で説明すると、違う候補を三つ作ります。一つを選び、会話で直して、コードを自分のフォルダーに持ち帰ります。コードの知識も、始めるときの API キーもいりません。 Sitebrew Studio を開き、ブラウザーで三つの案を比較できます。七つのデプロイ先から選び、検索や AI 検索での見つけやすさの監査を `optbrew` に引き継げます。
 
-現在のバージョン `v0.9.0` · MIT ライセンス · Windows 10 と 11
+現在のバージョン `v1.0.0` · MIT ライセンス · Windows、macOS、Linux
 
 ## レシピのショーケース
 
@@ -44,7 +44,7 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 | Git | 最新 | はい | `winget install Git.Git` |
 | Chrome | 最新 | いいえ | `winget install Google.Chrome` |
 
-下のどのインストール方法も、足りないものを見つけて知らせます。何かをインストールする前に必ず確認します。PowerShell は管理者ではなく、ふつうのユーザーとして開いてください。
+プラグインはリポジトリをクローンせずに `sitebrew@1.0.0` MCP ランタイムを起動します。ランタイムには Node >=22.12.0 が必要です。下表はフルキットと Windows インストーラーの要件です。Launch Add-on のサーバー出力には Node >=24.13.0 が必要です。PowerShell インストーラーは一般ユーザーとして実行してください。
 
 ### 五つの方法から一つを選ぶ
 
@@ -56,18 +56,18 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 | 4. プラグイン | Claude Code か Codex にプラグインだけを加えたい |
 | 5. AI エージェント | Claude Code か Codex に代わりにインストールしてほしい |
 
-五つとも行き着く先は同じです。`sitebrew` フォルダーに Sitebrew が入り、エージェントにプラグインが入ります。
+プラグインは npm からランタイムを起動します。npm、npx、PowerShell のインストーラーはフルキットも `sitebrew` フォルダーにダウンロードします。どちらの方法もエージェントに案内を頼めます。
 
 #### 1. npm
 
 ```powershell
-npm create sitebrew@0.2.10 sitebrew
+npm create sitebrew@1.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@0.2.10 sitebrew
+npx create-sitebrew@1.0.0 sitebrew
 ```
 
 どちらも同じオプションを使えます。`--dry-run` は何も変えずに計画だけを表示し、`--yes` はすべての質問に「はい」と答え、`--tool` は `claude`、`codex`、`both` から選びます。
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 Claude Code で:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.9.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex で:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.9.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -117,11 +117,10 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 空のフォルダーで Claude Code を開いて、次を実行します。
 
 ```text
-/sitebrew:doctor
 /sitebrew:new
 ```
 
-`/sitebrew:doctor` は足りないものを、直し方の一行と一緒に示します。Codex では「sitebrew new スキルでサイトを作って」と言ってください。任意のキーとスキルの一覧は[プラグインの案内](plugins/sitebrew/README.md)にあります。
+`/sitebrew:new` は動作環境を確認し、候補がそろうと Studio を開きます。編集には `/sitebrew:revise`、コンパイルとデプロイには `/sitebrew:deliver` を使います。Codex では sitebrew new スキルを指定してください。[プラグインの案内](plugins/sitebrew/README.md)も参照できます。
 
 ## 開発者向け
 
@@ -139,8 +138,8 @@ npm run dev
 部品だけを別の Next.js プロジェクトに入れることもできます。アドレスには必ずタグを付けてください。
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v0.9.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v0.9.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
 ```
 
 ## コントリビュート
@@ -153,11 +152,9 @@ MIT。[LICENSE](LICENSE) と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) �
 
 ## リリース履歴
 
-未公開の `v0.2.10` · インストーラーのコミット固定、キットのダイジェスト検証、認証情報の受け渡し範囲の制限、レシピ画像3点を追加。
-
 | タグ | 日付 | 変更点 | 記録 |
 |---|---|---|---|
-| `v0.9.0` | 2026-12-08 | v1.0 のプレリリースに移行。リポジトリのクローンが不要な `sitebrew` MCP ランタイム、2つのオリジンを使う Studio、7つのデプロイ先、簡素化した3つのスキル。 | — |
+| `v1.0.0` | 2026-12-08 | Windows、macOS、Linux でクローン不要の `sitebrew` MCP ランタイム、Sitebrew Studio、七つのデプロイ先、三つのスキル、`optbrew` への引き継ぎ。インストーラーのコミットを固定し、キットのダイジェストを検証します。認証情報の受け渡し範囲を制限し、レシピ画像を三つ追加しました。 | — |
 | `v0.2.9` | 2026-11-27 | Toss Payments のテスト専用サブスクリプション組み立てと模擬決済フローを追加。本番決済には未対応で、公式テスト店舗での検証も未完了。 | — |
 | `v0.2.8` | 2026-11-24 | メンテナンスリリース。依存関係：リポジトリのルート、ローンチキット、テンプレート、生成物を next 16.4.6（セキュリティ修正版）に更新、ほかに npm のマイナー・パッチ更新 7 件 · web-factory：商品一覧（グリッドカード、ランキング一覧）の価格がページのロケールに従う · palette-lib の関数テストを追加 · CI 修正：e2e-admin のシード preload が Windows で動作し、gitleaks のツリー検査が LF を保つ · v0.2.7 の動作変更の説明を実際の条件に修正 | — |
 | `v0.2.7` | 2026-11-13 | セキュリティリリース（daybreak レビュー）。web-factory：子プロセスに秘密の環境変数を渡さない · npm・npx・vercel をシェルなしで信頼できる絶対パスから実行 · ローカルファイルのパスを検査（ネットワークパス・リンク・範囲外） · レジストリ依存をロックの正確な版に固定 · 外部ダウンロードをホスト・サイズ・リダイレクトで制限 · プレビュートンネル起動の競合を修正し QA サーバーをこのコンピューターだけで待ち受け · ロゴとファビコンの SVG を許可リストで検査 · フォームの冪等キーをポートまで渡す · ロゴ関門が隠れた・透明なロゴを拒否し、ブランド色の検査が画像に覆われた色を数えない。ローンチキット：ニュースレターの確認を POST に · 返金と発送の競合 · 解約防止の提案は一度だけ · アップロード先アドレスの再利用を防止 · リクエスト本文を上限までしか読まない · アカウントごとのプッシュ購読に上限 · 登録の応答がメールの登録有無を明かさない — **動作の変更：`verifyEmail` と `existingAccount` のメール送信が両方あるときだけ登録の既定が conceal になり、新しいアカウントはメール確認の前にログインできない（`signUpEnumeration: "reveal"` で無効にできる）**。インストール：PowerShell の行でリリースのコミットを固定でき、動かされたタグを拒否する。依存：next 16.4.5, hono 4.13.16 | — |
