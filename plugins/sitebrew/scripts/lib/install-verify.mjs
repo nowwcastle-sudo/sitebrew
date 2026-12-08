@@ -4,6 +4,7 @@
 //   'missing'       not found
 //   'unknown'       a human-only item: nothing to look at
 // Paths use forward slashes (Windows accepts them) so the same code answers the same on every platform.
+import { join } from 'node:path'
 import { INSTALL_DONE_MARK } from './install-facts.mjs'
 import { INSTALL_TABLE } from './install-plan.mjs'
 import { fileThere, onPath } from './path-find.mjs'
@@ -15,9 +16,12 @@ const RUNNING = new Set(['node', 'npm'])
 /** The folder `git clone <repository>` makes: the last part of the address without .git. */
 export const cloneFolderName = (repository) => String(repository ?? '').replace(/\/+$/, '').split('/').pop().replace(/\.git$/, '') || 'sitebrew'
 
-export function verifyItem(id, { platform, env = process.env, exists = fileThere, kitDir, here = '.', tag, repository, tagsAt = () => null, table = INSTALL_TABLE.items } = {}) {
-  if (id === 'kit-clone') return exists(`${trim(here)}/${cloneFolderName(repository)}/factory/doctor.mjs`) ? 'ok' : 'missing'
-  if (id === 'kit-checkout') return (tagsAt(kitDir) ?? []).includes(tag) ? 'ok' : 'missing'
+export function verifyItem(id, { platform, env = process.env, exists = fileThere, kitDir, here = '.', commit, repository, releaseCheckoutMatches = () => false, table = INSTALL_TABLE.items } = {}) {
+  if (id === 'kit-clone') {
+    const dir = join(here, cloneFolderName(repository))
+    return exists(`${trim(dir)}/factory/doctor.mjs`) && releaseCheckoutMatches(dir, { commit, repository }) ? 'ok' : 'missing'
+  }
+  if (id === 'kit-checkout') return releaseCheckoutMatches(kitDir, { commit, repository }) ? 'ok' : 'missing'
   if (id === 'kit-setup') return kitDir && exists(`${trim(kitDir)}/${INSTALL_DONE_MARK.join('/')}`) ? 'ok' : 'missing'
   const v = table[id]?.verify
   if (!v) return 'unknown'

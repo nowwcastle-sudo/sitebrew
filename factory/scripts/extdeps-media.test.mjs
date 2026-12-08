@@ -52,14 +52,14 @@ test('HIGGSFIELD_DIR 없음: 생성 칸은 요청 파일로 남고 계속된다'
   assert.deepEqual(r.requests.map((q) => q.slot), ['home/story/mood'])
   assert.ok(existsSync(join(dir, REQUEST_FILE)))
   const body = JSON.parse(readFileSync(join(dir, REQUEST_FILE), 'utf8'))
-  assert.match(body.how, /HIGGSFIELD_DIR/)
+  assert.match(body.how, /CUSTOM_MEDIA_DIR/)
   assert.ok(!body.how.includes('null'), body.how)
   assert.equal(r.manifest.placeholders.find((p) => p.slot === 'home/story/mood').reason, 'generate-pending')
 })
 
 test('HIGGSFIELD_DIR 없음 + 콘텐츠가 파일 이름을 적었으면 이유를 말하며 던진다', async () => {
   const plan = mediaPlan(arch, { media: { 'home/story/mood': { higgsfield: 'x.png' } } }, cand)
-  await assert.rejects(fetchMedia(plan, out(), { readSecret: () => null, fetch: noFetch().fetch, pexelsOptional: true, higgsfieldDir: null }), /HIGGSFIELD_DIR 미설정/)
+  await assert.rejects(fetchMedia(plan, out(), { readSecret: () => null, fetch: noFetch().fetch, pexelsOptional: true, higgsfieldDir: null }), /CUSTOM_MEDIA_DIR 미설정/)
 })
 
 test('06: stock-pending 칸은 「이미지 준비 중」 blocker 로 남고 사이트는 끝까지 만들어진다', async () => {

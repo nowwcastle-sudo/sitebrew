@@ -1,12 +1,19 @@
-// Finding the Sitebrew clone and reading its tag. Node built-ins only; paths go through node:path and no shell is used, so this behaves the same on Windows, Linux and macOS.
+// Finding the Sitebrew clone and reading its commit or tag. Node built-ins only; paths go through node:path and no shell is used, so this behaves the same on Windows, Linux and macOS.
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, isAbsolute, sep } from 'node:path'
 
 export const KEY_NAMES = ['PEXELS_API_KEY', 'LAW_API_OC', 'VERCEL_TOKEN']
-/** Every plugin option (userConfig key) the env-bridge hook copies into the shell, and the doctor reads. */
-export const OPTION_NAMES = [...KEY_NAMES, 'HIGGSFIELD_DIR']
+/** Non-secret plugin options that the env-bridge hook may copy into the shell. Provider credentials are deliberately excluded. */
+export const OPTION_NAMES = ['CUSTOM_MEDIA_DIR']
 export const PLUGIN_OPTION_PREFIX = 'CLAUDE_PLUGIN_OPTION_'
+
+/** Prefer the canonical name across both sources before reading either legacy name. */
+export function customMediaValue(env) {
+  return [env.CUSTOM_MEDIA_DIR, env.CLAUDE_PLUGIN_OPTION_CUSTOM_MEDIA_DIR,
+    env.HIGGSFIELD_DIR, env.CLAUDE_PLUGIN_OPTION_HIGGSFIELD_DIR].find((value) => typeof value === 'string' && value.trim())
+}
 
 // The repository is one clone: web-factory is its root and the launch-factory kit is its launch-factory/ folder.
 // marker = a file that only the Sitebrew clone has; flag/env = how the user can point at a clone that is not in the usual place.
@@ -26,6 +33,16 @@ export function safeEnv(env = process.env) {
     out[k] = v
   }
   return out
+}
+
+/** Remove provider credentials before any separately installed kit module is imported in this process. */
+export function clearSensitiveEnv(env = process.env) {
+  const keys = KEY_NAMES.map((n) => n.toUpperCase())
+  for (const k of Object.keys(env)) {
+    const upper = k.toUpperCase()
+    if (keys.includes(upper) || upper.startsWith(PLUGIN_OPTION_PREFIX)) delete env[k]
+  }
+  return env
 }
 
 const isKit = (dir) => existsSync(join(dir, ...KIT.marker))
@@ -62,6 +79,38 @@ export function tagsAt(dir) {
   }
 }
 
+/** Full commit checked out at HEAD, or null when the folder is not a usable git clone. */
+export function commitAt(dir) {
+  try {
+    const out = execFileSync('git', ['-C', dir, 'rev-parse', '--verify', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: safeEnv(), timeout: 15_000 }).trim().toLowerCase()
+    return /^[0-9a-f]{40}$/.test(out) ? out : null
+  } catch {
+    return null
+  }
+}
+
+const gitText = (dir, args) => {
+  try {
+    return execFileSync('git', ['-C', dir, '-c', 'core.fsmonitor=false', ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: safeEnv(), timeout: 15_000 }).trim()
+  } catch {
+    return null
+  }
+}
+
+/** True only for the published commit from the published origin with no tracked-file changes. */
+export function releaseCheckoutMatches(dir, { commit, repository }) {
+  if (!dir || commitAt(dir) !== commit) return false
+  if (gitText(dir, ['remote', 'get-url', 'origin']) !== repository) return false
+  // A candidate checkout can define clean filters. Status may refresh tracked files, so disable
+  // those commands before inspecting the tree. This also handles filters configured globally.
+  const keys = gitText(dir, ['config', '--null', '--name-only', '--list'])
+  if (keys === null) return false
+  const filters = keys.split('\0').map((key) => /^filter\.(.+)\.(?:clean|smudge|process|required)$/.exec(key)?.[1]).filter(Boolean)
+  const overrides = [...new Set(filters)].flatMap((name) =>
+    ['clean=', 'smudge=', 'process=', 'required=false'].flatMap((setting) => ['-c', 'filter.' + name + '.' + setting]))
+  return gitText(dir, [...overrides, 'status', '--porcelain=v1', '--untracked-files=no']) === ''
+}
+
 export function packageJson(dir) {
   try {
     return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
@@ -82,26 +131,100 @@ export function looksLikeRelease(dir, range) {
   return (tagsAt(dir) ?? []).some((t) => inKitRange(t, range))
 }
 
+const TEXT_FILE = /(?:\.(?:cjs|css|csv|html|js|json|jsonl|jsx|md|mjs|mts|scss|svg|ts|tsx|txt|yaml|yml)|(?:^|\/)\.git(?:attributes|ignore))$/i
+const normalized = (bytes, path) => TEXT_FILE.test(path) ? Buffer.from(bytes.toString('binary').replace(/\r\n/g, '\n'), 'binary') : bytes
+
+function diskFiles(root, prefix = '') {
+  const out = []
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const path = prefix ? `${prefix}/${entry.name}` : entry.name
+    if (entry.isDirectory()) out.push(...diskFiles(join(root, entry.name), path))
+    else out.push(path)
+  }
+  return out
+}
+
+// Both the release tool and the runtime hash the same sorted paths and normalized text bytes.
+export function digestFactory(entries) {
+  const hash = createHash('sha256')
+  for (const { path, mode, bytes } of entries) {
+    const body = normalized(bytes, path)
+    hash.update(mode).update('\0').update(path).update('\0').update(String(body.length)).update('\0').update(body)
+  }
+  return hash.digest('hex')
+}
+
+function* diskEntries(root) {
+  for (const path of diskFiles(root).sort()) {
+    if (path.startsWith('/') || path.split('/').includes('..')) throw new Error('unsafe tree path')
+    const file = join(root, ...path.split('/'))
+    const stat = lstatSync(file)
+    if (stat.isSymbolicLink()) yield { path, mode: '120000', bytes: Buffer.from(readlinkSync(file)) }
+    else if (stat.isFile()) yield { path, mode: '100644', bytes: readFileSync(file) }
+    else throw new Error('unsupported tree entry')
+  }
+}
+
+export const digestManifest = (bytes, path) => createHash('sha256').update(normalized(bytes, path)).digest('hex')
+
 /**
- * Where is the clone? Order: the flag value, the environment variable, the repository this plugin sits in (plugins/sitebrew/ -> two folders up;
- * only when pluginRoot is given), then - only when `range` is given and the folder is a Sitebrew release of that range - ./sitebrew and the
- * current folder. Everything the user did not point at comes last on purpose: a folder you merely opened (a cloned project from the internet)
- * must not win over the clone you installed, because the intake script imports code from the folder it finds.
- * Without `range` the current-folder candidates are not looked at at all.
+ * An external kit may execute only when its committed factory and dependency manifests are the exact objects shipped with this plugin, and those
+ * paths are byte-for-byte unchanged in the working tree. The SHA-256 values are a release-manifest root of trust carried inside the installed plugin;
+ * package names, versions, marker files and locally-created tags are not provenance. Verification hashes the filesystem itself, so repository-
+ * configured filters, hooks and filesystem monitors are not part of the trust decision.
+ */
+export function verifiesRelease(dir, integrity) {
+  if (!integrity || integrity.algorithm !== 'sha256-tree-v1') return false
+  try {
+    const canonical = realpathSync(dir)
+    if ([integrity.factory, integrity.packageJson, integrity.packageLock].some((digest) => !/^[0-9a-f]{64}$/.test(digest ?? ''))) return false
+    return digestFactory(diskEntries(join(canonical, 'factory'))) === integrity.factory
+      && digestManifest(readFileSync(join(canonical, 'package.json')), 'package.json') === integrity.packageJson
+      && digestManifest(readFileSync(join(canonical, 'package-lock.json')), 'package-lock.json') === integrity.packageLock
+      && isKit(canonical)
+  } catch {
+    return false
+  }
+}
+
+/** The repository containing this exact plugin source is its bundled kit; no separately selected workspace receives this trust. */
+function bundledKit(pluginRoot) {
+  if (!pluginRoot) return null
+  try {
+    const root = realpathSync(resolve(pluginRoot, '..', '..'))
+    const plugin = relative(root, realpathSync(pluginRoot)).split(sep).join('/')
+    return plugin === 'plugins/sitebrew' && isKit(root) ? root : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Where is the clone? Explicit flag and environment values must match the immutable release objects in `integrity`. The repository containing
+ * this plugin source is the only bundled candidate. Read-only setup/doctor callers may request default-folder discovery, but those candidates pass
+ * the same release verification. Intake does not request discovery: a directory the user merely opened is never selected for executable imports.
  * @returns {{ dir: string } | { missing: true, explicit: boolean, rejected?: string[] }}
  */
-export function findKit({ arg, env = process.env, cwd = process.cwd(), pluginRoot, range } = {}) {
-  if (arg) return isKit(resolve(cwd, arg)) ? { dir: resolve(cwd, arg) } : { missing: true, explicit: true }
+export function findKit({ arg, env = process.env, cwd = process.cwd(), pluginRoot, integrity, commit, repository, discover = false } = {}) {
+  const matches = (dir) => verifiesRelease(dir, integrity) && releaseCheckoutMatches(dir, { commit, repository })
+  const inRepo = bundledKit(pluginRoot)
+  const external = (value) => {
+    const candidate = resolve(cwd, value)
+    if (inRepo) {
+      try { if (realpathSync(candidate) === inRepo) return { dir: inRepo } } catch {}
+    }
+    if (!matches(candidate)) return { missing: true, explicit: true, rejected: [candidate] }
+    return { dir: realpathSync(candidate) }
+  }
+  if (arg) return external(arg)
   const fromEnv = env[KIT.env]?.trim()
-  if (fromEnv) return isKit(resolve(cwd, fromEnv)) ? { dir: resolve(cwd, fromEnv) } : { missing: true, explicit: true }
-  const inRepo = pluginRoot ? resolve(pluginRoot, '..', '..') : null
-  if (inRepo && isKit(inRepo)) return { dir: inRepo }
+  if (fromEnv) return external(fromEnv)
+  if (inRepo) return { dir: inRepo }
   const rejected = []
-  if (range) {
-    for (const dir of [join(cwd, KIT.name), cwd]) {
-      if (!isKit(dir)) continue
-      if (looksLikeRelease(dir, range)) return { dir }
-      rejected.push(dir)
+  if (discover) {
+    for (const candidate of [join(cwd, KIT.name), cwd]) {
+      if (matches(candidate)) return { dir: realpathSync(candidate) }
+      if (isKit(candidate)) rejected.push(candidate)
     }
   }
   return { missing: true, explicit: false, ...(rejected.length ? { rejected } : {}) }
@@ -121,6 +244,17 @@ export function kitRange(pluginRoot) {
     const compat = JSON.parse(readFileSync(join(pluginRoot, 'compat.json'), 'utf8'))
     const manifest = JSON.parse(readFileSync(join(pluginRoot, '.claude-plugin', 'plugin.json'), 'utf8'))
     return compat.guides?.[manifest.version]?.sitebrew?.range ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Immutable Git objects for the executable kit shipped with this plugin build, or null when the manifest is incomplete. */
+export function kitIntegrity(pluginRoot) {
+  try {
+    const compat = JSON.parse(readFileSync(join(pluginRoot, 'compat.json'), 'utf8'))
+    const i = compat.kitIntegrity
+    return i?.algorithm && i?.factory && i?.packageJson && i?.packageLock ? i : null
   } catch {
     return null
   }

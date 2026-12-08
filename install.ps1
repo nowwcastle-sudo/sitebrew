@@ -1,15 +1,13 @@
 ﻿# Sitebrew installer for Windows (PowerShell 5.1 and PowerShell 7).
-#   irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/v0.2.9/get.ps1 | iex
-#   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/v0.2.9/install.ps1).TrimStart([char]0xFEFF))) -Tool codex -WhatIf
+#   $env:SITEBREW_COMMIT = '<published 40-hex SHA>'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/<published 40-hex SHA>/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 #   .\install.ps1 [-Tool claude|codex|both] [-Folder <path>] [-Commit <40-hex SHA>] [-Yes] [-WhatIf]
-# -Commit: the full commit SHA the release tag must point to. After the clone (or with a folder that is already there) the installer compares
-# `git rev-parse HEAD` with it and refuses to go on (code 4) when they differ - a tag can be moved by anyone with write access, a SHA cannot.
-# get.ps1 passes it when SITEBREW_COMMIT is set. Without it the installer only warns that the tag alone was not checked.
+# -Commit: the full published commit SHA. A downloaded installer requires it, fetches that object directly, and refuses to use a checkout whose
+# HEAD, origin, or tracked tree differs. A trusted local copy may omit it to keep the source-development workflow unchanged.
 # (This file starts with a BOM so Windows PowerShell 5.1 reads the Korean text when it runs as a file. A downloaded string keeps that BOM, so the
 #  one-line form goes through get.ps1 - plain ASCII - which removes it. The scriptblock form removes it itself with TrimStart.)
 # What it does, in this order: (1) check Git and Node.js (and npm) - if one is missing it says why, asks "[Y/n]" and installs it with winget only after you agree;
 # (2) pick the agent you will use (Claude Code, Codex or both) and check that the CLI exists - same ask-first rule;
-# (3) get the Sitebrew repository at the release tag (skipped when this file already sits inside a clone), then ask whether to remember its folder in SITEBREW_DIR;
+# (3) get the Sitebrew repository at the published commit (skipped when this file already sits inside a clone), then ask whether to remember its folder in SITEBREW_DIR;
 # (4) install the plugin into the chosen agent; (5) run the doctor; (6) print the one thing to do next - only when everything above worked.
 # -Yes answers every question with yes (the only way to skip a question). -WhatIf changes nothing: it prints what it would ask and run.
 # It refuses to start in an administrator window (the install would go into the administrator profile) and with a target folder under Windows or Program Files.
@@ -24,7 +22,7 @@ param(
   [string]$Tool = 'ask',
   [string]$Folder = '',
   [string]$Owner = 'nowwcastle-sudo',
-  [string]$Tag = 'v0.2.9',
+  [string]$Tag = 'v0.2.10',
   [string]$Commit = '',
   [switch]$Yes,
   [switch]$WhatIf
@@ -34,7 +32,7 @@ try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
 # The requirement table (also packages/create-sitebrew/lib/requirements.json) - one source, written into this file by the export.
 $RequirementsJson = @'
-{"tools":[{"id":"git","required":true,"cmd":["git","--version"],"min":null,"winget":"Git.Git","download":"https://git-scm.com/download/win","why":{"ko":"Git for Windows - Sitebrew 를 고정 태그로 내려받는 데 필요해요.","en":"Git for Windows - needed to download Sitebrew at its release tag."}},{"id":"node","required":true,"cmd":["node","--version"],"min":"24.13.0","winget":"OpenJS.NodeJS.LTS","download":"https://nodejs.org/en/download","why":{"ko":"Node.js 24.13.0 이상 - 사이트를 만드는 도구가 Node 로 돌아요.","en":"Node.js 24.13.0 or newer - the site tools run on Node."}},{"id":"npm","required":true,"cmd":["npm","--version"],"min":"11.6.2","winget":null,"download":"https://nodejs.org/en/download","why":{"ko":"npm 11.6.2 이상 - Node 와 함께 와요. 낮으면 npm install -g npm@latest 를 직접 실행해요.","en":"npm 11.6.2 or newer - ships with Node. If it is older, run npm install -g npm@latest yourself."}},{"id":"claude","required":false,"cmd":["claude","--version"],"min":null,"winget":"Anthropic.ClaudeCode","download":"https://code.claude.com/docs/en/setup","why":{"ko":"Claude Code (선택) - 사이트 문구를 쓰고 대화로 만드는 에이전트예요. Claude Code 나 Codex 중 하나는 있어야 사이트를 만들 수 있어요.","en":"Claude Code (optional) - the agent that writes the site copy and runs the conversation. You need Claude Code or Codex to make a site."}},{"id":"codex","required":false,"cmd":["codex","--version"],"min":null,"winget":"OpenAI.Codex","download":"https://github.com/openai/codex","why":{"ko":"Codex CLI (선택) - Claude Code 대신 쓸 수 있는 에이전트예요. Claude Code 나 Codex 중 하나는 있어야 사이트를 만들 수 있어요.","en":"Codex CLI (optional) - an agent you can use instead of Claude Code. You need Claude Code or Codex to make a site."}}],"wingetInstall":["install","--id","<id>","-e","--source","winget","--accept-package-agreements","--accept-source-agreements","--scope","user"],"wingetInstallFallback":"retry the same command without `--scope user` when the user-scope install fails (some installers support machine scope only; Windows may then show an administrator prompt)"}
+{"tools":[{"id":"git","required":true,"cmd":["git","--version"],"min":null,"winget":"Git.Git","download":"https://git-scm.com/download/win","why":{"ko":"Git for Windows - Sitebrew 를 게시된 커밋으로 내려받는 데 필요해요.","en":"Git for Windows - needed to download Sitebrew at its published commit."}},{"id":"node","required":true,"cmd":["node","--version"],"min":"24.13.0","winget":"OpenJS.NodeJS.LTS","download":"https://nodejs.org/en/download","why":{"ko":"Node.js 24.13.0 이상 - 사이트를 만드는 도구가 Node 로 돌아요.","en":"Node.js 24.13.0 or newer - the site tools run on Node."}},{"id":"npm","required":true,"cmd":["npm","--version"],"min":"11.6.2","winget":null,"download":"https://nodejs.org/en/download","why":{"ko":"npm 11.6.2 이상 - Node 와 함께 와요. 낮으면 npm install -g npm@latest 를 직접 실행해요.","en":"npm 11.6.2 or newer - ships with Node. If it is older, run npm install -g npm@latest yourself."}},{"id":"claude","required":false,"cmd":["claude","--version"],"min":null,"winget":"Anthropic.ClaudeCode","download":"https://code.claude.com/docs/en/setup","why":{"ko":"Claude Code (선택) - 사이트 문구를 쓰고 대화로 만드는 에이전트예요. Claude Code 나 Codex 중 하나는 있어야 사이트를 만들 수 있어요.","en":"Claude Code (optional) - the agent that writes the site copy and runs the conversation. You need Claude Code or Codex to make a site."}},{"id":"codex","required":false,"cmd":["codex","--version"],"min":null,"winget":"OpenAI.Codex","download":"https://github.com/openai/codex","why":{"ko":"Codex CLI (선택) - Claude Code 대신 쓸 수 있는 에이전트예요. Claude Code 나 Codex 중 하나는 있어야 사이트를 만들 수 있어요.","en":"Codex CLI (optional) - an agent you can use instead of Claude Code. You need Claude Code or Codex to make a site."}}],"wingetInstall":["install","--id","<id>","-e","--source","winget","--accept-package-agreements","--accept-source-agreements","--scope","user"],"wingetInstallFallback":"retry the same command without `--scope user` when the user-scope install fails (some installers support machine scope only; Windows may then show an administrator prompt)"}
 '@
 $Req = $RequirementsJson | ConvertFrom-Json
 
@@ -266,29 +264,42 @@ function Remember-KitFolder([string]$repo) {
 }
 
 # ─────────────────────────────────────────────────────────────
-# The commit the folder is at, or '' when git cannot tell (not a clone, git missing). Errors are output here, as in Get-ToolVersion.
-function Get-HeadCommit([string]$repo) {
+# Git output and status without allowing stderr to terminate Windows PowerShell 5.1.
+function Get-GitResult([string]$repo, [string[]]$gitArgs) {
   $ErrorActionPreference = 'Continue'
-  try { $out = (& git -C $repo rev-parse HEAD 2>&1 | Out-String) } catch { return '' }
-  if ($out -match '\b([0-9a-f]{40})\b') { return $Matches[1] }
-  return ''
+  try { $out = (& git -C $repo @gitArgs 2>&1 | Out-String); $code = $LASTEXITCODE } catch { return @{ Ok = $false; Text = '' } }
+  return @{ Ok = ($code -eq 0); Text = $out.Trim() }
 }
 
-# With -Commit: 0 when the folder is at that commit, 4 (refuse) otherwise. Without it: a warning only, 0.
-function Test-KitCommit([string]$repo, [bool]$byTag) {
+# A downloaded release is usable only when its immutable commit, expected origin, and tracked tree all match.
+function Test-KitIntegrity([string]$repo, [bool]$downloaded) {
   if (-not $Commit) {
-    if (-not $byTag) { return 0 }
-    Say '태그만으로 받아서 내용이 바뀌지 않았는지 확인하지 못했어요. 확인하려면 README 의 커밋 고정 설치 줄을 써요.' 'Downloaded by tag only, so the content was not checked against a fixed commit. To check it, use the commit-pinned install line in the README.'
-    return 0
+    if (-not $downloaded) { return 0 }
+    Say '게시된 커밋이 없어서 받은 폴더를 확인할 수 없어요. 아무 코드도 쓰지 않고 멈춰요.' 'The published commit is missing, so the downloaded folder cannot be verified. Stopping without using its code.'
+    return 4
   }
-  $head = Get-HeadCommit $repo
-  if ($head -eq $Commit) {
-    Say "커밋을 확인했어요: $Commit" "Commit checked: $Commit"
-    return 0
+  $head = Get-GitResult $repo @('rev-parse', '--verify', 'HEAD')
+  if (-not $head.Ok -or $head.Text -ne $Commit) {
+    $actual = $head.Text
+    if (-not $actual) { $actual = '?' }
+    Say "받은 폴더의 커밋($actual)이 게시된 커밋($Commit)과 달라요. 이 폴더를 쓰지 않고 멈춰요: $repo" "The folder is at commit $actual, not the published commit ($Commit). Stopping without using it: $repo"
+    return 4
   }
-  if (-not $head) { $head = '?' }
-  Say "받은 폴더의 커밋($head)이 설치 줄의 커밋($Commit)과 달라요. 이 폴더를 쓰지 않고 멈춰요: $repo  태그가 옮겨졌을 수 있어요. 폴더를 지우고 게시된 저장소의 최신 설치 줄을 확인해요." "The folder is at commit $head, not the commit of the install line ($Commit). Stopping without using it: $repo - the tag may have been moved. Delete the folder and check the current install line in the published repository."
-  return 4
+  if ($downloaded) {
+    $origin = Get-GitResult $repo @('remote', 'get-url', 'origin')
+    $expectedOrigin = "https://github.com/$Owner/sitebrew.git"
+    if (-not $origin.Ok -or $origin.Text -ne $expectedOrigin) {
+      Say "받은 폴더의 origin 이 게시된 저장소와 달라요. 이 폴더를 쓰지 않고 멈춰요: $repo" "The folder origin is not the published repository. Stopping without using it: $repo"
+      return 4
+    }
+  }
+  $tree = Get-GitResult $repo @('status', '--porcelain=v1', '--untracked-files=no')
+  if (-not $tree.Ok -or $tree.Text) {
+    Say "받은 폴더의 추적 파일이 게시된 커밋과 달라요. 이 폴더를 쓰지 않고 멈춰요: $repo" "Tracked files differ from the published commit. Stopping without using the folder: $repo"
+    return 4
+  }
+  Say "커밋과 저장소 내용을 확인했어요: $Commit" "Commit and repository contents checked: $Commit"
+  return 0
 }
 
 function Invoke-Main {
@@ -309,7 +320,7 @@ function Invoke-Main {
     Say "-Tool 은 claude, codex, both 중 하나예요 (받은 값: $Tool)." "-Tool must be claude, codex or both (got: $Tool)."
     return 2
   }
-  $Commit = $Commit.Trim().ToLower()
+  $script:Commit = $Commit.Trim().ToLower()
   if ($Commit -and ($Commit -notmatch '^[0-9a-f]{40}$')) {
     Say "-Commit 은 40자리 16진수 커밋 SHA 예요 (받은 값: $Commit)." "-Commit must be a full 40-character hexadecimal commit SHA (got: $Commit)."
     return 2
@@ -333,6 +344,10 @@ function Invoke-Main {
       Say "이 폴더에는 설치하지 않아요 (Windows 나 Program Files 아래): $repo  -Folder 로 다른 폴더를 줘요." "Not installing into this folder (under Windows or Program Files): $repo - pass another one with -Folder."
       return 2
     }
+  }
+  if ($cloneNeeded -and -not $Commit) {
+    Say '게시된 커밋이 없어서 내려받기를 시작하지 않아요. 게시된 README 의 전체 설치 줄을 써요.' 'The published commit is required before downloading. Use the complete install line from the published README.'
+    return 4
   }
   Write-Host "Sitebrew $Tag installer"
   if ($WhatIf) { Write-Host '[WhatIf] nothing will be changed.' }
@@ -379,9 +394,12 @@ function Invoke-Main {
           return 3
         }
       }
-      # --quiet: no progress lines; advice.detachedHead=false: no "You are in 'detached HEAD' state" essay (a tag is detached on purpose). An error still prints.
+      # Initialize an empty repository, fetch the immutable object, then detach at it. No tag or default branch selects executable content.
       if ($WhatIf) {
-        Write-Host "[WhatIf] would run: git -c advice.detachedHead=false clone --quiet --branch $Tag --depth 1 $url `"$repo`""
+        Write-Host "[WhatIf] would run: git init --quiet `"$repo`""
+        Write-Host "[WhatIf] would run: git -C `"$repo`" remote add origin $url"
+        Write-Host "[WhatIf] would run: git -C `"$repo`" fetch --quiet --depth 1 origin $Commit"
+        Write-Host "[WhatIf] would run: git -C `"$repo`" checkout --quiet --detach FETCH_HEAD"
       } elseif ($missing -contains 'git') {
         Say 'Git 이 없어서 내려받기를 건너뛰어요. Git 을 설치한 뒤 이 명령을 다시 실행해요.' 'Git is missing, so the download is skipped. Install Git and run this command again.'
       } else {
@@ -389,19 +407,28 @@ function Invoke-Main {
           Say "폴더가 비어 있지 않아요: $repo -Folder 로 다른 폴더를 줘요." "The folder is not empty: $repo - pass another one with -Folder."
           return 2
         }
-        & git -c advice.detachedHead=false clone --quiet --branch $Tag --depth 1 $url $repo | Out-Host
-        if ($LASTEXITCODE -ne 0) {
-          Say "내려받기에 실패했어요 (git 종료 코드 $LASTEXITCODE). 주소와 태그($Tag)를 확인해요." "The download failed (git exit code $LASTEXITCODE). Check the address and the tag ($Tag)."
-          return 1
+        $steps = @(
+          @{ Args = @('init', '--quiet', $repo) },
+          @{ Args = @('-C', $repo, 'remote', 'add', 'origin', $url) },
+          @{ Args = @('-C', $repo, 'fetch', '--quiet', '--depth', '1', 'origin', $Commit) },
+          @{ Args = @('-C', $repo, '-c', 'advice.detachedHead=false', 'checkout', '--quiet', '--detach', 'FETCH_HEAD') }
+        )
+        foreach ($step in $steps) {
+          [string[]]$gitArgs = $step.Args
+          & git @gitArgs | Out-Host
+          if ($LASTEXITCODE -ne 0) {
+            Say "게시된 커밋을 내려받는 데 실패했어요 (git 종료 코드 $LASTEXITCODE). 주소와 커밋($Commit)을 확인해요." "Downloading the published commit failed (git exit code $LASTEXITCODE). Check the address and commit ($Commit)."
+            return 1
+          }
         }
       }
     }
   }
   $repoReady = Test-Path -LiteralPath (Join-Path $repo 'plugins\sitebrew\.claude-plugin\plugin.json')
   if ($WhatIf) {
-    if ($Commit) { Write-Host "[WhatIf] would check: git rev-parse HEAD = $Commit" }
+    Write-Host "[WhatIf] would check: HEAD = $Commit, origin = https://github.com/$Owner/sitebrew.git, tracked tree clean"
   } elseif ($repoReady -and ($missing -notcontains 'git')) {
-    $kitRc = Test-KitCommit $repo $cloneNeeded
+    $kitRc = Test-KitIntegrity $repo $cloneNeeded
     if ($kitRc -ne 0) { return $kitRc }
   }
   if ($repoReady -or $WhatIf) { Remember-KitFolder $repo }

@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Installs what Sitebrew needs on the user's computer, one item at a time and only after the user says yes to that item - Node.js, Git, a browser for the quality checks, the Sitebrew clone at the pinned tag and its packages (winget on Windows, Homebrew on macOS). In a chat window that cannot run commands it gives the same steps to paste into the user's own terminal, with what to see when each one works. Use when Sitebrew has never been installed on this computer, or when the doctor skill reports a missing or too-old Node.js, npm, Git, browser or Sitebrew clone. Do not use to diagnose a failing build (use doctor) or to start a site (use new). Trigger phrases - "set up Sitebrew", "install what is needed", "get my computer ready for Sitebrew", "prepare my computer", "install git", "install node", "설치해 줘", "환경 설치", "처음 설정", "준비해 줘", "필요한 거 깔아 줘", "깃 설치해 줘", "노드 설치해 줘".
+description: Installs what Sitebrew needs on the user's computer, one item at a time and only after the user says yes to that item - Node.js, Git, a browser for the quality checks, the Sitebrew clone at its published commit and its packages (winget on Windows, Homebrew on macOS). In a chat window that cannot run commands it gives the same steps to paste into the user's own terminal, with what to see when each one works. Use when Sitebrew has never been installed on this computer, or when the doctor skill reports a missing or too-old Node.js, npm, Git, browser or Sitebrew clone. Do not use to diagnose a failing build (use doctor) or to start a site (use new). Trigger phrases - "set up Sitebrew", "install what is needed", "get my computer ready for Sitebrew", "prepare my computer", "install git", "install node", "설치해 줘", "환경 설치", "처음 설정", "준비해 줘", "필요한 거 깔아 줘", "깃 설치해 줘", "노드 설치해 줘".
 ---
 
 # Set up the computer for Sitebrew
@@ -155,10 +155,10 @@ This window cannot run commands. Run nothing, and do not say you ran anything. C
    | 3 Git | `git --version` | the command fails |
    | 4 Chrome or Edge | the line in the item's "When it works" text (it tests only the places the kit reads) | Windows: no line says `True`; macOS: `found` is not printed; Linux: neither `/usr/bin/google-chrome` nor `/usr/bin/chromium` is listed |
    | 5 Download Sitebrew | `Test-Path sitebrew\factory\doctor.mjs` / `ls sitebrew/factory/doctor.mjs` | it prints `False` / "No such file" |
-   | 6 Pinned tag | `git -C sitebrew describe --tags --exact-match` | it prints an error, or a tag outside `>=0.2.0 <0.3.0` (any release tag inside it passes, as in the doctor) |
+   | 6 Published commit | `git -C sitebrew rev-parse HEAD` | it differs from the commit printed in item 6 of the install guide |
    | 7 Install Sitebrew | `Test-Path sitebrew\node_modules\.package-lock.json` / `ls sitebrew/node_modules/.package-lock.json` | it prints `False` / "No such file", or the last `npm run setup` ended with red error text |
 
-   Items 5 and 6: if item 5's check fails, give item 5 and skip item 6 (the download is already at the pinned tag); if it passes, run item 6's check. npm writes the file of item 7 last, so a run cut off half way lacks it.
+   Items 5 and 6: if item 5's check fails, give item 5 and skip item 6 (the download already checks out the published commit); if it passes, run item 6's check. npm writes the file of item 7 last, so a run cut off half way lacks it.
 
    Item 4: the kit reads only `CHROME_PATH` and a few fixed places, so a browser installed anywhere else fails the check although it works for the user. Do not give the install command then: give only the `CHROME_PATH` sentence of the item's "When it works" text, with the example of the user's system.
 4. Give **one item at a time**: the command in a code block, the administrator-prompt sentence if there is one, and "When it works". Wait for what the user saw before the next item.

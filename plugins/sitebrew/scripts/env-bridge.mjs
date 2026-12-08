@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 // SessionStart hook - zero dependency (Node built-ins only).
-// Claude Code hands the values a user typed into the plugin settings dialog (userConfig) to hook processes as CLAUDE_PLUGIN_OPTION_<NAME>.
-// It does not hand them to the shell commands Claude runs later (node doctor.mjs, npm run stamp, ...), and the kit reads plain environment
-// variables. This hook closes the gap: it appends `export NAME='value'` lines to the file named by CLAUDE_ENV_FILE, which Claude Code runs
-// before every Bash command of the session (and, in Claude Code v2.1.296 or later, copies into PowerShell commands when every line is a plain
-// assignment - Claude Code hooks reference, "Persisted variables in PowerShell commands").
-// Rules: only the four names the plugin declares; a variable the user already set (non-empty) wins; an empty variable does not;
+// Claude Code hands the non-secret directory a user typed into the plugin settings dialog (userConfig) to hook processes as
+// CLAUDE_PLUGIN_OPTION_CUSTOM_MEDIA_DIR. It does not hand that value to later shell commands, and the kit reads a plain environment variable.
+// This hook appends only that directory assignment to CLAUDE_ENV_FILE. Provider credentials are intentionally not plugin options and are never
+// promoted into every command of the session; users who need one supply it to the exact trusted operation through their environment.
+// Rules: only the declared non-secret name; a variable the user already set (non-empty) wins; an empty variable does not;
 // empty, multi-line and single-quote-containing values are skipped one by one (a quote would need the form 'a'\''b', which is not a plain assignment,
 // and PowerShell would then receive none of the variables); values are trimmed and single-quoted; a line that is already in the file is not written
 // again (a resumed or compacted session runs this hook again); a missing final newline of the existing file is added first; nothing is printed
@@ -14,7 +13,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { OPTION_NAMES, PLUGIN_OPTION_PREFIX } from './lib/kit.mjs'
+import { OPTION_NAMES, customMediaValue } from './lib/kit.mjs'
 
 export const NAMES = OPTION_NAMES
 
@@ -33,7 +32,7 @@ export function plan(env = process.env, existing = '') {
   const powershellBlocked = []
   for (const name of NAMES) {
     if (typeof env[name] === 'string' && env[name].trim() !== '') continue // the user's own variable wins; an empty one does not
-    const raw = env[PLUGIN_OPTION_PREFIX + name]
+    const raw = customMediaValue(env)
     if (typeof raw === 'string' && raw.includes("'") && !/[\r\n\0]/.test(raw)) skippedQuote.push(name)
     const line = exportLine(name, raw)
     if (!line) continue

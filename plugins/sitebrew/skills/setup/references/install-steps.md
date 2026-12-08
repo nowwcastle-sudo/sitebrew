@@ -47,7 +47,7 @@ npm 만 낮으면 이 명령을 터미널에 붙여 넣어요. PowerShell 에서
 
 **3. Git**
 
-git 이 없어요. 정해진 태그로 Sitebrew 를 내려받는 데 필요해요.
+git 이 없어요. Sitebrew 를 게시된 커밋으로 내려받는 데 필요해요.
 
 ```powershell
 winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements
@@ -73,29 +73,32 @@ winget install --id Google.Chrome -e --source winget --accept-package-agreements
 
 **5. Sitebrew 내려받기**
 
-Sitebrew 폴더가 없어요. 고정 태그 v0.2.9 로 내려받아요. 현재 폴더 안에 sitebrew 폴더가 생겨요.
+Sitebrew 폴더가 없어요. v0.2.10 의 게시된 커밋으로 내려받아요. 현재 폴더 안에 sitebrew 폴더가 생겨요.
 
 ```powershell
-git clone --branch v0.2.9 --depth 1 https://github.com/nowwcastle-sudo/sitebrew.git
+git init --quiet sitebrew
+git -C sitebrew remote add origin https://github.com/nowwcastle-sudo/sitebrew.git
+git -C sitebrew fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git -C sitebrew checkout --quiet --detach FETCH_HEAD
 ```
 
 성공하면: 현재 폴더 안에 `sitebrew` 폴더가 생겨요.
 
-**6. Sitebrew 를 고정 태그로 맞추기**
+**6. Sitebrew 를 게시된 커밋으로 맞추기**
 
-Sitebrew 가 다른 판에 있어요. 고정 태그 v0.2.9 로 맞춰요.
+Sitebrew 가 다른 판에 있어요. v0.2.10 의 게시된 커밋으로 맞춰요.
 
 Sitebrew 를 내려받은 폴더(`sitebrew` 폴더가 들어 있는 폴더)에서 실행해요:
 
 ```powershell
 cd sitebrew
-git fetch --tags
-git checkout v0.2.9
+git fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518
 ```
 
-성공하면: 같은 터미널에서 `git describe --tags --exact-match` 를 쳐요. v0.2.9 가 나오면 돼요. 오류가 나오면 아직 그 태그에 있지 않은 거예요.
+성공하면: 같은 터미널에서 `git rev-parse HEAD` 를 쳐요. `a30c2922eb66e27d475e5c392419044ccb24f518` 이 나오면 돼요.
 
-문제 해결: `git checkout` 이 「local changes」 오류로 멈추면 `git stash` 를 한 번 치고 `git checkout v0.2.9` 를 다시 해요. 고친 내용은 사라지지 않고 stash 에 남아요.
+문제 해결: `git checkout` 이 「local changes」 오류로 멈추면 `git stash` 를 한 번 치고 `git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518` 를 다시 해요. 고친 내용은 사라지지 않고 stash 에 남아요.
 
 **7. Sitebrew 설치**
 
@@ -141,7 +144,7 @@ npm 만 낮으면 이 명령을 터미널에 붙여 넣어요. npm 이 아예 �
 
 **3. Git**
 
-git 이 없어요. 정해진 태그로 Sitebrew 를 내려받는 데 필요해요.
+git 이 없어요. Sitebrew 를 게시된 커밋으로 내려받는 데 필요해요.
 
 ```bash
 brew install git
@@ -165,29 +168,32 @@ brew install --cask google-chrome
 
 **5. Sitebrew 내려받기**
 
-Sitebrew 폴더가 없어요. 고정 태그 v0.2.9 로 내려받아요. 현재 폴더 안에 sitebrew 폴더가 생겨요.
+Sitebrew 폴더가 없어요. v0.2.10 의 게시된 커밋으로 내려받아요. 현재 폴더 안에 sitebrew 폴더가 생겨요.
 
 ```bash
-git clone --branch v0.2.9 --depth 1 https://github.com/nowwcastle-sudo/sitebrew.git
+git init --quiet sitebrew
+git -C sitebrew remote add origin https://github.com/nowwcastle-sudo/sitebrew.git
+git -C sitebrew fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git -C sitebrew checkout --quiet --detach FETCH_HEAD
 ```
 
 성공하면: 현재 폴더 안에 `sitebrew` 폴더가 생겨요.
 
-**6. Sitebrew 를 고정 태그로 맞추기**
+**6. Sitebrew 를 게시된 커밋으로 맞추기**
 
-Sitebrew 가 다른 판에 있어요. 고정 태그 v0.2.9 로 맞춰요.
+Sitebrew 가 다른 판에 있어요. v0.2.10 의 게시된 커밋으로 맞춰요.
 
 Sitebrew 를 내려받은 폴더(`sitebrew` 폴더가 들어 있는 폴더)에서 실행해요:
 
 ```bash
 cd sitebrew
-git fetch --tags
-git checkout v0.2.9
+git fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518
 ```
 
-성공하면: 같은 터미널에서 `git describe --tags --exact-match` 를 쳐요. v0.2.9 가 나오면 돼요. 오류가 나오면 아직 그 태그에 있지 않은 거예요.
+성공하면: 같은 터미널에서 `git rev-parse HEAD` 를 쳐요. `a30c2922eb66e27d475e5c392419044ccb24f518` 이 나오면 돼요.
 
-문제 해결: `git checkout` 이 「local changes」 오류로 멈추면 `git stash` 를 한 번 치고 `git checkout v0.2.9` 를 다시 해요. 고친 내용은 사라지지 않고 stash 에 남아요.
+문제 해결: `git checkout` 이 「local changes」 오류로 멈추면 `git stash` 를 한 번 치고 `git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518` 를 다시 해요. 고친 내용은 사라지지 않고 stash 에 남아요.
 
 **7. Sitebrew 설치**
 
@@ -233,7 +239,7 @@ npm 만 낮으면 이 명령을 터미널에 붙여 넣어요. npm 이 아예 �
 
 **3. Git**
 
-git 이 없어요. 정해진 태그로 Sitebrew 를 내려받는 데 필요해요.
+git 이 없어요. Sitebrew 를 게시된 커밋으로 내려받는 데 필요해요.
 
 ```bash
 sudo apt install git
@@ -257,29 +263,32 @@ sudo apt install chromium
 
 **5. Sitebrew 내려받기**
 
-Sitebrew 폴더가 없어요. 고정 태그 v0.2.9 로 내려받아요. 현재 폴더 안에 sitebrew 폴더가 생겨요.
+Sitebrew 폴더가 없어요. v0.2.10 의 게시된 커밋으로 내려받아요. 현재 폴더 안에 sitebrew 폴더가 생겨요.
 
 ```bash
-git clone --branch v0.2.9 --depth 1 https://github.com/nowwcastle-sudo/sitebrew.git
+git init --quiet sitebrew
+git -C sitebrew remote add origin https://github.com/nowwcastle-sudo/sitebrew.git
+git -C sitebrew fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git -C sitebrew checkout --quiet --detach FETCH_HEAD
 ```
 
 성공하면: 현재 폴더 안에 `sitebrew` 폴더가 생겨요.
 
-**6. Sitebrew 를 고정 태그로 맞추기**
+**6. Sitebrew 를 게시된 커밋으로 맞추기**
 
-Sitebrew 가 다른 판에 있어요. 고정 태그 v0.2.9 로 맞춰요.
+Sitebrew 가 다른 판에 있어요. v0.2.10 의 게시된 커밋으로 맞춰요.
 
 Sitebrew 를 내려받은 폴더(`sitebrew` 폴더가 들어 있는 폴더)에서 실행해요:
 
 ```bash
 cd sitebrew
-git fetch --tags
-git checkout v0.2.9
+git fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518
 ```
 
-성공하면: 같은 터미널에서 `git describe --tags --exact-match` 를 쳐요. v0.2.9 가 나오면 돼요. 오류가 나오면 아직 그 태그에 있지 않은 거예요.
+성공하면: 같은 터미널에서 `git rev-parse HEAD` 를 쳐요. `a30c2922eb66e27d475e5c392419044ccb24f518` 이 나오면 돼요.
 
-문제 해결: `git checkout` 이 「local changes」 오류로 멈추면 `git stash` 를 한 번 치고 `git checkout v0.2.9` 를 다시 해요. 고친 내용은 사라지지 않고 stash 에 남아요.
+문제 해결: `git checkout` 이 「local changes」 오류로 멈추면 `git stash` 를 한 번 치고 `git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518` 를 다시 해요. 고친 내용은 사라지지 않고 stash 에 남아요.
 
 **7. Sitebrew 설치**
 
@@ -329,7 +338,7 @@ Trouble: If it stops with a permission error (`EPERM`), open PowerShell again wi
 
 **3. Git**
 
-git is missing. It is needed to download Sitebrew at its pinned tag.
+git is missing. It is needed to download Sitebrew at its published commit.
 
 ```powershell
 winget install --id Git.Git -e --source winget --accept-package-agreements --accept-source-agreements
@@ -355,29 +364,32 @@ When it works: In a new terminal type this line: `"C:/Program Files/Google/Chrom
 
 **5. Download Sitebrew**
 
-There is no Sitebrew folder. Download it at the pinned tag v0.2.9. A sitebrew folder is created in the current folder.
+There is no Sitebrew folder. Download v0.2.10 at its published commit. A sitebrew folder is created in the current folder.
 
 ```powershell
-git clone --branch v0.2.9 --depth 1 https://github.com/nowwcastle-sudo/sitebrew.git
+git init --quiet sitebrew
+git -C sitebrew remote add origin https://github.com/nowwcastle-sudo/sitebrew.git
+git -C sitebrew fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git -C sitebrew checkout --quiet --detach FETCH_HEAD
 ```
 
 When it works: A `sitebrew` folder appears in the current folder.
 
-**6. Move Sitebrew to the pinned tag**
+**6. Move Sitebrew to the published commit**
 
-Sitebrew is on another version. Move it to the pinned tag v0.2.9.
+Sitebrew is on another version. Move it to the published commit for v0.2.10.
 
 Run it from the folder where you downloaded Sitebrew (the folder that holds the `sitebrew` folder):
 
 ```powershell
 cd sitebrew
-git fetch --tags
-git checkout v0.2.9
+git fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518
 ```
 
-When it works: In the same terminal type `git describe --tags --exact-match`. It worked if it prints v0.2.9. An error means it is not on that tag yet.
+When it works: In the same terminal type `git rev-parse HEAD`. It worked if it prints `a30c2922eb66e27d475e5c392419044ccb24f518`.
 
-Trouble: If `git checkout` stops with a "local changes" error, type `git stash` once and then `git checkout v0.2.9` again. Your edits are not lost: they stay in the stash.
+Trouble: If `git checkout` stops with a "local changes" error, type `git stash` once and then `git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518` again. Your edits are not lost: they stay in the stash.
 
 **7. Install Sitebrew**
 
@@ -423,7 +435,7 @@ Trouble: If it stops with a permission error (`EACCES`), do not add `sudo` (a `s
 
 **3. Git**
 
-git is missing. It is needed to download Sitebrew at its pinned tag.
+git is missing. It is needed to download Sitebrew at its published commit.
 
 ```bash
 brew install git
@@ -447,29 +459,32 @@ When it works: In the terminal type `ls "/Applications/Google Chrome.app/Content
 
 **5. Download Sitebrew**
 
-There is no Sitebrew folder. Download it at the pinned tag v0.2.9. A sitebrew folder is created in the current folder.
+There is no Sitebrew folder. Download v0.2.10 at its published commit. A sitebrew folder is created in the current folder.
 
 ```bash
-git clone --branch v0.2.9 --depth 1 https://github.com/nowwcastle-sudo/sitebrew.git
+git init --quiet sitebrew
+git -C sitebrew remote add origin https://github.com/nowwcastle-sudo/sitebrew.git
+git -C sitebrew fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git -C sitebrew checkout --quiet --detach FETCH_HEAD
 ```
 
 When it works: A `sitebrew` folder appears in the current folder.
 
-**6. Move Sitebrew to the pinned tag**
+**6. Move Sitebrew to the published commit**
 
-Sitebrew is on another version. Move it to the pinned tag v0.2.9.
+Sitebrew is on another version. Move it to the published commit for v0.2.10.
 
 Run it from the folder where you downloaded Sitebrew (the folder that holds the `sitebrew` folder):
 
 ```bash
 cd sitebrew
-git fetch --tags
-git checkout v0.2.9
+git fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518
 ```
 
-When it works: In the same terminal type `git describe --tags --exact-match`. It worked if it prints v0.2.9. An error means it is not on that tag yet.
+When it works: In the same terminal type `git rev-parse HEAD`. It worked if it prints `a30c2922eb66e27d475e5c392419044ccb24f518`.
 
-Trouble: If `git checkout` stops with a "local changes" error, type `git stash` once and then `git checkout v0.2.9` again. Your edits are not lost: they stay in the stash.
+Trouble: If `git checkout` stops with a "local changes" error, type `git stash` once and then `git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518` again. Your edits are not lost: they stay in the stash.
 
 **7. Install Sitebrew**
 
@@ -515,7 +530,7 @@ Trouble: If it stops with a permission error (`EACCES`), do not add `sudo` (a `s
 
 **3. Git**
 
-git is missing. It is needed to download Sitebrew at its pinned tag.
+git is missing. It is needed to download Sitebrew at its published commit.
 
 ```bash
 sudo apt install git
@@ -539,29 +554,32 @@ When it works: In the terminal type `ls /usr/bin/google-chrome /usr/bin/chromium
 
 **5. Download Sitebrew**
 
-There is no Sitebrew folder. Download it at the pinned tag v0.2.9. A sitebrew folder is created in the current folder.
+There is no Sitebrew folder. Download v0.2.10 at its published commit. A sitebrew folder is created in the current folder.
 
 ```bash
-git clone --branch v0.2.9 --depth 1 https://github.com/nowwcastle-sudo/sitebrew.git
+git init --quiet sitebrew
+git -C sitebrew remote add origin https://github.com/nowwcastle-sudo/sitebrew.git
+git -C sitebrew fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git -C sitebrew checkout --quiet --detach FETCH_HEAD
 ```
 
 When it works: A `sitebrew` folder appears in the current folder.
 
-**6. Move Sitebrew to the pinned tag**
+**6. Move Sitebrew to the published commit**
 
-Sitebrew is on another version. Move it to the pinned tag v0.2.9.
+Sitebrew is on another version. Move it to the published commit for v0.2.10.
 
 Run it from the folder where you downloaded Sitebrew (the folder that holds the `sitebrew` folder):
 
 ```bash
 cd sitebrew
-git fetch --tags
-git checkout v0.2.9
+git fetch --quiet --depth 1 origin a30c2922eb66e27d475e5c392419044ccb24f518
+git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518
 ```
 
-When it works: In the same terminal type `git describe --tags --exact-match`. It worked if it prints v0.2.9. An error means it is not on that tag yet.
+When it works: In the same terminal type `git rev-parse HEAD`. It worked if it prints `a30c2922eb66e27d475e5c392419044ccb24f518`.
 
-Trouble: If `git checkout` stops with a "local changes" error, type `git stash` once and then `git checkout v0.2.9` again. Your edits are not lost: they stay in the stash.
+Trouble: If `git checkout` stops with a "local changes" error, type `git stash` once and then `git checkout --detach a30c2922eb66e27d475e5c392419044ccb24f518` again. Your edits are not lost: they stay in the stash.
 
 **7. Install Sitebrew**
 

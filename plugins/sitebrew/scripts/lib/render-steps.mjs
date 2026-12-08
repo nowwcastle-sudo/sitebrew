@@ -16,10 +16,10 @@ const LABEL = {
   git: { ko: 'Git', en: 'Git' },
   browser: { ko: 'Chrome 또는 Edge', en: 'Chrome or Edge' },
   'kit-clone': { ko: 'Sitebrew 내려받기', en: 'Download Sitebrew' },
-  'kit-checkout': { ko: 'Sitebrew 를 고정 태그로 맞추기', en: 'Move Sitebrew to the pinned tag' },
+  'kit-checkout': { ko: 'Sitebrew 를 게시된 커밋으로 맞추기', en: 'Move Sitebrew to the published commit' },
   'kit-setup': { ko: 'Sitebrew 설치', en: 'Install Sitebrew' },
 }
-const fill = (t, v) => t.replace(/\{(tag|repository|nodeMin|npmMin)\}/g, (_, k) => v[k])
+const fill = (t, v) => t.replace(/\{(tag|commit|repository|nodeMin|npmMin)\}/g, (_, k) => v[k])
 const quoted = (a) => (/\s/.test(a) ? `"${a}"` : a)
 // a person gets the plain command: the table's second attempt (no --scope user) when there is one, because an installer that asks for the administrator is normal for a person
 const show = (step, v) => fill(step.show ?? (step.fallbackArgv ?? step.argv).map(quoted).join(' '), v)
@@ -52,9 +52,9 @@ function section(lang, sys, vars, table) {
   return lines
 }
 
-/** @param {{ tag: string, repository: string, nodeMin: string, npmMin: string }} compat the values to write into the text (placeholders are fine: the plugin build fills them) */
+/** @param {{ tag: string, commit: string, repository: string, nodeMin: string, npmMin: string }} compat the values to write into the text (placeholders are fine: the plugin build fills them) */
 export function renderInstallSteps(compat, table = INSTALL_TABLE.items) {
-  const vars = { tag: compat.tag, repository: compat.repository, nodeMin: compat.nodeMin, npmMin: compat.npmMin }
+  const vars = { tag: compat.tag, commit: compat.commit, repository: compat.repository, nodeMin: compat.nodeMin, npmMin: compat.npmMin }
   const out = [HEADER, '', '# 설치 안내 (명령을 직접 붙여 넣어요) · Install steps (paste the commands yourself)', '', '## 목차 · Contents', '']
   for (const [lang, name] of [['ko', '한국어'], ['en', 'English']]) {
     out.push(`- ${name}: ${SYSTEMS.map((s) => `[${s[lang]}](#${lang}-${s.slug})`).join(' · ')}`)

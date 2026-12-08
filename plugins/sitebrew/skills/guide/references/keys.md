@@ -14,10 +14,10 @@ Sources: `.env.example`, `factory/doctor.mjs`, `packages/env`, `.github/workflow
 ## How values are read
 
 - Only from the process environment. The old Windows user-environment fallback is **off** unless `FACTORY_USER_ENV=1` is set (covered by `factory/scripts/secret-env-optin.test.mjs` and `packages/env/test/user-env-optin.test.mjs`).
-- Windows, three ways:
-  1. The plugin settings dialog of `sitebrew` (the four names `PEXELS_API_KEY`, `LAW_API_OC`, `VERCEL_TOKEN`, `HIGGSFIELD_DIR`). A session-start hook copies each non-empty option into the shell environment of that session; restart Claude Code after a change. A variable you set yourself wins. The copy is a plain-text file in the `session-env` folder of your Claude profile and is not removed automatically.
-  2. Permanently, in PowerShell: `setx NAME "<your value>"`, then close and reopen Claude Code (a `setx` value reaches only terminals started afterwards).
-  3. For one PowerShell window only: `$env:NAME = "<your value>"`, then start `claude` from that window.
+- Provider credentials are not plugin settings and the session hook never copies them. Give a key only to the trusted kit operation that needs it.
+- On Windows, scope a key to the trusted command in PowerShell: set `$env:NAME`, run that command, then `Remove-Item Env:NAME` in the same window. Do not use `setx` for provider credentials.
+- On macOS and Linux, prefix the trusted command: `NAME="<your value>" <trusted command>`.
+- The plugin settings dialog may hold only the non-secret `CUSTOM_MEDIA_DIR` path; the hook copies that one path into the session.
 - Never paste a key into the chat. The plugin's doctor prints a name, whether it is set, and its length.
 
 "You supply it" means a plugin user must create the account or key themselves. Nothing here is shared with the maintainers.
@@ -42,8 +42,8 @@ A key that is **set but wrong** always fails the doctor, in every mode.
 | Name | Read by | Required? | What breaks without it | You supply it? |
 |---|---|---|---|---|
 | `CHROME_PATH` | `factory/qa/cdp.mjs` (every browser gate: step 07, board photos, `qa:*`) | Needed on Windows when Chrome is a per-user install. | The kit looks for a browser only at `C:/Program Files/Google/Chrome/Application/chrome.exe`, `C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe`, `/usr/bin/google-chrome` and `/usr/bin/chromium`. A Chrome under `%LOCALAPPDATA%\Google\Chrome` is not found. With no browser the gates stop with "Chrome/Edge not found". The plugin's doctor checks this. | Yes. Full path of `chrome.exe` or `msedge.exe`. |
-| `HIGGSFIELD_DIR` | `factory/doctor.mjs` (stages `media`, `stamp`), `factory/media/build-media.mjs` | Optional. A folder of images you generated yourself. | Generated-image slots are not produced; they are written to `higgsfield.request.json`. A path that is set but does not exist fails the doctor. | Yes. The maintainers' generated-video folder is not part of the export. |
-| `WF_REQUIRE_KEYS` | `factory/doctor.mjs` | Optional. `1` = strict mode (same as `--strict`). | Nothing. Default is preview mode. With `1`, a missing `LAW_API_OC`, `PEXELS_API_KEY` or `HIGGSFIELD_DIR` fails the doctor and `stamp` does not start. | You choose. |
+| `CUSTOM_MEDIA_DIR` | `factory/doctor.mjs` (stages `media`, `stamp`), `factory/media/build-media.mjs` | Optional. A folder of images you generated yourself. | Generated-image slots are not produced; they are written to `higgsfield.request.json`. A path that is set but does not exist fails the doctor. | Yes. The maintainers' generated-video folder is not part of the export. |
+| `WF_REQUIRE_KEYS` | `factory/doctor.mjs` | Optional. `1` = strict mode (same as `--strict`). | Nothing. Default is preview mode. With `1`, a missing `LAW_API_OC`, `PEXELS_API_KEY` or `CUSTOM_MEDIA_DIR` fails the doctor and `stamp` does not start. | You choose. |
 | `WF_DESIGN_RULES_DIR` | `factory/lib/design-rules.mjs` | Optional. A folder of reference material (visual baselines for the regression gates, source collections). | Without it (and without a repository copy) those inputs are skipped with one line; the factory still runs. | Yes, your own folder. |
 | `LF_DIR` | `factory/intake/resolve-lf.mjs` | Optional. Points the feature questions at a launch-factory folder. Usually not needed: the kit finds the launch-factory/ folder inside the clone by itself. | Nothing. Without a launch-factory folder the feature questions are skipped. | Only if your launch-factory is somewhere else. |
 | `WF_CODEX_IMAGES` | `factory/stamp/object-media.mjs` | Optional. `1` lets the 3D object hero make its source image with the Codex CLI. | The hero falls back to a 2.5D image, then to a poster; with no image at all the kit does not pick that hero. | Needs `codex` installed and signed in. |

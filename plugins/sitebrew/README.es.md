@@ -2,21 +2,21 @@
 
 # sitebrew
 
-sitebrew es un plugin de Claude Code con cinco skills. Te guían en el uso de web-factory (un registro de shadcn y un proceso para generar sitios) y de launch-factory (un kit de lanzamiento del lado servidor para autenticación, pagos, correo y analítica). Siempre usa las etiquetas de versión fijadas que aparecen abajo y nunca `main`. `compat.json` indica qué etiquetas de los kits fija cada versión de la guía.
+sitebrew es un plugin de Claude Code con ocho skills. Te guían en el uso de web-factory (un registro de shadcn y un proceso para generar sitios) y de launch-factory (un kit de lanzamiento del lado servidor para autenticación, pagos, correo y analítica). Cada versión de la guía fija el commit inmutable publicado en `compat.json`.
 
 ## Versiones fijadas
 
 | Parte | Etiqueta |
 |---|---|
-| web-factory | `v0.2.9` |
-| launch-factory | `v0.2.9` |
+| web-factory | `v0.2.10` |
+| launch-factory | `v0.2.10` |
 
 ## Instalación
 
 Desde el marketplace de este repositorio:
 
 ```bash
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.9
+/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.10
 /plugin install sitebrew@sitebrew
 ```
 
@@ -25,7 +25,7 @@ Para probarlo sin instalar, inicia Claude Code con `claude --plugin-dir <path>`,
 En Codex, añade primero el marketplace y después el plugin (`codex plugin --help` muestra ambos comandos):
 
 ```bash
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.9
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.10
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -55,16 +55,16 @@ Empieza con estas dos:
 
 No hace falta ninguna clave para empezar. Sin claves, el kit genera los sitios en modo vista previa: los huecos de fotos de stock quedan como marcadores «imagen en preparación», las páginas legales quedan «sin revisar» y el resultado se marca como no publicable. Cada elemento que falta se indica con una línea que explica qué desactiva.
 
-Al activar el plugin, Claude Code pide cuatro valores opcionales (`userConfig`). Déjalos vacíos para seguir en modo vista previa. La instalación desde la línea de comandos (`claude plugin install`) no pide estos valores; defínelos después con `/plugin configure sitebrew@sitebrew` dentro de Claude Code.
+La configuración del plugin de Claude Code solo ofrece la carpeta no secreta `CUSTOM_MEDIA_DIR`. Las credenciales de proveedores no son opciones del plugin, porque un hook de sesión las haría visibles para todos los comandos del shell. Pasa cada credencial como variable de entorno solo a la operación de confianza que la necesite.
 
 | Nombre | Sensible | Qué añade |
 |---|---|---|
 | `PEXELS_API_KEY` | sí | Fotos de stock reales en lugar de marcadores. |
 | `LAW_API_OC` | sí | Páginas legales contrastadas con el texto de la ley. |
 | `VERCEL_TOKEN` | sí | Enlaces de vista previa en línea. |
-| `HIGGSFIELD_DIR` | no (una carpeta) | Tus propias imágenes generadas. |
+| `CUSTOM_MEDIA_DIR` | no (una carpeta) | Tus propias imágenes generadas. |
 
-Claude Code guarda las tres claves en su almacén seguro de credenciales, no en un archivo de configuración. El kit lee variables de entorno normales, así que al iniciar cada sesión un hook de este plugin copia cada opción que rellenaste al entorno de shell de esa sesión (reinicia Claude Code después de cambiar una opción). Una variable que definas tú mismo, por ejemplo con `setx`, siempre tiene prioridad. La copia es un archivo de texto plano en la carpeta `session-env` de tu perfil de Claude y no se elimina automáticamente; si no lo quieres, usa una variable de entorno normal. El plugin nunca imprime el valor de una clave: su doctor informa del nombre, de si está definida y de su longitud. La copia está en `~/.claude/session-env/<id de sesión>/` (borra esa carpeta para eliminarla); en Windows su acceso sigue los permisos de tu perfil de usuario.
+El hook de inicio de sesión solo copia `CUSTOM_MEDIA_DIR`; nunca escribe `PEXELS_API_KEY`, `LAW_API_OC` ni `VERCEL_TOKEN` en el entorno de la sesión. El plugin nunca imprime el valor de una clave: su doctor solo informa del nombre, de si está definida y de su longitud.
 
 El héroe de objeto 3D (`object-3d-orbit`) parte de una imagen: imagen → modelo GLB → se muestra. Sin las herramientas para ello, baja a 2.5D y después a un póster; si no hay ninguna imagen, el kit no elige este héroe.
 
@@ -82,7 +82,7 @@ Al preparar el kit se descarga el repositorio desde GitHub y los paquetes desde 
 
 ## Qué hace sitebrew
 
-- Instala piezas de web-factory en un proyecto Next.js con `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.9 -y -o`.
+- Instala piezas de web-factory en un proyecto Next.js con `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.10 -y -o`.
 - Te acompaña paso a paso con `npm run stamp`, que convierte un brief en candidatos de sitio.
 - Arranca la plantilla de launch-factory en modo mock y después enumera lo que necesita el modo live.
 - Te dice qué claves debes crear tú. Solo da nombres y nunca te pide un valor.

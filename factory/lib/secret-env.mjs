@@ -11,7 +11,7 @@ const NAME = /^[A-Z0-9_]+$/
  * 서드파티 설치 스크립트(npm install·shadcn add·next build)를 도는 자식 프로세스에는 이 이름을 뺀 환경을 넘긴다(site-install.mjs sh).
  * 이름을 더하면(새 키) 여기에도 더한다 — 시험 stamp-sh.test.mjs 가 소스의 readSecret("…") 이름이 전부 이 목록에 있는지 본다.
  */
-export const SECRET_ENV_NAMES = Object.freeze(['LAW_API_OC', 'PEXELS_API_KEY', 'VERCEL_TOKEN', 'POSTHOG_PROJECT_KEY', 'INDEXNOW_KEY', 'HIGGSFIELD_DIR', 'HIGGSFIELD_API_KEY', 'HIGGSFIELD_TOKEN'])
+export const SECRET_ENV_NAMES = Object.freeze(['LAW_API_OC', 'PEXELS_API_KEY', 'VERCEL_TOKEN', 'POSTHOG_PROJECT_KEY', 'INDEXNOW_KEY', 'CUSTOM_MEDIA_DIR', 'HIGGSFIELD_DIR', 'HIGGSFIELD_API_KEY', 'HIGGSFIELD_TOKEN'])
 
 /**
  * 이름 모양으로 본 자격증명(보안 수정 A, daybreak generated-build-secret-environment) — 목록에 없는 배포·클라우드·모델 키도 자식에게 넘기지 않는다.

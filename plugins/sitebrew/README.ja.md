@@ -2,21 +2,21 @@
 
 # sitebrew
 
-sitebrew は、スキルを 5 つ備えた Claude Code プラグインです。これらのスキルは、2 つのリポジトリの使い方を案内します。web-factory は shadcn レジストリとサイト生成パイプラインです。launch-factory は認証・決済・メール・分析を担うバックエンドのローンチキットです。使うのは下に示す固定のリリースタグだけで、`main` は使いません。ガイドの版ごとに固定するキットのタグは `compat.json` に載っています。
+sitebrew は、スキルを 8 つ備えた Claude Code プラグインです。これらのスキルは、2 つのリポジトリの使い方を案内します。web-factory は shadcn レジストリとサイト生成パイプラインです。launch-factory は認証・決済・メール・分析を担うバックエンドのローンチキットです。ガイドの版ごとに、公開済みの不変コミットを `compat.json` で固定しています。
 
 ## 固定バージョン
 
 | 部分 | タグ |
 |---|---|
-| web-factory | `v0.2.9` |
-| launch-factory | `v0.2.9` |
+| web-factory | `v0.2.10` |
+| launch-factory | `v0.2.10` |
 
 ## インストール
 
 このリポジトリのマーケットプレイスからインストールします。
 
 ```bash
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.9
+/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.10
 /plugin install sitebrew@sitebrew
 ```
 
@@ -25,7 +25,7 @@ sitebrew は、スキルを 5 つ備えた Claude Code プラグインです。�
 Codex では、先にマーケットプレイスを追加してからプラグインをインストールします（2 つのコマンドは `codex plugin --help` に出ます）。
 
 ```bash
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.9
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.10
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -55,16 +55,16 @@ codex plugin add sitebrew@sitebrew
 
 始めるのにキーは要りません。キーがないと、キットはサイトをプレビューモードで作ります。ストック写真の枠は「画像準備中」のプレースホルダーのままになり、法務ページは「未確認」のままになり、結果には公開不可の印が付きます。足りない項目ごとに、何が無効になるかを 1 行で知らせます。
 
-プラグインを有効にすると、Claude Code が任意の値を 4 つ尋ねます（`userConfig`）。空のままにすると、プレビューモードで使えます。コマンドラインからのインストール（`claude plugin install`）ではこの値を尋ねません。必要なら Claude Code の中で `/plugin configure sitebrew@sitebrew` を使って後から設定します。
+Claude Code のプラグイン設定で指定できるのは、機密情報ではない `CUSTOM_MEDIA_DIR` フォルダだけです。プロバイダーの資格情報をプラグインオプションにすると、セッションフックによってすべてのシェルコマンドから見えるため、キーはオプションとして受け取りません。資格情報は、それを必要とする信頼済みキットの処理だけに環境変数として渡してください。
 
 | 名前 | 機密 | 加わるもの |
 |---|---|---|
 | `PEXELS_API_KEY` | はい | プレースホルダーの代わりに実際のストック写真。 |
 | `LAW_API_OC` | はい | 法令の条文と照合した法務ページ。 |
 | `VERCEL_TOKEN` | はい | オンラインのプレビューリンク。 |
-| `HIGGSFIELD_DIR` | いいえ（フォルダ） | 自分で生成した画像。 |
+| `CUSTOM_MEDIA_DIR` | いいえ（フォルダ） | 自分で生成した画像。 |
 
-3 つのキーは、設定ファイルではなく Claude Code の安全な資格情報ストアに保存されます。キットは通常の環境変数を読むため、セッションが始まるたびに、このプラグインのフックが入力済みのオプションをそのセッションのシェル環境へコピーします（オプションを変えたら Claude Code を再起動してください）。`setx` などで自分で設定した環境変数が常に優先されます。コピーは Claude プロフィールの `session-env` フォルダーにプレーンテキストのファイルとして残り、自動では削除されません。望まない場合は通常の環境変数を使ってください。プラグインはキーの値を出力しません。doctor が示すのは、名前・設定の有無・長さだけです。 コピーは `~/.claude/session-env/<セッション id>/` にあります（消すにはそのフォルダを削除します）。Windows では、ファイルへのアクセスはユーザープロファイルの権限に従います。
+セッション開始フックがコピーするのは `CUSTOM_MEDIA_DIR` だけです。`PEXELS_API_KEY`、`LAW_API_OC`、`VERCEL_TOKEN` をセッション環境へ書き込むことはありません。プラグインはキーの値を出力せず、doctor は名前・設定の有無・長さだけを示します。
 
 3D オブジェクトヒーロー（`object-3d-orbit`）は画像から始まります。画像 → GLB モデル → 表示の順です。そのためのツールがなければ 2.5D、次にポスターへ下がり、画像がまったくなければキットはこのヒーローを選びません。
 
@@ -82,7 +82,7 @@ codex plugin add sitebrew@sitebrew
 
 ## sitebrew ができること
 
-- `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.9 -y -o` で、web-factory の部品を Next.js プロジェクトに入れます。
+- `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.10 -y -o` で、web-factory の部品を Next.js プロジェクトに入れます。
 - ブリーフからサイト候補を作る `npm run stamp` を、手順に沿って案内します。
 - launch-factory のテンプレートを mock モードで起動し、live モードに必要なものを一覧にします。
 - 自分で用意すべきキーを教えます。示すのは名前だけで、値は聞きません。

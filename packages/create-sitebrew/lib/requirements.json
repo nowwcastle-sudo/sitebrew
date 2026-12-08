@@ -11,8 +11,8 @@
       "id": "git", "required": true, "cmd": ["git", "--version"], "min": null,
       "winget": "Git.Git", "download": "https://git-scm.com/download/win",
       "why": {
-        "ko": "Git for Windows - Sitebrew 를 고정 태그로 내려받는 데 필요해요.",
-        "en": "Git for Windows - needed to download Sitebrew at its release tag."
+        "ko": "Git for Windows - Sitebrew 를 게시된 커밋으로 내려받는 데 필요해요.",
+        "en": "Git for Windows - needed to download Sitebrew at its published commit."
       }
     },
     {
