@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Sets the one release number everywhere (the same places ci/check-single-version.mjs reads), then runs that check.
 //   node ci/bump-version.mjs X.Y.Z [--root <repository folder>]
-// It does not touch the READMEs: add the release row to the root README and launch-factory/README in all five languages by hand (see docs/RELEASING.md).
+// Updates plugin README launcher pins. Add root and launch-factory README release rows by hand (see docs/RELEASING.md).
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -54,7 +54,7 @@ export function bump(root, version) {
   const text = fs.readFileSync(compat, 'utf8')
   const next = addCompatEntry(text, version)
   if (next !== text) { fs.writeFileSync(compat, next); changed.push(COMPAT) }
-  return changed
+  return [...new Set(changed)]
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

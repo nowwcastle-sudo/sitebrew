@@ -9,6 +9,9 @@
   },
   "engines": { "node": ">=24.13.0", "npm": ">=11.6.2" },
   "guides": {
+    "0.9.0": {
+      "sitebrew": { "tag": "v0.9.0", "commit": "a30c2922eb66e27d475e5c392419044ccb24f518", "status": "pending-release", "range": ">=0.9.0 <0.10.0" }
+    },
     "0.2.10": {
       "sitebrew": { "tag": "v0.2.10", "commit": "a30c2922eb66e27d475e5c392419044ccb24f518", "status": "pending-release", "range": ">=0.2.0 <0.3.0" }
     },

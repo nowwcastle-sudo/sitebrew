@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { ProjectRegistry } from '../src/core/project.mjs'
@@ -81,8 +81,14 @@ for (const framing of ['ndjson', 'framed']) {
       const compiled = await call('compile', { projectId, outputMode: 'static', expectedRevision: 3 })
       assert.equal(compiled.ok, true)
       assert.equal(compiled.data.revision, 4)
-      assert.equal((await call('deploy_prepare', { projectId, target: 'vercel', expectedRevision: 4 })).data.plannedPR, 4)
-      assert.equal((await call('deploy_execute', { projectId, approvalId: 'pending-approval' })).data.plannedPR, 4)
+      const prepared = await call('deploy_prepare', { projectId, target: 'docker', expectedRevision: 4 })
+      assert.equal(prepared.ok, true, prepared.summary)
+      const { approvalId, target, visibility, artifactHash } = prepared.data
+      assert.equal((await call('deploy_execute', { projectId, approvalId })).blockers[0].code, 'APPROVAL_CONFIRMATION_REQUIRED')
+      const deployed = await call('deploy_execute', { projectId, approvalId, target, visibility, artifactHash })
+      assert.equal(deployed.data.status, 'exported')
+      assert.ok(existsSync(join(projectRoot, 'Dockerfile')))
+      assert.equal((await call('deploy_execute', { projectId, approvalId })).blockers[0].code, 'APPROVAL_ALREADY_USED')
       assert.equal((await request('unknownMethod', {})).error.code, -32601)
     })))
 }
@@ -110,5 +116,7 @@ test('CLI shares the structured registration, composition and revision behavior'
   assert.equal(invoke(['revise', '--mode', 'undo', '--expected-revision', '2']).data.restoredFromRevision, 1)
   assert.equal(invoke(['studio', '--host', '0.0.0.0'], 1).blockers[0].code, 'INVALID_INPUT')
   assert.equal(invoke(['deliver']).data.revision, 4)
-  assert.equal(invoke(['deploy', '--target', 'vercel'], 1).data.plannedPR, 4)
+  const { approvalId, artifactHash } = invoke(['deploy', '--target', 'docker']).data
+  assert.equal(invoke(['deploy', '--approval-id', approvalId, '--target', 'docker',
+    '--visibility', 'local', '--artifact-hash', artifactHash]).data.status, 'exported')
 }))

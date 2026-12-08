@@ -29,14 +29,15 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
     const result = compileSiteToNextjs({ ...opts, outputMode: 'static', nodeVersion: '22.12.0' })
     assert.equal(result.ok, true)
     assert.equal(result.data.revision, 2)
-    assert.deepEqual(result.data.routes, ['/', '/pricing', '/contact'])
+    assert.deepEqual(result.data.routes, ['/', '/pricing', '/contact', '/en', '/en/pricing', '/en/contact'])
     const read = (path) => readFileSync(join(root, path), 'utf8')
     const docs = JSON.parse(read('lib/site-model.json'))
     const tree = await import('../src/compiler/render-tree.mjs')
     const ids = (node) => typeof node === 'string' ? [] :
       [node.attributes, ...node.children.flatMap(ids)]
-    for (const doc of docs) {
+    for (const { alternates, ...doc } of docs.filter(({ locale }) => locale === 'ko')) {
       const route = doc.page.route
+      assert.equal(alternates.ko, route)
       assert.deepEqual(doc, buildRenderDocument(resolveCandidate(ir, 'a'), route))
       const html = renderPreviewHtml(ir, { candidateId: 'a', route })
       assert.ok(html.startsWith('<!doctype html>'))
@@ -75,7 +76,7 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
     assert.equal(read('components/sitebrew/render-tree.mjs'),
       readFileSync(new URL('../src/compiler/render-tree.mjs', import.meta.url), 'utf8'))
     assert.deepEqual(registry.readProject(root).manifest.handoff.optbrew, {
-      siteDir: root, locale: 'ko', locales: ['ko', 'en'], routes: ['/', '/pricing', '/contact'],
+      siteDir: root, locale: 'ko', locales: ['ko', 'en'], routes: result.data.routes,
       brandEntity: { name: '솔빛 공방', archetypePreset: 'general' },
       verifiedFacts: ir.verifiedFacts, readyForAudit: false, truthGatePassed: false,
     })

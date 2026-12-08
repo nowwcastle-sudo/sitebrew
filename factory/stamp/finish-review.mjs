@@ -1,6 +1,6 @@
 // 마감 리뷰의 입출력(v0.2.6 T12) — 리뷰어가 볼 재료를 모으고, 리뷰어가 쓴 두 문서(review-<n>.md · verdict-<n>.md)를 읽는다.
 //   이 모듈은 파일을 읽기만 한다(부작용 없음). 무엇을 할지는 finish-loop.mjs 한 곳이 정한다. 06 코드 열쇠 밖이다.
-//   문서 문법의 정본은 plugins/sitebrew/skills/new/references/review-format.md 이고, 파서는 그 문서의 예시를 그대로 읽는다(시험이 맞춰 본다).
+//   문서 문법의 정본은 factory/stamp/review-format.md 이고, 파서는 그 문서의 예시를 그대로 읽는다(시험이 맞춰 본다).
 //
 //   collectReviewInputs(runDir, pick, opts?) → { shots: [{ path, width, kind }], head, brief, blockers }
 //   parseReview(md)  → { round, disposition: 'ship'|'fix'|'rebuild'|'recapture', findings: [{ id, where, problem, prescription: { kind: 'revise'|'human', command?, note? } }] }

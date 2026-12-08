@@ -9,6 +9,8 @@ import { errorWithCode, PIN_STATUSES, projectRegistry } from '../core/project.mj
 import { runTruthGate } from '../core/truth.mjs'
 import { compileSiteToNextjs } from '../compiler/nextjs.mjs'
 import { computeDeltaMetrics } from '../compiler/render-model.mjs'
+import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
+import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { routeMediaSlots } from '../media/router.mjs'
 import { runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
@@ -21,6 +23,8 @@ const enumString = (...values) => ({ type: 'string', enum: values })
 const arrayOf = (items) => ({ type: 'array', items })
 const schema = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false })
 const projectSchema = (properties = {}, required = []) => schema({ projectId: string, ...properties }, ['projectId', ...required])
+const target = enumString(...Object.keys(DEPLOY_TARGETS))
+const visibility = enumString('local', 'shared-preview', 'production')
 
 export const TOOLS = [
   ['preflight', 'Check Node and optional local tools, then register a local project.', schema({
@@ -40,12 +44,13 @@ export const TOOLS = [
   }, ['expectedRevision', 'mode'])],
   ['compile', 'Compile the project into owned Next.js code.', projectSchema({
     expectedRevision: revision, outputMode: enumString('static', 'server'), launchAddons: arrayOf(string),
+    siteUrl: string, target, allowMissingDbPlan: boolean,
   }, ['expectedRevision', 'outputMode'])],
-  ['deploy_prepare', 'Prepare a deployment approval. Planned for PR 4.', projectSchema({
-    target: enumString('instant-share', 'vercel', 'cloudflare-pages', 'github-pages', 'netlify', 'aws', 'docker'),
-    expectedRevision: revision,
+  ['deploy_prepare', 'Prepare a one-time approval for the exact compiled artifact, target and visibility.', projectSchema({
+    target, visibility, expectedRevision: revision,
   }, ['target', 'expectedRevision'])],
-  ['deploy_execute', 'Execute an approved deployment. Planned for PR 4.', projectSchema({ approvalId: string }, ['approvalId'])],
+  ['deploy_execute', 'Execute after Studio approval or explicit user confirmation of target, visibility and artifactHash.',
+    projectSchema({ approvalId: string, target, visibility, artifactHash: string }, ['approvalId'])],
 ].map(([name, description, inputSchema]) => ({ name: 'sitebrew_' + name, description, inputSchema }))
 
 const toolByName = new Map(TOOLS.map((tool) => [tool.name, tool]))
@@ -100,11 +105,6 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
     blockers,
   }
 }
-
-const planned = (tool, plannedPR) => ({
-  ...failure('NOT_IMPLEMENTED_YET', tool + ' is planned for PR ' + plannedPR + '.', { tool, plannedPR }),
-  nextAction: 'await_feature',
-})
 
 export async function callTool(name, args, registry = projectRegistry, context = {}) {
   try {
@@ -196,12 +196,21 @@ export async function callTool(name, args, registry = projectRegistry, context =
         })
       }
       case 'sitebrew_compile': {
-        const result = await compileSiteToNextjs({ ...args, projectRoot, projectId, registry })
+        const result = compileSiteToNextjs({ ...args, projectRoot, projectId, registry, env: context.env })
         if (result.ok && studio) notifyRevision(registry.readProject(projectRoot))
         return result
       }
-      case 'sitebrew_deploy_prepare':
-      case 'sitebrew_deploy_execute': return planned(name, 4)
+      case 'sitebrew_deploy_prepare': {
+        const result = prepareDeploy({ ...args, projectRoot, projectId, registry, env: context.env })
+        if (result.ok) studio?.refresh('approval', {})
+        return result
+      }
+      case 'sitebrew_deploy_execute': {
+        const result = await executeDeploy({ ...context.deploy, projectRoot, projectId, approvalId: args.approvalId,
+          confirmation: args, registry, env: context.env, session: context.deploySession })
+        studio?.refresh('approval', {})
+        return result
+      }
       default: return failure('UNKNOWN_TOOL', 'Unknown Sitebrew tool.')
     }
   } catch (error) {

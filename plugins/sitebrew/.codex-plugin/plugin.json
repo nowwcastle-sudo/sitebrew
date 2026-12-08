@@ -1,11 +1,12 @@
 {
   "name": "sitebrew",
-  "version": "0.2.10",
-  "description": "Make a website from a short conversation: Sitebrew turns a few answers into three site candidates to compare, then revises and delivers the one you pick. Works without any API key in preview mode.",
+  "version": "0.9.0",
+  "description": "Create, revise and deliver sites in local Sitebrew Studio using the pinned, zero-clone MCP runtime.",
   "author": { "name": "Sitebrew maintainers" },
   "license": "MIT",
   "keywords": ["sitebrew", "website", "shadcn", "nextjs"],
   "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Sitebrew",
     "shortDescription": "Make a website from a short conversation",
@@ -15,7 +16,8 @@
     "capabilities": ["Read", "Write"],
     "defaultPrompt": [
       "Use the sitebrew new skill to make me a website",
-      "Run the sitebrew doctor skill to check my setup"
+      "Use the sitebrew revise skill to apply my Studio pins",
+      "Use the sitebrew deliver skill to prepare my deployment"
     ]
   }
 }

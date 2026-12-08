@@ -6,6 +6,8 @@ import { dirname, join } from 'node:path'
 import test from 'node:test'
 import { composeArgs, packageDir, withMcp, withTemp } from './helpers.mjs'
 
+const { version } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
+
 function npmCommand() {
   if (process.env.npm_execpath) return [process.execPath, [process.env.npm_execpath]]
   if (process.platform !== 'win32') return ['npm', []]
@@ -50,7 +52,7 @@ test('pack, install from an empty cache, and run the installed MCP lifecycle', {
     const output = JSON.parse(runNpm(['pack', packageDir, '--pack-destination', dir, '--json', '--ignore-scripts'],
       dir, join(dir, 'pack-cache'), 65000))
     assert.equal(output.length, 1)
-    assert.equal(output[0].filename, 'sitebrew-1.0.0-alpha.1.tgz')
+    assert.equal(output[0].filename, 'sitebrew-' + version + '.tgz')
     const tarball = join(dir, output[0].filename)
     const bytes = statSync(tarball).size
     assert.ok(bytes > 0 && bytes <= 8 * 1024 * 1024)

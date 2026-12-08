@@ -2,17 +2,21 @@ import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
 import { errorWithCode } from '../core/project.mjs'
 import { WIDGET_REGISTRY } from '../core/grammar.mjs'
 import { normalizeL2Tree } from '../core/l2-markup.mjs'
+import { localizedRoute, routeAlternates } from './og-i18n.mjs'
 
-export function buildRenderDocument(view, route = '/') {
+export function buildRenderDocument(view, route = '/', { locale = view.locale, includeAlternates = false } = {}) {
   const page = view.pages.find((item) => item.route === route)
   if (!page) throw errorWithCode('INVALID_ROUTE', 'The route is missing from the site.')
+  const localize = (path) => localizedRoute(path, locale, view.locale)
   const section = (id) => {
     const { componentId, kind, props, assetIds, factRefs } = view.sections[id]
     const facts = Object.fromEntries(factRefs
       .filter((key) => Object.hasOwn(view.verifiedFacts, key) && view.verifiedFacts[key] != null)
       .map((key) => [key, view.verifiedFacts[key]]))
     const custom = kind === 'l2-custom' && view.customModules?.find((module) => module.id === componentId && module.sectionId === id)
-    return { id, componentId, kind, props, facts, assets: assetIds.map((key) => view.assets[key]),
+    const copy = locale !== view.locale && view.pages.some(({ route }) => route === props.ctaHref)
+      ? { ...props, ctaHref: localize(props.ctaHref) } : props
+    return { id, componentId, kind, props: copy, facts, assets: assetIds.map((key) => view.assets[key]),
       ...(custom?.tree ? { custom: normalizeL2Tree(custom.tree) } : {}),
       ...(kind === 'widget' && Object.hasOwn(WIDGET_REGISTRY, componentId) ? { widget: componentId } : {}) }
   }
@@ -20,17 +24,21 @@ export function buildRenderDocument(view, route = '/') {
   const contactPage = view.pages.find((item) => item.route === '/contact') ?? view.pages[0]
   const contact = page.id === contactPage.id ? view.forms.contactLink : undefined
   const submit = page.id === contactPage.id ? view.forms.submitForm : undefined
-  const ko = /^ko(?:-|$)/i.test(view.locale)
+  const ko = /^ko(?:-|$)/i.test(locale)
   return {
-    candidateId: view.candidateId, locale: view.locale, brandName: view.brand.name, page,
+    candidateId: view.candidateId, locale, brandName: view.brand.name,
+    page: locale === view.locale ? page : { ...page, route: localize(route) },
+    ...(includeAlternates ? { alternates: routeAlternates(route, view) } : {}),
     header: section(view.globals.headerSectionId), footer: section(view.globals.footerSectionId), sections,
     navLinks: view.globals.navRoutes.map((path) => ({
-      route: path, label: view.pages.find((item) => item.route === path).title, active: path === route,
+      route: localize(path), label: view.pages.find((item) => item.route === path).title, active: path === route,
     })),
     contactLink: contact ? { href: contact.type + ':' + contact.value.replace(/^(mailto|tel):/i, ''),
       label: ko ? '문의하기' : 'Contact us' } : null,
     submitForm: submit?.enabled ? {
-      provider: submit.provider, endpoint: submit.endpoint ?? null,
+      provider: submit.provider, endpoint: submit.endpoint ?? (submit.provider === 'web3forms' && submit.accessKey
+        ? 'https://api.web3forms.com/submit' : null),
+      ...(submit.accessKey ? { accessKey: submit.accessKey } : {}),
       emailLabel: ko ? '이메일' : 'Email', messageLabel: ko ? '문의 내용' : 'Message',
       submitLabel: ko ? '보내기' : 'Send',
       status: ko ? { pending: '보내는 중', success: '보냈습니다', error: '전송에 실패했습니다' }

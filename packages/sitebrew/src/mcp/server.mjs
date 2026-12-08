@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { callTool, TOOLS } from '../cli/facade.mjs'
 import { isRecord } from '../core/ir.mjs'
 import { COMPILER_VERSION, ProjectRegistry } from '../core/project.mjs'
+import { DeploySession } from '../deploy/gate.mjs'
 import { StudioManager } from '../studio/server.mjs'
 
 const PROTOCOLS = ['2024-11-05', '2025-03-26']
@@ -45,9 +46,9 @@ async function dispatch(request, registry, context) {
 
 export async function runMcpServer({
   input = process.stdin, output = process.stdout, registry = new ProjectRegistry(),
-  studioManager = new StudioManager(),
+  studioManager = new StudioManager(), deploySession = new DeploySession(),
 } = {}) {
-  const context = { studioManager }
+  const context = { studioManager, deploySession }
   let pending = Buffer.alloc(0)
   let length = null
   const send = async (message, framed) => {
@@ -78,6 +79,13 @@ export async function runMcpServer({
   }
   const isFramed = () => /^content-(?:length|type):/i.test(pending.subarray(0, 16).toString('ascii'))
 
+  const signals = input === process.stdin
+  let stopping = false
+  const stop = () => { stopping = true; input.destroy() }
+  if (signals) {
+    process.on('SIGINT', stop)
+    process.on('SIGTERM', stop)
+  }
   try {
     for await (const chunk of input) {
       pending = Buffer.concat([pending, Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)])
@@ -124,7 +132,13 @@ export async function runMcpServer({
     }
     if (length !== null || isFramed()) await invalid(true)
     else if (pending.toString('utf8').trim()) await receive(pending, false)
+  } catch (error) {
+    if (!stopping || error.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw error
   } finally {
-    await studioManager.closeAll()
+    if (signals) {
+      process.off('SIGINT', stop)
+      process.off('SIGTERM', stop)
+    }
+    await Promise.all([studioManager.closeAll(), deploySession.closeAll()])
   }
 }

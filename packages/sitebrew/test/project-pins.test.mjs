@@ -25,7 +25,7 @@ test('project persists its manifest and rejects stale revisions and unregistered
   const manifest = JSON.parse(readFileSync(join(root, '.sitebrew', 'project.json'), 'utf8'))
   assert.deepEqual(manifest, initial.manifest)
   assert.equal(manifest.schemaVersion, '1.0.0')
-  assert.equal(manifest.compilerVersion, '1.0.0-alpha.1')
+  assert.equal(manifest.compilerVersion, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
   assert.equal(manifest.outputMode, 'static')
   assert.equal(manifest.irPath, '.sitebrew/site.ir.json')
   assert.equal(manifest.fileOwnership['src/page.txt'].owner, 'generated')

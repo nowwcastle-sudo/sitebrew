@@ -1,6 +1,6 @@
 
 import { createHash, randomUUID } from 'node:crypto'
-import { closeSync, openSync } from 'node:fs'
+import { closeSync, openSync, readFileSync } from 'node:fs'
 import { relative, sep } from 'node:path'
 import {
   atomicWriteFileSafe, ensureSafeDirectory, isSafeRelativePath, localDirectory, lstatIfPresent,
@@ -9,11 +9,13 @@ import {
 import { CANDIDATE_IDS, isRecord, isRevision, nonempty, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
 import { runTruthGate } from './truth.mjs'
 
-export const COMPILER_VERSION = '1.0.0-alpha.1'
+export const COMPILER_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
 export const PIN_STATUSES = ['open', 'acked', 'stale']
 const MANIFEST_PATH = '.sitebrew/project.json'
 const IR_PATH = '.sitebrew/site.ir.json'
 const PINS_PATH = '.sitebrew/pins.json'
+const APPROVALS_PATH = '.sitebrew/approvals.json'
+const LAUNCH_PATH = '.sitebrew/launch-addon.json'
 const SNAPSHOTS = '.sitebrew/snapshots'
 const LOCK_PATH = '.sitebrew/write.lock'
 const hash = (data) => createHash('sha256').update(data).digest('hex')
@@ -219,9 +221,12 @@ function commitState(root, current, next, changes, summary, customPaths = new Se
 
   writes.set(IR_PATH, Buffer.from(json(next.ir)))
   writes.set(MANIFEST_PATH, Buffer.from(json(next.manifest)))
+  if (current.manifest?.launchAddon || next.manifest.launchAddon) {
+    writes.set(LAUNCH_PATH, next.manifest.launchAddon ? Buffer.from(json(next.manifest.launchAddon)) : null)
+  }
   const pins = json(next.pins)
   if (!current.ir || pins !== json(current.pins)) writes.set(PINS_PATH, Buffer.from(pins))
-  for (const path of [IR_PATH, MANIFEST_PATH, PINS_PATH]) {
+  for (const path of [IR_PATH, MANIFEST_PATH, PINS_PATH, LAUNCH_PATH]) {
     if (writes.has(path)) prior.set(path, readBytes(root, path))
   }
   const applied = []
@@ -325,7 +330,7 @@ export class ProjectRegistry {
     return withLock(projectRoot, () => expectedRevision === undefined ? this.#state(project) : this.#expected(project, expectedRevision))
   }
 
-  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary, outputMode, ownerByPath = {} }) {
+  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary, outputMode, ownerByPath = {}, compilation }) {
     const project = this.#registeredRoot(projectRoot)
     return withLock(projectRoot, () => {
       const current = this.#expected(project, expectedRevision)
@@ -346,6 +351,20 @@ export class ProjectRegistry {
       }
       checkDistinct(Object.keys(fileOwnership))
       const manifest = manifestFor(project, ir, current.manifest, fileOwnership, outputMode)
+      if (compilation) {
+        for (const path of current.manifest?.compilation?.files ?? []) {
+          if (fileOwnership[path]?.owner === 'generated' && !changes.has(path)) {
+            changes.set(projectFile(projectRoot, path), null)
+            delete fileOwnership[path]
+          }
+        }
+        const { siteUrl } = compilation.handoff
+        manifest.compilation = { revision: ir.revision,
+          files: [...changes].filter(([, bytes]) => bytes !== null).map(([path]) => path).sort(), ...(siteUrl ? { siteUrl } : {}) }
+        manifest.handoff.optbrew = compilation.handoff
+        if (compilation.launchAddon) manifest.launchAddon = compilation.launchAddon
+        else delete manifest.launchAddon
+      }
       assertManifest(manifest, project.projectId)
       return commitState(projectRoot, current, { ir, manifest, pins: current.pins }, changes, summary, customPaths)
     })
@@ -368,7 +387,10 @@ export class ProjectRegistry {
       checkDistinct(changes.keys())
       const ir = { ...restored.ir, revision: expectedRevision + 1, restoredFromRevision: target }
       assertIR(ir)
-      const manifest = { ...restored.manifest, revision: ir.revision, restoredFromRevision: target }
+      const manifest = { ...restored.manifest, revision: ir.revision, restoredFromRevision: target,
+        lastDeploy: current.manifest.lastDeploy, adapterId: current.manifest.adapterId,
+        remoteProjectId: current.manifest.remoteProjectId, deployExports: current.manifest.deployExports }
+      if (manifest.compilation?.revision === target) manifest.compilation.revision = ir.revision
       const customPaths = new Set(Object.keys(current.manifest.fileOwnership)
         .filter((path) => current.manifest.fileOwnership[path].owner === 'custom'))
       return commitState(projectRoot, current, { ir, manifest, pins: restored.pins }, changes, 'Restore revision ' + target, customPaths)
@@ -379,6 +401,20 @@ export class ProjectRegistry {
     this.#registeredRoot(projectRoot)
     if (status !== undefined && !PIN_STATUSES.includes(status)) throw errorWithCode('INVALID_INPUT', 'Invalid pin status.')
     return readPins(projectRoot).filter((pin) => status === undefined || pin.status === status)
+  }
+
+  mutateDeployment(projectRoot, action) {
+    const project = this.#registeredRoot(projectRoot)
+    return withLock(projectRoot, () => {
+      const state = this.#state(project)
+      const approvals = readJSON(projectRoot, APPROVALS_PATH) ?? []
+      if (!Array.isArray(approvals)) throw errorWithCode('PROJECT_STATE_INVALID', 'Invalid deployment approvals.')
+      const save = ({ manifest, approvals }) => {
+        if (approvals) writeJSON(projectRoot, APPROVALS_PATH, approvals)
+        if (manifest) writeJSON(projectRoot, MANIFEST_PATH, manifest)
+      }
+      return action({ ...state, approvals, save })
+    })
   }
 
   addPin(projectRoot, pin) {

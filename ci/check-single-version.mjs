@@ -59,6 +59,14 @@ const taggedVersion = (file, re) => ({
   write: (t, v) => t.replace(re, (_m, before, _tag, after) => before + 'v' + v + after),
 })
 
+const pinPattern = /sitebrew@(\d+\.\d+\.\d+)(?=["'\s]|$)/g
+const mcpPin = (file) => ({
+  file,
+  label: 'runtime launcher',
+  actual: (t) => [...new Set([...t.matchAll(pinPattern)].map((match) => match[1]))].join(' / ') || undefined,
+  write: (t, v) => t.replace(pinPattern, 'sitebrew@' + v),
+})
+
 export const SITES = [
   jsonVersion('package.json', 'web-factory (repository root)'),
   lockVersion('package-lock.json', 'web-factory lock file'),
@@ -66,6 +74,10 @@ export const SITES = [
   lockVersion('launch-factory/package-lock.json', 'launch-factory lock file'),
   jsonVersion('plugins/sitebrew/.claude-plugin/plugin.json', 'plugin (Claude Code)'),
   jsonVersion('plugins/sitebrew/.codex-plugin/plugin.json', 'plugin (Codex)'),
+  jsonVersion('packages/sitebrew/package.json', 'runtime package'),
+  mcpPin('plugins/sitebrew/.claude-plugin/plugin.json'),
+  mcpPin('plugins/sitebrew/.mcp.json'),
+  ...['', '.ko', '.ja', '.zh-CN', '.es'].map((locale) => mcpPin('plugins/sitebrew/README' + locale + '.md')),
   marketVersion('.claude-plugin/marketplace.json', 'marketplace (Claude Code)', false),
   marketVersion('.agents/plugins/marketplace.json', 'marketplace (Codex)', true),
   jsonVersion('packages/create-sitebrew/package.json', 'npx package'),
@@ -141,5 +153,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.error(`BLOCKED: the repository does not name one release number (${problems.length} place${problems.length === 1 ? '' : 's'}):\n- ${problems.join('\n- ')}\nRun: node ci/bump-version.mjs <X.Y.Z> to set them all together.`)
     process.exit(1)
   }
-  console.log(`ok: one version ${JSON.parse(read(root, 'package.json')).version} in ${SITES.length} files + the compat table, same Node/npm requirement everywhere`)
+  console.log(`ok: one version ${JSON.parse(read(root, 'package.json')).version} in ${new Set(SITES.map(({ file }) => file)).size} files + the compat table`)
 }

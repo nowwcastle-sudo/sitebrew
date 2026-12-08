@@ -14,7 +14,6 @@ import { digestFactory, digestManifest } from '../plugins/sitebrew/scripts/lib/k
 export const FILES = ['README.md', 'README.ko.md', 'README.zh-CN.md', 'README.es.md', 'README.ja.md', 'AGENT_INSTALL.md']
 export const CONSTANTS = 'packages/create-sitebrew/lib/constants.mjs'
 export const COMPAT = 'plugins/sitebrew/compat.json'
-export const COMMIT_FILES = ['plugins/sitebrew/skills/setup/references/install-steps.md', 'plugins/sitebrew/skills/guide/references/launch-factory.md', 'plugins/sitebrew/skills/guide/references/web-factory.md']
 const SHA = /^[0-9a-f]{40}$/
 
 /** The tag form `irm …/sitebrew/vX.Y.Z/get.ps1 | iex` → the commit-pinned form; the variable is removed again after the run. */
@@ -59,18 +58,6 @@ export function fillCompatCommit(text, tag, sha) {
   if (!m) throw Object.assign(new Error(`${COMPAT}: ${tag} not found`), { code: 1 })
   if (m[2] === sha) return { text, changed: 0, pinned: 1 }
   return { text: text.replace(re, `$1, "commit": "${sha}"`), changed: 1, pinned: 0 }
-}
-
-/** Replaces commit operands in generated/manual plugin install commands. */
-export function fillCommitCommands(text, sha) {
-  let changed = 0
-  let pinned = 0
-  const next = text.replace(/[0-9a-f]{40}/g, (before) => {
-    if (before === sha) { pinned++; return before }
-    changed++
-    return sha
-  })
-  return { text: next, changed, pinned }
 }
 
 /** Hash committed inputs even when the release operator's working tree has other changes. */
@@ -133,14 +120,6 @@ export function fill(root, tag, sha) {
   if (nextCompat !== compatBefore) fs.writeFileSync(compatFile, nextCompat)
   const digestChanged = nextCompat !== compat.text
   report.push({ file: COMPAT, changed: compat.changed + Number(digestChanged), pinned: compat.pinned + Number(!digestChanged) })
-  for (const rel of COMMIT_FILES) {
-    const file = path.join(root, rel)
-    const before = fs.readFileSync(file, 'utf8')
-    const commands = fillCommitCommands(before, sha)
-    if (commands.changed + commands.pinned === 0) throw Object.assign(new Error(`${rel}: immutable fetch command not found`), { code: 1 })
-    if (commands.text !== before) fs.writeFileSync(file, commands.text)
-    report.push({ file: rel, changed: commands.changed, pinned: commands.pinned })
-  }
   return report
 }
 

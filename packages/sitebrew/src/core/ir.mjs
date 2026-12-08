@@ -35,7 +35,9 @@ function validateBrand(brand, at, field, partial = false) {
 function validForm(value) {
   if (!isRecord(value) || !['cf-worker', 'formspree', 'web3forms', 'launch-addon'].includes(value.provider) ||
       !boolean(value.enabled)) return false
-  if (value.endpoint === undefined) return !value.enabled || value.provider === 'launch-addon'
+  if (value.accessKey !== undefined && (value.provider !== 'web3forms' || !/^[a-zA-Z0-9-]{1,120}$/.test(value.accessKey))) return false
+  if (value.endpoint === undefined) return !value.enabled || value.provider === 'launch-addon' ||
+    (value.provider === 'web3forms' && nonempty(value.accessKey))
   if (!nonempty(value.endpoint) || /[\s\\]/.test(value.endpoint)) return false
   if (value.provider === 'launch-addon' && route(value.endpoint)) return true
   if (!/^https:\/\//i.test(value.endpoint)) return false
@@ -80,7 +82,10 @@ export function validateSiteIR(ir) {
   field(ir, 'revision', isRevision)
   field(ir, 'restoredFromRevision', (value) => isRevision(value) && value < ir.revision, 'ir', true)
   field(ir, 'locale', nonempty)
-  field(ir, 'locales', (value) => strings(value) && value.includes(ir.locale) && new Set(value).size === value.length, 'ir', true)
+  field(ir, 'locales', (value) => strings(value) && value.includes(ir.locale) &&
+    value.every((locale) => /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(locale)) &&
+    new Set(value.map((locale) => locale.toLowerCase())).size === value.length, 'ir', true)
+  field(ir, 'siteUrl', nonempty, 'ir', true)
   field(ir, 'archetypePreset', nonempty)
   field(ir, 'brand', isRecord)
   if (isRecord(ir.brand)) validateBrand(ir.brand, 'ir.brand', field)
@@ -230,7 +235,7 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   }
   return structuredClone({
     candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
-    locale: ir.locale, verifiedFacts: ir.verifiedFacts,
+    locale: ir.locale, ...(ir.locales === undefined ? {} : { locales: ir.locales }), verifiedFacts: ir.verifiedFacts,
     brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages,
     sections,
     assets: ir.assets, forms: ir.forms, customModules: ir.customModules,
@@ -288,6 +293,7 @@ export function composeSiteIRFromBrief({ projectId, brief = {}, contentCore = {}
   return structuredClone({
     schemaVersion: SCHEMA_VERSION, projectId, revision: 1,
     locale: input.locale ?? 'ko', ...(input.locales === undefined ? {} : { locales: input.locales }),
+    ...(input.siteUrl === undefined ? {} : { siteUrl: input.siteUrl }),
     archetypePreset: input.archetypePreset ?? 'general', brand,
     verifiedFacts: { ...brief.verifiedFacts, ...contentCore.verifiedFacts },
     sampleFactPaths: input.sampleFactPaths ?? [],

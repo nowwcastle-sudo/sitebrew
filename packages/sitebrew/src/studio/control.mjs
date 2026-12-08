@@ -79,6 +79,32 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
       get('pin-target').textContent = 'Select an element in the preview.'
       get('save-pin').disabled = true
     }
+    await refreshApprovals()
+  }
+  async function refreshApprovals() {
+    const { approvals } = await api('deploy/approvals')
+    get('deploy-approvals').replaceChildren(...approvals.map(({ approvalId, target, visibility, artifactHash, expectedRevision }) => {
+      const item = document.createElement('li')
+      const details = document.createElement('p')
+      details.textContent = [target, visibility, artifactHash].join(' · ')
+      details.style.overflowWrap = 'anywhere'
+      const button = document.createElement('button')
+      button.textContent = 'Approve deployment'
+      button.addEventListener('click', async () => {
+        button.disabled = true
+        try {
+          await api('deploy/approve', 'POST', { approvalId, target, visibility, artifactHash, expectedRevision })
+          await refreshApprovals()
+          message.textContent = 'Deployment approved.'
+        } catch (error) {
+          report(error)
+          button.disabled = false
+        }
+      })
+      item.append(details, button)
+      return item
+    }))
+    get('deploy-review').hidden = approvals.length === 0
   }
   async function refreshPins() {
     const { pins } = await api('pins')
@@ -180,6 +206,7 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
   const events = new EventSource('/api/events')
   events.addEventListener('revision', () => { if (!busy) refresh().catch(report) })
   events.addEventListener('pin', () => { if (!busy) refreshPins().catch(report) })
+  events.addEventListener('approval', () => { refreshApprovals().catch(report) })
   addEventListener('pagehide', () => events.close(), { once: true })
   refresh().catch(report)
   refreshPins().catch(report)
@@ -245,6 +272,7 @@ margin:0 auto;background:#fff;border:0;border-radius:8px}
       <label>Note<textarea id="pin-note" maxlength="4000" required></textarea></label>
       <button type="submit" id="save-pin" disabled>Save pin</button>
     </form><ul id="pins"></ul><p id="no-pins">No pins yet.</p></section>
+    <section id="deploy-review" hidden><h2>Deployment approval</h2><ul id="deploy-approvals"></ul></section>
   </aside>
   <main class="stage"><div class="stage-bar"><label>Page <select id="route"></select></label>
     <p id="message" role="status"></p></div>
