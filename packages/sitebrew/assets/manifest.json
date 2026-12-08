@@ -1,0 +1,1119 @@
+{
+  "schemaVersion": "1.0.0",
+  "uiComponents": [
+    "ui/accordion.tsx",
+    "ui/alert-dialog.tsx",
+    "ui/alert.tsx",
+    "ui/aspect-ratio.tsx",
+    "ui/attachment.tsx",
+    "ui/avatar.tsx",
+    "ui/badge.tsx",
+    "ui/breadcrumb.tsx",
+    "ui/bubble.tsx",
+    "ui/button-group.tsx",
+    "ui/button.tsx",
+    "ui/calendar.tsx",
+    "ui/card.tsx",
+    "ui/carousel.tsx",
+    "ui/chart.tsx",
+    "ui/checkbox.tsx",
+    "ui/collapsible.tsx",
+    "ui/combobox.tsx",
+    "ui/command.tsx",
+    "ui/context-menu.tsx",
+    "ui/dialog.tsx",
+    "ui/direction.tsx",
+    "ui/display.tsx",
+    "ui/drawer.tsx",
+    "ui/dropdown-menu.tsx",
+    "ui/empty.tsx",
+    "ui/field.tsx",
+    "ui/hover-card.tsx",
+    "ui/icon-button.tsx",
+    "ui/input-group.tsx",
+    "ui/input-otp.tsx",
+    "ui/input.tsx",
+    "ui/item.tsx",
+    "ui/kbd.tsx",
+    "ui/label.tsx",
+    "ui/locale-labels.tsx",
+    "ui/marker.tsx",
+    "ui/menubar.tsx",
+    "ui/message-scroller.tsx",
+    "ui/message.tsx",
+    "ui/native-select.tsx",
+    "ui/navigation-menu.tsx",
+    "ui/pagination.tsx",
+    "ui/popover.tsx",
+    "ui/progress.tsx",
+    "ui/questionnaire.tsx",
+    "ui/radio-group.tsx",
+    "ui/resizable.tsx",
+    "ui/scroll-area.tsx",
+    "ui/select.tsx",
+    "ui/separator.tsx",
+    "ui/sheet.tsx",
+    "ui/sidebar.tsx",
+    "ui/site-shell-nav.tsx",
+    "ui/site-shell.tsx",
+    "ui/skeleton.tsx",
+    "ui/slider.tsx",
+    "ui/spinner.tsx",
+    "ui/switch.tsx",
+    "ui/table.tsx",
+    "ui/tabs.tsx",
+    "ui/textarea.tsx",
+    "ui/texture.tsx",
+    "ui/toast.tsx",
+    "ui/toggle-group.tsx",
+    "ui/toggle.tsx",
+    "ui/tooltip.tsx"
+  ],
+  "recipes": [
+    {
+      "id": "r1-measure",
+      "name": "도면 계측",
+      "mood": [
+        "계측",
+        "차분",
+        "정확"
+      ],
+      "axes": {
+        "button": "B1",
+        "input": "I3",
+        "surface": "C2",
+        "table": "T4",
+        "header": "H3",
+        "radius": "R0",
+        "shadow": "S0"
+      },
+      "archetypes": [
+        "dashboard",
+        "saas"
+      ],
+      "hero": "step-band-orbit",
+      "alternateHero": "baseline-split",
+      "motion": "M1",
+      "colorLogic": "K1",
+      "dynamics": [
+        "svg-draw"
+      ],
+      "signature": [
+        "hero",
+        "data-strip",
+        "ledger"
+      ],
+      "fontItems": [
+        "font-ibm-plex-mono",
+        "font-ibm-plex-sans-kr",
+        "font-martian-mono",
+        "font-nanum-gothic-coding",
+        "font-pyeojin-gothic",
+        "font-tektur"
+      ],
+      "designPath": "recipes/r1-measure/DESIGN.md"
+    },
+    {
+      "id": "r10-console",
+      "name": "자홍 콘솔",
+      "mood": [
+        "조밀",
+        "즉답",
+        "절제"
+      ],
+      "axes": {
+        "button": "B3",
+        "input": "I1",
+        "surface": "C1",
+        "table": "T1",
+        "header": "H4",
+        "radius": "R2",
+        "shadow": "S0"
+      },
+      "archetypes": [
+        "dashboard"
+      ],
+      "hero": "crop-marks-typed-title",
+      "alternateHero": "baseline-news-app-window",
+      "motion": "M1",
+      "colorLogic": "K6",
+      "dynamics": [
+        "view-transition",
+        "svg-draw"
+      ],
+      "signature": [
+        "hero",
+        "data-strip"
+      ],
+      "fontItems": [
+        "font-antonio",
+        "font-azeret-mono",
+        "font-galmuri11",
+        "font-ibm-plex-mono",
+        "font-orbit",
+        "font-pretendard"
+      ],
+      "designPath": "recipes/r10-console/DESIGN.md"
+    },
+    {
+      "id": "r12-spectrum",
+      "name": "다차원 지표판",
+      "mood": [
+        "분석",
+        "명료",
+        "다색"
+      ],
+      "axes": {
+        "radius": "R3",
+        "button": "B2",
+        "input": "I1",
+        "surface": "C1",
+        "table": "T1",
+        "header": "H1",
+        "shadow": "S1"
+      },
+      "archetypes": [
+        "dashboard",
+        "public"
+      ],
+      "hero": "map-first",
+      "motion": "M1",
+      "colorLogic": "K2",
+      "dynamics": [
+        "svg-draw",
+        "clip-reveal"
+      ],
+      "signature": [
+        "hero",
+        "data-strip",
+        "ledger"
+      ],
+      "fontItems": [
+        "font-ibm-plex-mono",
+        "font-pretendard",
+        "font-sora"
+      ],
+      "designPath": "recipes/r12-spectrum/DESIGN.md"
+    },
+    {
+      "id": "r13-folio",
+      "name": "무채 문서첩",
+      "mood": [
+        "문서",
+        "절제",
+        "정돈"
+      ],
+      "axes": {
+        "radius": "R1",
+        "button": "B3",
+        "input": "I2",
+        "surface": "C1",
+        "table": "T3",
+        "header": "H5",
+        "shadow": "S0"
+      },
+      "archetypes": [
+        "portfolio",
+        "public"
+      ],
+      "hero": "illustration-scene",
+      "motion": "M0",
+      "colorLogic": "K3",
+      "dynamics": [
+        "oversize-crop",
+        "grain"
+      ],
+      "signature": [
+        "hero",
+        "doc-page"
+      ],
+      "fontItems": [
+        "font-ibm-plex-mono",
+        "font-ibm-plex-sans",
+        "font-ibm-plex-sans-kr",
+        "font-nanum-myeongjo"
+      ],
+      "designPath": "recipes/r13-folio/DESIGN.md"
+    },
+    {
+      "id": "r14-concrete",
+      "name": "콘크리트 두 모드",
+      "mood": [
+        "거침",
+        "직설",
+        "대비"
+      ],
+      "axes": {
+        "radius": "R0",
+        "button": "B1",
+        "input": "I3",
+        "surface": "C2",
+        "table": "T3",
+        "header": "H3",
+        "shadow": "S2",
+        "display": "D2",
+        "texture": "X2"
+      },
+      "archetypes": [
+        "landing",
+        "saas"
+      ],
+      "hero": "punch-in-statement",
+      "motion": "M2",
+      "colorLogic": "K4",
+      "dynamics": [
+        "split-text",
+        "blend"
+      ],
+      "signature": [
+        "hero",
+        "bento"
+      ],
+      "fontItems": [
+        "font-archivo",
+        "font-black-han-sans",
+        "font-gasoek-one",
+        "font-gothic-a1",
+        "font-ibm-plex-mono",
+        "font-sirin-stencil"
+      ],
+      "designPath": "recipes/r14-concrete/DESIGN.md"
+    },
+    {
+      "id": "r15-atelier",
+      "name": "아틀리에 지면",
+      "mood": [
+        "절제된 고급",
+        "지면",
+        "여백"
+      ],
+      "axes": {
+        "radius": "R1",
+        "button": "B2",
+        "input": "I4",
+        "surface": "C4",
+        "table": "T3",
+        "header": "H1",
+        "shadow": "S1",
+        "texture": "X1"
+      },
+      "archetypes": [
+        "brand",
+        "commerce"
+      ],
+      "hero": "ken-burns-stills",
+      "motion": "M3",
+      "colorLogic": "K5",
+      "dynamics": [
+        "clip-reveal",
+        "magnetic-cta"
+      ],
+      "signature": [
+        "hero",
+        "product-hero"
+      ],
+      "fontItems": [
+        "font-hahmlet",
+        "font-libre-caslon-text",
+        "font-noto-sans-kr"
+      ],
+      "designPath": "recipes/r15-atelier/DESIGN.md"
+    },
+    {
+      "id": "r16-tonal",
+      "name": "단색 음영",
+      "mood": [
+        "단색",
+        "음영",
+        "정제"
+      ],
+      "axes": {
+        "radius": "R2",
+        "button": "B4",
+        "input": "I1",
+        "surface": "C3",
+        "table": "T2",
+        "header": "H2",
+        "shadow": "S1"
+      },
+      "archetypes": [
+        "landing",
+        "brand"
+      ],
+      "hero": "video-montage",
+      "motion": "M2",
+      "colorLogic": "K9",
+      "dynamics": [
+        "mesh-gradient",
+        "split-text"
+      ],
+      "signature": [
+        "hero",
+        "bento"
+      ],
+      "fontItems": [
+        "font-ibm-plex-mono",
+        "font-jost",
+        "font-noto-serif-kr",
+        "font-pretendard"
+      ],
+      "designPath": "recipes/r16-tonal/DESIGN.md"
+    },
+    {
+      "id": "r2-signal",
+      "name": "흑백 신호",
+      "mood": [
+        "단정",
+        "대담",
+        "신호"
+      ],
+      "axes": {
+        "button": "B1",
+        "input": "I3",
+        "surface": "C2",
+        "table": "T3",
+        "header": "H3",
+        "radius": "R0",
+        "shadow": "S1"
+      },
+      "archetypes": [
+        "brand",
+        "portfolio",
+        "public",
+        "landing"
+      ],
+      "hero": "cropped-title-list",
+      "alternateHero": "inline-chip-title",
+      "motion": "M1",
+      "colorLogic": "K7",
+      "dynamics": [
+        "split-text",
+        "oversize-crop"
+      ],
+      "signature": [
+        "hero",
+        "hero-display",
+        "bento"
+      ],
+      "fontItems": [
+        "font-bricolage-grotesque",
+        "font-dela-gothic-one",
+        "font-do-hyeon",
+        "font-gothic-a1",
+        "font-ibm-plex-mono",
+        "font-moirai-one"
+      ],
+      "designPath": "recipes/r2-signal/DESIGN.md"
+    },
+    {
+      "id": "r3-woodblock",
+      "name": "네도수 목판",
+      "mood": [
+        "손맛",
+        "인쇄",
+        "장터"
+      ],
+      "axes": {
+        "button": "B1",
+        "input": "I3",
+        "surface": "C2",
+        "table": "T1",
+        "header": "H3",
+        "radius": "R0",
+        "shadow": "S2"
+      },
+      "archetypes": [
+        "local",
+        "commerce"
+      ],
+      "hero": "staggered-oval-frame",
+      "alternateHero": "twin-panels",
+      "motion": "M2",
+      "colorLogic": "K8",
+      "dynamics": [
+        "grain",
+        "clip-reveal"
+      ],
+      "signature": [
+        "hero",
+        "menu-board",
+        "hero-display"
+      ],
+      "fontItems": [
+        "font-bm-euljiro",
+        "font-ibm-plex-mono",
+        "font-noto-sans-kr",
+        "font-shrikhand",
+        "font-song-myung",
+        "font-young-serif"
+      ],
+      "designPath": "recipes/r3-woodblock/DESIGN.md"
+    },
+    {
+      "id": "r4-evidence",
+      "name": "근거 대화",
+      "mood": [
+        "근거",
+        "차분",
+        "대화"
+      ],
+      "axes": {
+        "button": "B3",
+        "input": "I1",
+        "surface": "C1",
+        "table": "T2",
+        "header": "H1",
+        "radius": "R2",
+        "shadow": "S1"
+      },
+      "archetypes": [
+        "saas",
+        "dashboard",
+        "landing"
+      ],
+      "hero": "stepped-crop-figure",
+      "alternateHero": "centered-proof-panel",
+      "motion": "M1",
+      "colorLogic": "K7",
+      "dynamics": [
+        "clip-reveal",
+        "svg-draw"
+      ],
+      "signature": [
+        "hero",
+        "ledger",
+        "doc-page"
+      ],
+      "fontItems": [
+        "font-ibm-plex-mono",
+        "font-maru-buri",
+        "font-newsreader",
+        "font-noto-sans-kr",
+        "font-noto-serif-kr",
+        "font-seocho-batang",
+        "font-spectral"
+      ],
+      "designPath": "recipes/r4-evidence/DESIGN.md"
+    },
+    {
+      "id": "r5-celadon",
+      "name": "청자 고요",
+      "mood": [
+        "고요",
+        "재질",
+        "여백"
+      ],
+      "axes": {
+        "button": "B2",
+        "input": "I2",
+        "surface": "C3",
+        "table": "T3",
+        "header": "H2",
+        "radius": "R1",
+        "shadow": "S1"
+      },
+      "archetypes": [
+        "detail",
+        "portfolio"
+      ],
+      "hero": "banded-full-bleed",
+      "motion": "M3",
+      "colorLogic": "K6",
+      "dynamics": [
+        "tilt-3d",
+        "clip-reveal",
+        "variable-axis"
+      ],
+      "signature": [
+        "hero",
+        "product-hero",
+        "hero-display"
+      ],
+      "fontItems": [
+        "font-bodoni-moda",
+        "font-diphylleia",
+        "font-pretendard"
+      ],
+      "designPath": "recipes/r5-celadon/DESIGN.md"
+    },
+    {
+      "id": "r6-civic",
+      "name": "공공 신뢰",
+      "mood": [
+        "공식",
+        "명료",
+        "신뢰"
+      ],
+      "axes": {
+        "button": "B2",
+        "input": "I1",
+        "surface": "C1",
+        "table": "T2",
+        "header": "H1",
+        "radius": "R2",
+        "shadow": "S0"
+      },
+      "archetypes": [
+        "public"
+      ],
+      "hero": "identity-strip-banner",
+      "alternateHero": "crosshair-quadrants",
+      "motion": "M1",
+      "colorLogic": "K6",
+      "dynamics": [
+        "view-transition",
+        "svg-draw"
+      ],
+      "signature": [
+        "hero",
+        "notice-list"
+      ],
+      "fontItems": [
+        "font-fragment-mono",
+        "font-pretendard-gov",
+        "font-unbounded"
+      ],
+      "designPath": "recipes/r6-civic/DESIGN.md"
+    },
+    {
+      "id": "r7-docs",
+      "name": "문서 작업대",
+      "mood": [
+        "문서",
+        "조용",
+        "정돈"
+      ],
+      "axes": {
+        "button": "B2",
+        "input": "I2",
+        "surface": "C1",
+        "table": "T3",
+        "header": "H1",
+        "radius": "R2",
+        "shadow": "S0"
+      },
+      "archetypes": [
+        "saas",
+        "pwa"
+      ],
+      "hero": "leaking-app-panel",
+      "alternateHero": "narrow-title-wide-window",
+      "motion": "M2",
+      "colorLogic": "K6",
+      "dynamics": [
+        "view-transition",
+        "sticky-stack"
+      ],
+      "signature": [
+        "hero",
+        "doc-page"
+      ],
+      "fontItems": [
+        "font-besley",
+        "font-ibm-plex-mono",
+        "font-libre-caslon-display",
+        "font-nanum-square-round",
+        "font-natural-sans",
+        "font-pretendard"
+      ],
+      "designPath": "recipes/r7-docs/DESIGN.md"
+    },
+    {
+      "id": "r8-dusk",
+      "name": "솔숲 저녁",
+      "mood": [
+        "저녁",
+        "숲",
+        "느림"
+      ],
+      "axes": {
+        "button": "B3",
+        "input": "I1",
+        "surface": "C3",
+        "table": "T2",
+        "header": "H1",
+        "radius": "R1",
+        "shadow": "S1"
+      },
+      "archetypes": [
+        "local",
+        "brand"
+      ],
+      "hero": "vertical-title-slides",
+      "alternateHero": "grid-lines-baseline-word",
+      "motion": "M3",
+      "colorLogic": "K6",
+      "dynamics": [
+        "split-text",
+        "clip-reveal",
+        "sticky-stack"
+      ],
+      "signature": [
+        "hero",
+        "menu-board"
+      ],
+      "fontItems": [
+        "font-alegreya",
+        "font-big-shoulders",
+        "font-gowun-batang",
+        "font-nanum-brush-script",
+        "font-nanum-gothic"
+      ],
+      "designPath": "recipes/r8-dusk/DESIGN.md"
+    },
+    {
+      "id": "r9-clay",
+      "name": "말랑 점토",
+      "mood": [
+        "말랑",
+        "친근",
+        "손끝"
+      ],
+      "axes": {
+        "button": "B3",
+        "input": "I1",
+        "surface": "C3",
+        "table": "T3",
+        "header": "H1",
+        "radius": "R1",
+        "shadow": "S3"
+      },
+      "archetypes": [
+        "pwa",
+        "detail",
+        "commerce"
+      ],
+      "hero": "framed-card-outline-title",
+      "alternateHero": "layered-landscape-logotype",
+      "motion": "M2",
+      "colorLogic": "K8",
+      "dynamics": [
+        "split-text",
+        "tilt-3d",
+        "clip-reveal"
+      ],
+      "signature": [
+        "hero",
+        "bento",
+        "app-shell"
+      ],
+      "fontItems": [
+        "font-bagel-fat-one",
+        "font-dongle",
+        "font-gothic-a1",
+        "font-grandstander",
+        "font-titan-one"
+      ],
+      "designPath": "recipes/r9-clay/DESIGN.md"
+    }
+  ],
+  "excludedRecipes": [
+    {
+      "id": "r11-nocturne",
+      "reason": "excluded-by-default-until-operator-verified"
+    }
+  ],
+  "files": {
+    "components/theme-provider.tsx": "86d9517da24b16ceb107fb922582baba5e4b6ee04f1b6f751dfe6c9fe023d854",
+    "content/content-core.ts": "f7be8311f087b7689dc3b38c171b66affbe92560122082c128f843d900ccd5e0",
+    "hooks/use-mobile.ts": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
+    "icons/icon.tsx": "323d0e684d359cf529452860f1028935c992c5ee9dc908054ef33fea683db961",
+    "icons/index.ts": "5bda2ed2cb83af9fa764fd1f4428427b7632526181bbfe3e8edb046d31b5c3ff",
+    "icons/lucide.ts": "fde7fa4ee2b96db5bc27a2f186dd4f4ad2c9175b7571369431ef7c8d236403e8",
+    "icons/phosphor-bold.ts": "60f3bb1b8dcf14ef0425ce601f70c47dac123d1b7171b78578a836e56d428e2b",
+    "icons/phosphor-light.ts": "4b2a39c7d129a19dc256b8c95b938bb9acb627337e7c78dc3af21b2d1bc19cad",
+    "icons/phosphor.ts": "fb06c919eb082ac47a8f8996224256e72658f819de4841b96c42a04ce7519381",
+    "icons/tabler.ts": "9c040391069cecd0bdd9363ea775196a9f23720ed3e421580b0ed9e969f3d199",
+    "lib/compat.json": "fa5905f6bb7978a0ce3d5a5f9582cc861802f9db4f01bc9d5a0b182017ed1872",
+    "lib/phone.ts": "60ae5b1b6e5dbc5db721f53c2783fbe343a5b81f2503dc81ba5aa7533c15de0a",
+    "lib/retention-offer.ts": "858e7f298c24f696fafa6315d83c6c4486666086d3c003d25d6a9b9c676542f1",
+    "lib/utils.ts": "14300d758170c270c75b057f38fedb3793a5920ea872f0477e29fb131185e8a7",
+    "recipes/heroes.json": "2e64d4553fc3e30d366404047dc51213878132d3e0af6024958c5975eb2fca6d",
+    "recipes/r1-measure/DESIGN.md": "6422651b0ccbab9f0e854d6bd3f2d5e954c6c48ad3c142a4fe2a1b34db99a4dc",
+    "recipes/r1-measure/metadata.json": "58bda71c0009292733fabed348652ff10139117a42d33464cc0726e5bec49011",
+    "recipes/r10-console/DESIGN.md": "4c23a486dd3e23ab97c7e71e92b787669c850af2072c10adc442cf98e0304995",
+    "recipes/r10-console/metadata.json": "a176c8160be952dbec2844341e45b289f35641be6ac06733e22afca6893312b3",
+    "recipes/r12-spectrum/DESIGN.md": "f3a6cb9e3cac85957b4f446a21598072e0124f91e7ea013614e7afc50e70f3d8",
+    "recipes/r12-spectrum/metadata.json": "98ea7653586e51afd89f722fe9bd65428b6f2d89b5b49d3299c2303b291ad6e3",
+    "recipes/r13-folio/DESIGN.md": "798dfe06d65070bdeca113ac76d3b7fb5f7bedbc7e5269cf7b3b6352c5ee07b2",
+    "recipes/r13-folio/metadata.json": "d3728a99bd6c9135625444bdc928b5051553e41d70c3e366482f5cfd9ed3f331",
+    "recipes/r14-concrete/DESIGN.md": "2fd17b2e32ed320f464d253279183bdb8175831a62c38c49939c36f65d1e6775",
+    "recipes/r14-concrete/metadata.json": "a737ff0e2b0e6a53f9f8faeea64aafcc351842e68dcf2bba4538f558d6938837",
+    "recipes/r15-atelier/DESIGN.md": "478ab472c3f3988a083609319e00912ac0e91fdbfc9a5aea93efbd10d2118bdf",
+    "recipes/r15-atelier/metadata.json": "f97f0a2dd78d9a83e5873c73467db53d1eff8e511ffa4e182753514a23969f4f",
+    "recipes/r16-tonal/DESIGN.md": "5b4fe2c6e9b97cdc7c224731e77e1400d62a3694f97cfda52a64d244923c84f3",
+    "recipes/r16-tonal/metadata.json": "f8bf9934cc63482f5d1188bbff42253b7b553576266b6dcf7d7356d4ede6aaf5",
+    "recipes/r2-signal/DESIGN.md": "f030b5be11b0941cff2383617f0155ba2461808c9b8b2b111a88c8495c3ef921",
+    "recipes/r2-signal/metadata.json": "5a1360842cd499bfc8b34860744e1da03995b100ead6b58cc38ff6d1df1f4b35",
+    "recipes/r3-woodblock/DESIGN.md": "ac716aa0ef6ac3f0a402708dc1f1ed6b19b8b40a6fd7f665241e56e1f81a12f0",
+    "recipes/r3-woodblock/metadata.json": "ea1638bddd9927affd4e5ec0393dcfb057ad78a1117214bcc2c570ec6ff18cc8",
+    "recipes/r4-evidence/DESIGN.md": "6c57cbd64585d7b681fbc4fb525cfa6fd56125f635315fdc7464bbc7cd206025",
+    "recipes/r4-evidence/metadata.json": "6bac37808e53e3df85dd8cf3633b10c02b8dec97168ae5a5a93c2b0f0c238a42",
+    "recipes/r5-celadon/DESIGN.md": "8cd14e3d0bb349711905a5edfad03fb05ca64e268897e31cb83a172f9ff281c7",
+    "recipes/r5-celadon/metadata.json": "77844a7bb1301e339a4b1fc3fc749740e42b71f4724abfa42d1ae64ea8d3f308",
+    "recipes/r6-civic/DESIGN.md": "94fc58c96faf63f3c44d52891a8a8d550b1d2bda7217e74b0a2da5c8eb5d86ca",
+    "recipes/r6-civic/metadata.json": "ff02d4df5c204febef79e70a95099e99ecb46b58d0f8f90f363147515d62e13c",
+    "recipes/r7-docs/DESIGN.md": "b754d125d60edc47da83b2ca92b522c42baa935e510b1f62819b42153399e7fd",
+    "recipes/r7-docs/metadata.json": "77dccc1361f7fd9c11ccccbcaf351d5162d2542dc8c4ff81510e43a989120207",
+    "recipes/r8-dusk/DESIGN.md": "d38c4863971abf17c210733fce7d1db6f0de8ad46d55d171ad3b24db66c7ed72",
+    "recipes/r8-dusk/metadata.json": "9b613379213fcb200cc86d1a255157c2a4345e883c672e3c18b040de37c4ead9",
+    "recipes/r9-clay/DESIGN.md": "232168aaa6f8c383b1e8e544d92b04c7f85e99bff641c84466dd1080d1567e96",
+    "recipes/r9-clay/metadata.json": "e4417a4f13b66a8ea751beb9c403d265c3844caea13f95be8a20360e2928aefd",
+    "styles/axes/button/b1-square.css": "cb6bd40d7d62ea84a5be28415373fdd1b2a8abe6d24edf93b4dbe98763506ebb",
+    "styles/axes/button/b2-firm.css": "fedf58e0e307114965d41a88258eee3f85672e29a75459abd4dce63ebdc376f2",
+    "styles/axes/button/b3-standard.css": "154406df7a73058a70bfaab7ad3d6bfeaeab58dcad0c6328785407351195a6f3",
+    "styles/axes/button/b4-pill.css": "a671accbef31e89b63ea5c975c5a5ee844a8488417c191dffa6e646beff32e17",
+    "styles/axes/display/d1-standard.css": "6b7bc6cdbb29cbe6f5b1ad3dcce65d1a30ec71b837726f17a2ab4647d4dc1d17",
+    "styles/axes/display/d2-oversized.css": "f6450a5bef0aa1343eab5f8c874255d39e98e8b328164bbf4a2dcafa0cc0e59b",
+    "styles/axes/display/d3-kinetic.css": "6244f25542f992a4cc1b4046983590062948f385379fe7a3e7bdbf3e99c62333",
+    "styles/axes/header/h1-hairline-bar.css": "a4b14a6608f69f9dc609363cb38d3154844b70d1fc2bde84ea3f7c0352b13167",
+    "styles/axes/header/h2-floating-island.css": "83211ca78e3cb21e548daef4486429de7ed60438fb3852dbea4e4a3b017de694",
+    "styles/axes/header/h3-ruled-bar.css": "1c174961abf95dfee2b36d78c5ff31024c51e62d6fbe9422c006da2874ee3a8f",
+    "styles/axes/header/h4-side-rail.css": "7326a6ed2f8ed3331a90504b892dca9b269e768ee4c2def844cb47bfaf4c6be1",
+    "styles/axes/header/h5-masthead.css": "b3ebdb7fc04e6832ce470bcf146170f3f153bc8191d9d063c235387145498d72",
+    "styles/axes/input/i1-outline.css": "057963f9d6ae503e0ec28acfb3c32aa2b912d5e02d3b7d70da9724240b54ce93",
+    "styles/axes/input/i2-soft-fill.css": "355e5322b57d987e89fe2ed43bd0a81acb3c2d8d0092250b99961321c5eeca50",
+    "styles/axes/input/i3-brutal-frame.css": "2197b6a8a93aefd8e3b899db4c6c14e46a0b99fc493154af6a434ea19e4d8833",
+    "styles/axes/input/i4-bezel.css": "4128365586fb9e1cabaaaf657b6d3c96d26808dbcc8773ecc659bf73059d6692",
+    "styles/axes/radius/r0-zero.css": "6400113d8c1c9c9c65bdd8088389b9c1671a7d0846aa5625a371a749401ee760",
+    "styles/axes/radius/r1-soft.css": "a18b2ed6a5d5334e52101352f04dfc6adfc65730f63f493a2d15818033296394",
+    "styles/axes/radius/r2-pill-controls.css": "6c68f510b13bfa3c4a35500c1bea04ba716086a753d3ded66849978a466635c7",
+    "styles/axes/radius/r3-organic.css": "249ecb75291a6839b76b7886676f459e28a683c142f802fcd4333e80bdd36f80",
+    "styles/axes/shadow/s0-none.css": "b4815c651cc607e60c153377480062575b8586baaa51dfb53dc25672e952cfe6",
+    "styles/axes/shadow/s1-layered-tint.css": "1334d2ebd0888e2376243bb73c9d2451f9c9b13c82686261ec8bedd9626ba378",
+    "styles/axes/shadow/s2-hard-offset.css": "cf47e556c9a4316c5d7e29d72948be43c7723c32eed5bc63db6c5f3181a33820",
+    "styles/axes/shadow/s3-clay.css": "b0b5216d765733b77eeae989bbc1657fbc478bc9e22c70c6f837da276678d7b4",
+    "styles/axes/surface/c1-hairline.css": "2cadb7bf594223539a8440646f972ed9c9dc6b6eef0ccf4eceafefa9239ce4ae",
+    "styles/axes/surface/c2-line-grid.css": "a705abbc3c5c474a93f20d5eacc45c5643e2e648bed894de8bcda7de5905d7d6",
+    "styles/axes/surface/c3-soft-layer.css": "00465a632156ccbd01b4be8b7a0b1fce8b2c1963cb80ff33992dc13a88c07c50",
+    "styles/axes/surface/c4-double-bezel.css": "692a639318ac634c313c34e01197bb8c207f26c4932276ea20cd166353a654df",
+    "styles/axes/surface/c5-glass.css": "bbb15db426463452945eaec4bd57dc5e01ec05c418ce8ac46474aae6aa639a85",
+    "styles/axes/surface/c6-bold-border.css": "f7f8d775c89b6f3d73c51da41c1074a25e4f88b3b31117b6b36170e169ac50f1",
+    "styles/axes/surface/c8-comic-cut.css": "73ec293ca86d41d6dba460b7967f7bfcc74f0dbfa45ebf65a8a51ff8eda62cd0",
+    "styles/axes/table/t1-dense.css": "0b021e5a598e35e0528523f009b33879f9cd123ea8fc180141e8b62c176f5f2d",
+    "styles/axes/table/t2-standard.css": "46bf32ceefe44b0f44d1607ffb739e281d4702425995f01dce38d96e65f47ef5",
+    "styles/axes/table/t3-relaxed.css": "4683027aeee6bc742dc4fa6154cf312a08f5d9e39e337304ac9a7d5964d94ce0",
+    "styles/axes/table/t4-ruled-grid.css": "262b0c64c57a3d94d29dd0da51e536062cdcc902d237cf81589f1719b8a06785",
+    "styles/axes/texture/x0-none.css": "acc6c3510a4f544e0b45a9e5a72b9c4580c182fac445a39ee2ee57bda0c76c56",
+    "styles/axes/texture/x1-grain.css": "f88097b47753122251d5c1391b27d52ba9b8cab0fd620a742c5fc680b2c653e3",
+    "styles/axes/texture/x2-print.css": "ecb74a87d9ed7f5259855fe91b5dd775457fb1e79f3e853bfb02bdca24b9bfbb",
+    "styles/axes/texture/x3-collage.css": "09c1bf24e8c7e67f77b108a56627117f1aedd2a1f8966f75dcea4071394de7e2",
+    "styles/axes/texture/x4-cardboard-a.css": "958a0776758289c06b0cbd6b1f80119c4056facafecab3a961f8fbbc8e4eec60",
+    "styles/axes/texture/x5-cardboard-b.css": "72c560c59e9e9bcc4f52ec08f0d035c882ef3989d018f49962dff75629721747",
+    "styles/axes/texture/x6-cardboard-c.css": "3de4111fe63d2e5c658bc4aa8ca6de308ef8de090e320ca80a2a39b45bce63d2",
+    "styles/axes/texture/x7-glass-a.css": "20b75981a9655b7670790cb53810b37fd1f2bf100057daaffb53c9651a0db94d",
+    "styles/axes/texture/x8-glass-b.css": "a6cc240bdf6db4c6ef208195e1bf00124ef5182db6b97fdcb571ef3690ca7edd",
+    "styles/base.css": "08e1f704a4b302bdf5475efe508580540d1c1d823d8786495812b81eb183123c",
+    "styles/compat.json": "fa5905f6bb7978a0ce3d5a5f9582cc861802f9db4f01bc9d5a0b182017ed1872",
+    "ui/accordion.tsx": "2f7334152278f5c0f55cdf2fca6591fe18a0386ead6b9a35d78746867ee4cdd7",
+    "ui/alert-dialog.tsx": "54e6dddd9c36c9600ffbb1cb033d555fdc7807d143911ac5b077c732d3731575",
+    "ui/alert.tsx": "7dac191e1469118c210994b90282b89e0a2c5ee1c911c5d65cda57d7442afdc4",
+    "ui/aspect-ratio.tsx": "6df19df6b983c450361081b695dbf3541a6fe4a9d2ec148766991e4eb0bf6473",
+    "ui/attachment.tsx": "19c63aee4e85042c33033cf49661d91e1a4f544a10b6c660012981181b6eafa1",
+    "ui/avatar.tsx": "a40020294447f9620b698dedffa8af6529ee9d06e71853878308c0eb4bd7311f",
+    "ui/badge.tsx": "0236b300134092ca298e7c42797ca921130276ad0e06aa3c48ef43e4558f19e7",
+    "ui/breadcrumb.tsx": "c27dd1dfedb4d4ed28560e69290d512fdedb366481e42ccadd23f788037fba83",
+    "ui/bubble.tsx": "73fc2ba85597018da40def76566cb48b64e4b87a1adaf0ad481a19d0c9f6ff04",
+    "ui/button-group.tsx": "b256420e735de90cd05838e05bb69851db9a7fe32de7a08ab179ff889e8654bf",
+    "ui/button.tsx": "480f95d0c23967f8c028df05f6cb6281f45f32d204e99cfd9f212b57ebf197d8",
+    "ui/calendar.tsx": "df69ca5f7045c24a08a52db4a25fa14eb809d91fed7b70ee42e7db7b776755fc",
+    "ui/card.tsx": "f7aa108274158a628360d42e72205e64d552558c9c553ee8d7ba2f71a68cdb62",
+    "ui/carousel.tsx": "d92721ecf2beac8ce2aac3f5755c798e6fbed7ad5c59afcff2c2e71bf60e4658",
+    "ui/chart.tsx": "b79262d81809e7f147c5f86f508cad8c94402e45ab5248d421c23d4bb312922b",
+    "ui/checkbox.tsx": "2a4e7e84b25dbc9a546f051123e115cfb047c32bdabdd9f9a4d042eaabc07ea9",
+    "ui/collapsible.tsx": "ead4349ff7b01d696ef89294a81d18ee1d3f732321398896462c834ab9b9e065",
+    "ui/combobox.tsx": "5e9a6b0f18f0fe98589c72601dfe6ea3ac7eb13a4cbab41bf6470a6b7a03a92b",
+    "ui/command.tsx": "a12c5f47f7f1b22392f4197d0f7041f881a1269c729d200670bbfc4384db20b6",
+    "ui/context-menu.tsx": "ff9ef657f8c00c5f1011258b9ed7da2a27cc0e95d75208da3036b7baf22567f2",
+    "ui/dialog.tsx": "3d588333881b06fafaead16b59c93d8e2daa3fe1aeee2b4a6b37259f1b38a02b",
+    "ui/direction.tsx": "661ff5b9c0dc26edde1226bfedc0ab50976d84f8bae42ca83a38dc3b478fd4d4",
+    "ui/display.tsx": "872f3869eeea26180441ed7ae9a694488f91c141315867c7251e162abd11bdff",
+    "ui/drawer.tsx": "69187ae4b94ba1250bfceb3681fd9b4b8b4a05eadcc8bd4d81e396a12b9b9267",
+    "ui/dropdown-menu.tsx": "b3a5aab8dc1901bca4724e015164fde232f72b9bc4237ab33724305483038e27",
+    "ui/empty.tsx": "0df70ecb2afed059b944bea2cbbfcf5bbc86af5e11c17487b62236425c2a0889",
+    "ui/field.tsx": "b20809ef52aebd491aa597a540b4d9558fd0144ff15a0254be986d2e7a494e70",
+    "ui/hover-card.tsx": "e5677a9990c00e5ac8c7e8c14ac2905acd20f65b0c9251c47f0ed096c3ed2fa3",
+    "ui/icon-button.tsx": "b0ecd7bba09321fc40ddd9f5425ad6e0e095eb0c93199bfb1276d952be0c0cc3",
+    "ui/input-group.tsx": "68a676b2457ff2fb86eb8ff3ff07ca53f9b009880bf7d623ca199618c9f38ca8",
+    "ui/input-otp.tsx": "d26e1b8503b5d24d2d4f8c4be69ebaa7df0bf6e30a6a375be10146c10dea2675",
+    "ui/input.tsx": "7dd371dda9a2649d24b64933d787047f19a66adc94063049dd3a2578de7f63ff",
+    "ui/item.tsx": "013630ed4e4d7632b24ee49fd3b150dd0aef9da7ba89a620213b384e6fe4298b",
+    "ui/kbd.tsx": "e4d905c703173ca2a459e70d9763d025387714ab3de33892d2260be6405fcf20",
+    "ui/label.tsx": "ae5545ab574ba316ba084d8a7f5ee3d71f5b919f265c89c6caa616e4b69a02ba",
+    "ui/locale-labels.tsx": "d8155a4a1141864dd8ebaeba4b43f25fe8a2febf777aca02b479273a91a8409d",
+    "ui/marker.tsx": "c33b33217a17c03194e3aafa57a73df417ed7f32925d4cd78ffda53126317276",
+    "ui/menubar.tsx": "4633091229422234c5b088a9493e9f1eb231a8ebdf249573a372d3ab0815330f",
+    "ui/message-scroller.tsx": "63978a398b5fd504a97735a5417d0e743e6fd3eab93c01c0f28a3480f0eb8eed",
+    "ui/message.tsx": "2c3c5387b891eb0d5f89801ef4115c49fa89b69fdfdc3593a2fd7fd91b70d823",
+    "ui/native-select.tsx": "ecd42843c0a85bf7f8bfce5533313c92362b82c4b77774778ce808a98ef6d32b",
+    "ui/navigation-menu.tsx": "ee0203ad6b50c2a5c0e785d22a26c1cc14eebd996a15aaa7c4b86ca28330c0dc",
+    "ui/pagination.tsx": "c2824859a542c8e128091602d1c63e5270e3e88cb6c21818bd47acc829d72a21",
+    "ui/popover.tsx": "0903b0675548a307896bef3a9ade047414bc67f05c62f56815a657832924f55e",
+    "ui/progress.tsx": "de89a94c1eaa1138faeca088fa46f38bc9a857a3d68c21d899c4d210ac85e9d7",
+    "ui/questionnaire.tsx": "c5d11ee27d9a5d5138fb9bf81f42ddcfc5a86f232f5822353f79f0c539ad9d97",
+    "ui/radio-group.tsx": "2447c0a18f69341ff30893a77ab30da9baa903ce460a7562c2efea0233d6a594",
+    "ui/resizable.tsx": "aab183c3a0b78958358d5eb19945ea37c16ff29dd648e92724317e94dd1d9199",
+    "ui/scroll-area.tsx": "d07b82567e7607a4620659e956d9a9d146a711e5ba32d4950fb200b6221ccdf0",
+    "ui/select.tsx": "d777f2608d06c6159b80ce8a4f4cdbc7129be3c08d063851618e540cb3d98367",
+    "ui/separator.tsx": "6a94ecec738e102e9b31f1918db7b5945cbfc343f0201139a49c28735b61bc81",
+    "ui/sheet.tsx": "24237790336666e935312a729adc991f545d24fc61ca3626e976b7253f9932d6",
+    "ui/sidebar.tsx": "883f91def202e1db26575b827c64f9d0f4cb38089153ff73feb21bb6c1bb6c45",
+    "ui/site-shell-nav.tsx": "2c8e7095ffeb8bbc335ff611d5f1e111895566f0ab8c3da6f3575bafed836293",
+    "ui/site-shell.tsx": "32919173822c8d64f1350856e77ec84c2d7780138b0c7f17c9224157faecb12d",
+    "ui/skeleton.tsx": "6a0ae7833170f29c82611d0067f5373c7730f65c878e68b04fe9e0c4bcee0809",
+    "ui/slider.tsx": "1ccfec2995a17e501ef03f0854bff165e6e476874925a76f7e7d3137a3af0a3c",
+    "ui/spinner.tsx": "cd28464948ac5f7f2e06b9ed5f6d9ec5549e420ac1c4fe7307b3bac3c6c1950e",
+    "ui/switch.tsx": "5a0712a726567a32bd547f9cc82ce6b8e0d996db64ee63ada9d58887faf16b55",
+    "ui/table.tsx": "b9927582c3007e6bb5b3b19c111b1ad3972bdd02630a0544a558767573dd9180",
+    "ui/tabs.tsx": "5e278c57a78c280531a2c7f26d0a68c69e105ae0355c254c8fa5814cb580f295",
+    "ui/textarea.tsx": "341acfd6c0a6f52b0a861f12a45628f212f093db7274d4b1caadf46441bb9582",
+    "ui/texture.tsx": "f76290b754370e0792309665ee8d2011aba979c34d4310916d228cf72a7fa6d4",
+    "ui/toast.tsx": "4677f14b1385eea1e0e57dcaec4a4646b8f7fba2ae82daa6b347d3e9734d2602",
+    "ui/toggle-group.tsx": "c123e9ac5be5d4d53cca43c4cbd7538a8c50042c324af07ce21c21e829004ea0",
+    "ui/toggle.tsx": "fd64e184367c0a96a72beba62c7adaacfa7673957bc60c4cc77811b4fc125f21",
+    "ui/tooltip.tsx": "3cd258f58ab295935a37a8495747055cee4e62150f9118b2514de1fb34fe3ee7"
+  },
+  "localImports": {
+    "components/theme-provider.tsx": [],
+    "content/content-core.ts": [
+      "lib/phone.ts"
+    ],
+    "hooks/use-mobile.ts": [],
+    "icons/icon.tsx": [],
+    "icons/index.ts": [
+      "icons/lucide.ts"
+    ],
+    "icons/lucide.ts": [],
+    "icons/phosphor-bold.ts": [],
+    "icons/phosphor-light.ts": [],
+    "icons/phosphor.ts": [],
+    "icons/tabler.ts": [],
+    "lib/phone.ts": [],
+    "lib/retention-offer.ts": [],
+    "lib/utils.ts": [],
+    "ui/accordion.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/alert-dialog.tsx": [
+      "ui/button.tsx"
+    ],
+    "ui/alert.tsx": [],
+    "ui/aspect-ratio.tsx": [],
+    "ui/attachment.tsx": [
+      "ui/button.tsx"
+    ],
+    "ui/avatar.tsx": [],
+    "ui/badge.tsx": [],
+    "ui/breadcrumb.tsx": [
+      "icons/index.ts",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/bubble.tsx": [],
+    "ui/button-group.tsx": [
+      "ui/separator.tsx"
+    ],
+    "ui/button.tsx": [],
+    "ui/calendar.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx"
+    ],
+    "ui/card.tsx": [],
+    "ui/carousel.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/chart.tsx": [],
+    "ui/checkbox.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/collapsible.tsx": [],
+    "ui/combobox.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/input-group.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/command.tsx": [
+      "icons/index.ts",
+      "ui/dialog.tsx",
+      "ui/input-group.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/context-menu.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/dialog.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/direction.tsx": [],
+    "ui/display.tsx": [],
+    "ui/drawer.tsx": [],
+    "ui/dropdown-menu.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/empty.tsx": [],
+    "ui/field.tsx": [
+      "ui/label.tsx",
+      "ui/separator.tsx"
+    ],
+    "ui/hover-card.tsx": [],
+    "ui/icon-button.tsx": [
+      "ui/button.tsx"
+    ],
+    "ui/input-group.tsx": [
+      "ui/button.tsx",
+      "ui/input.tsx",
+      "ui/textarea.tsx"
+    ],
+    "ui/input-otp.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/input.tsx": [],
+    "ui/item.tsx": [
+      "ui/separator.tsx"
+    ],
+    "ui/kbd.tsx": [],
+    "ui/label.tsx": [],
+    "ui/locale-labels.tsx": [],
+    "ui/marker.tsx": [],
+    "ui/menubar.tsx": [
+      "icons/index.ts",
+      "ui/dropdown-menu.tsx"
+    ],
+    "ui/message-scroller.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/message.tsx": [],
+    "ui/native-select.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/navigation-menu.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/pagination.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/popover.tsx": [],
+    "ui/progress.tsx": [],
+    "ui/questionnaire.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/radio-group.tsx": [],
+    "ui/resizable.tsx": [
+      "ui/locale-labels.tsx"
+    ],
+    "ui/scroll-area.tsx": [],
+    "ui/select.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/separator.tsx": [],
+    "ui/sheet.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/sidebar.tsx": [
+      "hooks/use-mobile.ts",
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/input.tsx",
+      "ui/locale-labels.tsx",
+      "ui/separator.tsx",
+      "ui/sheet.tsx",
+      "ui/skeleton.tsx",
+      "ui/tooltip.tsx"
+    ],
+    "ui/site-shell-nav.tsx": [
+      "icons/index.ts"
+    ],
+    "ui/site-shell.tsx": [
+      "content/content-core.ts",
+      "lib/phone.ts",
+      "ui/locale-labels.tsx",
+      "ui/site-shell-nav.tsx"
+    ],
+    "ui/skeleton.tsx": [],
+    "ui/slider.tsx": [
+      "ui/locale-labels.tsx"
+    ],
+    "ui/spinner.tsx": [
+      "icons/index.ts",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/switch.tsx": [],
+    "ui/table.tsx": [],
+    "ui/tabs.tsx": [],
+    "ui/textarea.tsx": [],
+    "ui/texture.tsx": [],
+    "ui/toast.tsx": [
+      "icons/index.ts",
+      "ui/button.tsx",
+      "ui/locale-labels.tsx"
+    ],
+    "ui/toggle-group.tsx": [
+      "ui/toggle.tsx"
+    ],
+    "ui/toggle.tsx": [],
+    "ui/tooltip.tsx": []
+  },
+  "externalImports": [
+    "@base-ui/react",
+    "@base-ui/react/accordion",
+    "@base-ui/react/alert-dialog",
+    "@base-ui/react/avatar",
+    "@base-ui/react/button",
+    "@base-ui/react/checkbox",
+    "@base-ui/react/collapsible",
+    "@base-ui/react/context-menu",
+    "@base-ui/react/dialog",
+    "@base-ui/react/direction-provider",
+    "@base-ui/react/drawer",
+    "@base-ui/react/input",
+    "@base-ui/react/menu",
+    "@base-ui/react/menubar",
+    "@base-ui/react/merge-props",
+    "@base-ui/react/navigation-menu",
+    "@base-ui/react/popover",
+    "@base-ui/react/preview-card",
+    "@base-ui/react/progress",
+    "@base-ui/react/radio",
+    "@base-ui/react/radio-group",
+    "@base-ui/react/scroll-area",
+    "@base-ui/react/select",
+    "@base-ui/react/separator",
+    "@base-ui/react/slider",
+    "@base-ui/react/switch",
+    "@base-ui/react/tabs",
+    "@base-ui/react/toast",
+    "@base-ui/react/toggle",
+    "@base-ui/react/toggle-group",
+    "@base-ui/react/tooltip",
+    "@base-ui/react/use-render",
+    "@phosphor-icons/react",
+    "@phosphor-icons/react/ssr",
+    "@shadcn/react/message-scroller",
+    "@shadcn/react/questionnaire",
+    "@tabler/icons-react",
+    "class-variance-authority",
+    "cmdk",
+    "cn",
+    "embla-carousel-react",
+    "input-otp",
+    "lucide-react",
+    "next-themes",
+    "react",
+    "react-day-picker",
+    "react-resizable-panels",
+    "recharts",
+    "zod"
+  ]
+}

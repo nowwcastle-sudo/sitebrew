@@ -1,0 +1,39 @@
+{
+  "id": "r6-civic",
+  "name": "공공 신뢰",
+  "mood": [
+    "공식",
+    "명료",
+    "신뢰"
+  ],
+  "axes": {
+    "button": "B2",
+    "input": "I1",
+    "surface": "C1",
+    "table": "T2",
+    "header": "H1",
+    "radius": "R2",
+    "shadow": "S0"
+  },
+  "archetypes": [
+    "public"
+  ],
+  "hero": "identity-strip-banner",
+  "alternateHero": "crosshair-quadrants",
+  "motion": "M1",
+  "colorLogic": "K6",
+  "dynamics": [
+    "view-transition",
+    "svg-draw"
+  ],
+  "signature": [
+    "hero",
+    "notice-list"
+  ],
+  "fontItems": [
+    "font-fragment-mono",
+    "font-pretendard-gov",
+    "font-unbounded"
+  ],
+  "designPath": "recipes/r6-civic/DESIGN.md"
+}

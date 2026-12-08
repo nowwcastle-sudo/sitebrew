@@ -1,0 +1,43 @@
+{
+  "id": "r7-docs",
+  "name": "문서 작업대",
+  "mood": [
+    "문서",
+    "조용",
+    "정돈"
+  ],
+  "axes": {
+    "button": "B2",
+    "input": "I2",
+    "surface": "C1",
+    "table": "T3",
+    "header": "H1",
+    "radius": "R2",
+    "shadow": "S0"
+  },
+  "archetypes": [
+    "saas",
+    "pwa"
+  ],
+  "hero": "leaking-app-panel",
+  "alternateHero": "narrow-title-wide-window",
+  "motion": "M2",
+  "colorLogic": "K6",
+  "dynamics": [
+    "view-transition",
+    "sticky-stack"
+  ],
+  "signature": [
+    "hero",
+    "doc-page"
+  ],
+  "fontItems": [
+    "font-besley",
+    "font-ibm-plex-mono",
+    "font-libre-caslon-display",
+    "font-nanum-square-round",
+    "font-natural-sans",
+    "font-pretendard"
+  ],
+  "designPath": "recipes/r7-docs/DESIGN.md"
+}

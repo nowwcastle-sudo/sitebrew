@@ -1,0 +1,42 @@
+{
+  "id": "r10-console",
+  "name": "자홍 콘솔",
+  "mood": [
+    "조밀",
+    "즉답",
+    "절제"
+  ],
+  "axes": {
+    "button": "B3",
+    "input": "I1",
+    "surface": "C1",
+    "table": "T1",
+    "header": "H4",
+    "radius": "R2",
+    "shadow": "S0"
+  },
+  "archetypes": [
+    "dashboard"
+  ],
+  "hero": "crop-marks-typed-title",
+  "alternateHero": "baseline-news-app-window",
+  "motion": "M1",
+  "colorLogic": "K6",
+  "dynamics": [
+    "view-transition",
+    "svg-draw"
+  ],
+  "signature": [
+    "hero",
+    "data-strip"
+  ],
+  "fontItems": [
+    "font-antonio",
+    "font-azeret-mono",
+    "font-galmuri11",
+    "font-ibm-plex-mono",
+    "font-orbit",
+    "font-pretendard"
+  ],
+  "designPath": "recipes/r10-console/DESIGN.md"
+}

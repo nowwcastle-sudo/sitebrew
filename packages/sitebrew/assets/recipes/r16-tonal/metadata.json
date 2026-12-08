@@ -1,0 +1,40 @@
+{
+  "id": "r16-tonal",
+  "name": "단색 음영",
+  "mood": [
+    "단색",
+    "음영",
+    "정제"
+  ],
+  "axes": {
+    "radius": "R2",
+    "button": "B4",
+    "input": "I1",
+    "surface": "C3",
+    "table": "T2",
+    "header": "H2",
+    "shadow": "S1"
+  },
+  "archetypes": [
+    "landing",
+    "brand"
+  ],
+  "hero": "video-montage",
+  "motion": "M2",
+  "colorLogic": "K9",
+  "dynamics": [
+    "mesh-gradient",
+    "split-text"
+  ],
+  "signature": [
+    "hero",
+    "bento"
+  ],
+  "fontItems": [
+    "font-ibm-plex-mono",
+    "font-jost",
+    "font-noto-serif-kr",
+    "font-pretendard"
+  ],
+  "designPath": "recipes/r16-tonal/DESIGN.md"
+}

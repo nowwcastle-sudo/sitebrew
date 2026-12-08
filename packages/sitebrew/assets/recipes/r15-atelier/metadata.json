@@ -1,0 +1,40 @@
+{
+  "id": "r15-atelier",
+  "name": "아틀리에 지면",
+  "mood": [
+    "절제된 고급",
+    "지면",
+    "여백"
+  ],
+  "axes": {
+    "radius": "R1",
+    "button": "B2",
+    "input": "I4",
+    "surface": "C4",
+    "table": "T3",
+    "header": "H1",
+    "shadow": "S1",
+    "texture": "X1"
+  },
+  "archetypes": [
+    "brand",
+    "commerce"
+  ],
+  "hero": "ken-burns-stills",
+  "motion": "M3",
+  "colorLogic": "K5",
+  "dynamics": [
+    "clip-reveal",
+    "magnetic-cta"
+  ],
+  "signature": [
+    "hero",
+    "product-hero"
+  ],
+  "fontItems": [
+    "font-hahmlet",
+    "font-libre-caslon-text",
+    "font-noto-sans-kr"
+  ],
+  "designPath": "recipes/r15-atelier/DESIGN.md"
+}

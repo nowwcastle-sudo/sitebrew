@@ -1,0 +1,46 @@
+{
+  "id": "r2-signal",
+  "name": "흑백 신호",
+  "mood": [
+    "단정",
+    "대담",
+    "신호"
+  ],
+  "axes": {
+    "button": "B1",
+    "input": "I3",
+    "surface": "C2",
+    "table": "T3",
+    "header": "H3",
+    "radius": "R0",
+    "shadow": "S1"
+  },
+  "archetypes": [
+    "brand",
+    "portfolio",
+    "public",
+    "landing"
+  ],
+  "hero": "cropped-title-list",
+  "alternateHero": "inline-chip-title",
+  "motion": "M1",
+  "colorLogic": "K7",
+  "dynamics": [
+    "split-text",
+    "oversize-crop"
+  ],
+  "signature": [
+    "hero",
+    "hero-display",
+    "bento"
+  ],
+  "fontItems": [
+    "font-bricolage-grotesque",
+    "font-dela-gothic-one",
+    "font-do-hyeon",
+    "font-gothic-a1",
+    "font-ibm-plex-mono",
+    "font-moirai-one"
+  ],
+  "designPath": "recipes/r2-signal/DESIGN.md"
+}

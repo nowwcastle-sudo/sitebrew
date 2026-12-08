@@ -1,0 +1,40 @@
+{
+  "id": "r13-folio",
+  "name": "무채 문서첩",
+  "mood": [
+    "문서",
+    "절제",
+    "정돈"
+  ],
+  "axes": {
+    "radius": "R1",
+    "button": "B3",
+    "input": "I2",
+    "surface": "C1",
+    "table": "T3",
+    "header": "H5",
+    "shadow": "S0"
+  },
+  "archetypes": [
+    "portfolio",
+    "public"
+  ],
+  "hero": "illustration-scene",
+  "motion": "M0",
+  "colorLogic": "K3",
+  "dynamics": [
+    "oversize-crop",
+    "grain"
+  ],
+  "signature": [
+    "hero",
+    "doc-page"
+  ],
+  "fontItems": [
+    "font-ibm-plex-mono",
+    "font-ibm-plex-sans",
+    "font-ibm-plex-sans-kr",
+    "font-nanum-myeongjo"
+  ],
+  "designPath": "recipes/r13-folio/DESIGN.md"
+}

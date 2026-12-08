@@ -1,0 +1,40 @@
+{
+  "id": "r12-spectrum",
+  "name": "다차원 지표판",
+  "mood": [
+    "분석",
+    "명료",
+    "다색"
+  ],
+  "axes": {
+    "radius": "R3",
+    "button": "B2",
+    "input": "I1",
+    "surface": "C1",
+    "table": "T1",
+    "header": "H1",
+    "shadow": "S1"
+  },
+  "archetypes": [
+    "dashboard",
+    "public"
+  ],
+  "hero": "map-first",
+  "motion": "M1",
+  "colorLogic": "K2",
+  "dynamics": [
+    "svg-draw",
+    "clip-reveal"
+  ],
+  "signature": [
+    "hero",
+    "data-strip",
+    "ledger"
+  ],
+  "fontItems": [
+    "font-ibm-plex-mono",
+    "font-pretendard",
+    "font-sora"
+  ],
+  "designPath": "recipes/r12-spectrum/DESIGN.md"
+}

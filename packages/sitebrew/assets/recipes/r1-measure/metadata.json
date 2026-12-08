@@ -1,0 +1,43 @@
+{
+  "id": "r1-measure",
+  "name": "도면 계측",
+  "mood": [
+    "계측",
+    "차분",
+    "정확"
+  ],
+  "axes": {
+    "button": "B1",
+    "input": "I3",
+    "surface": "C2",
+    "table": "T4",
+    "header": "H3",
+    "radius": "R0",
+    "shadow": "S0"
+  },
+  "archetypes": [
+    "dashboard",
+    "saas"
+  ],
+  "hero": "step-band-orbit",
+  "alternateHero": "baseline-split",
+  "motion": "M1",
+  "colorLogic": "K1",
+  "dynamics": [
+    "svg-draw"
+  ],
+  "signature": [
+    "hero",
+    "data-strip",
+    "ledger"
+  ],
+  "fontItems": [
+    "font-ibm-plex-mono",
+    "font-ibm-plex-sans-kr",
+    "font-martian-mono",
+    "font-nanum-gothic-coding",
+    "font-pyeojin-gothic",
+    "font-tektur"
+  ],
+  "designPath": "recipes/r1-measure/DESIGN.md"
+}
