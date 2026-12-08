@@ -1,0 +1,69 @@
+
+name: sitebrew-v1-ci
+
+on:
+  pull_request:
+    paths:
+      - 'packages/sitebrew/**'
+      - 'registry/factory/ui-src/**'
+      - 'registry/factory/recipes/**'
+      - 'registry/factory/styles/base.css'
+      - 'registry/factory/styles/axes/**'
+      - 'registry/factory/styles/compat.json'
+      - 'registry/factory/lib/**'
+      - 'registry/factory/hooks/**'
+      - 'registry/factory/components/theme-provider.tsx'
+      - 'registry/factory/icons/**'
+      - 'registry/factory/content/**'
+      - 'factory/scripts/recipe.mjs'
+      - '.github/workflows/sitebrew-v1-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/sitebrew/**'
+      - 'registry/factory/ui-src/**'
+      - 'registry/factory/recipes/**'
+      - 'registry/factory/styles/base.css'
+      - 'registry/factory/styles/axes/**'
+      - 'registry/factory/styles/compat.json'
+      - 'registry/factory/lib/**'
+      - 'registry/factory/hooks/**'
+      - 'registry/factory/components/theme-provider.tsx'
+      - 'registry/factory/icons/**'
+      - 'registry/factory/content/**'
+      - 'factory/scripts/recipe.mjs'
+      - '.github/workflows/sitebrew-v1-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sitebrew-v1-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+        node-version: ['22.12.0']
+        include:
+          - os: ubuntu-24.04
+            node-version: '24'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Check bundled assets
+        run: node packages/sitebrew/scripts/sync-assets.mjs --check
+      - name: Test the package
+        run: node --test --test-force-exit --test-timeout=180000 "packages/sitebrew/test/*.test.mjs"

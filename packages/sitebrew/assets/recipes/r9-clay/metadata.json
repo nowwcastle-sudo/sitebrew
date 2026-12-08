@@ -1,0 +1,45 @@
+{
+  "id": "r9-clay",
+  "name": "말랑 점토",
+  "mood": [
+    "말랑",
+    "친근",
+    "손끝"
+  ],
+  "axes": {
+    "button": "B3",
+    "input": "I1",
+    "surface": "C3",
+    "table": "T3",
+    "header": "H1",
+    "radius": "R1",
+    "shadow": "S3"
+  },
+  "archetypes": [
+    "pwa",
+    "detail",
+    "commerce"
+  ],
+  "hero": "framed-card-outline-title",
+  "alternateHero": "layered-landscape-logotype",
+  "motion": "M2",
+  "colorLogic": "K8",
+  "dynamics": [
+    "split-text",
+    "tilt-3d",
+    "clip-reveal"
+  ],
+  "signature": [
+    "hero",
+    "bento",
+    "app-shell"
+  ],
+  "fontItems": [
+    "font-bagel-fat-one",
+    "font-dongle",
+    "font-gothic-a1",
+    "font-grandstander",
+    "font-titan-one"
+  ],
+  "designPath": "recipes/r9-clay/DESIGN.md"
+}

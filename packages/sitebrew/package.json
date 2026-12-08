@@ -1,0 +1,33 @@
+{
+  "name": "sitebrew",
+  "version": "1.0.0-alpha.1",
+  "description": "Zero-clone runtime, canonical Site IR engine, and MCP server for Sitebrew.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "bin": {
+    "sitebrew": "bin/sitebrew.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "assets/",
+    "README.md"
+  ],
+  "dependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nowwcastle-sudo/sitebrew.git",
+    "directory": "packages/sitebrew"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test --test-force-exit test/*.test.mjs",
+    "sync:assets": "node scripts/sync-assets.mjs",
+    "check:assets": "node scripts/sync-assets.mjs --check"
+  }
+}

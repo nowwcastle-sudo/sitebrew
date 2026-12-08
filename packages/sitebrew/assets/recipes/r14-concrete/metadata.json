@@ -1,0 +1,44 @@
+{
+  "id": "r14-concrete",
+  "name": "콘크리트 두 모드",
+  "mood": [
+    "거침",
+    "직설",
+    "대비"
+  ],
+  "axes": {
+    "radius": "R0",
+    "button": "B1",
+    "input": "I3",
+    "surface": "C2",
+    "table": "T3",
+    "header": "H3",
+    "shadow": "S2",
+    "display": "D2",
+    "texture": "X2"
+  },
+  "archetypes": [
+    "landing",
+    "saas"
+  ],
+  "hero": "punch-in-statement",
+  "motion": "M2",
+  "colorLogic": "K4",
+  "dynamics": [
+    "split-text",
+    "blend"
+  ],
+  "signature": [
+    "hero",
+    "bento"
+  ],
+  "fontItems": [
+    "font-archivo",
+    "font-black-han-sans",
+    "font-gasoek-one",
+    "font-gothic-a1",
+    "font-ibm-plex-mono",
+    "font-sirin-stencil"
+  ],
+  "designPath": "recipes/r14-concrete/DESIGN.md"
+}

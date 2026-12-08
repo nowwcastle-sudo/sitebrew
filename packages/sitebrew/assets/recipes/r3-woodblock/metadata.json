@@ -1,0 +1,44 @@
+{
+  "id": "r3-woodblock",
+  "name": "네도수 목판",
+  "mood": [
+    "손맛",
+    "인쇄",
+    "장터"
+  ],
+  "axes": {
+    "button": "B1",
+    "input": "I3",
+    "surface": "C2",
+    "table": "T1",
+    "header": "H3",
+    "radius": "R0",
+    "shadow": "S2"
+  },
+  "archetypes": [
+    "local",
+    "commerce"
+  ],
+  "hero": "staggered-oval-frame",
+  "alternateHero": "twin-panels",
+  "motion": "M2",
+  "colorLogic": "K8",
+  "dynamics": [
+    "grain",
+    "clip-reveal"
+  ],
+  "signature": [
+    "hero",
+    "menu-board",
+    "hero-display"
+  ],
+  "fontItems": [
+    "font-bm-euljiro",
+    "font-ibm-plex-mono",
+    "font-noto-sans-kr",
+    "font-shrikhand",
+    "font-song-myung",
+    "font-young-serif"
+  ],
+  "designPath": "recipes/r3-woodblock/DESIGN.md"
+}

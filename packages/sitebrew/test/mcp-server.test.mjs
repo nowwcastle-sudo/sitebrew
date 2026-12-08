@@ -1,0 +1,93 @@
+
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import test from 'node:test'
+import { ProjectRegistry } from '../src/core/project.mjs'
+import { cli, composeArgs, withMcp, withTemp } from './helpers.mjs'
+
+const names = ['preflight', 'extract_reference', 'compose_candidates', 'studio_open', 'pins_list',
+  'pins_ack', 'revise', 'compile', 'deploy_prepare', 'deploy_execute']
+
+for (const framing of ['ndjson', 'framed']) {
+  test('MCP ' + framing + ' lists all tools and applies L1, pin and undo contracts', async () => withTemp((projectDir) =>
+    withMcp({ framing }, async ({ request, call }) => {
+      const protocolVersion = framing === 'framed' ? '2025-03-26' : '2024-11-05'
+      const init = await request('initialize', { protocolVersion }, { split: true })
+      assert.equal(init.result.protocolVersion, protocolVersion)
+      assert.deepEqual(init.result.capabilities, { tools: {} })
+      await request('notifications/initialized', {}, { notify: true })
+      const listed = await request('tools/list', {}, { format: framing === 'framed' ? 'ndjson' : 'framed' })
+      assert.deepEqual(listed.result.tools.map(({ name }) => name), names.map((name) => 'sitebrew_' + name))
+      for (const { inputSchema } of listed.result.tools) {
+        assert.equal(inputSchema.type, 'object')
+        assert.ok(inputSchema.required.every((key) => Object.hasOwn(inputSchema.properties, key)))
+      }
+      const preflight = await call('preflight', { projectDir, checkBrowser: false })
+      assert.equal(preflight.ok, true)
+      const { projectId, projectRoot } = preflight.data
+      assert.equal((await call('extract_reference', { projectId: 'unknown' })).blockers[0].code, 'UNKNOWN_PROJECT_ID')
+      assert.deepEqual((await call('extract_reference', { projectId })).data,
+        { plannedPR: 3, tool: 'sitebrew_extract_reference' })
+      const composed = await call('compose_candidates', composeArgs(projectId), { split: true })
+      assert.equal(composed.ok, true)
+      assert.equal(composed.data.revision, 1)
+      assert.deepEqual(Object.keys(composed.data.candidates), ['a', 'b', 'c'])
+      assert.equal(composed.data.candidates.b.sections.hero.props.headline, '손으로 만드는 하루')
+
+      const studio = await call('studio_open', { projectId, mode: 'compare' })
+      assert.equal(studio.blockers[0].code, 'NOT_IMPLEMENTED_YET')
+      assert.equal(studio.data.plannedPR, 2)
+      const registry = new ProjectRegistry()
+      registry.projectByDirectory(projectRoot)
+      const pins = { candidateId: 'a', pageId: 'home', sectionId: 'hero', elementId: 'headline', note: 'Review headline', baseRevision: 1 }
+      registry.addPin(projectRoot, { ...pins, pinId: 'first' })
+      registry.addPin(projectRoot, { ...pins, pinId: 'second' })
+      assert.equal((await call('pins_list', { projectId, status: 'open' })).data.pins.length, 2)
+
+      const revised = await call('revise', { projectId, expectedRevision: 1, mode: 'L1', payload: {
+        brand: { colors: { primary: '#21645a' } }, sections: { hero: { props: { headline: 'New wording' } } },
+      } })
+      assert.equal(revised.ok, true)
+      assert.equal(revised.data.ir.revision, 2)
+      assert.equal(revised.data.ir.sections.hero.props.headline, 'New wording')
+      assert.equal((await call('revise', { projectId, expectedRevision: 1, mode: 'L2_prepare' })).blockers[0].code, 'REVISION_CONFLICT')
+      assert.equal((await call('revise', { projectId, expectedRevision: 2, mode: 'L2_verify' })).data.plannedPR, 3)
+      const acked = await call('pins_ack', { projectId, pinIds: ['first'], appliedRevision: 2 })
+      assert.deepEqual(acked.data.pins.map(({ status }) => status), ['acked', 'stale'])
+      const undone = await call('revise', { projectId, expectedRevision: 2, mode: 'undo' })
+      assert.equal(undone.ok, true)
+      assert.deepEqual(undone.data.ir, { ...composed.data.ir, revision: 3, restoredFromRevision: 1 })
+      assert.equal((await call('compile', { projectId, outputMode: 'static', expectedRevision: 3 })).data.plannedPR, 2)
+      assert.equal((await call('deploy_prepare', { projectId, target: 'vercel', expectedRevision: 3 })).data.plannedPR, 4)
+      assert.equal((await call('deploy_execute', { projectId, approvalId: 'pending-approval' })).data.plannedPR, 4)
+      assert.equal((await request('unknownMethod', {})).error.code, -32601)
+    })))
+}
+
+test('CLI shares the structured registration, composition and revision behavior', async () => withTemp((dir) => {
+  const project = join(dir, 'project')
+  const file = join(dir, 'input.json')
+  const invoke = (args, expectedExit = 0) => {
+    const result = spawnSync(process.execPath, [cli, ...args, '--json', '--project', project], {
+      encoding: 'utf8', timeout: 30000, windowsHide: true,
+      env: { ...process.env, CUSTOM_MEDIA_DIR: '', HIGGSFIELD_DIR: '' },
+    })
+    assert.equal(result.error, undefined)
+    assert.equal(result.status, expectedExit, result.stdout + result.stderr)
+    assert.equal(result.stderr, '')
+    return JSON.parse(result.stdout)
+  }
+  writeFileSync(file, '{ malformed')
+  assert.equal(invoke(['new', '--input', file], 1).blockers[0].code, 'INVALID_INPUT')
+  assert.equal(invoke(['preflight', '--node', 'unknown'], 1).blockers[0].code, 'INVALID_INPUT')
+  writeFileSync(file, JSON.stringify({ brief: { name: 'Solbit Studio' }, contentCore: { headline: 'Kiln work' } }))
+  assert.equal(invoke(['new', '--browser', 'false', '--node', 'false', '--input', file]).data.revision, 1)
+  writeFileSync(file, JSON.stringify({ expectedRevision: 1, payload: { brand: { radius: 'lg' } } }))
+  assert.equal(invoke(['revise', '--input', file]).data.ir.brand.radius, 'lg')
+  assert.equal(invoke(['revise', '--mode', 'undo', '--expected-revision', '2']).data.restoredFromRevision, 1)
+  assert.equal(invoke(['studio'], 1).blockers[0].code, 'NOT_IMPLEMENTED_YET')
+  assert.equal(invoke(['deliver'], 1).data.plannedPR, 2)
+  assert.equal(invoke(['deploy', '--target', 'vercel'], 1).data.plannedPR, 4)
+}))

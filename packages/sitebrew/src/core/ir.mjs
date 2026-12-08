@@ -1,0 +1,285 @@
+
+import { isSafeRelativePath } from './safe-path.mjs'
+
+export const SCHEMA_VERSION = '1.0.0'
+export const CANDIDATE_IDS = ['a', 'b', 'c']
+export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+export const nonempty = (value) => typeof value === 'string' && value.trim() !== ''
+export const isRevision = (value) => Number.isSafeInteger(value) && value > 0
+
+const strings = (value) => Array.isArray(value) && value.every(nonempty)
+const oneOf = (...values) => (value) => values.includes(value)
+const string = (value) => typeof value === 'string'
+const boolean = (value) => typeof value === 'boolean'
+const fact = (value) => value === null || string(value) || boolean(value) || Number.isFinite(value)
+const route = (value) => string(value) && /^\/(?!\/)[^\s\\?#]*$/.test(value)
+
+function validateBrand(brand, at, field, partial = false) {
+  field(brand, 'name', nonempty, at, partial)
+  field(brand, 'logo', (value) => isRecord(value) && ['svg', 'file'].includes(value.type) &&
+    (value.type === 'file' ? isSafeRelativePath(value.value) : nonempty(value.value)) && string(value.alt), at, true)
+  field(brand, 'colors', isRecord, at, partial)
+  if (isRecord(brand.colors)) {
+    field(brand.colors, 'primary', nonempty, at + '.colors', partial)
+    for (const key of ['secondary', 'ink', 'surface']) field(brand.colors, key, nonempty, at + '.colors', true)
+  }
+  field(brand, 'fonts', isRecord, at, partial)
+  if (isRecord(brand.fonts)) {
+    for (const key of ['display', 'body']) field(brand.fonts, key, nonempty, at + '.fonts', partial)
+  }
+  field(brand, 'radius', oneOf('none', 'sm', 'md', 'lg', 'full'), at, partial)
+  field(brand, 'density', oneOf('compact', 'balanced', 'airy'), at, partial)
+  field(brand, 'mode', oneOf('light', 'dark', 'system'), at, partial)
+}
+
+function validForm(value) {
+  if (!isRecord(value) || !['cf-worker', 'formspree', 'web3forms', 'launch-addon'].includes(value.provider) ||
+      !boolean(value.enabled)) return false
+  if (value.endpoint === undefined) return !value.enabled || value.provider === 'launch-addon'
+  if (!nonempty(value.endpoint) || /[\s\\]/.test(value.endpoint)) return false
+  if (value.provider === 'launch-addon' && route(value.endpoint)) return true
+  if (!/^https:\/\//i.test(value.endpoint)) return false
+  try {
+    const url = new URL(value.endpoint)
+    return url.protocol === 'https:' && !url.username && !url.password
+  } catch {
+    return false
+  }
+}
+
+function validContact(value) {
+  if (!isRecord(value) || !nonempty(value.value) || /[\r\n]/.test(value.value)) return false
+  if (value.type === 'mailto') return /^[^@\s:/?#%&]+@[^@\s:/?#%&]+\.[^@\s:/?#%&]+$/.test(value.value.replace(/^mailto:/i, ''))
+  return value.type === 'tel' && /^\+?[\d(). -]*\d[\d(). -]*$/.test(value.value.replace(/^tel:/i, ''))
+}
+
+function validateSections(sections, assets, at, field, errors) {
+  for (const [id, section] of Object.entries(sections)) {
+    const location = at + '.' + id
+    if (!isRecord(section)) {
+      errors.push(location)
+      continue
+    }
+    field(section, 'id', (value) => nonempty(value) && value === id, location)
+    field(section, 'kind', oneOf('block', 'widget', 'l2-custom'), location)
+    field(section, 'componentId', nonempty, location)
+    field(section, 'props', isRecord, location)
+    field(section, 'assetIds', (ids) => strings(ids) && ids.every((assetId) => Object.hasOwn(assets, assetId)), location)
+    field(section, 'factRefs', strings, location)
+  }
+}
+
+export function validateSiteIR(ir) {
+  const errors = []
+  if (!isRecord(ir)) return { valid: false, errors: ['Site IR must be an object.'] }
+  const field = (object, key, accepts, at = 'ir', optional = false) => {
+    if (!(optional && object[key] === undefined) && !accepts(object[key])) errors.push(at + '.' + key)
+  }
+  field(ir, 'schemaVersion', oneOf(SCHEMA_VERSION))
+  field(ir, 'projectId', nonempty)
+  field(ir, 'revision', isRevision)
+  field(ir, 'restoredFromRevision', (value) => isRevision(value) && value < ir.revision, 'ir', true)
+  field(ir, 'locale', nonempty)
+  field(ir, 'locales', (value) => strings(value) && value.includes(ir.locale) && new Set(value).size === value.length, 'ir', true)
+  field(ir, 'archetypePreset', nonempty)
+  field(ir, 'brand', isRecord)
+  if (isRecord(ir.brand)) validateBrand(ir.brand, 'ir.brand', field)
+  field(ir, 'verifiedFacts', (value) => isRecord(value) && Object.values(value).every(fact))
+  field(ir, 'sampleFactPaths', strings)
+
+  const sections = isRecord(ir.sections) ? ir.sections : {}
+  const assets = isRecord(ir.assets) ? ir.assets : {}
+  field(ir, 'sections', isRecord)
+  field(ir, 'assets', isRecord)
+  validateSections(sections, assets, 'ir.sections', field, errors)
+  for (const [id, asset] of Object.entries(assets)) {
+    const at = 'ir.assets.' + id
+    if (!isRecord(asset)) {
+      errors.push(at)
+      continue
+    }
+    field(asset, 'id', (value) => nonempty(value) && value === id, at)
+    field(asset, 'slotType', oneOf('decorative', 'real-required'), at)
+    field(asset, 'source', oneOf('user-file', 'custom-media', 'ai-gen', 'pexels', 'brand-svg', 'cc0'), at)
+    field(asset, 'path', isSafeRelativePath, at)
+    field(asset, 'alt', string, at)
+    field(asset, 'previewOnly', (value) => boolean(value) && (
+      value || asset.slotType !== 'real-required' || !['brand-svg', 'cc0'].includes(asset.source)
+    ), at)
+  }
+
+  const pageRoutes = new Set()
+  const pageIds = new Set()
+  field(ir, 'pages', (value) => Array.isArray(value) && value.length > 0)
+  for (const [index, page] of (Array.isArray(ir.pages) ? ir.pages : []).entries()) {
+    const at = 'ir.pages.' + index
+    if (!isRecord(page)) {
+      errors.push(at)
+      continue
+    }
+    field(page, 'id', (value) => nonempty(value) && !pageIds.has(value), at)
+    field(page, 'route', (value) => route(value) && !pageRoutes.has(value), at)
+    field(page, 'title', nonempty, at)
+    field(page, 'description', string, at, true)
+    field(page, 'sectionIds', (ids) => strings(ids) && ids.every((id) => Object.hasOwn(sections, id)), at)
+    field(page, 'legal', boolean, at, true)
+    pageRoutes.add(page.route)
+    pageIds.add(page.id)
+  }
+
+  field(ir, 'globals', isRecord)
+  if (isRecord(ir.globals)) {
+    for (const key of ['headerSectionId', 'footerSectionId']) {
+      field(ir.globals, key, (id) => nonempty(id) && Object.hasOwn(sections, id), 'ir.globals')
+    }
+    field(ir.globals, 'navRoutes', (routes) => strings(routes) && routes.every((item) => pageRoutes.has(item)), 'ir.globals')
+  }
+
+  field(ir, 'forms', isRecord)
+  if (isRecord(ir.forms)) {
+    field(ir.forms, 'contactLink', validContact, 'ir.forms', true)
+    field(ir.forms, 'submitForm', validForm, 'ir.forms', true)
+  }
+  field(ir, 'customModules', (modules) => Array.isArray(modules) && modules.every((module) =>
+    isRecord(module) && nonempty(module.id) && pageIds.has(module.pageId) && Object.hasOwn(sections, module.sectionId) &&
+    isSafeRelativePath(module.path)) && new Set(modules.map((module) => module.id)).size === modules.length)
+
+  field(ir, 'candidates', isRecord, 'ir', true)
+  field(ir, 'selectedCandidate', (id) => CANDIDATE_IDS.includes(id) &&
+    isRecord(ir.candidates) && Object.hasOwn(ir.candidates, id), 'ir', true)
+  if (isRecord(ir.candidates)) {
+    if (Object.keys(ir.candidates).length !== CANDIDATE_IDS.length) errors.push('ir.candidates')
+    for (const id of CANDIDATE_IDS) {
+      const delta = ir.candidates[id]
+      const at = 'ir.candidates.' + id
+      if (!isRecord(delta)) {
+        errors.push(at)
+        continue
+      }
+      field(delta, 'recipeId', nonempty, at)
+      field(delta, 'axes', (value) => isRecord(value) && Object.values(value).every(nonempty), at)
+      field(delta, 'copyDelta', (value) => isRecord(value) && Object.values(value).every(string), at)
+      field(delta, 'brandOverrides', isRecord, at, true)
+      if (isRecord(delta.brandOverrides)) validateBrand(delta.brandOverrides, at + '.brandOverrides', field, true)
+      field(delta, 'sectionOverrides', isRecord, at, true)
+      if (!isRecord(delta.sectionOverrides)) continue
+      for (const [key, override] of Object.entries(delta.sectionOverrides)) {
+        if (!Object.hasOwn(sections, key) || !isRecord(override)) {
+          errors.push(at + '.sectionOverrides.' + key)
+          continue
+        }
+        validateSections({ [key]: { ...sections[key], ...override } }, assets, at + '.sectionOverrides', field, errors)
+      }
+    }
+  }
+  return { valid: errors.length === 0, errors }
+}
+
+export function mergeBrand(base, patch) {
+  if (patch !== undefined && (!isRecord(patch) ||
+      ['colors', 'fonts'].some((key) => Object.hasOwn(patch, key) && !isRecord(patch[key])))) {
+    throw Object.assign(new Error('Use objects for brand, brand colors and brand fonts.'), { code: 'INVALID_INPUT' })
+  }
+  return {
+    ...base, ...patch,
+    colors: { ...base.colors, ...patch?.colors },
+    fonts: { ...base.fonts, ...patch?.fonts },
+  }
+}
+
+export function mergeSections(sections, overrides = {}) {
+  const result = { ...sections }
+  for (const [id, override] of Object.entries(overrides)) {
+    if (!Object.hasOwn(result, id) || !isRecord(override) ||
+        (Object.hasOwn(override, 'props') && !isRecord(override.props))) {
+      throw Object.assign(new Error('Section override must address an existing section and use object props.'), { code: 'INVALID_INPUT' })
+    }
+    result[id] = { ...result[id], ...override, props: { ...result[id].props, ...override.props } }
+  }
+  return result
+}
+
+function applyCopy(section, copy) {
+  const hero = /(?:^|[/:_-])hero(?:$|[/:_-])/i.test(section.componentId)
+  const cta = /(?:^|[/:_-])cta(?:$|[/:_-])/i.test(section.componentId)
+  if (!hero && !cta) return section
+  const props = { ...section.props }
+  for (const key of hero ? ['headline', 'subheadline', 'ctaLabel'] : ['ctaLabel']) {
+    if (typeof copy[key] === 'string') props[key] = copy[key]
+  }
+  return { ...section, props }
+}
+
+export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') {
+  const id = candidateId ?? ir.selectedCandidate ?? 'a'
+  if (!CANDIDATE_IDS.includes(id)) throw new RangeError('Unknown candidate: ' + id)
+  const delta = ir.candidates?.[id]
+  const sections = mergeSections(ir.sections, delta?.sectionOverrides)
+  return structuredClone({
+    candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
+    brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages: ir.pages,
+    sections: Object.fromEntries(Object.entries(sections).map(([key, section]) => [key, applyCopy(section, delta?.copyDelta ?? {})])),
+    assets: ir.assets, forms: ir.forms,
+  })
+}
+
+const recipes = { a: 'r1-measure', b: 'r5-celadon', c: 'r12-spectrum' }
+const textProps = (core) => Object.fromEntries(['headline', 'subheadline', 'ctaLabel']
+  .filter((key) => Object.hasOwn(core, key)).map((key) => [key, core[key]]))
+const defaultSection = (id, props = {}) => ({ id, kind: 'block', componentId: id, props, assetIds: [], factRefs: [] })
+
+export function composeSiteIRFromBrief({ projectId, brief = {}, contentCore = {}, deltas }) {
+  const input = { ...brief, ...contentCore }
+  for (const source of [brief, contentCore]) {
+    for (const field of ['verifiedFacts', 'globals', 'sections', 'assets', 'candidates', 'forms']) {
+      if (source[field] !== undefined && !isRecord(source[field])) {
+        throw Object.assign(new Error(field + ' must be an object.'), { code: 'INVALID_INPUT' })
+      }
+    }
+  }
+  if (input.pages !== undefined && (!Array.isArray(input.pages) || !input.pages.every(isRecord))) {
+    throw Object.assign(new Error('pages must be an array of objects.'), { code: 'INVALID_INPUT' })
+  }
+  const defaults = {
+    name: input.name ?? input.brandName ?? 'Sitebrew',
+    colors: { primary: '#2563eb' }, fonts: { display: 'system-ui', body: 'system-ui' },
+    radius: 'md', density: 'balanced', mode: 'light',
+  }
+  const brand = mergeBrand(mergeBrand(defaults, brief.brand), contentCore.brand)
+  const globals = {
+    headerSectionId: 'header', footerSectionId: 'footer',
+    navRoutes: input.pages?.map((page) => page.route) ?? ['/'], ...brief.globals, ...contentCore.globals,
+  }
+  if (!nonempty(globals.headerSectionId) || !nonempty(globals.footerSectionId)) {
+    throw Object.assign(new Error('Global section IDs must be nonempty strings.'), { code: 'INVALID_INPUT' })
+  }
+  const sections = { ...brief.sections, ...contentCore.sections }
+  for (const id of [globals.headerSectionId, globals.footerSectionId]) {
+    if (!Object.hasOwn(sections, id)) Object.defineProperty(sections, id, {
+      value: defaultSection(id), enumerable: true, writable: true, configurable: true,
+    })
+  }
+  if (input.pages === undefined && !Object.hasOwn(sections, 'hero')) sections.hero = defaultSection('hero', textProps(input))
+  if (deltas !== undefined && !isRecord(deltas)) {
+    throw Object.assign(new Error('Candidate deltas must be an object.'), { code: 'INVALID_INPUT' })
+  }
+  const suppliedDeltas = { ...brief.candidates, ...contentCore.candidates, ...deltas }
+  const candidates = { ...suppliedDeltas }
+  for (const id of CANDIDATE_IDS) {
+    if (Object.hasOwn(suppliedDeltas, id) && !isRecord(suppliedDeltas[id])) {
+      throw Object.assign(new Error('Candidate delta must be an object: ' + id), { code: 'INVALID_INPUT' })
+    }
+    candidates[id] = { recipeId: recipes[id], axes: {}, copyDelta: {}, ...suppliedDeltas[id] }
+  }
+  return structuredClone({
+    schemaVersion: SCHEMA_VERSION, projectId, revision: 1,
+    locale: input.locale ?? 'ko', ...(input.locales === undefined ? {} : { locales: input.locales }),
+    archetypePreset: input.archetypePreset ?? 'general', brand,
+    verifiedFacts: { ...brief.verifiedFacts, ...contentCore.verifiedFacts },
+    sampleFactPaths: input.sampleFactPaths ?? [],
+    globals, pages: input.pages ?? [{ id: 'home', route: '/', title: brand.name, sectionIds: ['hero'] }],
+    sections, assets: { ...brief.assets, ...contentCore.assets }, candidates,
+    ...(input.selectedCandidate === undefined ? {} : { selectedCandidate: input.selectedCandidate }),
+    customModules: input.customModules ?? [], forms: { ...brief.forms, ...contentCore.forms },
+  })
+}

@@ -1,0 +1,46 @@
+{
+  "id": "r4-evidence",
+  "name": "근거 대화",
+  "mood": [
+    "근거",
+    "차분",
+    "대화"
+  ],
+  "axes": {
+    "button": "B3",
+    "input": "I1",
+    "surface": "C1",
+    "table": "T2",
+    "header": "H1",
+    "radius": "R2",
+    "shadow": "S1"
+  },
+  "archetypes": [
+    "saas",
+    "dashboard",
+    "landing"
+  ],
+  "hero": "stepped-crop-figure",
+  "alternateHero": "centered-proof-panel",
+  "motion": "M1",
+  "colorLogic": "K7",
+  "dynamics": [
+    "clip-reveal",
+    "svg-draw"
+  ],
+  "signature": [
+    "hero",
+    "ledger",
+    "doc-page"
+  ],
+  "fontItems": [
+    "font-ibm-plex-mono",
+    "font-maru-buri",
+    "font-newsreader",
+    "font-noto-sans-kr",
+    "font-noto-serif-kr",
+    "font-seocho-batang",
+    "font-spectral"
+  ],
+  "designPath": "recipes/r4-evidence/DESIGN.md"
+}

@@ -1,0 +1,41 @@
+{
+  "id": "r5-celadon",
+  "name": "청자 고요",
+  "mood": [
+    "고요",
+    "재질",
+    "여백"
+  ],
+  "axes": {
+    "button": "B2",
+    "input": "I2",
+    "surface": "C3",
+    "table": "T3",
+    "header": "H2",
+    "radius": "R1",
+    "shadow": "S1"
+  },
+  "archetypes": [
+    "detail",
+    "portfolio"
+  ],
+  "hero": "banded-full-bleed",
+  "motion": "M3",
+  "colorLogic": "K6",
+  "dynamics": [
+    "tilt-3d",
+    "clip-reveal",
+    "variable-axis"
+  ],
+  "signature": [
+    "hero",
+    "product-hero",
+    "hero-display"
+  ],
+  "fontItems": [
+    "font-bodoni-moda",
+    "font-diphylleia",
+    "font-pretendard"
+  ],
+  "designPath": "recipes/r5-celadon/DESIGN.md"
+}

@@ -1,0 +1,43 @@
+{
+  "id": "r8-dusk",
+  "name": "솔숲 저녁",
+  "mood": [
+    "저녁",
+    "숲",
+    "느림"
+  ],
+  "axes": {
+    "button": "B3",
+    "input": "I1",
+    "surface": "C3",
+    "table": "T2",
+    "header": "H1",
+    "radius": "R1",
+    "shadow": "S1"
+  },
+  "archetypes": [
+    "local",
+    "brand"
+  ],
+  "hero": "vertical-title-slides",
+  "alternateHero": "grid-lines-baseline-word",
+  "motion": "M3",
+  "colorLogic": "K6",
+  "dynamics": [
+    "split-text",
+    "clip-reveal",
+    "sticky-stack"
+  ],
+  "signature": [
+    "hero",
+    "menu-board"
+  ],
+  "fontItems": [
+    "font-alegreya",
+    "font-big-shoulders",
+    "font-gowun-batang",
+    "font-nanum-brush-script",
+    "font-nanum-gothic"
+  ],
+  "designPath": "recipes/r8-dusk/DESIGN.md"
+}
