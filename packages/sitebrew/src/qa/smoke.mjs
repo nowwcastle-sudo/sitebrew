@@ -65,7 +65,7 @@ function stopTree(child, exited) {
   if (!exited) child.kill('SIGKILL')
 }
 
-export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 15000 } = {}) {
+export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 25000 } = {}) {
   if (!chromePath) return unmeasured('NO_BROWSER')
   const temp = await mkdtemp(join(tmpdir(), 'sitebrew-chrome-'))
   let child, closed, timer, exited = false
@@ -75,24 +75,35 @@ export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 
     const env = Object.fromEntries(['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH']
       .filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
     child = spawn(chromePath, ['--headless=new', '--disable-gpu', '--disable-background-networking',
+      '--disable-dev-shm-usage', '--mute-audio',
       '--disable-extensions', '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-breakpad',
       '--disable-crash-reporter', '--window-size=1500,1000', '--user-data-dir=' + join(temp, 'profile'),
       '--dump-dom', pathToFileURL(file).href], {
       env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     })
-    let marker, tail = ''
-    child.stdout.setEncoding('utf8').on('data', (chunk) => {
-      tail += chunk
-      marker ??= /<pre id="sitebrew-smoke">(\{[^<]+\})<\/pre>/.exec(tail)?.[1]
-      tail = tail.slice(-8192)
-    })
     closed = new Promise((resolve) => {
       child.once('error', () => resolve(-1))
       child.once('close', (code) => { exited = true; resolve(code) })
     })
-    const code = await Promise.race([closed, new Promise((resolve) => { timer = setTimeout(() => resolve('timeout'), timeoutMs) })])
-    if (code !== 0 || !marker) return unmeasured(code === 'timeout' ? 'BROWSER_TIMEOUT' : 'BROWSER_MEASUREMENT_FAILED')
-    const measured = JSON.parse(marker)
+    let measured, tail = ''
+    const deadline = new Promise((resolve) => {
+      timer = setTimeout(() => resolve('timeout'), timeoutMs)
+      child.stdout.setEncoding('utf8').on('data', (chunk) => {
+        if (measured) return
+        tail += chunk
+        const marker = /<pre id="sitebrew-smoke">(\{[^<]+\})<\/pre>/.exec(tail)?.[1]
+        tail = tail.slice(-8192)
+        if (!marker) return
+        try { measured = JSON.parse(marker) } catch { return }
+        // Chrome can keep running after dumping the complete report.
+        clearTimeout(timer)
+        timer = setTimeout(() => resolve('measured'), 500)
+      })
+    })
+    const code = await Promise.race([closed, deadline])
+    if (!measured || (code !== 0 && code !== 'measured')) {
+      return unmeasured(code === 'timeout' ? 'BROWSER_TIMEOUT' : 'BROWSER_MEASUREMENT_FAILED')
+    }
     const viewports = Object.fromEntries(widths.map((width) => {
       const row = measured[width]
       if (!row || ![row.scrollWidth, row.clientWidth, row.minHitTarget].every(Number.isFinite) ||
