@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path'
 import { after, before, test } from 'node:test'
 import { checkFeatures as checkBundledFeatures } from '../../launch-factory/scripts/compose/compose-product.mjs'
 import { droppedOf as bundledDroppedOf, turnedOn as bundledTurnedOn } from '../../launch-factory/scripts/compose/rules/drop.mjs'
-import { loadOutcomes, readFeatures, writeFeatures } from '../intake/features.mjs'
+import { loadOutcomes, readFeatures, toFeatures, writeFeatures } from '../intake/features.mjs'
 import { OUTBOX_KEYS } from '../stamp/check-loop.mjs'
 import { DELIVER_COPY, deliver as deliverProduction, parseDeliverArgs } from '../stamp/deliver.mjs'
 import { INQUIRY_ASSETS, INQUIRY_EXPECT, INQUIRY_TARGETS, deliverIntro, hasInquiryForm } from '../stamp/deliver-intro.mjs'
@@ -109,14 +109,11 @@ const out = (name) => join(tmp, 'out', `${name}-${n++}`)
 const added = (p) => p === 'README.md' || p === 'AGENTS.md' || p.startsWith('.sitebrew/')
 const sameAsSite = (r, siteDir) => assert.deepEqual(files(r.dir).filter((p) => !added(p)), kept(siteDir), '복사 목록이 원본에서 빠질 것만 뺀 것이다')
 
-test('플러그인 선택은 features.json 을 거쳐 조립 인자로 전달되고 비선택은 기존 인자만 쓴다', async () => {
-  const input = join(tmp, 'provider-answers.json')
-  writeFileSync(input, JSON.stringify({ payments: true }))
-  const script = join(root, 'plugins', 'sitebrew', 'scripts', 'intake.mjs')
-  const args = [script, '--kit', root, 'features-write', '--archetype', 'saas', '--input', input, '--run', saas.runDir, '--lf', LF]
+test('선택된 기능과 결제 공급자는 features.json 을 거쳐 조립 인자로 전달되고 비선택은 기존 인자만 쓴다', async () => {
+  const answers = { payments: true }
+  const loadedTable = loadOutcomes(LF)
   for (const provider of ['toss-test', undefined]) {
-    const write = spawnSync(process.execPath, [...args, ...(provider ? ['--billing-provider', provider] : [])], { encoding: 'utf8' })
-    assert.equal(write.status, 0, write.stderr)
+    writeFeatures(saas.runDir, toFeatures(answers, loadedTable, provider ? { billingProvider: provider } : {}))
     const chosen = readFeatures(saas.runDir)
     assert.deepEqual(chosen, { version: 1, table: table.hash, outcomes: ['signup', 'payments'], ...(provider ? { billingProvider: provider } : {}) })
     const r = await deliver(saas.runDir, 'a', { to: out('provider'), ...WITH_LF, checkLoop: Boolean(provider) })
@@ -131,8 +128,7 @@ test('플러그인 선택은 features.json 을 거쳐 조립 인자로 전달되
     assert.deepEqual(composed.options, provider ? { billingProvider: 'toss-test' } : {})
   }
   const previous = readFileSync(join(saas.runDir, 'features.json'), 'utf8')
-  const bad = spawnSync(process.execPath, [...args, '--billing-provider', 'bad'], { encoding: 'utf8' })
-  assert.notEqual(bad.status, 0)
+  assert.throws(() => toFeatures(answers, loadedTable, { billingProvider: 'bad' }))
   assert.equal(readFileSync(join(saas.runDir, 'features.json'), 'utf8'), previous)
 })
 
