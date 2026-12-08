@@ -5,11 +5,41 @@ import { join, parse } from 'node:path'
 import test from 'node:test'
 import {
   assertNoLinkInPath, atomicWriteFileSafe, isNetworkOrDevicePath, isSafeRelativePath, isWindowsReservedName,
-  readLocalInputFile, realInside, resolveSafeWritePath, safeRemoveFile, statLocalInputFile,
+  readLocalInputFile, realInside, resolveSafeWritePath, safeRemoveFile, sameOpenedFile, statLocalInputFile,
 } from '../src/core/safe-path.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { withTemp } from './helpers.mjs'
+
+test('sameOpenedFile requires matching POSIX identity and checks Windows path and handle metadata', () => {
+  const before = {
+    dev: 1n, ino: 2n, size: 3n, mtimeNs: 4n, birthtimeNs: 5n,
+    isFile: () => true,
+    isSymbolicLink: () => false,
+  }
+  const after = { ...before }
+  const stat = { ...before, dev: 6n }
+
+  assert.equal(sameOpenedFile(before, before, undefined, 'linux'), true)
+  assert.equal(sameOpenedFile(before, stat, undefined, 'linux'), false, 'changed device')
+  assert.equal(sameOpenedFile(before, { ...before, ino: 7n }, undefined, 'linux'), false, 'changed inode')
+
+  assert.equal(sameOpenedFile(before, stat, after, 'win32'), true, 'different handle device')
+  assert.equal(sameOpenedFile(before, { ...stat, ino: 0n }, after, 'win32'), true, 'zero handle inode')
+  const zeroInodePath = { ...before, ino: 0n }
+  assert.equal(sameOpenedFile(zeroInodePath, stat, { ...zeroInodePath }, 'win32'), true, 'zero path inode')
+  assert.equal(sameOpenedFile(before, stat, undefined, 'win32'), false, 'missing path stats')
+
+  for (const field of ['dev', 'ino', 'size', 'mtimeNs', 'birthtimeNs']) {
+    assert.equal(sameOpenedFile(before, stat, { ...after, [field]: 7n }, 'win32'), false, `changed path ${field}`)
+  }
+  for (const field of ['ino', 'size', 'mtimeNs', 'birthtimeNs']) {
+    assert.equal(sameOpenedFile(before, { ...stat, [field]: 7n }, after, 'win32'), false, `changed handle ${field}`)
+  }
+  assert.equal(sameOpenedFile(before, stat, { ...after, isSymbolicLink: () => true }, 'win32'), false, 'path is a link')
+  assert.equal(sameOpenedFile(before, stat, { ...after, isFile: () => false }, 'win32'), false, 'path is not a file')
+  assert.equal(sameOpenedFile(before, { ...stat, isFile: () => false }, after, 'win32'), false, 'handle is not a file')
+})
 
 test('write and delete require a local root and reject unsafe path spellings', async () => withTemp((dir) => {
   const unsafe = { code: 'UNSAFE_PATH' }
