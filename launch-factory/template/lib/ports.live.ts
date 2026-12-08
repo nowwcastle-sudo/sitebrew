@@ -56,7 +56,7 @@ export async function livePorts(): Promise<ProductPorts> {
       },
       changePlan: async (input) => (await port())?.changePlan(input) ?? signInRequired(),
       cancel: async (input) => (await port())?.cancel(input) ?? signInRequired(),
-      resume: async () => (await port())?.resume() ?? signInRequired(),
+      resume: async (input) => (await port())?.resume(input) ?? signInRequired(),
       applyRetentionOffer: async (input) => (await port())?.applyRetentionOffer(input) ?? signInRequired(),
       // 가격 변경 동의(F04) — 메일의 [동의] 링크가 닿는 쪽에서 사람이 누른다
       acceptPriceChange: async () => (await port())?.acceptPriceChange() ?? signInRequired(),

@@ -253,7 +253,8 @@ export function paddleBilling(config: PaddleBillingConfig) {
         })
       },
 
-      async resume() {
+      async resume(input: Parameters<BillingPort["resume"]>[0]) {
+        if (input?.confirmed !== true) return { ...fail("confirmation_required", "Confirm that you want to resume billing."), retryable: false }
         return guard(async () => {
           const row = await live()
           if (!row) return noSub()

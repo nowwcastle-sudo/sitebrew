@@ -397,7 +397,7 @@ export type MockUnsupportedMethod = (typeof MOCK_UNSUPPORTED_METHODS)[number]
  * 적용하고 예약된 해지를 거둔다 — 대안은 만들 때 lib retention-offer 한도(할인 30% 이하·2~3개월)로 검사해 틀리면 바로 멈춘다.
  * 계약 판 2 안의 추가(P3-2 Task 10d): options.requireWithdrawalConsent 면 checkout 이 withdrawalConsent: true 없이는 fieldErrors.withdrawalConsent 로 거절한다
  * (launch-factory 의 withWithdrawalConsent 와 같은 동작 — 청약철회 체크를 빠뜨린 블록을 갤러리가 잡는다). portal 은 redirectUrl·paymentMethodUrl 을 돌려준다.
- * 계약 판 2 안의 추가(P3-7 AXC): options.requireConfirmation 이면 승인 행동(changePlan·cancel·applyRetentionOffer·acceptPriceChange)이 `confirmed: true` 없이는 구독을 바꾸지 않고
+ * 계약 판 2 안의 추가(P3-7 AXC): options.requireConfirmation 이면 승인 행동(changePlan·cancel·resume·applyRetentionOffer·acceptPriceChange)이 `confirmed: true` 없이는 구독을 바꾸지 않고
  * `{ code: "confirmation_required", retryable: false, fieldErrors.confirmed }` 로 끝난다(launch-factory 의 confirmedBillingActions 와 같은 동작 — 확인 단계 뒤에 confirmed 를 싣지 않은 블록을 갤러리가 잡는다).
  * options.unsupported 는 메서드마다 provider_unsupported(공급자 API 가 없음)·scenario_unsupported(그 상태 자체가 없음)로 끝내고 manageUrl 을 싣는다 — 지원 안 함은 오류가 아니라 정해진 결과다.
  * 포트는 함수 묶음이라 서버 컴포넌트에서 클라이언트 블록으로 props 로 넘길 수 없다 — 클라이언트 쪽('use client')에서 만든다.
@@ -458,7 +458,7 @@ export function mockBilling(
       if (sub.planId === null || sub.status === "none") return fail(NO_SUB)
       return set({ planId: sub.planId, status: "paused", pausedUntil: until })
     }),
-    resume: writer<void, Subscription>(ctx, () => {
+    resume: writer<HumanConfirmation, Subscription>(ctx, () => {
       if (sub.planId === null || sub.status === "none") return fail(NO_SUB)
       const rest = omit(sub, "pausedUntil", "cancelAt")
       return set({ ...rest, status: "active", currentPeriodEnd: rest.currentPeriodEnd ?? PERIOD_END })
@@ -500,6 +500,7 @@ export function mockBilling(
   if (options.requireConfirmation) {
     port.changePlan = needsConfirmation(port.changePlan)
     port.cancel = needsConfirmation(port.cancel)
+    port.resume = needsConfirmation(port.resume)
     port.applyRetentionOffer = needsConfirmation(port.applyRetentionOffer)
     port.acceptPriceChange = needsConfirmation(port.acceptPriceChange)
   }

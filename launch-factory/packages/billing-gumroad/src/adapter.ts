@@ -113,7 +113,8 @@ export function gumroadBilling(config: GumroadBillingConfig) {
         void input
         return unsupported("Pausing")
       },
-      async resume(): Promise<BillingResult<Subscription> | GumroadFailure> {
+      async resume(input: Parameters<BillingPort["resume"]>[0]): Promise<BillingResult<Subscription> | GumroadFailure> {
+        void input
         return unsupported("Restarting")
       },
       async updatePaymentMethod(): Promise<BillingResult<{ redirectUrl: string }> | GumroadFailure> {

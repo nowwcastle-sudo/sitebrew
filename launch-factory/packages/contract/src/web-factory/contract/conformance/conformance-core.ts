@@ -33,7 +33,7 @@ export const idemKey = (check: string, n: number): string => `conformance-idem-$
 
 /** 확인 입력(`confirmed: true`)을 받는 승인 행동의 포트 메서드(contract/human-actions 표의 포트 메서드 중 확인 칸이 있는 것) */
 export const CONFIRMED_METHODS = {
-  billing: ["changePlan", "cancel", "applyRetentionOffer", "acceptPriceChange"],
+  billing: ["changePlan", "cancel", "resume", "applyRetentionOffer", "acceptPriceChange"],
   auth: ["changeEmail", "deleteAccount", "exportMyData"],
   notify: ["setConsents"],
 } as const

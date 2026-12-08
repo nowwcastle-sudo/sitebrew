@@ -1,8 +1,8 @@
 {
   "blocks": {
     "source": "nowwcastle-sudo/sitebrew",
-    "ref": "fd56069ca5b55a633bce7a22532fec2e5af82784",
-    "commit": "fd56069ca5b55a633bce7a22532fec2e5af82784",
+    "ref": "bc19ef849def63e197412b289aaaa4b4e4aa589c",
+    "commit": "bc19ef849def63e197412b289aaaa4b4e4aa589c",
     "shadcn": "4.22.1",
     "items": [
       "r1-measure",
@@ -49,7 +49,7 @@
     "rootFiles": [
       {
         "path": "registry/factory/blocks/_compiled/_shared/billing-actions.tsx",
-        "sha256": "1b5d84a6b86526e5ba4d6f3163af366e4cd17706876d5410ad351a5fad0cf103"
+        "sha256": "5e5c68b541595a3c57ea9158f71b84d287129819134720f1b63d2d25e48f75ee"
       },
       {
         "path": "registry/factory/blocks/_compiled/_shared/billing-format.tsx",
@@ -305,7 +305,7 @@
       },
       {
         "path": "registry/factory/blocks/_compiled/retention/cancel-flow.tsx",
-        "sha256": "e14e21905222917bd3b0d91f8fa3035c1b94ee673854b53428ad8f79461655fa"
+        "sha256": "def3baa017882d0e1c74ab7ee864b4684ac86bf2b3ff3d43035d752c7a64f286"
       },
       {
         "path": "registry/factory/blocks/_compiled/retention/payment-failed-banner.tsx",
@@ -345,7 +345,7 @@
       },
       {
         "path": "registry/factory/contract/adapter-mock.ts",
-        "sha256": "e331f00dd77b0b4ad6a130113b836a76ae69d27d8407d0091cc414b5c7da32eb"
+        "sha256": "1b089a6218823ca839431c5c69c04bd0c15303bd8f170151c3cd0f6488081be1"
       },
       {
         "path": "registry/factory/contract/attribution.ts",
@@ -369,7 +369,7 @@
       },
       {
         "path": "registry/factory/contract/ports.ts",
-        "sha256": "642dabf644e4173102c13a882aaef545453900f59a8a6d3bb43e47e496f062c7"
+        "sha256": "9acb82f4181f731afcdde65b2fbed99cd5d070d30614a7beb1020abeea905352"
       },
       {
         "path": "registry/factory/hooks/use-mobile.ts",
@@ -760,7 +760,7 @@
     {
       "path": "app/actions/billing.ts",
       "from": "launch-factory",
-      "sha256": "00c5f899e5aeeb83ae90b5b910ff4dcd1dff7dcac059293649f29ddf926d5e07"
+      "sha256": "c02a70f6eeef44bbb159634575037be7cbf039e21eddeb6eac7445071740a6fa"
     },
     {
       "path": "app/actions/booking-deposit.ts",
@@ -950,7 +950,7 @@
     {
       "path": "components/blocks/_shared/billing-actions.tsx",
       "from": "web-factory",
-      "sha256": "dd80d37cae152fc347f489917d5e25a19758bb99ba778c4de1e14952f48f776e"
+      "sha256": "2abcccae81d623d5fa1ecd98de9d184a270468e4a8d392531880d00329cc0d98"
     },
     {
       "path": "components/blocks/_shared/billing-format.tsx",
@@ -1270,7 +1270,7 @@
     {
       "path": "components/blocks/retention/cancel-flow.tsx",
       "from": "web-factory",
-      "sha256": "5cbcee263c01f65a6a6def81d5dd61b64de83c4ad5f96166d4297399e882dc0f"
+      "sha256": "cc6cf17e89d34a309e11ce34c8761aede4647a78fc4c620a8207c762ac750d59"
     },
     {
       "path": "components/blocks/retention/payment-failed-banner.tsx",
@@ -1320,7 +1320,7 @@
     {
       "path": "components/contract/adapter-mock.ts",
       "from": "web-factory",
-      "sha256": "1b4031887014fcb5ccb11136c54fbece2ee6cc201e63114f5164605dc748052f"
+      "sha256": "e3a57d77bc5b0bfc5c69d3089c2b9b205c8f50acdcb85332e92eb158b997180f"
     },
     {
       "path": "components/contract/attribution.ts",
@@ -1350,7 +1350,7 @@
     {
       "path": "components/contract/ports.ts",
       "from": "web-factory",
-      "sha256": "1ad9f0e814f91fd6a581bdbd832465c540d20cd458f7b664543a43d2a62d978c"
+      "sha256": "f21b18b5d114c342ee989c0a47492f03b9d9c3c6366df72e621236938542504e"
     },
     {
       "path": "components/icons/icon.tsx",

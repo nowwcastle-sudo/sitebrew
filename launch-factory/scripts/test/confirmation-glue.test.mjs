@@ -57,24 +57,27 @@ const REFUSED = (r, label) => {
   assert.deepEqual(r.fieldErrors, { confirmed: [MESSAGES.en.protect.confirmationRequired] }, label)
 }
 
-test("가격 변경 동의·해지: 확인 입력이 없으면 결제 포트를 부르지 않는다 — 있으면 실행한다(다른 칸은 그대로)", async () => {
+test("가격 변경 동의·해지·구독 재개: 확인 입력이 없으면 결제 포트를 부르지 않는다", async () => {
   const a = await importRegistryFile("feature-billing-paddle/files/app/actions/billing.ts")
   session = { userId: "me", email: EMAIL }
   billingCalls = []
   for (const bad of [undefined, {}, { confirmed: false }, { confirmed: "no" }, { when: "now" }]) {
     REFUSED(await a.acceptPriceChange(bad), `acceptPriceChange ${JSON.stringify(bad)}`)
     REFUSED(await a.cancelAtPeriodEnd(bad), `cancelAtPeriodEnd ${JSON.stringify(bad)}`)
+    REFUSED(await a.resumeSubscription(bad), `resumeSubscription ${JSON.stringify(bad)}`)
   }
+  REFUSED(await a.resumeSubscription({ confirmed: "true" }), "resumeSubscription confirmed must be boolean")
   assert.deepEqual(billingCalls, [], "거절된 요청은 결제 포트에 닿지 않는다")
   assert.equal((await a.acceptPriceChange({ confirmed: true })).ok, true)
   assert.equal((await a.cancelAtPeriodEnd({ confirmed: true })).ok, true)
-  assert.deepEqual(billingCalls, [["acceptPriceChange", undefined], ["cancel", { when: "period_end" }]], "confirmed 는 공급자 쪽으로 새지 않고, 해지는 항상 기간 끝이다")
+  assert.equal((await a.resumeSubscription({ confirmed: true })).ok, true)
+  assert.deepEqual(billingCalls, [["acceptPriceChange", undefined], ["cancel", { when: "period_end" }], ["resume", { confirmed: true }]])
 })
 
 test("결제 서버 액션 결과는 모든 실패에 code·retryable 을 갖는다(로그아웃 = sign_in_required)", async () => {
   const a = await importRegistryFile("feature-billing-paddle/files/app/actions/billing.ts")
   session = null
-  for (const [name, args] of [["getSubscription", []], ["openPortal", []], ["acceptPriceChange", [{ confirmed: true }]], ["cancelAtPeriodEnd", [{ confirmed: true }]], ["resumeSubscription", []]]) {
+  for (const [name, args] of [["getSubscription", []], ["openPortal", []], ["acceptPriceChange", [{ confirmed: true }]], ["cancelAtPeriodEnd", [{ confirmed: true }]], ["resumeSubscription", [{ confirmed: true }]]]) {
     const r = await a[name](...args)
     assert.deepEqual([r.ok, r.code, r.retryable], [false, "sign_in_required", false], name)
   }

@@ -362,7 +362,7 @@ test("API 가 없는 동작은 흉내 내지 않고 provider_unsupported 로 끝
   const userId = await h.newUser()
   const p = h.make({ manageUrl: "https://app.gumroad.com/library", retentionOffers: [{ id: "conf-pause-1m", kind: "pause", pauseMonths: 1 }] }).port({ userId })
   const calls = h.fake.calls.length
-  const args = { changePlan: [{ planId: "basic", when: "now" }], cancel: [{ when: "period_end" }], pause: [{ until: "2026-12-01" }], resume: [], updatePaymentMethod: [], acceptPriceChange: [], applyRetentionOffer: [{ offerId: "conf-pause-1m" }] }
+  const args = { changePlan: [{ planId: "basic", when: "now" }], cancel: [{ when: "period_end" }], pause: [{ until: "2026-12-01" }], resume: [{ confirmed: true }], updatePaymentMethod: [], acceptPriceChange: [], applyRetentionOffer: [{ offerId: "conf-pause-1m" }] }
   assert.deepEqual(Object.keys(args).sort(), [...UNSUPPORTED_METHODS].sort())
   for (const m of UNSUPPORTED_METHODS) {
     const res = await p[m](...args[m])

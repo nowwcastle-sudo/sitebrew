@@ -4,7 +4,7 @@
 
 This repository is the launch kit that pairs with web-factory, the repository of screen blocks. It owns the back end: auth, data, payments, email, analytics, and jobs. A product starts by copying `template/`, then receives security patches by raising only the version of the `@launch-factory/*` packages.
 
-Current version `v1.0.0` · web-factory pin `v0.2.8` · blocks `fd56069c` · contract `fd56069c` (blocks and contract are the main commit that carries the v0.2.8 changes)
+Current version `v1.0.0` · web-factory pin `v0.2.8` · blocks `bc19ef84` · contract `bc19ef84` (blocks and contract are pinned to the Part 1 security backport commit)
 
 - Blocks know nothing about providers. Adapters implement the web-factory ports. The same conformance suite checks that an adapter reproduces the same scenarios as the mock.
 - A feature bundle (adapter, server actions, webhook routes, schema, migrations) is one entry in `registry.json`. The record of pinned versions is in [`docs/versions.md`](docs/versions.md).

@@ -26,6 +26,7 @@ test("적합성: billingConformance — Paddle 어댑터(진짜 SDK + 가짜 Pad
   assert.equal(ids.filter((id) => id.startsWith("billing.price-change.")).length, 3)
   assert.equal(ids.filter((id) => id.startsWith("billing.retention.")).length, 10)
   assert.ok(ids.includes("billing.trial.trial-unavailable"))
+  assert.equal(results.find((r) => r.id === "billing.confirmation.resume")?.ok, true, "재개 승인 검사 통과")
   // 실패는 정해 둔 목록(서버가 정한 대안만 받는 설계 — conformance-run.mjs 의 EXPECTED_FAILURES)과 정확히 같아야 한다
   const unexpected = failed.filter((r) => !(r.id in EXPECTED_FAILURES))
   assert.deepEqual(unexpected, [], `목록 밖 실패 ${unexpected.length}/${results.length}`)

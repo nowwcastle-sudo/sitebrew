@@ -100,7 +100,11 @@ export function createTestTossBilling(options: { db: LedgerDatabase; ledger: Ret
           return changed ? subscription() : failure("invalid_state", copy.nothingToCancel)
         } catch { return unavailable() }
       },
-      changePlan: unsupported, pause: unsupported, resume: unsupported, updatePaymentMethod: unsupported, portal: unsupported, acceptPriceChange: unsupported, applyRetentionOffer: unsupported,
+      resume(input) {
+        void input
+        return unsupported()
+      },
+      changePlan: unsupported, pause: unsupported, updatePaymentMethod: unsupported, portal: unsupported, acceptPriceChange: unsupported, applyRetentionOffer: unsupported,
     }
     return result
   }

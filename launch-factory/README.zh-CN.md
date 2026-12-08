@@ -4,7 +4,7 @@
 
 这是与 web-factory（界面区块仓库）配套的上线套件，后端的认证、数据、支付、邮件、埋点和任务由本仓库负责。产品从复制 `template/` 开始，只需升级 `@launch-factory/*` 包版本，就能获得安全补丁。
 
-当前版本 `v1.0.0` · web-factory 固定 `v0.2.8` · 区块 `fd56069c` · contract `fd56069c`（区块和 contract 为包含 v0.2.8 变更的 main 提交）
+当前版本 `v1.0.0` · web-factory 固定 `v0.2.8` · 区块 `bc19ef84` · contract `bc19ef84`（区块和 contract 固定到第 1 部分的安全修复回移提交）
 
 - 区块不了解具体的服务商，由适配器实现 web-factory 的端口。同一套一致性测试用来检查适配器能否复现与 mock 相同的场景。
 - 功能包（适配器、Server Action、Webhook 路由、schema、迁移）由 `registry.json` 中的一个条目打包。版本固定的记录见 [`docs/versions.md`](docs/versions.md)。

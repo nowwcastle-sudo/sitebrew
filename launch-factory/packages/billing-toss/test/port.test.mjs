@@ -93,7 +93,7 @@ test("다른 사용자·탈퇴 사용자·DB 장애를 차단하고 미지원 �
   assert.equal((await other.subscription()).data.status, "none")
   assert.equal((await other.cancel({ when: "now", confirmed: true })).code, "invalid_state")
   assert.equal((await other.reconcile()).code, "invalid_state")
-  for (const result of [await port.changePlan({ planId: "x", when: "now" }), await port.pause({ until: "2026-01-01" }), await port.resume(), await port.updatePaymentMethod(), await port.portal(), await port.acceptPriceChange(), await port.applyRetentionOffer({ offerId: "x" })]) assert.equal(result.code, "provider_unsupported")
+  for (const result of [await port.changePlan({ planId: "x", when: "now" }), await port.pause({ until: "2026-01-01" }), await port.resume({ confirmed: true }), await port.updatePaymentMethod(), await port.portal(), await port.acceptPriceChange(), await port.applyRetentionOffer({ offerId: "x" })]) assert.equal(result.code, "provider_unsupported")
   await adapter.query("INSERT INTO account_deletions (user_id,status,grace_until) VALUES ($1,'pending',now())", ["port_owner"])
   assert.equal((await port.subscription()).code, "sign_in_required")
   assert.equal((await port.checkout({ planId: "monthly" })).code, "sign_in_required")
