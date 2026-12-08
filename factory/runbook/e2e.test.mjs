@@ -1,6 +1,6 @@
 // 끝에서 끝 시험: 실제 launch-factory 가 만든 런북 데이터로 deliver 기록 → gate → open → chapter(전문가용·초보자용 브리프) → check → alternatives → mark.
 // 스킬을 부르는 AI 부분은 자동화하지 않는다 — 초보자용 글은 브리프에서 규칙대로 기계가 만든 정상 글이다.
-// 실제 LF 는 환경 변수 FACTORY_LF_SRC 또는 옆 폴더 ../launch-factory 에서 찾고, 없으면 건너뛴다(이유를 출력).
+// 실제 LF 는 운영자가 지정한 FACTORY_LF_SRC 또는 LF_DIR 로 받고, CLI에 --lf 로 넘긴다.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -10,10 +10,11 @@ import { join, resolve } from 'node:path'
 import { recordDelivery } from './index.mjs'
 
 const CLI = join(import.meta.dirname, 'runbook.mjs')
-const LF = resolve(process.env.FACTORY_LF_SRC ?? join(import.meta.dirname, '..', '..', '..', 'launch-factory'))
-const HAVE_LF = existsSync(join(LF, 'docs', 'runbook', 'runbook.generated.json')) && existsSync(join(LF, 'features', 'outcomes.generated.json'))
+const configuredLf = process.env.FACTORY_LF_SRC ?? process.env.LF_DIR
+const LF = configuredLf ? resolve(configuredLf) : null
+const HAVE_LF = LF && existsSync(join(LF, 'docs', 'runbook', 'runbook.generated.json')) && existsSync(join(LF, 'features', 'outcomes.generated.json'))
 const TODAY = '2026-10-23'
-const skip = HAVE_LF ? false : `real launch-factory not found (${LF}) — set FACTORY_LF_SRC`
+const skip = HAVE_LF ? false : 'real launch-factory not found — set FACTORY_LF_SRC or LF_DIR'
 if (skip) console.log(`# e2e skipped: ${skip}`)
 
 const json = (file) => JSON.parse(readFileSync(file, 'utf8'))

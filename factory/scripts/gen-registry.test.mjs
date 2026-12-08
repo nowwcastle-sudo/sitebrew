@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { parseImports, buildItems, parseRef, pinDependency, themeFromCss, BASE_ITEM } from './gen-registry.mjs'
-import { pinProblems, LAYERS, tagArg } from './pincheck.mjs'
+import { pinProblems, releaseProblems, LAYERS, tagArg } from './pincheck.mjs'
 import { steps, regenCheckCommands } from './gen-all.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -140,6 +140,24 @@ test('pincheck passes only when every dependency carries the tag and the version
   assert.equal(pinProblems('v1.2.3', [reg([`${REPO}/a#v1.2.3`])], '1.2.2').length, 1)
   assert.equal(pinProblems('1.2.3', [reg([`${REPO}/a#1.2.3`])], '1.2.3').length, 1)
   assert.equal(pinProblems('v1.2.3', [reg([])], '1.2.3').length, 1)
+})
+
+test('release pincheck accepts only an immutable signed annotated tag bound to HEAD', () => {
+  const commit = 'a'.repeat(40)
+  const state = {
+    head: commit,
+    localSignatureValid: true,
+    release: { tag_name: 'v1.2.3', draft: false, immutable: true },
+    ref: { object: { type: 'tag', sha: 'b'.repeat(40) } },
+    tagObject: { tag: 'v1.2.3', object: { type: 'commit', sha: commit }, verification: { verified: true, reason: 'valid' } },
+  }
+  assert.deepEqual(releaseProblems('v1.2.3', state), [])
+  for (const [name, changed] of [
+    ['mutable release', { release: { ...state.release, immutable: false } }],
+    ['unsigned tag', { tagObject: { ...state.tagObject, verification: { verified: false, reason: 'unsigned' } } }],
+    ['lightweight tag', { ref: { object: { type: 'commit', sha: commit } } }],
+    ['moved tag', { tagObject: { ...state.tagObject, object: { type: 'commit', sha: 'c'.repeat(40) } } }],
+  ]) assert.ok(releaseProblems('v1.2.3', { ...state, ...changed }).length > 0, name)
 })
 
 test('pincheck CLI exits 2 without a tag (argument error), 1 on a mismatched one, the same for --ref', async () => {

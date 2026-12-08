@@ -340,7 +340,7 @@
     {
       "id": "block-confirmed-input",
       "area": "block",
-      "rule": "승인 행동 블록(해지 흐름·가격 변경 동의/거절·결제 관리의 요금제 변경·계정 이메일 변경·탈퇴·내 정보 내려받기·알림 동의)은 자기 확인 단계(확정 버튼·동의 스위치) 뒤에 포트 입력의 선택 칸 `confirmed: true` 를 직접 싣는다 — `changePlan`·`cancel`·`applyRetentionOffer`·`acceptPriceChange`·`changeEmail`·`deleteAccount`·`exportMyData`·`setConsents` 의 입력 모두. 탈퇴는 `copy.decision.typed` 가 있고 로그인한 주소가 있으면 사람이 입력한 이메일 주소를 `confirmEmail` 로 함께 싣는다(틀리면 포트를 부르기 전에 그 칸 오류).",
+      "rule": "승인 행동 블록(해지 흐름·구독 재개·가격 변경 동의/거절·결제 관리의 요금제 변경·계정 이메일 변경·탈퇴·내 정보 내려받기·알림 동의)은 자기 확인 단계(확정 버튼·동의 스위치) 뒤에 포트 입력의 선택 칸 `confirmed: true` 를 직접 싣는다 — `changePlan`·`cancel`·`resume`·`applyRetentionOffer`·`acceptPriceChange`·`changeEmail`·`deleteAccount`·`exportMyData`·`setConsents` 의 입력 모두. 탈퇴는 `copy.decision.typed` 가 있고 로그인한 주소가 있으면 사람이 입력한 이메일 주소를 `confirmEmail` 로 함께 싣는다(틀리면 포트를 부르기 전에 그 칸 오류).",
       "action": "조립하는 쪽은 블록 밖에서 `confirmed` 를 덧붙이는 감싸기(`watch.confirmed`)나 이메일 입력 칸을 따로 두지 않는다. 확인을 요구하는 어댑터는 `confirmed: true` 가 없으면 상태를 바꾸지 않고 `confirmation_required` 로 끝낸다 — 갤러리·찍어낸 사이트의 목은 `requireConfirmation: true` 라서 이 칸을 빠뜨린 블록은 화면에서 승인 대기로 막힌다. `confirmed: true` 는 호출한 쪽의 선언이지 사람이 눌렀다는 증명이 아니다(서명 토큰은 후속). 이름 입력 확인을 쓰려면 탈퇴 블록 `copy.decision.typed`(라벨·표시·설명·불일치 글)를 채운다.",
       "source": "P3-7 AXC(launch-factory LFAX apply-lfax.md §6, 감사 product-ux-audit M03, 규칙 R20)"
     },

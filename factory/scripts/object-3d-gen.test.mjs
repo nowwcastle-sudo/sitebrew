@@ -63,7 +63,7 @@ test('03 readiness: 재료(Higgsfield 폴더·전용 이미지 API)가 하나도
   assert.equal(out.get('block-hero-x'), 1)
   assert.equal(base.get(OBJECT_HERO_BLOCK), 0, '받은 표는 바꾸지 않는다')
   // 양성 대조: 폴더가 있으면 그대로
-  const hf = await objectMediaTools({ env: { HIGGSFIELD_DIR: 'X:/hf' }, exists: () => true })
+  const hf = await objectMediaTools({ env: { CUSTOM_MEDIA_DIR: 'X:/hf' }, exists: () => true })
   assert.equal(hf.higgsfield, true)
   assert.equal(applyObjectReadiness(base, hf).get(OBJECT_HERO_BLOCK), 0)
 })
@@ -90,8 +90,8 @@ test('05 plan: scene3d 를 선언한 블록의 첫 이미지 칸이 오브젝트
 
 test('05 plan: 판매 대상(real-required)은 대표의 실제 사진이 있어야 한다 — 없으면 자리 표시, 있으면 그 사진에서', () => {
   assert.deepEqual(plan('real-required').map((r) => r.source), ['placeholder'])
-  const row = plan('real-required', { 'home/hero/hero-visual': { file: 'photo.jpg', higgsfieldModel: 'm.glb' } })[0]
-  assert.deepEqual([row.source, row.file, row.model, row.realRequired], ['object3d', 'photo.jpg', 'm.glb', true])
+  const row = plan('real-required', { 'home/hero/hero-visual': { file: 'owner-photo', model: 'owner-model' } })[0]
+  assert.deepEqual([row.source, row.file, row.model, row.modelSource, row.realRequired], ['object3d', 'owner-photo', 'owner-model', 'owner', true])
 })
 
 // ── 05: 받기 ───────────────────────────────────────────────────────────────────────────────────────
@@ -123,8 +123,11 @@ test('05 fetch: 큰 GLB 는 줄이는 도구를 거친다 · 줄여도 예산을
   assert.equal(called, 1)
   assert.equal(r.manifest.assets[0].model.bytes, 900_000)
   const { out: out2 } = await folder()
-  const huge = async (a, b) => { await writeFile(b, glb(GLB_BUDGET + 5)) }
-  await assert.rejects(() => fetchMedia(p, out2, { higgsfieldDir: hf, optimizeGlb: huge }), /예산 초과/)
+  const huge = async (a, b) => { await writeFile(b, glb(GLB_BUDGET)) }
+  await assert.rejects(() => fetchMedia(p, out2, { higgsfieldDir: hf, optimizeGlb: huge }), /모델 파일을 쓸 수 없다/)
+  const invalid = async (a, b) => { await writeFile(b, Buffer.from('glTF')) }
+  await assert.rejects(() => fetchMedia(p, out2, { higgsfieldDir: hf, optimizeGlb: invalid }), /GLB 머리가 아니다/)
+  assert.equal(existsSync(join(out2, r.manifest.assets[0].model.glb)), false)
 })
 
 test('05 fetch: 이미지만 있으면 2.5D 자산(kind image) + generate_3d 요청 한 줄 · 자리 표시 없음', async () => {
@@ -293,7 +296,7 @@ test('doctor: 재료가 없으면 ko·en 한 줄씩 알리고 통과(note) — �
 
 test('doctor: Higgsfield 폴더가 있거나 전용 이미지 API가 설정되면 note 가 없다', async () => {
   const base = { readSecret: () => null, fetch: async () => { throw new Error('no net') }, strict: false }
-  const hf = await runDoctor('media', { ...base, env: { HIGGSFIELD_DIR: 'X:/hf' }, isDir: () => true, exec: async () => ({ code: -1 }) })
+  const hf = await runDoctor('media', { ...base, env: { CUSTOM_MEDIA_DIR: 'X:/hf' }, isDir: () => true, exec: async () => ({ code: -1 }) })
   assert.equal(hf.results.find((x) => x.id === '3D_OBJECT_HERO').note, undefined)
   const cx = await runDoctor('media', { ...base, env: { WF_CODEX_IMAGES: '1', OPENAI_API_KEY: 'sk-test' }, isDir: () => false, exec: async () => ({ code: -1 }) })
   const r = cx.results.find((x) => x.id === '3D_OBJECT_HERO')

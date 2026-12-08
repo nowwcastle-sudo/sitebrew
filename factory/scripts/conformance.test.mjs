@@ -332,7 +332,7 @@ const confirmMakers = {
   commerce: ({ cart, stock, order }) => mockCommerceMod.mockCommerce(`?cart=${cart}&stock=${stock}&order=${order}`, { requireConfirmation: true }),
 }
 const CONFIRM_IDS = {
-  billing: ['billing.confirmation.change-plan', 'billing.confirmation.cancel', 'billing.confirmation.apply-retention-offer', 'billing.confirmation.accept-price-change'],
+  billing: ['billing.confirmation.change-plan', 'billing.confirmation.cancel', 'billing.confirmation.resume', 'billing.confirmation.apply-retention-offer', 'billing.confirmation.accept-price-change'],
   auth: ['auth.confirmation.change-email', 'auth.confirmation.delete-account', 'auth.confirmation.export-my-data'],
   notify: ['notify.confirmation.set-consents'],
   commerce: ['commerce.confirmation.place-order', 'commerce.confirmation.cancel-order'],
@@ -355,7 +355,7 @@ test('a mock with requireConfirmation passes its own suite with requireConfirmat
     assert.equal(new Set(ids).size, ids.length, `${port}: 검사 id 가 겹친다`)
     for (const id of CONFIRM_IDS[port]) assert.ok(ids.includes(id), `${id} 가 묶음에 없다`)
   }
-  assert.deepEqual(Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.length])), { billing: 44, auth: 12, notify: 5, commerce: 40 })
+  assert.deepEqual(Object.fromEntries(Object.entries(all).map(([k, v]) => [k, v.length])), { billing: 45, auth: 12, notify: 5, commerce: 40 })
 })
 
 test('negative control: an adapter that does not require confirmation fails every *.confirmation.* check (and only those) when requireConfirmation is on', async () => {
@@ -373,7 +373,7 @@ test('negative control: refusing with the right code but changing state first fa
     ...inner,
     ...Object.fromEntries(methods.map((m) => [m, async (input) => (input?.confirmed === true ? inner[m](input) : (await sloppy[m]?.(inner, input), refusal))])),
   })
-  const billing = ({ sub, retentionOffers }) => gateAll(mock.mockBilling(`?sub=${sub}`, retentionOffers ? { retentionOffers } : {}), ['changePlan', 'cancel', 'applyRetentionOffer', 'acceptPriceChange'], { cancel: (inner) => inner.cancel({ when: 'period_end' }) })
+  const billing = ({ sub, retentionOffers }) => gateAll(mock.mockBilling(`?sub=${sub}`, retentionOffers ? { retentionOffers } : {}), ['changePlan', 'cancel', 'resume', 'applyRetentionOffer', 'acceptPriceChange'], { cancel: (inner) => inner.cancel({ when: 'period_end' }) })
   const notify = () => gateAll(mock.mockNotify(''), ['setConsents'], { setConsents: (inner) => inner.setConsents({ email: true }) })
   const auth = ({ auth }) => gateAll(auth === 'error' ? mock.mockAuth('?state=error') : mock.mockAuth(`?auth=${auth}`), ['changeEmail', 'deleteAccount', 'exportMyData'], { deleteAccount: (inner) => inner.signOut() })
   const opts = { requireConfirmation: true }

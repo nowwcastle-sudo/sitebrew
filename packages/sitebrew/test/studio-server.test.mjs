@@ -10,6 +10,47 @@ import { assertPortClosed, multiPageArgs, withTemp } from './helpers.mjs'
 
 const fetchLocal = (url, options) => fetch(url, { signal: AbortSignal.timeout(5000), ...options })
 
+test('concurrent Studios keep independent sessions in the same host cookie jar', async () => withTemp(async (root) => {
+  const registry = new ProjectRegistry()
+  const { projectId } = registry.registerProject({ projectDir: root })
+  mkdirSync(join(root, 'photos'))
+  writeFileSync(join(root, 'photos/workshop.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+  assert.equal((await callTool('sitebrew_compose_candidates', multiPageArgs(projectId), registry)).ok, true)
+
+  const studios = []
+  const cookies = new Map()
+  const getIr = async (studio, entries = cookies.values()) => {
+    const response = await fetchLocal(studio.controlOrigin + '/api/ir', {
+      headers: { Cookie: [...entries].join('; '), 'Sec-Fetch-Site': 'same-origin' },
+    })
+    await response.arrayBuffer()
+    return response.status
+  }
+  try {
+    for (let i = 0; i < 2; i++) {
+      const studio = await startStudioServer({ projectId, registry })
+      studios.push(studio)
+      const response = await fetchLocal(studio.launchUrl)
+      await response.arrayBuffer()
+      assert.equal(response.status, 200)
+      const cookie = response.headers.get('set-cookie').split(';')[0]
+      const name = cookie.split('=')[0]
+      assert.equal(name, `sb_session_${studio.ports.control}`)
+      cookies.set(name, cookie)
+      assert.equal(await getIr(studio), 200)
+    }
+    assert.equal(cookies.size, 2, 'both Studio sessions survive in the same host cookie jar')
+    const [first, second] = studios
+    const [firstCookie, secondCookie] = cookies.values()
+    assert.equal(await getIr(first), 200)
+    assert.equal(await getIr(second), 200)
+    assert.equal(await getIr(first, [secondCookie]), 401)
+    assert.equal(await getIr(second, [firstCookie]), 401)
+  } finally {
+    await Promise.all(studios.map((studio) => studio.close()))
+  }
+}))
+
 function hostStatus(origin, method) {
   return new Promise((resolve, reject) => {
     const req = request(origin, { method, headers: { Host: 'studio.invalid' }, signal: AbortSignal.timeout(5000) }, (res) => {
@@ -54,6 +95,7 @@ test('Studio isolates origins, authenticates requests and streams revision and p
       const launch = await fetchLocal(studio.launchUrl)
       assert.equal(launch.status, 200)
       const cookie = launch.headers.get('set-cookie')
+      assert.ok(cookie.startsWith(`sb_session_${studio.ports.control}=`))
       assert.match(cookie, /; HttpOnly; SameSite=Strict; Path=\/$/)
       const controlHtml = await launch.text()
       assert.match(controlHtml, /Design Dial/)

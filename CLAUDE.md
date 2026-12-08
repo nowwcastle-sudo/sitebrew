@@ -45,6 +45,7 @@ launch-factory 안에서는 `npm run doctor` · `npm run registry:check` · `npm
 - 레시피·원형·예시 문구에 실존 브랜드나 회사 이름을 쓰지 않는다(가상 이름과 「예시」 표시). / No real brand or company names in recipes, archetypes or sample copy.
 - 키 값(`PEXELS_API_KEY`·`LAW_API_OC` 등)은 화면과 기록에 찍지 않는다. 있는지만 본다. / Never print a key value; check only whether it is set.
 - 설치 주소에는 항상 `#<tag>` 를 붙인다. 태그 없이는 `main` 을 읽는다. / Always pin install addresses with `#<tag>`; without a tag the command reads `main`.
+- 구독 재개는 청구 재개를 승인하는 행동이다. 사람이 확인 버튼을 누른 뒤 `BillingPort.resume({ confirmed: true })`를 호출한다. / Resuming a subscription restarts billing. Call `BillingPort.resume({ confirmed: true })` after the user presses the confirmation button.
 
 ## 규칙 전문 · Full rules
 

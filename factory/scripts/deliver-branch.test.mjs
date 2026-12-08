@@ -81,8 +81,7 @@ writeFileSync(
   join(LF_UNTRUSTED, 'scripts', 'compose', 'compose-product.mjs'),
   `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(EXTERNAL_COMPOSER_MARKER)}, 'executed')\nexport function composeProduct() { throw new Error('external composer ran') }\n`,
 )
-// 이 PC 의 형제 launch-factory 가 우연히 잡히지 않게: LF 를 못 찾는 경우는 아무것도 없는 wfRoot 로 시험한다
-const NO_LF = { wfRoot: join(tmp, 'nowhere', 'wf'), env: {} }
+const NO_LF = { env: {} }
 const WITH_LF = { lf: LF, env: {} }
 
 // landing 사이트: saas 시험 콘텐츠를 landing 스키마 모양(oneLiner·plans.price)으로 줄인다
@@ -221,6 +220,15 @@ test('launch-factory 못 찾음: 지금 경로 + 「launch-factory 를 못 찾�
   const md = readme(r.dir)
   assert.ok(md.includes(DELIVER_COPY.noticeNoLf.ko) && md.includes(DELIVER_COPY.noticeNoLf.en))
   assert.match(DELIVER_COPY.noticeNoLf.ko, /launch-factory 를 못 찾았어요/)
+})
+
+test('명시하지 않은 child launch-factory가 있어도 제품 분기를 타지 않는다', async () => {
+  const wfRoot = join(tmp, 'unselected-kit')
+  cpSync(LF, join(wfRoot, 'launch-factory'), { recursive: true })
+  features(saas.runDir, ['signup', 'payments'])
+  const r = await deliver(saas.runDir, 'a', { to: out('unselected-kit'), wfRoot, ...NO_LF })
+  assert.equal(r.branch, 'legacy')
+  sameAsSite(r, join(saas.runDir, 'a', 'site'))
 })
 
 test('외부 launch-factory 의 compose-product 코드는 제품 전달에서 실행하지 않는다', async () => {
@@ -537,7 +545,7 @@ test('next.config.ts: 강제 종료로 옆 폴더가 남았으면 다음 평소 
 })
 
 // 가짜 메일 기록 한 줄의 모양은 launch-factory(packages/email/outbox.schema.json · test/outbox.line.json)가 정한다 — 사본이 같은지 launch-factory 를 찾을 수 있을 때만 맞춰 본다
-// 건너뜀 기준선(ci/baselines/skipped-tests.txt)은 모든 PC·CI 에서 같아야 한다 — launch-factory 가 필요한 가벼운 시험은 LF_DIR 이 있을 때만 돈다(찾기 규칙 resolveLf 를 쓰지 않는다)
+// launch-factory 가 필요한 가벼운 시험은 운영자가 LF_DIR 를 지정했을 때만 돈다.
 const REAL_LF = process.env.LF_DIR || null
 test('fixtures/outbox.line.json 은 launch-factory 의 것과 같다 (LF_DIR 이 있을 때)', { skip: REAL_LF ? false : 'LF_DIR 없음' }, () => {
   const mine = readFileSync(join(root, 'factory', 'scripts', 'fixtures', 'outbox.line.json'), 'utf8')

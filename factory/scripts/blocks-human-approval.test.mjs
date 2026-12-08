@@ -124,14 +124,15 @@ for (const [name, el] of [
 // ── 블록이 자기 확인 단계 뒤에 confirmed: true 를 싣는다(P3-7 AXC — launch-factory 의 watch.confirmed 조립이 필요 없어진다) ──────────────────
 // 브라우저 쪽 증거: blocks:states(예시 포트가 requireConfirmation 이라 confirmed 를 안 실으면 승인 대기로 끝나 ok 행이 떨어진다)·window.__wfCalls
 const CONFIRMED_CALLS = [
-  ['retention/cancel-flow', [/cancel\(\{ when, \.\.\.\(reason \? \{ reason \} : \{\}\), confirmed: true \}\)/, /applyRetentionOffer\(\{ offerId: offer\.id, confirmed: true \}\)/]],
+  ['retention/cancel-flow', [/resume\(\{ confirmed: true \}\)/, /cancel\(\{ when, \.\.\.\(reason \? \{ reason \} : \{\}\), confirmed: true \}\)/, /applyRetentionOffer\(\{ offerId: offer\.id, confirmed: true \}\)/]],
   ['retention/renewal-consent', [/acceptPriceChange\(\{ confirmed: true \}\)/, /cancel\(\{ when: "period_end", confirmed: true \}\)/]],
   ['account/billing-manage', [/changePlan\(\{ planId: target\.id, when: "period_end", confirmed: true \}\)/]],
   ['account/credentials', [/changeEmail\(\{ newEmail: v\.newEmail, currentPassword: v\.currentPassword, confirmed: true \}\)/]],
   ['account/delete-account', [/exportMyData\(\{ confirmed: true \}\)/, /deleteAccount\(\{ confirmed: true,/]],
   ['account/notification-consents', [/setConsents\(\{ \[ch\]: on, confirmed: true \}\)/]],
+  ['_shared/billing-actions', [/resume\(\{ confirmed: true \}\)/]],
 ]
-test('블록 6개는 승인 행동 호출에 confirmed: true 를 싣는다(원천·컴파일본 모두) — 확인 칸이 없는 호출(해지·가격 변경 동의·요금제 변경·이메일 변경·탈퇴·내려받기·동의 변경)이 하나도 남지 않았다', () => {
+test('승인 행동 블록과 공유 조각은 confirmed: true 를 싣는다(원천·컴파일본 모두) — 확인 칸이 없는 호출이 하나도 남지 않았다', () => {
   for (const [kv, res] of CONFIRMED_CALLS) {
     for (const base of [B, `${B}/_compiled`]) {
       const code = src(`${base}/${kv}.tsx`)
@@ -139,7 +140,7 @@ test('블록 6개는 승인 행동 호출에 confirmed: true 를 싣는다(원�
     }
   }
   // 승인 행동 호출(AXWF 표의 포트 메서드)은 모두 confirmed 를 싣는다 — 새 호출이 생기면 이 표가 먼저 어긋난다
-  const CALL = /\.run\(\((?:key)?\) => (changePlan|cancel|applyRetentionOffer|acceptPriceChange|changeEmail|deleteAccount|exportMyData)\(|await setConsents\(/
+  const CALL = /\.run\(\((?:key)?\) => (changePlan|cancel|resume|applyRetentionOffer|acceptPriceChange|changeEmail|deleteAccount|exportMyData)\(|await setConsents\(/
   let calls = 0
   for (const [kv] of CONFIRMED_CALLS) {
     for (const line of src(`${B}/${kv}.tsx`).split(/\r?\n/)) {
@@ -148,7 +149,7 @@ test('블록 6개는 승인 행동 호출에 confirmed: true 를 싣는다(원�
       assert.match(line, /confirmed: true/, `${kv}: ${line.trim()} 에 confirmed: true 가 없다`)
     }
   }
-  assert.equal(calls, 9, '승인 행동 호출 수(해지 2·가격 동의/거절 2·요금제 1·이메일 1·내려받기+탈퇴 2·동의 1) — 호출이 늘면 이 표도 늘린다')
+  assert.equal(calls, 11, '승인 행동 호출 수(구독 재개 2·해지 2·가격 동의/거절 2·요금제 1·이메일 1·내려받기+탈퇴 2·동의 1) — 호출이 늘면 이 표도 늘린다')
 })
 
 test('sign_in_required(snake_case — AXC)도 signInRequired 와 같이 로그인 행동으로 그린다(ReadError)', () => {

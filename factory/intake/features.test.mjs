@@ -1,4 +1,4 @@
-// 기능 질문·features.json·경로 해석기 시험. 표는 launch-factory 생성본 사본(fixtures/outcomes.sample.json)을 쓴다.
+// 기능 질문·features.json·경로 해석기 시험. 표는 launch-factory 생성본의 일부를 담은 fixtures/outcomes.sample.json을 쓴다.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -156,33 +156,33 @@ test('loadOutcomes: 모양이 틀린 표·깨진 JSON 은 파일 경로를 붙�
   assert.throws(() => loadOutcomes(lf), (e) => e.message.includes(file))
 })
 
-// ── resolveLf: 임시 폴더로 두 배치 ───────────────────────────────────────────
+// ── resolveLf: 명시적으로 신뢰한 폴더만 ──────────────────────────────────────
 const makeLf = (dir) => {
   putTable(dir, '{}')
   return dir
 }
 
-test('resolveLf 순서: 인자 > LF_DIR > <wfRoot>/launch-factory > 형제, 넷 다 없으면 null', (t) => {
+test('resolveLf: --lf > LF_DIR 이고 child·sibling 폴더는 자동으로 신뢰하지 않는다', (t) => {
   const base = tmp(t)
   const wfRoot = join(base, 'web-factory')
   mkdirSync(wfRoot)
   assert.equal(resolveLf({ env: {}, wfRoot }), null)
-  const sibling = makeLf(join(base, 'launch-factory'))
-  assert.equal(resolveLf({ env: {}, wfRoot }), sibling)
-  const inside = makeLf(join(wfRoot, 'launch-factory'))
-  assert.equal(resolveLf({ env: {}, wfRoot }), inside)
+  makeLf(join(base, 'launch-factory'))
+  makeLf(join(wfRoot, 'launch-factory'))
+  assert.equal(resolveLf({ env: {}, wfRoot }), null)
   const envDir = makeLf(join(base, 'from-env'))
   assert.equal(resolveLf({ env: { LF_DIR: envDir }, wfRoot }), envDir)
   const argDir = makeLf(join(base, 'from-arg'))
   assert.equal(resolveLf({ arg: argDir, env: { LF_DIR: envDir }, wfRoot }), argDir)
 })
 
-test('resolveLf: 표 파일이 없는 후보는 채택하지 않는다', (t) => {
+test('resolveLf: 이름을 댄 후보가 틀리면 다른 명시 경로로 넘어가지 않는다', (t) => {
   const base = tmp(t)
   const wfRoot = join(base, 'web-factory')
-  mkdirSync(join(wfRoot, 'launch-factory'), { recursive: true })
-  const sibling = makeLf(join(base, 'launch-factory'))
-  assert.equal(resolveLf({ arg: join(base, 'none'), env: { LF_DIR: join(base, 'none2') }, wfRoot }), sibling)
+  mkdirSync(wfRoot, { recursive: true })
+  const envDir = makeLf(join(base, 'from-env'))
+  assert.equal(resolveLf({ arg: join(base, 'none'), env: { LF_DIR: envDir }, wfRoot }), null)
+  assert.equal(resolveLf({ env: { LF_DIR: join(base, 'none2') }, wfRoot }), null)
 })
 
 // ── 동기 시험 ────────────────────────────────────────────────────────────────
@@ -194,7 +194,8 @@ test('fixture 의 archetypes ⊆ ARCHETYPE_IDS (archetypes.mjs 폴더 기준, br
 })
 
 const LF = process.env.LF_DIR
-test('fixture == loadOutcomes(LF_DIR) 의 id·order', { skip: LF ? false : 'LF_DIR 없음 — 건너뜀' }, () => {
-  const pick = (t) => t.outcomes.map((o) => [o.id, o.order])
-  assert.deepEqual(pick(table), pick(loadOutcomes(LF)))
+test('fixture 의 기능은 loadOutcomes(LF_DIR) 에 같은 상대 순서로 있다', { skip: LF ? false : 'LF_DIR 없음 — 건너뜀' }, () => {
+  const sample = table.outcomes.map((o) => o.id)
+  const sampled = new Set(sample)
+  assert.deepEqual(loadOutcomes(LF).outcomes.map((o) => o.id).filter((id) => sampled.has(id)), sample)
 })

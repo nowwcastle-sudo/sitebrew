@@ -173,7 +173,7 @@ export function blockTraits(b) {
     contactCall: /\bcall\?:/.test(src),
     // 신청 폼(lead-capture): 제출은 서버 없이 되는 정적 어댑터(메일 앱 열기)를 lib/contact.ts makeLeadPorts 가 만든다(5.11)
     lead: b.kind === 'lead-capture' && /\bsubmit:\s*\(input:\s*\{\s*email\b/.test(src),
-    // 예약 완료: 요청한 예약(날짜·인원·요청 번호)은 폼을 보낸 뒤 주소(?ref=&at=&people=)에서 읽는다(lib/booking.ts)
+    // 예약 완료: 정적 사이트는 예약 상태를 만들지 않는다. launch-factory 가 lib/booking.ts 를 서버 확인 예약 어댑터로 바꾼 뒤에만 그린다.
     booking: /\bbooking:\s*\{\s*at:/.test(src),
     // 블록 머리를 공유 조각 BlockHeading 으로 그린다 — 쪽 제목을 맡을 수 있다(PageHeading level=1 로 감싸면 h1, FINAL-WF3)
     heading: /<BlockHeading\b/.test(src),
@@ -598,7 +598,7 @@ ${t.track ? `  const track = React.useMemo(() => withAttribution(analytics, { bl
 `
 }
 
-// 예약 완료 잎: 예약(날짜·인원·요청 번호)은 주소에서 읽고(useBookingFromUrl), 없으면 그리지 않는다. useSearchParams 는 정적 쪽에서 Suspense 안에 있어야 한다.
+// 예약 완료 잎: lib/booking.ts 의 안전한 기본값은 null 이다. launch-factory 가 서버 확인 예약을 돌려주는 어댑터로 바꾼 뒤에만 그린다.
 function bookingLeafSource({ name, b, blockId, recipeId, inner, track }) {
   return `"use client"
 

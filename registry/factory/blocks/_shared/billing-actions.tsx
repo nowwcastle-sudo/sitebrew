@@ -35,7 +35,8 @@ export function BillingRevive({ id = "billing-revive", sub, resume, copy, notice
   if (!scheduled && !paused && !done) return null
   const text = scheduled ? copy.cancelScheduled : copy.paused
   const revive = async () => {
-    const r = await form.run(() => resume())
+    // confirmed: 되살리기 버튼이 청구 재개 확인 단계다 — 직접 누른 뒤에만 포트로 싣는다(P3-7 AXC, R20)
+    const r = await form.run(() => resume({ confirmed: true }))
     if (!r) return
     track?.("resume", {})
     setDone(text.done)

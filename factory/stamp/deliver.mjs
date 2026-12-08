@@ -19,8 +19,8 @@
 //     런북은 고른 것이 아니라 이 기록을 따른다. 값은 열거형·id·시각뿐이다.
 //   명령줄: node factory/stamp/deliver.mjs --run <실행 폴더> --pick a|b|c --to <사용자 폴더> [--deploy-preview] [--check-loop] [--lf <launch-factory 폴더>]
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { basename, join, resolve, sep } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { isProduct, loadOutcomes, readFeatures, TableVersionError } from '../intake/features.mjs'
 import { resolveLf } from '../intake/resolve-lf.mjs'
 import { loadArchetypes } from '../scripts/archetypes.mjs'
@@ -42,7 +42,6 @@ const NODE_MIN = '20.9'
 
 const isInside = (child, parent) => child === parent || child.startsWith(parent.endsWith(sep) ? parent : parent + sep)
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
-const WF_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 /** README 에 새로 더하는 사용자 문장(ko·en) — 한 곳(deliver-copy.json). */
 export const DELIVER_COPY = readJson(new URL('./deliver-copy.json', import.meta.url))
 
@@ -166,13 +165,13 @@ function listFiles(root) {
  * 어느 쪽으로 전달할지 정한다(deliver 의 분기 한 곳이 이 결과를 쓴다). features.json 이 원형의 completion 보다 앞선다.
  *   features.json 없음 · 읽을 수 없음(깨진 JSON·모양·version 불일치) · launch-factory 못 찾음 · 표 version 다름 · 표 hash 다름 → 'legacy'(지금 경로) + 안내 문장 키.   제품형 → 'product'.   그 밖 → 'intro'.
  *   legacy 에서 고른 기록이 있으면 unusedChoice(반영하지 않은 성과 id)·읽은 표의 tableHash 를 함께 돌려준다 — 넘긴 것 기록(recordDelivery)만 쓴다.
- * lf·env·wfRoot 는 resolveLf 에 그대로 간다(시험이 찾는 자리를 바꾼다). 표가 깨진 것(version 은 맞는데 모양이 틀림)은 launch-factory 쪽 결함이라 그대로 던진다.
+ * 운영자가 지정한 lf 또는 env.LF_DIR 를 쓴다. 표가 깨진 것(version 은 맞는데 모양이 틀림)은 launch-factory 쪽 결함이라 그대로 던진다.
  */
-function chooseBranch(runDir, { lf, env = process.env, wfRoot = WF_ROOT }) {
+function chooseBranch(runDir, { lf, env = process.env }) {
   let features
   try { features = readFeatures(runDir) } catch { return { branch: 'legacy', notice: 'noticeBadFeatures' } }
   if (!features) return { branch: 'legacy', notice: 'noticeNoFeatures' }
-  const lfDir = resolveLf({ arg: lf, env, wfRoot })
+  const lfDir = resolveLf({ arg: lf, env })
   if (!lfDir) return { branch: 'legacy', notice: 'noticeNoLf', unusedChoice: features.outcomes }
   let table
   try { table = loadOutcomes(lfDir) } catch (e) {

@@ -33,7 +33,7 @@ export function imagePrompt(prompt) {
 /**
  * 이 사용자가 3D 오브젝트 재료(원본 이미지)를 만들 길이 있는가 — 03 이 쓴다. { higgsfield, codex, any }.
  * 길이 하나도 없으면 any:false 이고 03 은 이 히어로를 고르지 않는다(다른 히어로가 있는 한).
- * 대표(사용자)가 실제 사진 파일을 직접 주는 길(content.media[칸].file)은 04 뒤에야 알 수 있어 여기서 세지 않는다 — 그 사용자는 CUSTOM_MEDIA_DIR 에 원본을 두거나 전용 이미지 API를 켜면 된다.
+ * 대표(사용자)가 실행 폴더 manifest로 실제 사진 id(content.media[칸].file)를 주는 길은 04 뒤에야 알 수 있어 여기서 세지 않는다. CUSTOM_MEDIA_DIR 원본과 전용 이미지 API는 여기서 확인한다.
  */
 export async function objectMediaTools({ env = process.env, exists = existsSync } = {}) {
   const higgsfield = Boolean(higgsfieldDirOf(env, exists))

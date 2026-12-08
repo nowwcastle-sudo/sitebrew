@@ -124,7 +124,7 @@ test('C111 contact-form: 전화·메일·카카오 채널은 정적 어댑터가
   assert.equal(ch.issues.length, 0, JSON.stringify(ch.issues))
   // 문구 칸이 없으면 예시가 남은 선택 윗칸(전화 칸)은 통째로 빠진다 — 예시 문구를 싣는 것보다 낫다
   assert.equal('call' in (await bind('block-contact-form-channel-first', LOCAL)).props.copy, false)
-  // 트레잇: 문의 폼 잎은 lib/contact.ts 포트를 쓴다(예약 완료 잎은 주소에서 예약을 읽는다)
+  // 트레잇: 문의 폼 잎은 lib/contact.ts 포트를 쓴다(예약 완료 잎은 서버 확인 어댑터가 없으면 그리지 않는다)
   for (const [name, expect] of [['block-contact-form-channel-first', { contact: true, contactKakao: true, contactCall: true }], ['block-contact-form-inline-short', { contact: true, contactKakao: false, contactCall: false }]]) {
     const tr = blockTraits(blockItems().get(name))
     for (const [k, v] of Object.entries(expect)) assert.equal(tr[k], v, `${name}.${k}`)
@@ -258,12 +258,16 @@ test('C111·C112 로컬 사이트: 남는 blocker 는 사업자 사실(확인 �
   assert.ok(s.sections.includes('home/notice') && s.sections.includes('home/contact-form') && s.sections.includes('booking-complete/confirmation'))
   const site = JSON.parse(readFileSync(join(s.siteDir, 'content', 'site.json'), 'utf8'))
   for (const [k, v] of Object.entries(site.sections)) assert.deepEqual(noExample(v.props), [], k + ' 에 예시 표지가 남았다')
-  // 예약 완료 잎은 주소에서 예약을 읽는다(예시 예약 Q-1003-0042 를 싣지 않는다)
+  // 예약 완료 잎은 예시 예약을 싣지 않고 안전한 어댑터 접합면만 부른다.
   const leaf = readFileSync(join(s.siteDir, 'components', 'site', 'booking-complete-confirmation.tsx'), 'utf8')
   assert.match(leaf, /useBookingFromUrl/)
+  assert.doesNotMatch(leaf, /useSearchParams|URLSearchParams|location\.search/)
   assert.match(leaf, /React\.Suspense/)
   assert.equal(JSON.stringify(site.sections['booking-complete/confirmation'].props).includes('Q-1003'), false)
-  assert.ok(existsSync(join(s.siteDir, 'lib', 'booking.ts')) && existsSync(join(s.siteDir, 'lib', 'contact.ts')))
+  const bookingAdapter = readFileSync(join(s.siteDir, 'lib', 'booking.ts'), 'utf8')
+  assert.doesNotMatch(bookingAdapter, /next\/navigation|useSearchParams|URLSearchParams|location\.(?:search|href)|sessionStorage|localStorage/)
+  assert.match(bookingAdapter, /useBookingFromUrl\(\): VerifiedBooking \| null \{\s*return null\s*\}/)
+  assert.ok(existsSync(join(s.siteDir, 'lib', 'contact.ts')))
   assert.deepEqual(s.fallbacks.map((f) => f.key), s.fallbacks.map((f) => f.key)) // 형식
 })
 
