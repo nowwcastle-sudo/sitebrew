@@ -4,11 +4,13 @@ import { isRecord } from '../src/core/ir.mjs'
 import { COMPILER_VERSION, ProjectRegistry, errorWithCode } from '../src/core/project.mjs'
 import { readLocalInputFile } from '../src/core/safe-path.mjs'
 import { runMcpServer } from '../src/mcp/server.mjs'
+import { StudioManager } from '../src/studio/server.mjs'
 
 const HELP = [
   'Usage: sitebrew <mcp|preflight|new|revise|deliver|studio|deploy> [options]',
   '  --json                      Print the structured tool result.',
   '  --project <dir>             Local project directory (default: current directory).',
+  '  --host 127.0.0.1            Studio loopback host (the default and only allowed value).',
   '  --input <jsonFile>          Read tool arguments from a JSON object.',
   '  --media <dir>               Optional local media directory.',
   '  --browser <bool>            Inspect local browsers during preflight.',
@@ -25,6 +27,7 @@ const VALUE_OPTIONS = {
   '--project': 'projectDir', '--media': 'mediaDir', '--input': 'input', '--mode': 'mode',
   '--expected-revision': 'expectedRevision', '--target-revision': 'targetRevision',
   '--output-mode': 'outputMode', '--target': 'target', '--approval-id': 'approvalId',
+  '--host': 'host',
 }
 
 function invalid(message) {
@@ -65,13 +68,13 @@ function loadInput(path) {
   return input
 }
 
-function execute(command, { input, ...options }, registry) {
+async function execute(command, { input, ...options }, registry, context) {
   const args = { ...loadInput(input), ...options }
   const projectDir = args.projectDir ?? process.cwd()
   if (command === 'preflight') return callTool('sitebrew_preflight', { ...args, projectDir }, registry)
   if (command === 'new') {
     const { brief = {}, contentCore = {}, deltas = {}, create = true, projectId: _projectId, ...preflight } = args
-    const result = callTool('sitebrew_preflight', { ...preflight, projectDir, create }, registry)
+    const result = await callTool('sitebrew_preflight', { ...preflight, projectDir, create }, registry)
     if (!result.ok) return result
     return callTool('sitebrew_compose_candidates', {
       projectId: result.data.projectId, brief, contentCore, deltas,
@@ -87,8 +90,11 @@ function execute(command, { input, ...options }, registry) {
   switch (command) {
     case 'revise':
       return callTool('sitebrew_revise', { mode: 'L1', ...toolArgs }, registry)
-    case 'studio':
-      return callTool('sitebrew_studio_open', { mode: 'compare', ...toolArgs }, registry)
+    case 'studio': {
+      const { host = '127.0.0.1', ...studioArgs } = toolArgs
+      if (host !== '127.0.0.1') invalid('Studio binds only to 127.0.0.1.')
+      return callTool('sitebrew_studio_open', { mode: 'compare', ...studioArgs }, registry, context)
+    }
     case 'deliver': {
       const { manifest } = registry.readProject(projectRoot)
       return callTool('sitebrew_compile', { outputMode: manifest.outputMode,
@@ -116,19 +122,37 @@ if (command === '--version' && argv.length === 0) {
     process.exitCode = 1
   }
 } else {
+  const studioManager = new StudioManager()
+  let finish
+  const interrupted = command === 'studio' ? new Promise((resolve) => { finish = resolve }) : undefined
+  if (finish) {
+    process.once('SIGINT', finish)
+    process.once('SIGTERM', finish)
+  }
   let result
   try {
     if (!['preflight', 'new', 'revise', 'deliver', 'studio', 'deploy'].includes(command)) invalid('Unknown Sitebrew command.')
-    result = execute(command, parseOptions(argv), new ProjectRegistry())
+    result = await execute(command, parseOptions(argv), new ProjectRegistry(), { studioManager })
   } catch (error) {
     const code = ['INVALID_INPUT', 'UNKNOWN_PROJECT_ID', 'UNSAFE_PATH', 'PROJECT_STATE_INVALID', 'PROJECT_BUSY'].includes(error.code)
       ? error.code : 'OPERATION_FAILED'
     result = failure(code, code === 'OPERATION_FAILED' ? 'The project operation failed.' : error.message)
   }
-  if (argv.includes('--json')) process.stdout.write(JSON.stringify(result) + '\n')
-  else {
-    const blockers = result.blockers.map(({ code }) => code).join(', ')
-    process.stdout.write(result.summary + (blockers ? ' [' + blockers + ']' : '') + '\n')
+  try {
+    if (argv.includes('--json')) process.stdout.write(JSON.stringify(result) + '\n')
+    else if (command === 'studio' && result.ok) {
+      process.stdout.write('Open Sitebrew Studio: ' + result.data.launchUrl + '\n')
+    } else {
+      const blockers = result.blockers.map(({ code }) => code).join(', ')
+      process.stdout.write(result.summary + (blockers ? ' [' + blockers + ']' : '') + '\n')
+    }
+    process.exitCode = result.ok ? 0 : 1
+    if (result.ok && interrupted) await interrupted
+  } finally {
+    if (finish) {
+      process.off('SIGINT', finish)
+      process.off('SIGTERM', finish)
+    }
+    await studioManager.closeAll()
   }
-  process.exitCode = result.ok ? 0 : 1
 }

@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -27,6 +28,19 @@ process.once('exit', () => {
   for (const child of liveMcp) child.kill('SIGKILL')
 })
 
+export async function assertPortClosed(origin) {
+  await new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(origin)
+    const socket = createConnection({ host: hostname, port: Number(port) })
+    socket.setTimeout(1500, () => socket.destroy(new Error('Shutdown port probe timed out.')))
+    socket.once('connect', () => {
+      socket.destroy()
+      reject(new Error('Studio port is still accepting connections.'))
+    })
+    socket.once('error', (error) => error.code === 'ECONNREFUSED' ? resolve() : reject(error))
+  })
+}
+
 export async function withMcp({ entry = cli, framing = 'ndjson', cwd = packageDir }, action) {
   const child = spawn(process.execPath, [entry, 'mcp'], {
     cwd, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
@@ -38,6 +52,7 @@ export async function withMcp({ entry = cli, framing = 'ndjson', cwd = packageDi
     resolve({ code, signal })
   }))
   const replies = new Map()
+  const studioOrigins = new Set()
   let failure
   let stderr = ''
   let pending = Buffer.alloc(0)
@@ -113,6 +128,10 @@ export async function withMcp({ entry = cli, framing = 'ndjson', cwd = packageDi
     const result = JSON.parse(response.result.content[0].text)
     assert.equal(response.result.isError, !result.ok)
     assert.deepEqual(Object.keys(result).sort(), ['blockers', 'data', 'nextAction', 'ok', 'summary'])
+    if (name === 'studio_open' && result.ok) {
+      studioOrigins.add(result.data.controlUrl)
+      studioOrigins.add(result.data.previewOrigin)
+    }
     return result
   }
 
@@ -126,7 +145,8 @@ export async function withMcp({ entry = cli, framing = 'ndjson', cwd = packageDi
       child.kill('SIGKILL')
       outcome = await closed
     }
-    assert.equal(liveMcp.size, 0, 'All test MCP processes must be closed.')
+    assert.equal(liveMcp.size, 0, 'Lingering child processes: 0')
+    for (const origin of studioOrigins) await assertPortClosed(origin)
   }
   if (failure) throw failure
   assert.deepEqual(outcome, { code: 0, signal: null }, stderr)
@@ -138,3 +158,30 @@ export const composeArgs = (projectId) => ({
   projectId, brief: { brand: { name: '솔빛 공방' } }, contentCore: { headline: '오늘의 공예' },
   deltas: { b: { copyDelta: { headline: '손으로 만드는 하루' } } },
 })
+
+export const multiPageArgs = (projectId) => {
+  const section = (id, componentId, props, factRefs = []) =>
+    ({ id, kind: 'block', componentId, props, assetIds: [], factRefs })
+  return {
+    ...composeArgs(projectId),
+    contentCore: {
+      locale: 'ko', locales: ['ko', 'en'],
+      pages: [
+        { id: 'home', route: '/', title: '솔빛 공방', description: '손으로 만드는 하루', sectionIds: ['hero'] },
+        { id: 'pricing', route: '/pricing', title: 'Workshop pricing', sectionIds: ['price'] },
+        { id: 'contact', route: '/contact', title: '문의', sectionIds: ['contact'] },
+      ],
+      sections: {
+        hero: { ...section('hero', 'hero/band', { headline: '오늘의 공예', subheadline: 'Make something by hand',
+          body: 'Opening hours', ctaLabel: '요금 보기', ctaHref: '/pricing' }, ['hours']), assetIds: ['workshop'] },
+        price: section('price', 'pricing/ledger', { headline: 'Workshop pricing', body: '시간당 요금' }, ['price']),
+        contact: section('contact', 'form/contact', { headline: 'Send a message' }),
+      },
+      assets: { workshop: { id: 'workshop', slotType: 'real-required', source: 'brand-svg',
+        path: 'photos/workshop.svg', alt: '공방 내부', previewOnly: true } },
+      verifiedFacts: { hours: '10:00–18:00', price: 0 },
+      forms: { contactLink: { type: 'mailto', value: 'hello@solbit.test' },
+        submitForm: { provider: 'formspree', enabled: true, endpoint: 'https://formspree.io/f/workshop' } },
+    },
+  }
+}

@@ -1,0 +1,365 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { createServer } from 'node:http'
+import { CANDIDATE_IDS, isRecord, isRevision, mergeBrand, nonempty, resolveCandidate, validateSiteIR } from '../core/ir.mjs'
+import { l1Patch } from '../core/l1.mjs'
+import { mediaType } from '../core/media.mjs'
+import { errorWithCode, projectRegistry } from '../core/project.mjs'
+import { readLocalInputFile } from '../core/safe-path.mjs'
+import { resolveDesignTokens } from '../core/tokens.mjs'
+import { runTruthGate } from '../core/truth.mjs'
+import { buildRenderDocument } from '../compiler/render-model.mjs'
+import { buildRenderTree } from '../compiler/render-tree.mjs'
+import { renderControlHtml } from './control.mjs'
+import { renderPreviewHtml } from './shell.mjs'
+
+const HOST = '127.0.0.1'
+const MAX_BODY = 1024 * 1024
+const secret = () => randomBytes(32).toString('hex')
+const equalToken = (given, expected) => typeof given === 'string' && /^[a-f0-9]{64}$/.test(given) &&
+  timingSafeEqual(Buffer.from(given, 'hex'), Buffer.from(expected, 'hex'))
+const invalid = (message) => errorWithCode('INVALID_INPUT', message)
+const copyFields = ['headline', 'subheadline', 'ctaLabel']
+const approvalTargets = ['instant-share', 'vercel', 'cloudflare-pages', 'github-pages', 'netlify', 'aws', 'docker']
+const hasFields = (value, allowed) => isRecord(value) && Object.keys(value).every((key) => allowed.includes(key))
+
+function respond(res, status, data, headers = {}) {
+  res.writeHead(status, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer', 'Content-Type': 'application/json; charset=utf-8', ...headers })
+  res.end(Buffer.isBuffer(data) || typeof data === 'string' ? data : JSON.stringify(data))
+}
+
+function deny(res, status, code, message, data, headers) {
+  respond(res, status, { ok: false, code, message, ...(data === undefined ? {} : { data }) }, headers)
+}
+
+const notFound = (res) => deny(res, 404, 'NOT_FOUND', 'Nothing is served at this URL.')
+const hostMatch = (req, res, host) => {
+  if (req.headers.host === host) return true
+  deny(res, 403, 'FORBIDDEN_HOST', 'Use the local Studio address.')
+  return false
+}
+
+function parseTarget(target) {
+  if (!target?.startsWith('/') || target.startsWith('//')) throw invalid('Invalid request path.')
+  const end = target.indexOf('?')
+  const path = end < 0 ? target : target.slice(0, end)
+  try {
+    return { path: decodeURIComponent(path), query: new URLSearchParams(end < 0 ? '' : target.slice(end + 1)) }
+  } catch {
+    throw invalid('Invalid path encoding.')
+  }
+}
+
+async function readBody(req) {
+  let size = 0
+  const chunks = []
+  for await (const chunk of req) {
+    size += chunk.length
+    if (size <= MAX_BODY) chunks.push(chunk)
+  }
+  // Drain the request before replying so a client still uploading gets the 413 instead of a TCP reset.
+  if (size > MAX_BODY) throw errorWithCode('BODY_TOO_LARGE', 'Request body exceeds 1 MB.')
+  try {
+    const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
+    if (isRecord(body)) return body
+  } catch {
+    // Parsing and type failures share the same client response.
+  }
+  throw invalid('Provide a UTF-8 JSON object.')
+}
+
+function dialPatch(ir, patch) {
+  if (!hasFields(patch, ['brand', 'sectionOverrides', 'copyDelta'])) throw invalid('Invalid Design Dial fields.')
+  const brand = patch.brand
+  if (brand !== undefined && (!hasFields(brand, ['colors', 'fonts', 'radius', 'density', 'mode']) ||
+      (brand.colors !== undefined && !hasFields(brand.colors, ['primary', 'secondary', 'ink', 'surface'])) ||
+      (brand.fonts !== undefined && !hasFields(brand.fonts, ['display', 'body'])))) throw invalid('Invalid brand patch.')
+  const validCopy = (copy) => hasFields(copy, copyFields) && Object.values(copy).every((value) => typeof value === 'string')
+  if (patch.copyDelta !== undefined && !validCopy(patch.copyDelta)) throw invalid('Invalid copy delta.')
+  if (patch.sectionOverrides !== undefined && (!isRecord(patch.sectionOverrides) ||
+      !Object.values(patch.sectionOverrides).every((section) => hasFields(section, ['props']) && validCopy(section.props)))) {
+    throw invalid('Invalid section copy.')
+  }
+  const next = l1Patch(ir, patch)
+  const id = ir.selectedCandidate ?? 'a'
+  if (next.candidates) {
+    const candidate = next.candidates[id]
+    const overrides = Object.fromEntries(Object.entries(patch.sectionOverrides ?? {}).map(([sectionId, { props }]) => {
+      const previous = candidate.sectionOverrides?.[sectionId]
+      return [sectionId, { ...previous, props: { ...previous?.props, ...props } }]
+    }))
+    next.candidates = { ...next.candidates, [id]: { ...candidate,
+      sectionOverrides: { ...candidate.sectionOverrides, ...overrides },
+      ...(brand ? { brandOverrides: mergeBrand(candidate.brandOverrides ?? {}, brand) } : {}) } }
+  }
+  const { valid, errors } = validateSiteIR(next)
+  if (!valid) throw errorWithCode('INVALID_INPUT', 'Invalid Design Dial values.', { errors })
+  for (const candidateId of CANDIDATE_IDS) resolveDesignTokens(resolveCandidate(next, candidateId))
+  return next
+}
+
+function validatePin(ir, { candidateId, pageId, sectionId, elementId, note, baseRevision }) {
+  if (!CANDIDATE_IDS.includes(candidateId) || ![pageId, sectionId, elementId, note].every(nonempty) ||
+      !isRevision(baseRevision) || note.length > 4000) throw invalid('Invalid pin fields.')
+  if (baseRevision !== ir.revision) {
+    throw errorWithCode('REVISION_CONFLICT', 'The preview changed. Select a pin again.', { currentRevision: ir.revision })
+  }
+  const route = ir.pages.find((page) => page.id === pageId)?.route
+  const tree = route === undefined ? [] : buildRenderTree(buildRenderDocument(resolveCandidate(ir, candidateId), route))
+  const match = (node) => typeof node !== 'string' && ((
+    node.attributes['data-sb-section'] === sectionId && node.attributes['data-sb-element'] === elementId
+  ) || node.children.some(match))
+  if (!tree.some(match)) throw invalid('The pin target is not in this preview.')
+  return { candidateId, pageId, sectionId, elementId, note: note.trim(), baseRevision }
+}
+
+function listen(server) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, HOST, () => {
+      server.off('error', reject)
+      resolve(server.address().port)
+    })
+  })
+}
+
+function stop(server) {
+  if (!server.listening) return Promise.resolve()
+  return new Promise((resolve) => {
+    server.close(resolve)
+    server.closeAllConnections()
+  })
+}
+
+export async function startStudioServer({ projectId, projectRoot, mode = 'compare', registry = projectRegistry }) {
+  if (!['compare', 'revise'].includes(mode)) throw invalid('Choose compare or revise mode.')
+  const project = projectId === undefined ? registry.projectByDirectory(projectRoot) : registry.resolveProject(projectId)
+  projectId = project.projectId
+  projectRoot = project.projectRoot
+  const sessionToken = secret()
+  const csrfNonce = secret()
+  const pinNonce = secret()
+  const approvals = new Map()
+  const clients = new Set()
+  let previewIR = registry.readProject(projectRoot).ir
+  if (!previewIR) throw invalid('Compose candidates before opening Studio.')
+
+  let controlPort, previewPort, controlOrigin, previewOrigin, closing, closed = false
+  const emit = (event, data) => {
+    const chunk = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'
+    for (const client of clients) {
+      if (!client.write(chunk)) client.destroy()
+    }
+  }
+  const refresh = (event, data, ir) => {
+    if (closed) return
+    if (event === 'revision') previewIR = ir ?? registry.readProject(projectRoot).ir
+    emit(event, data)
+  }
+  const onRevision = (state) => {
+    const { revision } = state.ir
+    refresh('revision', { revision, ...(state.ir.restoredFromRevision === undefined ? {} :
+      { restoredFromRevision: state.ir.restoredFromRevision }) }, state.ir)
+    return { ok: true, revision, ir: state.ir, manifest: state.manifest }
+  }
+
+  const control = createServer(async (req, res) => {
+    if (!hostMatch(req, res, HOST + ':' + controlPort)) return
+    try {
+      const { path, query } = parseTarget(req.url)
+      const cookie = req.headers.cookie?.split(';').map((part) => part.trim())
+        .find((part) => part.startsWith('sb_session='))?.slice('sb_session='.length)
+      const validCookie = equalToken(cookie, sessionToken)
+      if (req.method === 'GET' && path === '/') {
+        if (!validCookie && !equalToken(query.get('token'), sessionToken)) {
+          return deny(res, 401, 'UNAUTHORIZED', 'Open the Studio launch URL.')
+        }
+        const candidateId = previewIR.selectedCandidate ?? 'a'
+        const route = previewIR.pages.find((page) => page.route === '/')?.route ?? previewIR.pages[0].route
+        const framePath = '/preview/' + candidateId + route.split('/').map(encodeURIComponent).join('/')
+        const initial = { candidateId, route, revision: previewIR.revision }
+        return respond(res, 200, renderControlHtml({ previewOrigin, csrfNonce, pinNonce, initial,
+          frameUrl: previewOrigin + framePath + '?revision=' + initial.revision }), {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Set-Cookie': 'sb_session=' + sessionToken + '; HttpOnly; SameSite=Strict; Path=/',
+          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" + csrfNonce +
+            "'; frame-src " + previewOrigin + "; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        })
+      }
+      if (!path.startsWith('/api/')) return notFound(res)
+      const bearer = /^Bearer ([a-f0-9]{64})$/i.exec(req.headers.authorization ?? '')?.[1]
+      const fetchSite = req.headers['sec-fetch-site']
+      const apiCookie = validCookie && (fetchSite === undefined || fetchSite === 'same-origin')
+      if (!apiCookie && !equalToken(req.headers['x-sitebrew-token'], sessionToken) && !equalToken(bearer, sessionToken)) {
+        return deny(res, 401, 'UNAUTHORIZED', 'Studio session is required.')
+      }
+      const method = req.method
+      const mutates = ['POST', 'PATCH', 'DELETE'].includes(method)
+      if (mutates && (req.headers.origin !== controlOrigin || !equalToken(req.headers['x-sitebrew-nonce'], csrfNonce))) {
+        return deny(res, 403, 'FORBIDDEN_ORIGIN_OR_NONCE', 'Studio origin and nonce are required.')
+      }
+      if (method === 'GET' && path === '/api/events') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' })
+        clients.add(res)
+        res.once('close', () => clients.delete(res))
+        req.once('close', () => { if (req.aborted) clients.delete(res) })
+        res.write('event: connected\ndata: ' + JSON.stringify({ revision: previewIR.revision }) + '\n\n')
+        return
+      }
+      if (method === 'GET' && path === '/api/pins') {
+        return respond(res, 200, { ok: true, pins: registry.listPins(projectRoot) })
+      }
+      if (method === 'GET' && path === '/api/ir') {
+        const { ir, manifest } = registry.readProject(projectRoot)
+        previewIR = ir
+        const candidates = Object.fromEntries(CANDIDATE_IDS.map((id) => [id, resolveCandidate(ir, id)]))
+        return respond(res, 200, { ok: true, projectId, revision: ir.revision, ir, manifest, candidates, truthGate: runTruthGate(ir) })
+      }
+      const action = {
+        'PATCH /api/ir/dial': 'dial', 'POST /api/pick': 'pick', 'POST /api/undo': 'undo',
+        'POST /api/pins': 'pin', 'POST /api/deploy/approve': 'approve',
+      }[method + ' ' + path]
+      if (!action) return notFound(res)
+      const body = await readBody(req)
+      const { expectedRevision, targetRevision, candidateId, patch, approvalId, target } = body
+      if (action === 'pin') {
+        const { ir } = registry.readProject(projectRoot)
+        const pin = registry.addPin(projectRoot, validatePin(ir, body))
+        refresh('pin', { pin })
+        return respond(res, 201, { ok: true, pin })
+      }
+      if (!isRevision(expectedRevision)) throw invalid('Provide expectedRevision.')
+      if (action === 'undo') {
+        if (targetRevision !== undefined && !isRevision(targetRevision)) throw invalid('Invalid targetRevision.')
+        return respond(res, 200, onRevision(registry.undoRevision({ projectRoot, expectedRevision, targetRevision })))
+      }
+      const { ir } = registry.readProject(projectRoot, expectedRevision)
+      if (action === 'approve') {
+        if (!nonempty(approvalId) || approvalId.length > 256 || !approvalTargets.includes(target)) {
+          throw invalid('Provide a valid approval ID and target.')
+        }
+        const approval = { projectId, expectedRevision, approvalId, target, approvedAt: new Date().toISOString() }
+        approvals.set(approvalId, approval)
+        return respond(res, 200, { ok: true, approval })
+      }
+      if (action === 'pick' && (!CANDIDATE_IDS.includes(candidateId) || !Object.hasOwn(ir.candidates ?? {}, candidateId))) {
+        throw invalid('Choose a candidate: a, b or c.')
+      }
+      const nextIR = action === 'pick' ? { ...ir, selectedCandidate: candidateId } : dialPatch(ir, patch)
+      delete nextIR.restoredFromRevision
+      const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR,
+        summary: action === 'pick' ? 'Pick candidate ' + candidateId : 'Apply Design Dial patch' })
+      respond(res, 200, onRevision(state))
+    } catch (error) {
+      if (res.destroyed || res.headersSent) return
+      const status = { INVALID_INPUT: 400, REVISION_CONFLICT: 409, PROJECT_BUSY: 409, SNAPSHOT_NOT_FOUND: 404,
+        BODY_TOO_LARGE: 413 }[error.code] ?? 500
+      deny(res, status, status === 500 ? 'OPERATION_FAILED' : error.code,
+        status === 500 ? 'The Studio operation failed.' : error.message, status === 500 ? undefined : error.details)
+    }
+  })
+
+  const preview = createServer((req, res) => {
+    if (!hostMatch(req, res, HOST + ':' + previewPort)) return
+    try {
+      const { path } = parseTarget(req.url)
+      if (req.method !== 'GET') return notFound(res)
+      const routeMatch = /^\/preview\/([abc])(\/.*)?$/.exec(path)
+      if (routeMatch) {
+        const [, candidateId, route = '/'] = routeMatch
+        return respond(res, 200, renderPreviewHtml(previewIR, { candidateId, route, previewOrigin, controlOrigin,
+          pinNonce, enablePinScript: true }), {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': 'frame-ancestors ' + controlOrigin + "; default-src 'self' 'unsafe-inline' data:; " +
+            "script-src 'nonce-" + pinNonce + "'; object-src 'none'; frame-src 'none'; base-uri 'none'; " +
+            "form-action 'none'; connect-src 'none'",
+        })
+      }
+      if (path.startsWith('/media/')) {
+        const relative = path.slice('/media/'.length)
+        const type = mediaType(relative)
+        if (!type) return notFound(res)
+        const pathKey = relative.replaceAll('\\', '/')
+        const custom = project.mediaRoot && Object.values(previewIR.assets).some((asset) =>
+          asset.source === 'custom-media' && asset.path.replaceAll('\\', '/') === pathKey)
+        return respond(res, 200, readLocalInputFile(pathKey, { root: custom ? project.mediaRoot : projectRoot }), {
+          'Content-Type': type, 'Content-Security-Policy': "sandbox; default-src 'none'; frame-ancestors 'none'",
+        })
+      }
+      notFound(res)
+    } catch (error) {
+      if (['INVALID_ROUTE', 'UNSAFE_PATH', 'ENOENT', 'ENOTDIR'].includes(error.code)) return notFound(res)
+      if (error.code === 'INVALID_INPUT') return deny(res, 400, error.code, error.message)
+      deny(res, 500, 'OPERATION_FAILED', 'Could not render this preview.')
+    }
+  })
+
+  const close = () => {
+    if (closing) return closing
+    closed = true
+    const stops = [stop(control), stop(preview)]
+    for (const client of clients) client.destroy()
+    clients.clear()
+    approvals.clear()
+    closing = Promise.all(stops).then(() => undefined)
+    return closing
+  }
+  try {
+    // Start sequentially so a bind failure cannot leave another listener pending.
+    previewPort = await listen(preview)
+    previewOrigin = 'http://' + HOST + ':' + previewPort
+    controlPort = await listen(control)
+    controlOrigin = 'http://' + HOST + ':' + controlPort
+    return { projectId, mode, controlOrigin, controlUrl: controlOrigin, previewOrigin,
+      launchUrl: controlOrigin + '/?token=' + sessionToken, ports: { control: controlPort, preview: previewPort },
+      get revision() { return previewIR.revision },
+      sessionToken, csrfNonce, pinNonce, approvals, refresh, close, get closed() { return closed } }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+export class StudioManager {
+  #sessions = new Map()
+  #closing
+
+  async open({ projectId, ...options }) {
+    if (this.#closing) await this.#closing
+    const existing = this.#sessions.get(projectId)
+    if (existing && !existing.studio?.closed) return existing.pending
+    const entry = {}
+    entry.pending = startStudioServer({ projectId, ...options }).then((studio) => {
+      entry.studio = studio
+      return studio
+    }).catch((error) => {
+      if (this.#sessions.get(projectId) === entry) this.#sessions.delete(projectId)
+      throw error
+    })
+    this.#sessions.set(projectId, entry)
+    return entry.pending
+  }
+
+  get(projectId) {
+    const studio = this.#sessions.get(projectId)?.studio
+    return studio?.closed ? undefined : studio
+  }
+
+  async close(projectId) {
+    const entry = this.#sessions.get(projectId)
+    if (!entry) return
+    try {
+      const studio = await entry.pending.catch(() => undefined)
+      await studio?.close()
+    } finally {
+      if (this.#sessions.get(projectId) === entry) this.#sessions.delete(projectId)
+    }
+  }
+
+  async closeAll() {
+    this.#closing ??= Promise.all([...this.#sessions.keys()].map((id) => this.close(id)))
+      .finally(() => { this.#closing = undefined })
+    await this.#closing
+  }
+}

@@ -1,0 +1,45 @@
+import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
+import { errorWithCode } from '../core/project.mjs'
+
+export function buildRenderDocument(view, route = '/') {
+  const page = view.pages.find((item) => item.route === route)
+  if (!page) throw errorWithCode('INVALID_ROUTE', 'The route is missing from the site.')
+  const section = (id) => {
+    const { componentId, kind, props, assetIds, factRefs } = view.sections[id]
+    const facts = Object.fromEntries(factRefs
+      .filter((key) => Object.hasOwn(view.verifiedFacts, key) && view.verifiedFacts[key] != null)
+      .map((key) => [key, view.verifiedFacts[key]]))
+    return { id, componentId, kind, props, facts, assets: assetIds.map((key) => view.assets[key]) }
+  }
+  const sections = page.sectionIds.map(section)
+  const contactPage = view.pages.find((item) => item.route === '/contact') ?? view.pages[0]
+  const contact = page.id === contactPage.id ? view.forms.contactLink : undefined
+  const submit = page.id === contactPage.id ? view.forms.submitForm : undefined
+  const ko = /^ko(?:-|$)/i.test(view.locale)
+  return {
+    candidateId: view.candidateId, locale: view.locale, brandName: view.brand.name, page,
+    header: section(view.globals.headerSectionId), footer: section(view.globals.footerSectionId), sections,
+    navLinks: view.globals.navRoutes.map((path) => ({
+      route: path, label: view.pages.find((item) => item.route === path).title, active: path === route,
+    })),
+    contactLink: contact ? { href: contact.type + ':' + contact.value.replace(/^(mailto|tel):/i, ''),
+      label: ko ? '문의하기' : 'Contact us' } : null,
+    submitForm: submit?.enabled ? {
+      provider: submit.provider, endpoint: submit.endpoint ?? null,
+      emailLabel: ko ? '이메일' : 'Email', messageLabel: ko ? '문의 내용' : 'Message',
+      submitLabel: ko ? '보내기' : 'Send',
+      status: ko ? { pending: '보내는 중', success: '보냈습니다', error: '전송에 실패했습니다' }
+        : { pending: 'Sending', success: 'Message sent', error: 'Could not send your message' },
+    } : null,
+    labels: { nav: ko ? '주 메뉴' : 'Main navigation' },
+  }
+}
+
+export function computeDeltaMetrics(ir) {
+  const { candidates = {}, selectedCandidate: _selected, ...core } = ir
+  const bytes = (value) => Buffer.byteLength(JSON.stringify(value))
+  const coreBytes = bytes(core)
+  const naiveTripleBytes = bytes(CANDIDATE_IDS.map((id) => ({ ...core, ...resolveCandidate(ir, id) })))
+  const deltaBytes = bytes(candidates)
+  return { coreBytes, naiveTripleBytes, deltaBytes, ratio: deltaBytes / naiveTripleBytes }
+}

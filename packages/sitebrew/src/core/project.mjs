@@ -53,7 +53,7 @@ function assertManifest(manifest, projectId) {
   }
 }
 
-function manifestFor(project, ir, previous, fileOwnership) {
+function manifestFor(project, ir, previous, fileOwnership, outputMode) {
   const { allowExternalPublish: truthGatePassed } = runTruthGate(ir)
   const handoff = {
     siteDir: project.projectRoot, locale: ir.locale, locales: ir.locales ?? [ir.locale],
@@ -62,7 +62,7 @@ function manifestFor(project, ir, previous, fileOwnership) {
   }
   const manifest = {
     ...previous, schemaVersion: SCHEMA_VERSION, compilerVersion: COMPILER_VERSION, projectId: project.projectId,
-    irPath: IR_PATH, revision: ir.revision, outputMode: previous?.outputMode ?? project.outputMode, fileOwnership,
+    irPath: IR_PATH, revision: ir.revision, outputMode: outputMode ?? previous?.outputMode ?? project.outputMode, fileOwnership,
     handoff: { optbrew: handoff },
   }
   delete manifest.restoredFromRevision
@@ -198,26 +198,31 @@ function checkOwnership(manifest, path, bytes) {
   if (!ownership && bytes !== null) {
     throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'An existing file is not managed by Sitebrew.', { path })
   }
-  if (ownership && (ownership.owner === 'user' || bytes === null || hash(bytes) !== ownership.sha256)) {
+  if (ownership && (ownership.owner !== 'generated' || bytes === null || hash(bytes) !== ownership.sha256)) {
     throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'A managed file has changed outside Sitebrew.', { path })
   }
 }
 
 function commitState(root, current, next, changes, summary) {
   const prior = new Map()
-  for (const [path] of changes) {
+  const writes = new Map()
+  for (const [path, nextBytes] of changes) {
     const bytes = readBytes(root, path)
     checkOwnership(current.manifest, path, bytes)
+    if (bytes === null ? nextBytes === null : nextBytes !== null && bytes.equals(nextBytes)) continue
     prior.set(path, bytes)
+    writes.set(path, nextBytes)
   }
   if (current.ir) writeSnapshot(root, current, prior, summary)
   else writeSnapshot(root, next, new Map(), summary)
 
-  const writes = new Map(changes)
   writes.set(IR_PATH, Buffer.from(json(next.ir)))
   writes.set(MANIFEST_PATH, Buffer.from(json(next.manifest)))
-  writes.set(PINS_PATH, Buffer.from(json(next.pins)))
-  for (const path of [IR_PATH, MANIFEST_PATH, PINS_PATH]) prior.set(path, readBytes(root, path))
+  const pins = json(next.pins)
+  if (!current.ir || pins !== json(current.pins)) writes.set(PINS_PATH, Buffer.from(pins))
+  for (const path of [IR_PATH, MANIFEST_PATH, PINS_PATH]) {
+    if (writes.has(path)) prior.set(path, readBytes(root, path))
+  }
   const applied = []
   try {
     for (const [path, bytes] of writes) {
@@ -319,7 +324,7 @@ export class ProjectRegistry {
     return withLock(projectRoot, () => expectedRevision === undefined ? this.#state(project) : this.#expected(project, expectedRevision))
   }
 
-  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary }) {
+  commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite = {}, summary, outputMode }) {
     const project = this.#registeredRoot(projectRoot)
     return withLock(projectRoot, () => {
       const current = this.#expected(project, expectedRevision)
@@ -335,7 +340,8 @@ export class ProjectRegistry {
         })),
       }
       checkDistinct(Object.keys(fileOwnership))
-      const manifest = manifestFor(project, ir, current.manifest, fileOwnership)
+      const manifest = manifestFor(project, ir, current.manifest, fileOwnership, outputMode)
+      assertManifest(manifest, project.projectId)
       return commitState(projectRoot, current, { ir, manifest, pins: current.pins }, changes, summary)
     })
   }
