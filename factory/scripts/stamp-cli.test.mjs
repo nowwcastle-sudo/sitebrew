@@ -297,13 +297,12 @@ test('T17: 브리프 로고는 세 안의 06 입력과 호출에 실리고(경�
   assert.deepEqual(seen2, [false, false, false])
 })
 
-test('머리글 로고(SB-9): UNC·장치 로고 경로는 해시를 읽으려고 파일 시스템을 부르지 않고, 경로만 06 에 넘겨 거절 사유를 적게 한다', async (t) => {
+test('머리글 로고(SB-9): UNC·장치 로고 경로는 스키마에서 거절하고 파일 시스템과 단계 함수를 부르지 않는다', async (t) => {
   const dir = fresh()
   const run = join(dir, 'run')
-  copyOut(run)
-  const logoPaths = ['\\\\attacker\\share\\logo.png', '//attacker/share/logo.png', '\\\\.\\pipe\\logo.png']
+  const logoPaths = ['\\\\attacker\\share\\logo.png', '//attacker/share/logo.png', '\\\\?\\UNC\\attacker\\share\\logo.png', '\\\\.\\pipe\\logo.png']
   const calls = []
-  for (const name of ['existsSync', 'readFileSync', 'statSync', 'lstatSync']) {
+  for (const name of ['existsSync', 'readFileSync', 'statSync', 'lstatSync', 'openSync']) {
     const orig = fs[name]
     t.mock.method(fs, name, (p, ...rest) => {
       if (/attacker|pipe/.test(String(p))) { calls.push([name, String(p)]); return name === 'existsSync' ? false : Buffer.alloc(0) }
@@ -314,14 +313,20 @@ test('머리글 로고(SB-9): UNC·장치 로고 경로는 해시를 읽으려�
   try {
     for (const logoPath of logoPaths) {
       const deps = fakeDeps()
-      const seen = []
-      const inner = deps.pages
-      deps.pages = async (args) => { seen.push(args.logo); return inner(args) }
       const brief = writeBrief(dir, { ...BRIEF, brand: { logo: logoPath } })
       const r = await runStamp({ brief, run, until: '06-pages' }, deps)
-      assert.equal(r.code, EXIT.done, r.lines.join('\n'))
-      assert.deepEqual(seen, [{ path: logoPath, sha256: null }, { path: logoPath, sha256: null }, { path: logoPath, sha256: null }], logoPath)
+      assert.equal(r.code, EXIT.args, logoPath)
+      assert.match(r.lines.join('\n'), /brand\.logo.*네트워크·장치/)
+      assert.equal(deps.calls.doctor, undefined, '브리프 거절 뒤 단계는 시작하지 않는다')
     }
+    const logoPath = logoPaths[0]
+    const deps = fakeDeps(), seen = [], inner = deps.pages
+    deps.loadBrief = () => ({ ...BRIEF, brand: { logo: logoPath } })
+    deps.pages = async (args) => { seen.push(args.logo); return inner(args) }
+    copyOut(run)
+    const r = await runStamp({ brief: writeBrief(dir), run, until: '06-pages' }, deps)
+    assert.equal(r.code, EXIT.done, r.lines.join('\n'))
+    assert.deepEqual(seen, Array(3).fill({ path: logoPath, root: resolve(dir), sha256: null }))
     assert.deepEqual(calls, [], '외부 호스트 경로로 fs 를 부르면 SMB 접속이 일어난다')
   } finally {
     t.mock.restoreAll()
@@ -329,17 +334,63 @@ test('머리글 로고(SB-9): UNC·장치 로고 경로는 해시를 읽으려�
   }
 })
 
-test('머리글 로고(SB-9): 리눅스에서도 UNC·장치 로고 경로를 브리프 폴더 기준 상대 경로로 바꾸지 않는다 — 앞에 폴더가 붙으면 표지가 사라져 06 거르기를 지나친다', async (t) => {
-  // 리눅스의 path.isAbsolute('\\\\host\\share') 는 false 다. Windows 에서도 그 동작을 흉내 내 재현한다(web-factory main CI 리눅스 실패 97d84d7).
-  const path = await import('node:path')
-  const files = ['\\\\attacker\\share\\logo.png', '//attacker/share/logo.png', '\\\\.\\pipe\\logo.png'].map((logo) => [logo, writeBrief(fresh(), { ...BRIEF, brand: { logo } })])
-  // 정상 선례(실제 플랫폼): 보통 상대 로고 경로는 그대로 브리프 폴더 기준으로 푼다.
+test('머리글 로고(SB-9): 보통 상대 로고는 브리프 폴더 기준으로 풀고 UNC·장치 값은 플랫폼과 무관하게 거절한다', () => {
   const relFile = writeBrief(fresh(), { ...BRIEF, brand: { logo: 'logo.svg' } })
   assert.equal(loadBrief(relFile).brand.logo, resolve(dirname(relFile), 'logo.svg'))
-  for (const name of ['isAbsolute', 'resolve']) t.mock.method(path.default, name, path.posix[name])
+  const absolute = resolve(dirname(relFile), 'absolute.svg')
+  const absFile = writeBrief(fresh(), { ...BRIEF, brand: { logo: absolute } })
+  assert.equal(loadBrief(absFile).brand.logo, absolute)
+  for (const logo of ['', null, 42]) {
+    const file = writeBrief(fresh(), { ...BRIEF, brand: { logo } })
+    assert.throws(() => loadBrief(file), /brand\.logo/, String(logo))
+  }
+  for (const logo of ['\\\\attacker\\share\\logo.png', '//attacker/share/logo.png', '\\\\?\\UNC\\attacker\\share\\logo.png', '\\\\.\\pipe\\logo.png']) {
+    const file = writeBrief(fresh(), { ...BRIEF, brand: { logo } })
+    assert.throws(() => loadBrief(file), /brand\.logo.*네트워크·장치/, logo)
+  }
+})
+
+test('머리글 로고(SB-9): 확장자 없는 로고는 본 파일만 해시하고 다크 짝을 찾지 않는다', async () => {
+  const dir = fresh(), run = join(dir, 'run')
+  writeFileSync(join(dir, 'logo'), 'logo-bytes')
+  writeFileSync(join(dir, 'logo.dark'), 'unused')
+  const brief = writeBrief(dir, { ...BRIEF, brand: { logo: 'logo' } })
+  copyOut(run)
+  const deps = fakeDeps(), seen = [], inner = deps.pages
+  deps.pages = async (args) => { seen.push(args.logo); return inner(args) }
+  const r = await runStamp({ brief, run, until: '06-pages' }, deps)
+  assert.equal(r.code, EXIT.done, r.lines.join('\n'))
+  assert.equal(seen.length, 3)
+  for (const logo of seen) {
+    assert.equal(logo.root, dir)
+    assert.equal(logo.path, join(dir, 'logo'))
+    assert.match(logo.sha256, /^[0-9a-f]{64}$/)
+    assert.equal('darkSha256' in logo, false)
+  }
+})
+
+test('머리글 로고(SB-9): 브리프 폴더 밖 절대 경로는 해시용 파일 시스템 호출 전에 거절하고 승인 뿌리를 06 에 넘긴다', async (t) => {
+  const dir = fresh(), outside = fresh(), run = join(dir, 'run')
+  const logoPath = join(outside, 'logo.png')
+  writeFileSync(logoPath, 'png-bytes')
+  const brief = writeBrief(dir, { ...BRIEF, brand: { logo: logoPath } })
+  copyOut(run)
+  const calls = []
+  for (const name of ['existsSync', 'readFileSync', 'statSync', 'lstatSync', 'openSync']) {
+    const orig = fs[name]
+    t.mock.method(fs, name, (p, ...rest) => {
+      if (String(p).startsWith(outside)) { calls.push([name, String(p)]); throw new Error('승인 뿌리 밖 파일 시스템 호출') }
+      return orig(p, ...rest)
+    })
+  }
   syncBuiltinESMExports()
   try {
-    for (const [logo, file] of files) assert.equal(loadBrief(file).brand.logo, logo, logo)
+    const deps = fakeDeps(), seen = [], inner = deps.pages
+    deps.pages = async (args) => { seen.push(args.logo); return inner(args) }
+    const r = await runStamp({ brief, run, until: '06-pages' }, deps)
+    assert.equal(r.code, EXIT.done, r.lines.join('\n'))
+    assert.deepEqual(seen, Array(3).fill(null).map(() => ({ path: logoPath, root: resolve(dir), sha256: null })))
+    assert.deepEqual(calls, [], '승인 뿌리 밖 로고·다크 짝 경로를 probe·hash 하지 않는다')
   } finally {
     t.mock.restoreAll()
     syncBuiltinESMExports()

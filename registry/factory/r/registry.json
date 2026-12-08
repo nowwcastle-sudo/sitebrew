@@ -964,7 +964,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -1631,7 +1631,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -3117,7 +3117,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -3784,7 +3784,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -5127,7 +5127,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -5794,7 +5794,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -7117,7 +7117,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -7784,7 +7784,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -9126,7 +9126,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -9812,7 +9812,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -11148,7 +11148,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -11815,7 +11815,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -13160,7 +13160,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -13827,7 +13827,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -15322,7 +15322,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -15989,7 +15989,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -17640,7 +17640,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -18307,7 +18307,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -19818,7 +19818,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -20485,7 +20485,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -21570,7 +21570,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -22237,7 +22237,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -23690,7 +23690,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -24357,7 +24357,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -25850,7 +25850,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -26517,7 +26517,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -28059,7 +28059,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -28726,7 +28726,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",
@@ -30380,7 +30380,7 @@
       "dependencies": [
         "class-variance-authority@0.7.1",
         "cn@0.4.0",
-        "recharts@3.10.1"
+        "recharts@3.11.0"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9"
@@ -31047,7 +31047,7 @@
       ],
       "dependencies": [
         "cn@0.4.0",
-        "react-resizable-panels@4.24.1"
+        "react-resizable-panels@4.24.3"
       ],
       "registryDependencies": [
         "nowwcastle-sudo/sitebrew/factory-base#v0.2.9",

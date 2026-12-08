@@ -17,7 +17,7 @@ export function TossTestCharge({ amount, fake }: { amount: number; fake: boolean
       const result: unknown = await response.json()
       if (response.ok && typeof result === "object" && result !== null && "status" in result && result.status === "paid") setNotice(`${mode} 청구를 확인했습니다. 유료 권한은 활성화되지 않습니다.`)
       else if (response.ok && typeof result === "object" && result !== null && "status" in result && result.status === "declined") setNotice(`${mode} 청구가 거절되었습니다. 다시 시도할 수 있는 시각을 확인해 주세요.`)
-      else if (response.ok && typeof result === "object" && result !== null && "status" in result && result.status === "failed") setNotice(`${mode} 청구 승인이 거절되었습니다. 해지 후 다른 카드로 다시 등록해 주세요.`)
+      else if (response.ok && typeof result === "object" && result !== null && "status" in result && result.status === "failed") setNotice(`${mode} 청구 승인이 거절되었습니다. 카드 상태와 결제 설정을 운영자에게 확인해 주세요.`)
       else setNotice(unresolved)
       router.refresh()
     } catch { setNotice(unresolved) }
