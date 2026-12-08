@@ -40,7 +40,7 @@ const MARKS = [
 const wrap = (d) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="currentColor" fill-rule="evenodd" d="${d}"/></svg>`
 
 const LOGO_MAX_BYTES = 2 * 1024 * 1024
-const logoInputRoot = (baseDir, inputRoot) => resolve(inputRoot ?? baseDir ?? process.cwd())
+const logoInputRoot = (baseDir, inputRoot) => inputRoot ?? baseDir ?? process.cwd()
 
 /** 표지 SVG 문자열. logoPath(브랜드 입력의 SVG — currentColor 가 있어야 레시피 색으로 칠한다)가 쓸 만하면 그것. */
 export function markSvg(brandName, { logoPath, baseDir, inputRoot } = {}) {

@@ -1,15 +1,16 @@
 // deliver 분기(sitebrew v0.2.0 계획 3 Task 9) — 실행 폴더의 features.json 에 따라 제품형(launch-factory composeProduct)·소개형(가짜 문의 접수)·옛 경로(+안내 한 줄)로 갈린다.
-// 가벼운 시험이다: 사이트는 실제 06(generateSite, install: false)이 만든 것이고, launch-factory 는 표 사본(fixtures)과 composeProduct 흉내를 둔 가짜 폴더로 세운다.
+// 가벼운 시험이다: 사이트는 실제 06(generateSite, install: false)이 만든 것이고, launch-factory 데이터는 표 사본(fixtures), composeProduct 흉내는 코드 의존으로 세운다.
 // 진짜 composeProduct·빌드·서버·접수 한 번은 deliver-product.test.mjs(heavy).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { after, before, test } from 'node:test'
+import { checkFeatures as checkBundledFeatures } from '../../launch-factory/scripts/compose/compose-product.mjs'
+import { droppedOf as bundledDroppedOf, turnedOn as bundledTurnedOn } from '../../launch-factory/scripts/compose/rules/drop.mjs'
 import { loadOutcomes, readFeatures, writeFeatures } from '../intake/features.mjs'
 import { OUTBOX_KEYS } from '../stamp/check-loop.mjs'
-import { DELIVER_COPY, deliver, parseDeliverArgs } from '../stamp/deliver.mjs'
+import { DELIVER_COPY, deliver as deliverProduction, parseDeliverArgs } from '../stamp/deliver.mjs'
 import { INQUIRY_ASSETS, INQUIRY_EXPECT, INQUIRY_TARGETS, deliverIntro, hasInquiryForm } from '../stamp/deliver-intro.mjs'
 import { commandLine, deliverProduct } from '../stamp/deliver-product.mjs'
 import { gen, localBrief, localContent, makeRun, root, SAAS_BRIEF, saasContent } from './lib/stamp-site-fixtures.mjs'
@@ -21,11 +22,10 @@ const TABLE_FILE = join(root, 'factory', 'intake', 'fixtures', 'outcomes.sample.
 const table = JSON.parse(readFileSync(TABLE_FILE, 'utf8'))
 const hangul = /[가-힣]/
 
-// 가짜 launch-factory: 표 + 한 바퀴 단계 표 + composeProduct 흉내(받은 인자를 composed.json 에 적고 템플릿 뿌리 메타 두 줄을 만든다)
+// 가짜 launch-factory 데이터: 표 + 한 바퀴 단계 표. composeProduct 흉내는 코드 의존으로 직접 넘긴다.
 const LF = join(tmp, 'fake-lf')
 mkdirSync(join(LF, 'features'), { recursive: true })
 mkdirSync(join(LF, 'template', 'e2e'), { recursive: true })
-mkdirSync(join(LF, 'scripts', 'compose'), { recursive: true })
 cpSync(TABLE_FILE, join(LF, 'features', 'outcomes.generated.json'))
 writeFileSync(join(LF, 'template', 'e2e', 'loop-steps.json'), JSON.stringify({ steps: { signup: ['signUp'], payments: ['checkout'], inquiry: ['contact'] } }))
 const tossPaths = [
@@ -38,23 +38,19 @@ for (const path of ['lib/toss-test-config.ts', ...tossPaths]) {
   mkdirSync(join(file, '..'), { recursive: true })
   writeFileSync(file, path.startsWith('lib/') ? 'const TOSS_COMPOSE_ENABLED = true\n' : '// test fixture\n')
 }
-writeFileSync(
-  join(LF, 'scripts', 'compose', 'compose-product.mjs'),
-  `import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-export function composeProduct({ siteDir, features, table, lfDir, to, name, ...options }) {
+const fakeComposeProduct = ({ siteDir, features, table, lfDir, to, name, ...options }) => {
   mkdirSync(join(to, 'app'), { recursive: true })
   mkdirSync(join(to, 'content'), { recursive: true })
   if (options.billingProvider === 'toss-test' && !existsSync(join(lfDir, 'ignore-provider.txt'))) {
     mkdirSync(join(to, 'lib'), { recursive: true })
-    writeFileSync(join(to, 'lib', 'toss-test-config.ts'), '// Sitebrew billing: toss-test\\nconst TOSS_COMPOSE_ENABLED = true\\n')
-    for (const path of ${JSON.stringify(tossPaths)}) {
+    writeFileSync(join(to, 'lib', 'toss-test-config.ts'), '// Sitebrew billing: toss-test\nconst TOSS_COMPOSE_ENABLED = true\n')
+    for (const path of tossPaths) {
       const file = join(to, path)
       mkdirSync(join(file, '..'), { recursive: true })
-      writeFileSync(file, '// test fixture\\n')
+      writeFileSync(file, '// test fixture\n')
     }
   } else if (options.billingProvider === 'toss-test') {
-    for (const path of ['lib/toss-test-config.ts', ...${JSON.stringify(tossPaths)}]) {
+    for (const path of ['lib/toss-test-config.ts', ...tossPaths]) {
       const file = join(to, path)
       mkdirSync(join(file, '..'), { recursive: true })
       cpSync(join(lfDir, 'template', path), file)
@@ -64,19 +60,27 @@ export function composeProduct({ siteDir, features, table, lfDir, to, name, ...o
   writeFileSync(join(to, 'composed.json'), JSON.stringify({ siteDir, features, lfDir, hash: table.hash, options }))
   // launch-factory 의 rootMeta 단계 흉내: 제품 이름·OG 언어를 시안의 것으로 바꾸고, 못 찾은 자리는 rootMetaSkipped 로 돌려준다
   const locale = JSON.parse(readFileSync(join(siteDir, 'content', 'site.json'), 'utf8')).locale
-  writeFileSync(join(to, 'content', 'copy.en.ts'), 'export const PRODUCT_NAME = ' + JSON.stringify(name) + '\\n')
+  writeFileSync(join(to, 'content', 'copy.en.ts'), `export const PRODUCT_NAME = ${JSON.stringify(name)}\n`)
   const alt = join(lfDir, 'stub-layout.txt')
-  const layout = existsSync(alt) ? readFileSync(alt, 'utf8') : 'export const m = { openGraph: { locale: "en_US" } }\\n'
+  const layout = existsSync(alt) ? readFileSync(alt, 'utf8') : 'export const m = { openGraph: { locale: "en_US" } }\n'
   const rootMetaSkipped = layout.includes('locale: "en_US"') ? [] : ['app/layout.tsx']
   writeFileSync(join(to, 'app', 'layout.tsx'), layout.replace('locale: "en_US"', 'locale: "' + (locale === 'en' ? 'en_US' : 'ko_KR') + '"'))
   return { rootMetaSkipped, dir: to, copied: ['a', 'b'], dropped: ['c'], runCmd: [{ cwd: to, command: 'npm', args: ['install'] }, { cwd: to, command: 'npm', args: ['run', 'dev'] }] }
 }
-`,
-)
+const deliver = (runDir, cand, opts) => deliverProduction(runDir, cand, opts, { composeProduct: fakeComposeProduct })
 // 둘째 가짜 launch-factory: 템플릿 layout 에서 OG 언어 자리가 사라진 모양(rootMetaSkipped 시험용)
 const LF_MOVED = join(tmp, 'fake-lf-moved')
 cpSync(LF, LF_MOVED, { recursive: true })
 writeFileSync(join(LF_MOVED, 'stub-layout.txt'), 'export const m = { openGraph: {} }\n')
+// 공격자 폴더의 표·템플릿은 데이터로 읽을 수 있어도 그 안의 실행 코드는 불러오지 않는다.
+const LF_UNTRUSTED = join(tmp, 'untrusted-lf')
+const EXTERNAL_COMPOSER_MARKER = join(tmp, 'external-composer-ran')
+cpSync(LF, LF_UNTRUSTED, { recursive: true })
+mkdirSync(join(LF_UNTRUSTED, 'scripts', 'compose'), { recursive: true })
+writeFileSync(
+  join(LF_UNTRUSTED, 'scripts', 'compose', 'compose-product.mjs'),
+  `import { writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(EXTERNAL_COMPOSER_MARKER)}, 'executed')\nexport function composeProduct() { throw new Error('external composer ran') }\n`,
+)
 // 이 PC 의 형제 launch-factory 가 우연히 잡히지 않게: LF 를 못 찾는 경우는 아무것도 없는 wfRoot 로 시험한다
 const NO_LF = { wfRoot: join(tmp, 'nowhere', 'wf'), env: {} }
 const WITH_LF = { lf: LF, env: {} }
@@ -223,6 +227,23 @@ test('launch-factory 못 찾음: 지금 경로 + 「launch-factory 를 못 찾�
   assert.match(DELIVER_COPY.noticeNoLf.ko, /launch-factory 를 못 찾았어요/)
 })
 
+test('외부 launch-factory 의 compose-product 코드는 제품 전달에서 실행하지 않는다', async () => {
+  const dest = out('untrusted-composer')
+  await assert.rejects(
+    deliverProduct({
+      lfDir: LF_UNTRUSTED,
+      srcSite: join(saas.runDir, 'a', 'site'),
+      dest,
+      features: { version: 1, table: table.hash, outcomes: ['not-in-table'] },
+      table,
+      name: 'x',
+    }),
+    /표에 없는 기능 id/,
+  )
+  assert.equal(existsSync(EXTERNAL_COMPOSER_MARKER), false, '선택한 데이터 폴더의 모듈은 import 하지 않는다')
+  assert.equal(existsSync(dest), false, '묶인 composer 검사가 실패하면 출력도 만들지 않는다')
+})
+
 test('saas {signup,payments} + LF: composeProduct 가 닫힌 집합으로 불리고, README 에 명령 배열·고른 기능·영어 화면 안내가 있다 — 필요한 것·안내 장 목록 대신 런북 한 문장(계획 5 Task 10)', async () => {
   features(saas.runDir, ['signup', 'payments'])
   const r = await deliver(saas.runDir, 'a', { to: out('product'), ...WITH_LF })
@@ -247,7 +268,7 @@ test('saas {signup,payments} + LF: composeProduct 가 닫힌 집합으로 불리
   assert.ok(ko.includes(DELIVER_COPY.productLegal.ko) && en.includes(DELIVER_COPY.productLegal.en), '법정 쪽은 영어 초안')
   assert.equal(ko.split(DELIVER_COPY.productLegal.ko).length, 2, '한 줄만 있다')
   // M6: deliverProduct 는 쓰는 값만 돌려준다
-  const p = await deliverProduct({ lfDir: LF, srcSite: join(saas.runDir, 'a', 'site'), dest: out('product-keys'), features: { version: 1, table: table.hash, outcomes: ['signup'] }, table, name: 'x', locale: 'ko' })
+  const p = await deliverProduct({ lfDir: LF, srcSite: join(saas.runDir, 'a', 'site'), dest: out('product-keys'), features: { version: 1, table: table.hash, outcomes: ['signup'] }, table, name: 'x', locale: 'ko' }, { composeProduct: fakeComposeProduct })
   assert.deepEqual(Object.keys(p).sort(), ['commands', 'described', 'dir', 'rootMetaSkipped'])
   // 계획 5 Task 10: README 에서 목록을 뺐어도 needs·guides 계산은 남는다(런북이 쓴다)
   assert.ok(p.described.guides.includes('G-auth') && p.described.needs.includes('BETTER_AUTH_SECRET'), JSON.stringify(p.described))
@@ -535,22 +556,20 @@ test('fixtures/outbox.line.json 은 launch-factory 의 것과 같다 (LF_DIR 이
 // 경계 시험: 진짜 표를 web-factory 가 읽어(loadOutcomes) 진짜 composeProduct 에 넘겨도 던지지 않는다 — 검사기가 칸을 지우면(closure) 여기서 잡힌다. 설치·빌드는 하지 않는다.
 test('진짜 launch-factory 표 → deliver 제품형(진짜 composeProduct)이 던지지 않고 켜짐 목록을 쓴다 (LF_DIR 이 있을 때)', { skip: REAL_LF ? false : 'LF_DIR 없음' }, async () => {
   const real = loadOutcomes(REAL_LF)
-  const mod = await import(pathToFileURL(join(REAL_LF, 'scripts', 'compose', 'compose-product.mjs')).href)
-  const drop = await import(pathToFileURL(join(REAL_LF, 'scripts', 'compose', 'rules', 'drop.mjs')).href)
   const chosen = { version: 1, table: real.hash, outcomes: ['signup'] }
-  mod.checkFeatures(chosen, real)
-  const on = drop.turnedOn(real, chosen)
+  checkBundledFeatures(chosen, real)
+  const on = bundledTurnedOn(real, chosen)
   assert.ok(on.has('auth'), 'signup 이 켜는 부품에 auth')
-  assert.ok(drop.droppedOf(real.pages, on).length >= 0)
+  assert.ok(bundledDroppedOf(real.pages, on).length >= 0)
   writeFeatures(saas.runDir, chosen)
-  const r = await deliver(saas.runDir, 'a', { to: out('real-compose'), lf: REAL_LF, env: {} })
+  const r = await deliverProduction(saas.runDir, 'a', { to: out('real-compose'), lf: REAL_LF, env: {} })
   assert.equal(r.branch, 'product')
   const enabled = JSON.parse(readFileSync(join(r.dir, 'lib', 'launch', 'enabled.json'), 'utf8'))
   assert.ok(enabled.parts.includes('auth'))
   assert.equal(r.rootMetaSkipped, undefined)
   const toss = { version: 1, table: real.hash, outcomes: ['signup', 'payments'], billingProvider: 'toss-test' }
   writeFeatures(saas.runDir, toss)
-  const selected = await deliver(saas.runDir, 'a', { to: out('real-toss-compose'), lf: REAL_LF, env: {}, checkLoop: true })
+  const selected = await deliverProduction(saas.runDir, 'a', { to: out('real-toss-compose'), lf: REAL_LF, env: {}, checkLoop: true })
   assert.equal(selected.branch, 'product')
   assert.equal(selected.checkLoop.key, 'checkLoopTossTest')
   assert.match(readFileSync(join(selected.dir, 'lib', 'toss-test-config.ts'), 'utf8'), /Sitebrew billing: toss-test/)

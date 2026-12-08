@@ -12,7 +12,7 @@
 //     · 문구는 콘텐츠에서만 온다. 슬롯 밖 UI 이름표·캡션만 블록 예시(fixture)에서 오고, 예시 표지·예시 사업체 이름·숫자가 남으면 blocker 다(C101).
 //     · pending·묶을 자료가 없는 섹션은 그리지 않는다. 페이지는 빌드되고 blocker 가 남는다.
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { readLocalInputFile } from '../lib/safe-path.mjs'
 import { BLOCK_REGISTRY, loadArchetypes } from '../scripts/archetypes.mjs'
@@ -1300,7 +1300,7 @@ export async function generateSite(runDir, cand, opts = {}) {
   const ctaSlot = (() => { for (const p of sitemap.pages) for (const s of p.sections) { const i = copyIndex.get(`${p.id}/${s.kind}/primaryCta#0`); if (i !== undefined && usableText(rawContent.slots.copy[i].text) && [...String(rawContent.slots.copy[i].text)].length <= SHELL_ACTION_MAX) return ref(`slots.copy.${i}.text`) } return null })()
   // 머리글 로고(T17, D10): 브리프 로고(opts.logo.path — 세 안 모두) 또는 브랜드 후보 머리의 로고. 쓸 수 없으면 글자 로고로 두고 사유를 남긴다
   const logoPath = opts.logo?.path ?? recipeHeadOf(cand).brand?.logo
-  const logoRoot = resolve(opts.logo?.root ?? candDir)
+  const logoRoot = opts.logo?.root ?? candDir
   const logoCheck = logoPath ? await headerLogoOf(logoPath, { baseDir: candDir, inputRoot: logoRoot }) : null
   if (logoCheck && !logoCheck.ok) blockers.push(`${BLOCKER.logo}${logoCheck.reason}`)
   const shellLogo = logoCheck?.ok

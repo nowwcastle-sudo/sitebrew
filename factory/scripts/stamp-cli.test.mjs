@@ -319,6 +319,14 @@ test('머리글 로고(SB-9): UNC·장치 로고 경로는 스키마에서 거�
       assert.match(r.lines.join('\n'), /brand\.logo.*네트워크·장치/)
       assert.equal(deps.calls.doctor, undefined, '브리프 거절 뒤 단계는 시작하지 않는다')
     }
+    const logoPath = logoPaths[0]
+    const deps = fakeDeps(), seen = [], inner = deps.pages
+    deps.loadBrief = () => ({ ...BRIEF, brand: { logo: logoPath } })
+    deps.pages = async (args) => { seen.push(args.logo); return inner(args) }
+    copyOut(run)
+    const r = await runStamp({ brief: writeBrief(dir), run, until: '06-pages' }, deps)
+    assert.equal(r.code, EXIT.done, r.lines.join('\n'))
+    assert.deepEqual(seen, Array(3).fill({ path: logoPath, root: resolve(dir), sha256: null }))
     assert.deepEqual(calls, [], '외부 호스트 경로로 fs 를 부르면 SMB 접속이 일어난다')
   } finally {
     t.mock.restoreAll()
@@ -329,9 +337,35 @@ test('머리글 로고(SB-9): UNC·장치 로고 경로는 스키마에서 거�
 test('머리글 로고(SB-9): 보통 상대 로고는 브리프 폴더 기준으로 풀고 UNC·장치 값은 플랫폼과 무관하게 거절한다', () => {
   const relFile = writeBrief(fresh(), { ...BRIEF, brand: { logo: 'logo.svg' } })
   assert.equal(loadBrief(relFile).brand.logo, resolve(dirname(relFile), 'logo.svg'))
+  const absolute = resolve(dirname(relFile), 'absolute.svg')
+  const absFile = writeBrief(fresh(), { ...BRIEF, brand: { logo: absolute } })
+  assert.equal(loadBrief(absFile).brand.logo, absolute)
+  for (const logo of ['', null, 42]) {
+    const file = writeBrief(fresh(), { ...BRIEF, brand: { logo } })
+    assert.throws(() => loadBrief(file), /brand\.logo/, String(logo))
+  }
   for (const logo of ['\\\\attacker\\share\\logo.png', '//attacker/share/logo.png', '\\\\?\\UNC\\attacker\\share\\logo.png', '\\\\.\\pipe\\logo.png']) {
     const file = writeBrief(fresh(), { ...BRIEF, brand: { logo } })
     assert.throws(() => loadBrief(file), /brand\.logo.*네트워크·장치/, logo)
+  }
+})
+
+test('머리글 로고(SB-9): 확장자 없는 로고는 본 파일만 해시하고 다크 짝을 찾지 않는다', async () => {
+  const dir = fresh(), run = join(dir, 'run')
+  writeFileSync(join(dir, 'logo'), 'logo-bytes')
+  writeFileSync(join(dir, 'logo.dark'), 'unused')
+  const brief = writeBrief(dir, { ...BRIEF, brand: { logo: 'logo' } })
+  copyOut(run)
+  const deps = fakeDeps(), seen = [], inner = deps.pages
+  deps.pages = async (args) => { seen.push(args.logo); return inner(args) }
+  const r = await runStamp({ brief, run, until: '06-pages' }, deps)
+  assert.equal(r.code, EXIT.done, r.lines.join('\n'))
+  assert.equal(seen.length, 3)
+  for (const logo of seen) {
+    assert.equal(logo.root, dir)
+    assert.equal(logo.path, join(dir, 'logo'))
+    assert.match(logo.sha256, /^[0-9a-f]{64}$/)
+    assert.equal('darkSha256' in logo, false)
   }
 })
 

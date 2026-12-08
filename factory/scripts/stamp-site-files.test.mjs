@@ -100,6 +100,7 @@ test('C115: 표지 — 브랜드 로고 SVG(currentColor)가 있으면 그것을
   const logo = join(TMP, 'logo.svg')
   writeFileSync(logo, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="currentColor"/></svg>')
   assert.equal(markSvg('x', { logoPath: logo }).source, 'brand-logo')
+  assert.equal(markSvg('x', { logoPath: logo, inputRoot: LOGO_DIR }).source, 'shape', '승인 뿌리 밖의 SVG는 표지에 쓰지 않는다')
   writeFileSync(logo, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#000"/></svg>')
   assert.equal(markSvg('x', { logoPath: logo }).source, 'shape', 'currentColor 가 없는 로고는 레시피 색으로 칠할 수 없어 도형으로 대신한다')
 })
@@ -145,6 +146,17 @@ test('T17 headerLogoOf: 다크 짝 logo.dark.<확장자> 는 img 모드에서만
   assert.equal((await headerLogoOf(join(LOGO_DIR, 'm.svg'))).darkFile, undefined)
   await sharp({ create: { width: 800, height: 60, channels: 4, background: '#000' } }).png().toFile(join(LOGO_DIR, 'brand.dark.png'))
   assert.equal((await headerLogoOf(light)).darkFile, undefined, '짝이 검사를 못 통과하면 짝은 버리고 본 파일만 쓴다')
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path fill="#fff" d="M0 0h10v10H0z"/></svg>'
+  writeFileSync(join(LOGO_DIR, 'solid.svg'), svg)
+  writeFileSync(join(LOGO_DIR, 'solid.dark.svg'), svg.replace('#fff', 'currentColor'))
+  const solid = await headerLogoOf('solid.svg', { baseDir: LOGO_DIR, inputRoot: TMP })
+  assert.equal(solid.mode, 'img')
+  assert.equal(solid.darkFile, undefined, '다크 SVG도 img 모드여야 한다')
+  for (const absent of ['', null, undefined]) {
+    assert.deepEqual(await headerLogoOf(absent), { ok: false, reason: '로고 파일이 없어요' })
+  }
+  const blocked = await headerLogoOf(light, { inputRoot: '//invalid.example/share' })
+  assert.match(blocked.reason, /네트워크·장치/)
 })
 
 test('T17 generateSite: 로고가 있으면 세 안 어디서나 public/brand 에 복사하고 shell.logo 를 싣는다 · 없으면 site.json 이 예전 그대로', async () => {
@@ -160,6 +172,20 @@ test('T17 generateSite: 로고가 있으면 세 안 어디서나 public/brand �
   assert.equal('logo' in plain.shell, false)
   assert.ok(!existsSync(join(LS.siteDir, 'public', 'brand')))
   assert.match(read(LS.siteDir, 'lib', 'site.tsx'), /font-heading inline-flex min-h-11 items-center/, '글자 로고 모양은 그대로')
+})
+
+test('T17 generateSite: 후보 폴더 안 상대 SVG는 다크 짝 없이 머리글·파비콘·공유 그림에 쓴다', async () => {
+  const R = await makeRun(localBrief(), localContent)
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path fill="currentColor" d="M0 0h10v10H0z"/></svg>'
+  writeFileSync(join(R.runDir, R.cand.id, 'logo.svg'), svg)
+  const r = await gen(R, { logo: { path: 'logo.svg' } })
+  const { shell } = JSON.parse(read(r.siteDir, 'content', 'site.json'))
+  assert.equal(shell.logo.mode, 'mask')
+  assert.equal('srcDark' in shell.logo, false)
+  assert.equal(read(r.siteDir, 'public', 'brand', 'logo.svg'), svg)
+  assert.equal(existsSync(join(r.siteDir, 'public', 'brand', 'logo.dark.svg')), false)
+  assert.equal(r.favicons.markSource, 'brand-logo')
+  assert.equal(JSON.parse(read(r.siteDir, 'lib', 'og-mark.json')).svg, svg)
 })
 
 test('T17 generateSite: 쓸 수 없는 로고는 글자 로고로 두고 입력 갈래 사유 한 줄을 남긴다', async () => {

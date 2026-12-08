@@ -248,7 +248,6 @@ export async function runStamp(opts, deps) {
   // 짝 파일 `<이름>.dark.<확장자>`(site-files.mjs headerLogoOf 가 찾는 것)도 입력이다: 더하거나 바꾸거나 지우면 06 이 다시 돈다. 짝이 없으면 입력 모양은 옛 그대로.
   const logoRoot = dirname(resolve(opts.brief))
   const logoSha = (file) => {
-    if (!file || isNetworkOrDevicePath(file)) return null
     try { return createHash('sha256').update(readLocalInputFile(file, { root: logoRoot, maxBytes: 2 * 1024 * 1024 })).digest('hex') } catch { return null }
   }
   const darkOf = (file) => { const ext = extname(file); return ext ? `${file.slice(0, file.length - ext.length)}.dark${ext}` : null }

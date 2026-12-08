@@ -110,7 +110,7 @@ export function loadBrief(path) {
   if (!r.success) throw new Error(`브리프 모양이 틀렸다 (${path}): ${r.error.issues.map((i) => `${i.path.join('.') || '(맨 위)'} — ${i.message}`).join('; ')}`)
   // 브랜드 로고 경로는 브리프 파일 기준이다(골든 브리프의 assets/ 처럼) — 이후 단계는 찍어내는 폴더에서 돌아 상대 경로를 못 찾는다.
   // UNC·장치 경로는 위 스키마가 resolve·파일 시스템 호출 전에 거절한다(SB-9).
-  if (r.data.brand?.logo && !isNetworkOrDevicePath(r.data.brand.logo) && !isAbsolute(r.data.brand.logo)) r.data.brand = { ...r.data.brand, logo: resolve(dirname(resolve(path)), r.data.brand.logo) }
+  if (r.data.brand?.logo && !isAbsolute(r.data.brand.logo)) r.data.brand = { ...r.data.brand, logo: resolve(dirname(resolve(path)), r.data.brand.logo) }
   return r.data
 }
 
