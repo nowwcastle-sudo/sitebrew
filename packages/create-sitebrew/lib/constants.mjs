@@ -1,5 +1,5 @@
 // Values that change between releases live here (the export step renders v0.2.10).
-export const TAG = 'v0.2.10'
+export const TAG = 'v0.9.0'
 // The immutable commit published for TAG. ci/fill-install-commit.mjs updates this after the release tag is created and before npm publish.
 export const COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'
 // The GitHub account that hosts Sitebrew. In the sources it is a placeholder (underscores are not allowed in a GitHub name); while it is left, the CLI stops before it downloads anything.

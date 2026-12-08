@@ -3,6 +3,7 @@ import { callTool, failure } from '../src/cli/facade.mjs'
 import { isRecord } from '../src/core/ir.mjs'
 import { COMPILER_VERSION, ProjectRegistry, errorWithCode } from '../src/core/project.mjs'
 import { readLocalInputFile } from '../src/core/safe-path.mjs'
+import { DeploySession } from '../src/deploy/gate.mjs'
 import { runMcpServer } from '../src/mcp/server.mjs'
 import { StudioManager } from '../src/studio/server.mjs'
 
@@ -16,6 +17,8 @@ const HELP = [
   '  --browser <bool>            Inspect local browsers during preflight.',
   '  --require-server <bool>     Use the server Node minimum; --node is an alias.',
   '  --create <bool>             Create a missing project directory during preflight.',
+  '  deploy --target <name> [--visibility <scope>] prepares an approval.',
+  '  deploy --approval-id <id> executes a Studio approval, or pass --target, --visibility and --artifact-hash after confirmation.',
   '  --help, --version           Print help or the package version.',
 ].join('\n')
 
@@ -27,7 +30,7 @@ const VALUE_OPTIONS = {
   '--project': 'projectDir', '--media': 'mediaDir', '--input': 'input', '--mode': 'mode',
   '--expected-revision': 'expectedRevision', '--target-revision': 'targetRevision',
   '--output-mode': 'outputMode', '--target': 'target', '--approval-id': 'approvalId',
-  '--host': 'host',
+  '--host': 'host', '--visibility': 'visibility', '--artifact-hash': 'artifactHash', '--site-url': 'siteUrl',
 }
 
 function invalid(message) {
@@ -101,12 +104,12 @@ async function execute(command, { input, ...options }, registry, context) {
     case 'deliver': {
       const { manifest } = registry.readProject(projectRoot)
       return callTool('sitebrew_compile', { outputMode: manifest.outputMode,
-        expectedRevision: manifest.revision, ...toolArgs }, registry)
+        expectedRevision: manifest.revision, ...toolArgs }, registry, context)
     }
     case 'deploy': {
-      if (toolArgs.approvalId !== undefined) return callTool('sitebrew_deploy_execute', toolArgs, registry)
+      if (toolArgs.approvalId !== undefined) return callTool('sitebrew_deploy_execute', toolArgs, registry, context)
       const { manifest } = registry.readProject(projectRoot)
-      return callTool('sitebrew_deploy_prepare', { expectedRevision: manifest.revision, ...toolArgs }, registry)
+      return callTool('sitebrew_deploy_prepare', { expectedRevision: manifest.revision, ...toolArgs }, registry, context)
     }
     default: return failure('INVALID_INPUT', 'Unknown Sitebrew command.')
   }
@@ -126,8 +129,9 @@ if (command === '--version' && argv.length === 0) {
   }
 } else {
   const studioManager = new StudioManager()
+  const deploySession = new DeploySession()
   let finish
-  const interrupted = command === 'studio' ? new Promise((resolve) => { finish = resolve }) : undefined
+  const interrupted = ['studio', 'deploy'].includes(command) ? new Promise((resolve) => { finish = resolve }) : undefined
   if (finish) {
     process.once('SIGINT', finish)
     process.once('SIGTERM', finish)
@@ -135,7 +139,7 @@ if (command === '--version' && argv.length === 0) {
   let result
   try {
     if (!['preflight', 'new', 'revise', 'deliver', 'studio', 'deploy'].includes(command)) invalid('Unknown Sitebrew command.')
-    result = await execute(command, parseOptions(argv), new ProjectRegistry(), { studioManager })
+    result = await execute(command, parseOptions(argv), new ProjectRegistry(), { studioManager, deploySession })
   } catch (error) {
     const code = ['INVALID_INPUT', 'UNKNOWN_PROJECT_ID', 'UNSAFE_PATH', 'PROJECT_STATE_INVALID', 'PROJECT_BUSY'].includes(error.code)
       ? error.code : 'OPERATION_FAILED'
@@ -145,17 +149,24 @@ if (command === '--version' && argv.length === 0) {
     if (argv.includes('--json')) process.stdout.write(JSON.stringify(result) + '\n')
     else if (command === 'studio' && result.ok) {
       process.stdout.write('Open Sitebrew Studio: ' + result.data.launchUrl + '\n')
+    } else if (command === 'deploy' && result.ok) {
+      const { approvalId, target, visibility, artifactHash, status, url, files } = result.data
+      const detail = status ? (url ?? files?.join(', ') ?? status) : [approvalId, target, visibility, artifactHash].join(' ')
+      process.stdout.write(result.summary + '\n' + detail + '\n')
     } else {
       const blockers = result.blockers.map(({ code }) => code).join(', ')
       process.stdout.write(result.summary + (blockers ? ' [' + blockers + ']' : '') + '\n')
     }
     process.exitCode = result.ok ? 0 : 1
-    if (result.ok && interrupted) await interrupted
+    if (result.ok && command === 'studio') await interrupted
+    if (result.ok && result.data?.status === 'temporary' && command === 'deploy') {
+      await Promise.race([interrupted, deploySession.wait()])
+    }
   } finally {
     if (finish) {
       process.off('SIGINT', finish)
       process.off('SIGTERM', finish)
     }
-    await studioManager.closeAll()
+    await Promise.all([studioManager.closeAll(), deploySession.closeAll()])
   }
 }

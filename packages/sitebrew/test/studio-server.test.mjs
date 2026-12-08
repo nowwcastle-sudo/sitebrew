@@ -140,8 +140,7 @@ test('Studio isolates origins, authenticates requests and streams revision and p
       assert.match(await (await preview('/preview/b/')).text(), /새 공방 소식/)
       await expectStatus(send('/api/deploy/approve', 'POST', {
         expectedRevision: 5, approvalId: 'approval-local', target: 'vercel',
-      }), 200)
-      assert.equal(studio.approvals.get('approval-local').target, 'vercel')
+      }), 404)
     } finally {
       const start = performance.now()
       await studio.close()

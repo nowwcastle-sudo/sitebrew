@@ -1,7 +1,7 @@
 {
   "name": "sitebrew",
-  "version": "0.2.10",
-  "description": "Make a website from a short conversation: Sitebrew turns a few answers into three site candidates to compare, then revises and delivers the one you pick. It includes web-factory (a shadcn registry and site-stamping pipeline) and launch-factory (auth, billing, email and analytics back end) at one immutable published commit. Works without any API key in preview mode.",
+  "version": "0.9.0",
+  "description": "Create, revise and deliver sites in local Sitebrew Studio using the pinned, zero-clone MCP runtime.",
   "author": {
     "name": "Sitebrew maintainers"
   },
@@ -17,11 +17,12 @@
     "launch-factory"
   ],
   "hooks": "./hooks/claude-hooks.json",
+  "mcpServers": { "sitebrew": { "command": "npx", "args": ["-y", "sitebrew@0.9.0", "mcp"] } },
   "userConfig": {
     "CUSTOM_MEDIA_DIR": {
       "type": "directory",
       "title": "Generated-image folder (optional)",
-      "description": "A folder of images you generated yourself. Leave empty and generated-image slots are written to higgsfield.request.json as requests."
+      "description": "A folder of images you generated yourself. Leave empty and Sitebrew uses brand-reactive SVG or bundled CC0 placeholders in local preview."
     }
   }
 }

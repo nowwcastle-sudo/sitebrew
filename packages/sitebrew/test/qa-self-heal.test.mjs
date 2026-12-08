@@ -65,12 +65,12 @@ test('hard gate failure blocks high-scoring drafts and browser evidence is requi
   assert.equal(blocked.hardGates.realRequiredMedia.status, 'fail')
 })
 
-test('headless smoke returns actual DOM measurements when an installed browser runs', { timeout: 30000 }, async (t) => {
+test('headless smoke returns actual DOM measurements when an installed browser runs', { timeout: 45000 }, async (t) => {
   const chromePath = runPreflight().data.browser.path
   if (!chromePath || (process.platform === 'linux' && process.getuid() === 0)) return t.skip('No runnable headless browser')
   const html = '<!doctype html><html><head><style>body{margin:0} button{width:44px;height:44px}</style></head>' +
     '<body><button>Go</button></body></html>'
-  const report = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: html, 768: html,
+  const report = await runBrowserSmoke({ chromePath, timeoutMs: 30000, htmlByViewport: { 1440: html, 768: html,
     375: html.replace('<button>', '<button style="width:420px">') } })
   assert.equal(report.status, 'fail', JSON.stringify(report))
   assert.equal(report.viewports[1440].status, 'pass')

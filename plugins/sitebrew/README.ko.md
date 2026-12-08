@@ -1,100 +1,11 @@
-[English](README.md) · [한국어](README.ko.md) · [简体中文](README.zh-CN.md) · [Español](README.es.md) · [日本語](README.ja.md)
+# Sitebrew
 
-# sitebrew
+짧은 대화로 사이트 후보 세 개를 만듭니다. Claude Code와 Codex 플러그인은 고정 버전의 Sitebrew MCP 런타임을 시작합니다. Node.js 22.12 이상을 준비하고 원하는 로컬 프로젝트 폴더를 고르세요. 저장소를 복제하지 않고 브라우저의 로컬 Studio에서 후보를 비교할 수 있습니다.
 
-sitebrew 는 스킬 여덟 개를 담은 Claude Code 플러그인이다. 스킬은 web-factory(shadcn 레지스트리와 사이트 찍어내기 파이프라인)와 launch-factory(인증·결제·메일·분석을 맡는 백엔드 출시 키트)를 쓰는 길을 안내한다. 안내 판마다 게시된 불변 키트 커밋을 `compat.json` 에 고정한다.
+**new**로 후보를 만들고, **revise**로 Studio 핀을 반영하거나 이전 버전을 복원하세요. **deliver**는 소유 가능한 Next.js 코드를 작성합니다. 배포 대상, 공개 범위, 산출물 해시를 확인한 뒤 승인하세요. 서버 출력에는 Node.js 24.13 이상이 필요합니다.
 
-## 고정 버전
+MCP 서버를 직접 실행하는 명령입니다.
 
-| 부분 | 태그 |
-|---|---|
-| web-factory | `v0.2.10` |
-| launch-factory | `v0.2.10` |
-
-## 설치
-
-이 저장소의 마켓플레이스로 설치한다.
-
-```bash
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.10
-/plugin install sitebrew@sitebrew
+```sh
+npx -y sitebrew@0.9.0 mcp
 ```
-
-설치 없이 써 보려면 `claude --plugin-dir <path>` 로 Claude Code 를 시작한다. 경로에는 Sitebrew 클론의 `plugins/sitebrew` 폴더를 쓴다.
-
-Codex 에서는 마켓플레이스를 먼저 추가한 뒤 플러그인을 설치한다 (두 명령은 `codex plugin --help` 에 나온다).
-
-```bash
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.10
-codex plugin add sitebrew@sitebrew
-```
-
-플러그인 옵션을 셸로 복사하는 세션 훅은 Claude Code 에만 있다 (Codex 설치는 훅을 읽지 않는다). Codex 에서는 일반 환경 변수를 직접 설정한다. 방법은 `doctor` 스킬에 있다.
-
-## 스킬
-
-| 스킬 | 하는 일 |
-|---|---|
-| `new` | 질문 몇 개에 답하면 사이트 후보 세 개를 만들어 비교하고 고르게 한다. |
-| `revise` | 만든 사이트의 구획 하나, 디자인 축 하나, 문구 하나만 바꾼다. |
-| `deliver` | 고른 사이트를 내 폴더로 복사하고, 공개 전에 고칠 것을 적은 README 를 넣는다. |
-| `doctor` | 내 컴퓨터에 빠진 것과 고치는 법을 한국어·영어로 알린다. 직접 설치하지는 않고, 설치는 `setup` 스킬이 한다. |
-| `setup` | Sitebrew 에 필요한 것(Node.js, Git, 브라우저, Sitebrew 폴더)을 하나씩, 항목마다 승낙을 받은 뒤에만 설치한다. |
-| `preview` | 받은 사이트를 계정·키·비용 없이 임시 공개 주소로 잠깐 열어 남에게 보여 준다. |
-| `runbook` | 사이트를 실제로 쓰기로 정한 뒤, 어떤 외부 서비스에 어떤 순서로 가입하는지, 각각 어떤 종류의 비용이 드는지, 건너뛰면 무엇이 멈추는지 안내한다. |
-| `guide` | web-factory 부품을 설치하고, launch-factory 템플릿을 켜고, 어떤 키가 있는지 알려 준다. |
-
-먼저 이 둘을 쓴다.
-
-```text
-/sitebrew:doctor
-/sitebrew:new
-```
-
-## 키는 선택이다
-
-시작하는 데 키는 필요 없다. 키가 없으면 키트는 사이트를 미리보기 모드로 만든다. 스톡 사진 칸은 「이미지 준비 중」 틀로 남고, 법정 쪽은 「검토 안 됨」으로 남고, 결과에는 공개 불가 표시가 붙는다. 빠진 항목마다 무엇이 꺼지는지 한 줄로 알려 준다.
-
-Claude Code 플러그인 설정에는 민감하지 않은 `CUSTOM_MEDIA_DIR` 폴더만 있다. 공급자 자격 증명을 플러그인 옵션에 넣으면 세션 훅이 모든 셸 명령에 그 값을 퍼뜨리므로 키는 옵션으로 받지 않는다. 공급자 키는 그 키가 필요한 신뢰된 키트 작업에만 환경 변수로 건넨다.
-
-| 이름 | 민감 값 | 더해지는 것 |
-|---|---|---|
-| `PEXELS_API_KEY` | 예 | 틀 대신 실제 스톡 사진. |
-| `LAW_API_OC` | 예 | 법령 조문과 대조한 법정 쪽. |
-| `VERCEL_TOKEN` | 예 | 온라인 미리보기 주소. |
-| `CUSTOM_MEDIA_DIR` | 아니오(폴더) | 직접 만든 생성 이미지. |
-
-세션 시작 훅은 `CUSTOM_MEDIA_DIR` 만 복사한다. `PEXELS_API_KEY`·`LAW_API_OC`·`VERCEL_TOKEN` 은 세션 환경 파일에 쓰지 않는다. 플러그인은 키 값을 출력하지 않고 doctor 는 이름과 설정 여부, 길이만 알려 준다.
-
-3D 오브젝트 히어로(`object-3d-orbit`)는 이미지에서 시작한다. 이미지 → GLB 모델 → 화면 표시 순서다. 그 도구가 없으면 2.5D 로, 그다음은 포스터로 내려가고, 이미지가 하나도 없으면 키트는 이 히어로를 고르지 않는다.
-
-## 네트워크 호출
-
-플러그인은 관리자에게 아무것도 보내지 않는다. 플러그인이 부르는 킷은 해당 키를 넣었을 때만 외부 서비스를 부른다:
-
-| 서비스 | 언제 | 보내는 것 |
-|---|---|---|
-| Pexels | `PEXELS_API_KEY` 를 넣었을 때 (05단계, 미디어) | 스톡 사진·영상 검색어 |
-| 국가법령정보 API (law.go.kr) | `LAW_API_OC` 를 넣었을 때 (법정 쪽 검토) | 대조할 법령 이름 |
-| Vercel | `VERCEL_TOKEN` 을 넣고 `--deploy-preview` 를 붙였을 때 | 빌드한 사이트 파일 |
-
-킷을 준비할 때 GitHub 에서 저장소를, npm 레지스트리에서 패키지를 내려받는다. launch-factory 킷은 직접 서비스를 연결하기 전까지 모의(mock) 모드로 돈다.
-
-## sitebrew 가 하는 일
-
-- `npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/<item>#v0.2.10 -y -o` 로 web-factory 부품을 Next.js 프로젝트에 설치한다.
-- 브리프를 사이트 후보로 바꾸는 `npm run stamp` 를 단계별로 안내한다.
-- launch-factory 템플릿을 mock 모드로 켜고, live 모드에 필요한 것을 정리해 준다.
-- 직접 만들어야 하는 키를 알려 준다. 이름만 알려 주고 값은 묻지 않는다.
-
-## 알아 둘 한계
-
-- 공개 저장소에는 비공개 이력에 있던 스톡 사진·생성 영상·사진 질감이 없다. 재배포 조건을 확인하지 못했기 때문이다.
-- `LAW_API_OC` 가 없으면 법정 쪽을 법령과 대조할 수 없어서, 키를 넣을 때까지 사이트에 공개 불가 표시가 남는다.
-- launch-factory 적합성 시험은 같은 클론 안의 web-factory 부분을 읽는다. Sitebrew 클론 안에서 돌린다.
-
-키 목록 전체는 `skills/guide/references/keys.md` 에 있다.
-
-## 라이선스
-
-MIT. `LICENSE` 를 본다.

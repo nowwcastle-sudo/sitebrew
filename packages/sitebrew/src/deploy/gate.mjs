@@ -1,0 +1,369 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { isRevision } from '../core/ir.mjs'
+import { errorWithCode, projectRegistry } from '../core/project.mjs'
+import { atomicWriteFileSafe, lstatIfPresent, readLocalInputFile, resolveSafeWritePath } from '../core/safe-path.mjs'
+import { runTruthGate } from '../core/truth.mjs'
+import { validateLaunchAddonPreflight } from '../compiler/launch-addon.mjs'
+import { canonicalSiteUrl } from '../compiler/og-i18n.mjs'
+import { aws, docker } from './aws-docker.mjs'
+import { cloudflare } from './cloudflare.mjs'
+import { githubPages, netlify } from './git-pages.mjs'
+import { instant } from './instant.mjs'
+import { runCommand } from './runner.mjs'
+import { DEPLOY_TARGETS } from './types.mjs'
+import { vercel } from './vercel.mjs'
+
+export const deployAdapters = { 'instant-share': instant, vercel, 'cloudflare-pages': cloudflare,
+  'github-pages': githubPages, netlify, aws, docker }
+
+const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
+const now = () => new Date().toISOString()
+const approvalCode = /^[a-f0-9]{64}$/
+const success = (summary, nextAction, data) => ({ ok: true, summary, nextAction, data, blockers: [] })
+const blocked = (summary, blockers, data = null) => ({ ok: false, summary, nextAction: 'resolve_blockers', data, blockers })
+const errorResult = (error) => blocked(error.code ? error.message : 'Deployment failed.',
+  [{ code: error.code ?? 'DEPLOY_FAILED', ...error.details }])
+
+function targetFor(target, visibility, manifest) {
+  if (!Object.hasOwn(DEPLOY_TARGETS, target)) throw errorWithCode('INVALID_DEPLOY_TARGET', 'Select a supported deployment target.')
+  const config = DEPLOY_TARGETS[target]
+  visibility ??= config.visibilities[0]
+  if (!config.visibilities.includes(visibility)) throw errorWithCode('INVALID_VISIBILITY', 'This target does not support the requested visibility.')
+  const supported = manifest.outputMode === 'server' ? config.supportsServer : config.supportsStatic
+  if (!supported) throw errorWithCode('TARGET_UNSUPPORTED_FOR_SERVER', 'Choose Vercel, AWS or Docker for server output.',
+    { recommendedTargets: ['vercel', 'aws', 'docker'] })
+  return visibility
+}
+
+function assertProject({ ir, manifest }, { projectId, expectedRevision }) {
+  if (!ir || !manifest || ir.projectId !== projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Register and compile this project first.')
+  if (!isRevision(expectedRevision)) throw errorWithCode('INVALID_INPUT', 'Provide the expected compiled revision.')
+  if (ir.revision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', 'The project revision has changed.',
+    { currentRevision: ir.revision })
+}
+
+function artifact(projectRoot, manifest) {
+  const compilation = manifest.compilation
+  if (compilation?.revision !== manifest.revision || !Array.isArray(compilation.files) ||
+      !['package.json', 'next.config.mjs', 'lib/site-model.json'].every((path) => compilation.files.includes(path))) {
+    throw errorWithCode('COMPILED_OUTPUT_REQUIRED', 'Compile the current revision before preparing a deployment.')
+  }
+  const paths = [...new Set([...compilation.files, ...Object.entries(manifest.fileOwnership)
+    .filter(([path, entry]) => entry.owner === 'custom' && path.startsWith('components/custom/')).map(([path]) => path)])].sort()
+  const files = new Map()
+  const entries = []
+  const drift = []
+  for (const path of paths) {
+    const entry = Object.hasOwn(manifest.fileOwnership, path) ? manifest.fileOwnership[path] : undefined
+    if (!entry || !/^(?:app\/|components\/|lib\/|public\/|workers\/|(?:package\.json|next\.config\.mjs|postcss\.config\.mjs|tsconfig\.json)$)/.test(path)) {
+      throw errorWithCode('PROJECT_STATE_INVALID', 'Compiled output includes an unmanaged path.')
+    }
+    const file = resolveSafeWritePath(projectRoot, path)
+    if (!lstatIfPresent(file)?.isFile()) throw errorWithCode('COMPILED_OUTPUT_MISSING', 'A compiled output file is missing.', { path })
+    const bytes = readLocalInputFile(file, { root: projectRoot })
+    const hash = sha(bytes)
+    if (entry.sha256 !== hash) drift.push(path)
+    files.set(path, bytes)
+    entries.push([path, hash])
+  }
+  if (manifest.launchAddon) {
+    const path = '.sitebrew/launch-addon.json'
+    if (!lstatIfPresent(resolveSafeWritePath(projectRoot, path))) {
+      throw errorWithCode('COMPILED_OUTPUT_MISSING', 'The Launch Add-on manifest is missing.', { path })
+    }
+    const bytes = readLocalInputFile(path, { root: projectRoot })
+    if (!bytes.equals(Buffer.from(JSON.stringify(manifest.launchAddon, null, 2) + '\n'))) drift.push(path)
+    entries.push([path, sha(bytes)])
+  }
+  const artifactHash = sha(JSON.stringify([manifest.outputMode, entries]))
+  return { artifactHash, files, drift }
+}
+
+const textOutput = /\.(?:html?|json|txt|xml|svg|md|rsc)$/i
+function truthFor(ir, files, env) {
+  const texts = []
+  for (const [path, bytes] of files) {
+    if (!textOutput.test(path)) continue
+    const text = bytes.toString('utf8')
+    texts.push(/\.json$/i.test(path) ? JSON.parse(text) : text)
+  }
+  return runTruthGate(ir, texts, { env })
+}
+
+function inspectExport(root, ir, env) {
+  const files = new Map()
+  function visit(prefix = '') {
+    for (const item of readdirSync(join(root, prefix), { withFileTypes: true })) {
+      const path = prefix + item.name
+      if (item.isSymbolicLink()) throw errorWithCode('UNSAFE_PATH', 'Static export contains a linked file.')
+      if (item.isDirectory()) visit(path + '/')
+      else if (item.isFile() && textOutput.test(path) && !path.startsWith('_next/')) {
+        files.set(path, readLocalInputFile(path, { root }))
+      }
+    }
+  }
+  visit()
+  const truth = truthFor(ir, files, env)
+  if (!truth.allowExternalPublish) throw errorWithCode('TRUTH_GATE_BLOCKED', 'Truth Gate blocked the built export.',
+    { truthBlockers: truth.blockers })
+}
+
+function readApproval(approvals, projectId, approvalId) {
+  const found = approvalCode.test(approvalId ?? '') && approvals.find((item) =>
+    item.approvalId === approvalId && item.projectId === projectId)
+  if (!found) throw errorWithCode('APPROVAL_NOT_FOUND', 'No approval matches this project.')
+  if (found.used) throw errorWithCode('APPROVAL_ALREADY_USED', 'A deployment already consumed this approval.')
+  return found
+}
+
+const matchesConfirmation = (approval, confirmation) => ['target', 'visibility', 'artifactHash']
+  .every((key) => approval[key] === confirmation?.[key])
+
+export function prepareDeploy({ projectRoot, projectId, target, visibility, expectedRevision, registry = projectRegistry,
+  nodeVersion = process.versions.node, env = process.env }) {
+  try {
+    return registry.mutateDeployment(projectRoot, (state) => {
+      assertProject(state, { projectId, expectedRevision })
+      const { manifest, ir, approvals, save } = state
+      visibility = targetFor(target, visibility, manifest)
+      const preflight = validateLaunchAddonPreflight({ outputMode: manifest.outputMode, target,
+        launchAddons: manifest.launchAddon?.launchAddons, nodeVersion, env })
+      if (!preflight.ok) return blocked('Deployment preflight found blockers.', preflight.blockers)
+      const { artifactHash, files, drift } = artifact(projectRoot, manifest)
+      const truthGate = truthFor(ir, files, env)
+      if (visibility !== 'local' && !truthGate.allowExternalPublish) return blocked('Truth Gate blocked external publishing.', truthGate.blockers)
+      if (drift.length) throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'Compiled files changed after generation.', { paths: drift })
+      const approval = { approvalId: randomBytes(32).toString('hex'), projectId, target, visibility,
+        expectedRevision, artifactHash, createdAt: now(), used: false, confirmedInStudio: false }
+      save({ approvals: [...approvals, approval] })
+      return success('Deployment prepared. Confirm the target, visibility and artifact hash.', 'confirm_deploy', {
+        ...approval, truthGate, warnings: visibility === 'local' && !truthGate.allowExternalPublish
+          ? [{ code: 'LOCAL_PREVIEW_ONLY', blockers: truthGate.blockers }] : [],
+      })
+    })
+  } catch (error) {
+    return errorResult(error)
+  }
+}
+
+export function confirmDeployInStudio({ projectRoot, projectId, approvalId, expectedRevision, registry, ...confirmation }) {
+  return registry.mutateDeployment(projectRoot, (state) => {
+    assertProject(state, { projectId, expectedRevision })
+    const approval = readApproval(state.approvals, projectId, approvalId)
+    if (approval.expectedRevision !== expectedRevision || !matchesConfirmation(approval, confirmation)) {
+      throw errorWithCode('APPROVAL_CONFIRMATION_MISMATCH', 'The selected approval does not match the displayed deployment.')
+    }
+    if (artifact(projectRoot, state.manifest).artifactHash !== approval.artifactHash) {
+      throw errorWithCode('APPROVAL_HASH_MISMATCH', 'Compiled output changed. Prepare a new approval.')
+    }
+    approval.confirmedInStudio = true
+    approval.approvedAt = now()
+    state.save({ approvals: state.approvals })
+    return approval
+  })
+}
+
+export function listDeployApprovals(projectRoot, registry) {
+  return registry.mutateDeployment(projectRoot, ({ approvals, manifest }) => approvals.filter((approval) =>
+    approval.projectId === manifest?.projectId && !approval.used && !approval.confirmedInStudio &&
+    approval.expectedRevision === manifest.revision))
+}
+
+function active(pid) {
+  if (!Number.isSafeInteger(pid) || pid < 1) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code !== 'ESRCH'
+  }
+}
+
+export async function executeDeploy({ projectRoot, projectId, approvalId, confirmation, registry = projectRegistry,
+  adapters = deployAdapters, env = process.env, nodeVersion = process.versions.node, runner = runCommand, dryRun = false,
+  session, startTunnel }) {
+  let stage, disposeStage, closeShare, previous, approval, deployId
+  let exportHashes = {}
+  let remoteProjectId, remoteStarted = false
+  const finish = (status, data = {}) => registry.mutateDeployment(projectRoot, ({ manifest, save }) => {
+    const { url, files, lifetime, recovered } = data
+    const receipt = { deployId, target: approval.target, status, visibility: approval.visibility,
+      artifactHash: approval.artifactHash, updatedAt: now(), ...(url ? { url } : {}),
+      ...(files ? { files } : {}), ...(lifetime ? { lifetime } : {}), ...(recovered ? { recovered } : {}),
+      ...(dryRun ? { dryRun: true } : {}) }
+    if (manifest.lastDeploy?.deployId !== deployId) throw errorWithCode('PROJECT_BUSY', 'Deployment state changed during execution.')
+    manifest.lastDeploy = receipt
+    if (status !== 'failed') {
+      manifest.adapterId = approval.target
+      manifest.remoteProjectId = data.remoteProjectId ?? null
+      manifest.deployExports = { ...manifest.deployExports, ...exportHashes }
+      if (manifest.revision === approval.expectedRevision) {
+        const handoff = manifest.handoff.optbrew
+        if (url) handoff.siteUrl = canonicalSiteUrl(url)
+        handoff.truthGatePassed = data.truthPassed
+        handoff.readyForAudit = data.truthPassed
+      }
+    }
+    save({ manifest })
+    return receipt
+  })
+  try {
+    const start = registry.mutateDeployment(projectRoot, (state) => {
+      const { manifest, ir, approvals, save } = state
+      approval = readApproval(approvals, projectId, approvalId)
+      assertProject(state, approval)
+      const { target, visibility, expectedRevision } = approval
+      targetFor(target, visibility, manifest)
+      if (!approval.confirmedInStudio && !matchesConfirmation(approval, confirmation)) {
+        throw errorWithCode('APPROVAL_CONFIRMATION_REQUIRED', 'Confirm the target, visibility and artifact hash before deploying.')
+      }
+      const preflight = validateLaunchAddonPreflight({ outputMode: manifest.outputMode, target,
+        launchAddons: manifest.launchAddon?.launchAddons, nodeVersion, env })
+      if (!preflight.ok) return blocked('Deployment preflight found blockers.', preflight.blockers)
+      let bundle
+      try {
+        bundle = artifact(projectRoot, manifest)
+      } catch (error) {
+        if (['UNSAFE_PATH', 'COMPILED_OUTPUT_MISSING'].includes(error.code)) {
+          throw errorWithCode('APPROVAL_HASH_MISMATCH', 'An approved file is missing or unsafe. Prepare a new approval.')
+        }
+        throw error
+      }
+      const { artifactHash, files, drift } = bundle
+      if (artifactHash !== approval.artifactHash || drift.length) {
+        throw errorWithCode('APPROVAL_HASH_MISMATCH', 'Compiled output changed. Prepare a new approval.')
+      }
+      const truthGate = truthFor(ir, files, env)
+      if (visibility !== 'local' && !truthGate.allowExternalPublish) return blocked('Truth Gate blocked external publishing.', truthGate.blockers)
+      previous = manifest.lastDeploy
+      if (previous?.status === 'pending') {
+        if (active(previous.pid)) throw errorWithCode('DEPLOY_IN_PROGRESS', 'A deployment is running.')
+        if (previous.artifactHash !== artifactHash || previous.visibility !== visibility ||
+            (previous.target ?? manifest.adapterId ?? target) !== target) {
+          throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', 'Resolve the pending deployment for its original target and artifact first.')
+        }
+      } else previous = undefined
+      const adapter = Object.hasOwn(adapters, target) && adapters[target]
+      if (!adapter?.deploy) throw errorWithCode('DEPLOY_ADAPTER_MISSING', 'No adapter is available for this target.')
+
+      const id = previous?.deployId ?? randomUUID()
+      const pending = { ...previous, deployId: id, target, status: 'pending', visibility, artifactHash, expectedRevision,
+        pid: process.pid, updatedAt: now() }
+      approval.used = true
+      save({ manifest: { ...manifest, lastDeploy: pending }, approvals })
+      deployId = id
+      return { adapter, files, ir, truthGate, outputMode: manifest.outputMode, exportOwners: manifest.deployExports ?? {} }
+    })
+    if (start.ok === false) return start
+    stage = mkdtempSync(join(realpathSync.native(tmpdir()), 'sitebrew-deploy-'))
+    disposeStage = () => rmSync(stage, { recursive: true, force: true, maxRetries: 3 })
+    for (const [path, bytes] of start.files) atomicWriteFileSafe(stage, path, bytes)
+    const writeExport = (files) => {
+      const paths = Object.keys(files)
+      for (const path of paths) {
+        const local = resolveSafeWritePath(projectRoot, path)
+        if (!lstatIfPresent(local)) continue
+        const existing = sha(readLocalInputFile(local, { root: projectRoot }))
+        if (existing !== sha(files[path]) && existing !== start.exportOwners[path]) {
+          throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'A deployment recipe would overwrite a local file.', { path })
+        }
+      }
+      for (const [path, content] of Object.entries(files)) {
+        atomicWriteFileSafe(projectRoot, path, content, 'utf8')
+        exportHashes[path] = sha(content)
+      }
+      return paths
+    }
+    const options = { projectRoot, cwd: stage, env, runner, dryRun, writeExport, deployId, startTunnel,
+      target: approval.target, visibility: approval.visibility, outputMode: start.outputMode,
+      markRemoteStarted: (id) => {
+        registry.mutateDeployment(projectRoot, ({ manifest, save }) => {
+          if (manifest.lastDeploy?.deployId !== deployId) throw errorWithCode('PROJECT_BUSY', 'Deployment state changed during execution.')
+          manifest.lastDeploy.remoteProjectId = id
+          manifest.lastDeploy.remoteStarted = true
+          save({ manifest })
+        })
+        remoteStarted = true
+        remoteProjectId = id
+      },
+      inspectOutput: (root) => inspectExport(root, start.ir, env),
+      keepOpen: session && ((cleanup, expired) => {
+        const dispose = disposeStage
+        closeShare = session.track(async () => {
+          try { await cleanup() } finally { dispose() }
+        }, expired)
+        disposeStage = undefined
+      }),
+    }
+    let outcome
+    if (previous?.status === 'pending') {
+      outcome = await start.adapter.checkRemoteStatus?.(previous, options)
+      if (!outcome) {
+        throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', 'The pending remote deployment is unresolved. Check the provider before retrying.')
+      }
+      outcome = { ...outcome, recovered: true }
+    } else outcome = await start.adapter.deploy(options)
+    if (!['deployed', 'temporary', 'exported'].includes(outcome?.status)) throw errorWithCode('DEPLOY_FAILED', 'The adapter did not complete.')
+    const receipt = finish(outcome.status, { ...outcome, truthPassed: start.truthGate.allowExternalPublish })
+    return success('Deployment completed.', 'review_delivery', { ...receipt, dryRun,
+      ...(start.truthGate.allowExternalPublish ? { optbrewHint: 'Optional: run optbrew for search and AI discovery.' } : {}) })
+  } catch (error) {
+    try {
+      await closeShare?.()
+    } finally {
+      if (deployId) {
+        if (previous || remoteStarted) {
+          registry.mutateDeployment(projectRoot, ({ manifest, save }) => {
+            if (manifest?.lastDeploy?.deployId === deployId) {
+              delete manifest.lastDeploy.pid
+              if (remoteProjectId) manifest.lastDeploy.remoteProjectId = remoteProjectId
+              save({ manifest })
+            }
+          })
+        } else finish('failed')
+      }
+    }
+    return errorResult(error)
+  } finally {
+    disposeStage?.()
+  }
+}
+
+export class DeploySession {
+  #shares = new Set()
+  #closed = false
+
+  track(cleanup, expired) {
+    let closing
+    const close = () => {
+      closing ??= Promise.resolve().then(cleanup).finally(() => { this.#shares.delete(close); if (!this.#shares.size) this.#onEmpty?.() })
+      return closing
+    }
+    this.#shares.add(close)
+    expired.then(close).catch(() => {})
+    if (this.#closed) close().catch(() => {})
+    return close
+  }
+
+  wait() {
+    return new Promise((resolve) => {
+      if (!this.#shares.size) return resolve()
+      // The CLI owns only one share. Its closing promise is resolved by closeAll or by the tunnel exit.
+      this.#onEmpty = resolve
+    })
+  }
+
+  #onEmpty
+
+  async closeAll() {
+    this.#closed = true
+    try {
+      await Promise.all([...this.#shares].map((close) => close()))
+    } finally {
+      this.#onEmpty?.()
+    }
+  }
+}

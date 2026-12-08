@@ -8,6 +8,7 @@ import { resolveDesignTokens } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree } from '../compiler/render-tree.mjs'
+import { confirmDeployInStudio, listDeployApprovals } from '../deploy/gate.mjs'
 import { renderControlHtml } from './control.mjs'
 import { renderPreviewHtml } from './shell.mjs'
 
@@ -18,7 +19,6 @@ const equalToken = (given, expected) => typeof given === 'string' && /^[a-f0-9]{
   timingSafeEqual(Buffer.from(given, 'hex'), Buffer.from(expected, 'hex'))
 const invalid = (message) => errorWithCode('INVALID_INPUT', message)
 const copyFields = ['headline', 'subheadline', 'ctaLabel']
-const approvalTargets = ['instant-share', 'vercel', 'cloudflare-pages', 'github-pages', 'netlify', 'aws', 'docker']
 const hasFields = (value, allowed) => isRecord(value) && Object.keys(value).every((key) => allowed.includes(key))
 
 function respond(res, status, data, headers = {}) {
@@ -138,7 +138,6 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   const sessionToken = secret()
   const csrfNonce = secret()
   const pinNonce = secret()
-  const approvals = new Map()
   const clients = new Set()
   let previewIR = registry.readProject(projectRoot).ir
   if (!previewIR) throw invalid('Compose candidates before opening Studio.')
@@ -209,6 +208,9 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       if (method === 'GET' && path === '/api/pins') {
         return respond(res, 200, { ok: true, pins: registry.listPins(projectRoot) })
       }
+      if (method === 'GET' && path === '/api/deploy/approvals') {
+        return respond(res, 200, { ok: true, approvals: listDeployApprovals(projectRoot, registry) })
+      }
       if (method === 'GET' && path === '/api/ir') {
         const { ir, manifest } = registry.readProject(projectRoot)
         previewIR = ir
@@ -221,7 +223,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       }[method + ' ' + path]
       if (!action) return notFound(res)
       const body = await readBody(req)
-      const { expectedRevision, targetRevision, candidateId, patch, approvalId, target } = body
+      const { expectedRevision, targetRevision, candidateId, patch } = body
       if (action === 'pin') {
         const { ir } = registry.readProject(projectRoot)
         const pin = registry.addPin(projectRoot, validatePin(ir, body))
@@ -233,15 +235,15 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         if (targetRevision !== undefined && !isRevision(targetRevision)) throw invalid('Invalid targetRevision.')
         return respond(res, 200, onRevision(registry.undoRevision({ projectRoot, expectedRevision, targetRevision })))
       }
-      const { ir } = registry.readProject(projectRoot, expectedRevision)
       if (action === 'approve') {
-        if (!nonempty(approvalId) || approvalId.length > 256 || !approvalTargets.includes(target)) {
-          throw invalid('Provide a valid approval ID and target.')
+        if (!hasFields(body, ['expectedRevision', 'approvalId', 'target', 'visibility', 'artifactHash'])) {
+          throw invalid('Provide the displayed deployment approval.')
         }
-        const approval = { projectId, expectedRevision, approvalId, target, approvedAt: new Date().toISOString() }
-        approvals.set(approvalId, approval)
+        const approval = confirmDeployInStudio({ ...body, projectId, projectRoot, registry })
+        refresh('approval', {})
         return respond(res, 200, { ok: true, approval })
       }
+      const { ir } = registry.readProject(projectRoot, expectedRevision)
       if (action === 'pick' && (!CANDIDATE_IDS.includes(candidateId) || !Object.hasOwn(ir.candidates ?? {}, candidateId))) {
         throw invalid('Choose a candidate: a, b or c.')
       }
@@ -253,6 +255,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     } catch (error) {
       if (res.destroyed || res.headersSent) return
       const status = { INVALID_INPUT: 400, REVISION_CONFLICT: 409, PROJECT_BUSY: 409, SNAPSHOT_NOT_FOUND: 404,
+        APPROVAL_NOT_FOUND: 404, APPROVAL_ALREADY_USED: 409, APPROVAL_HASH_MISMATCH: 409, APPROVAL_CONFIRMATION_MISMATCH: 409,
         BODY_TOO_LARGE: 413 }[error.code] ?? 500
       deny(res, status, status === 500 ? 'OPERATION_FAILED' : error.code,
         status === 500 ? 'The Studio operation failed.' : error.message, status === 500 ? undefined : error.details)
@@ -300,7 +303,6 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     const stops = [stop(control), stop(preview)]
     for (const client of clients) client.destroy()
     clients.clear()
-    approvals.clear()
     closing = Promise.all(stops).then(() => undefined)
     return closing
   }
@@ -313,7 +315,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     return { projectId, mode, controlOrigin, controlUrl: controlOrigin, previewOrigin,
       launchUrl: controlOrigin + '/?token=' + sessionToken, ports: { control: controlPort, preview: previewPort },
       get revision() { return previewIR.revision },
-      sessionToken, csrfNonce, pinNonce, approvals, refresh, close, get closed() { return closed } }
+      sessionToken, csrfNonce, pinNonce, refresh, close, get closed() { return closed } }
   } catch (error) {
     await close()
     throw error

@@ -6,7 +6,7 @@
 
 Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos distintos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas saber programar ni una clave de API para empezar.
 
-Versión actual `v0.2.10` · licencia MIT · Windows 10 y 11
+Versión actual `v0.9.0` · licencia MIT · Windows 10 y 11
 
 ## Galería de recetas
 
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 En Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v0.2.10
+/plugin marketplace add nowwcastle-sudo/sitebrew#v0.9.0
 /plugin install sitebrew@sitebrew
 ```
 
 En Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.2.10
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v0.9.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -139,8 +139,8 @@ La comprobación antes de una fusión es `npm run ci:verify`. La guía para agen
 También puedes añadir las piezas a otro proyecto de Next.js. Fija siempre la etiqueta:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v0.2.10 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v0.2.10 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v0.9.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v0.9.0 -y -o
 ```
 
 ## Contribuir
@@ -153,9 +153,11 @@ MIT. Consulta [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.
 
 ## Historial de versiones
 
+`v0.2.10` sin publicar · Instaladores fijados a un commit, verificación del kit, credenciales de alcance limitado y tres capturas de recetas.
+
 | Etiqueta | Fecha | Cambios | Registro |
 |---|---|---|---|
-| `v0.2.10` | — | Instaladores fijados a un commit, verificación del kit, credenciales de alcance limitado y tres capturas de recetas. | — |
+| `v0.9.0` | 2026-12-08 | Transición a la versión preliminar v1.0 con el entorno de ejecución MCP de `sitebrew` sin clonar el repositorio, Studio con dos orígenes, siete destinos de despliegue y tres habilidades simplificadas. | — |
 | `v0.2.9` | 2026-11-27 | Se añaden el ensamblaje de suscripciones de prueba de Toss Payments y flujos de pago simulados; los pagos de producción y la verificación en la tienda de prueba oficial aún no están disponibles. | — |
 | `v0.2.8` | 2026-11-24 | Versión de mantenimiento. Dependencias: next 16.4.6 (corrección de seguridad) en la raíz del repositorio, el kit de lanzamiento, la plantilla y los sitios generados, más siete actualizaciones menores y de parche de npm · web-factory: los precios de las listas de productos (tarjetas en cuadrícula, lista ordenada) siguen el idioma de la página · pruebas de funciones de palette-lib añadidas · correcciones de CI: el preload de la semilla de e2e-admin funciona en Windows y la comprobación gitleaks del árbol conserva LF · el texto del cambio de comportamiento de v0.2.7 indica la condición real | — |
 | `v0.2.7` | 2026-11-13 | Versión de seguridad (revisión daybreak). web-factory: los procesos hijo ya no reciben variables de entorno secretas · npm, npx y vercel se ejecutan desde rutas absolutas de confianza sin shell · se comprueban las rutas de archivos locales (rutas de red, enlaces, salidas) · dependencias del registro fijadas a las versiones exactas del lock · descargas externas limitadas por host, tamaño y redirecciones · corregida la carrera al iniciar el túnel de vista previa y los servidores de QA solo escuchan en este equipo · los SVG de logotipo y favicon pasan una lista de permitidos · las claves de idempotencia de los formularios llegan a los puertos · la puerta del logotipo rechaza un logotipo oculto o transparente y la comprobación del color de marca ya no cuenta el color cubierto por imágenes. Kit de lanzamiento: confirmación del boletín por POST · carrera entre reembolso y envío · una oferta de retención se usa una sola vez · las direcciones de subida no se reutilizan · los cuerpos de las peticiones se leen solo hasta un límite · suscripciones push limitadas por cuenta · el registro ya no revela si un correo está registrado — **cambio de comportamiento: solo cuando existen los dos correos `verifyEmail` y `existingAccount`, el registro usa conceal por defecto y una cuenta nueva no puede iniciar sesión antes de verificar el correo (se desactiva con `signUpEnumeration: "reveal"`)**. Instalación: la línea de PowerShell puede fijar el commit de la versión y rechaza una etiqueta movida. Dependencias: next 16.4.5, hono 4.13.16 | — |
