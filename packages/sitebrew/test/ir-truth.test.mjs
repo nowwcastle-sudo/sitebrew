@@ -107,3 +107,19 @@ test('missing LAW_API_OC contributes a warning only for regulated or commercial 
   assert.deepEqual(runTruthGate(draft(), [], { env: {} }).warnings, [])
   assert.deepEqual(runTruthGate(draft({ archetypePreset: 'clinic' }), [], { env: { LAW_API_OC: 'configured' } }).warnings, [])
 })
+
+test('required real-image slots accept only supplied originals for external publication', () => {
+  for (const source of ['pexels', 'ai-gen', 'custom-media', 'brand-svg', 'cc0']) {
+    const asset = { id: 'photo', slotType: 'real-required', source, path: 'photo.jpg', alt: 'Facade' }
+    const preview = draft({ assets: { photo: { ...asset, previewOnly: true } } })
+    assert.equal(validateSiteIR(preview).valid, true, source)
+    assert.equal(runTruthGate(preview).allowPreview, true, source)
+    assert.equal(runTruthGate(preview).allowExternalPublish, false, source)
+    preview.assets.photo.previewOnly = false
+    assert.equal(validateSiteIR(preview).valid, false, source)
+  }
+  const original = draft({ assets: { photo: {
+    id: 'photo', slotType: 'real-required', source: 'user-file', path: 'photo.jpg', alt: 'Facade', previewOnly: false,
+  } } })
+  assert.equal(runTruthGate(original).allowExternalPublish, true)
+})

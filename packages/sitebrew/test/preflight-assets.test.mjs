@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { runPreflight } from '../src/core/preflight.mjs'
@@ -74,3 +74,10 @@ test('sync-assets --check verifies the exact inventory, dependency closure and S
     assert.ok(manifest.files[path], path)
   }
 })
+
+test('preflight can discover a deployment tool without needing an external lookup helper', async () => withTemp((dir) => {
+  const file = join(dir, process.platform === 'win32' ? 'gh.exe' : 'gh')
+  writeFileSync(file, '', { mode: 0o700 })
+  const result = runPreflight({ ...options, env: { PATH: dir } })
+  assert.deepEqual(result.data.deployClis.gh, { installed: true, path: file })
+}))

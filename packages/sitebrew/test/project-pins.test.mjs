@@ -104,3 +104,14 @@ test('pins persist, acknowledge idempotently, become stale and roll back with th
   registry.undoRevision({ projectRoot, expectedRevision: 2 })
   assert.deepEqual(registry.listPins(projectRoot, 'open').map(({ pinId }) => pinId), ['first', 'second'])
 }))
+
+test('initial generation creates only unoccupied managed files', async () => withTemp((root) => {
+  const { registry, projectRoot, ir } = register(root)
+  const existing = join(root, 'existing.txt')
+  writeFileSync(existing, 'Keep this user file')
+  assert.throws(() => registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR: ir,
+    filesToWrite: { 'new.txt': 'New', 'existing.txt': 'Generated' } }), { code: 'FILE_OWNERSHIP_CONFLICT' })
+  assert.equal(readFileSync(existing, 'utf8'), 'Keep this user file')
+  assert.equal(existsSync(join(root, 'new.txt')), false)
+  assert.equal(existsSync(join(root, '.sitebrew', 'project.json')), false)
+}))

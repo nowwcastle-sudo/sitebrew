@@ -31,7 +31,7 @@ export function runTruthGate(ir, extraTexts = [], { env = process.env, candidate
     view.brand.name, view.forms, extraTexts,
   ])) blockers.push({ code: 'TRUTH_PLACEHOLDER_TEXT' })
   for (const asset of Object.values(view.assets)) {
-    if (asset.slotType === 'real-required' && (asset.previewOnly || ['brand-svg', 'cc0'].includes(asset.source))) {
+    if (asset.slotType === 'real-required' && (asset.previewOnly || asset.source !== 'user-file')) {
       blockers.push({ code: 'TRUTH_UNVERIFIED_REAL_MEDIA', assetId: asset.id })
     }
   }

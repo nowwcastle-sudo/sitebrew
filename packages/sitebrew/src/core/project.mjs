@@ -195,6 +195,9 @@ function writeSnapshot(root, { ir, manifest, pins }, previousFiles, summary) {
 
 function checkOwnership(manifest, path, bytes) {
   const ownership = Object.hasOwn(manifest?.fileOwnership ?? {}, path) ? manifest.fileOwnership[path] : undefined
+  if (!ownership && bytes !== null) {
+    throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'An existing file is not managed by Sitebrew.', { path })
+  }
   if (ownership && (ownership.owner === 'user' || bytes === null || hash(bytes) !== ownership.sha256)) {
     throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'A managed file has changed outside Sitebrew.', { path })
   }

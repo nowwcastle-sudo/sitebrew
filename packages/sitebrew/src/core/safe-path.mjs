@@ -175,7 +175,17 @@ function openChecked(p, { root, maxBytes = DEFAULT_MAX_BYTES, magic } = {}) {
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
   try {
     const stat = fstatSync(fd, { bigint: true })
-    if (stat.dev !== before.dev || stat.ino !== before.ino) throw refuse('swapped', 'File changed before opening.')
+    // Windows libuv in Node 22.12 can expose a full volume serial via lstat
+    // but only its low 32 bits via fstat. Require the same nonzero file ID
+    // and creation time before accepting this specific representation mismatch.
+    const serialMask = 0xffffffffn
+    const sameVolume = stat.dev === before.dev || (process.platform === 'win32' &&
+      before.dev > serialMask && stat.dev > 0n && stat.dev <= serialMask &&
+      (before.dev & serialMask) === stat.dev && before.ino !== 0n &&
+      before.birthtimeNs > 0n && before.birthtimeNs === stat.birthtimeNs)
+    if (!stat.isFile() || !sameVolume || stat.ino !== before.ino) {
+      throw refuse('swapped', 'File changed before opening.')
+    }
     const size = Number(stat.size)
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || size > maxBytes) {
       throw refuse('tooLarge', 'File exceeds the size limit.')

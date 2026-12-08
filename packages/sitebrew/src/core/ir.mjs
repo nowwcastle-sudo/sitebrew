@@ -104,7 +104,7 @@ export function validateSiteIR(ir) {
     field(asset, 'path', isSafeRelativePath, at)
     field(asset, 'alt', string, at)
     field(asset, 'previewOnly', (value) => boolean(value) && (
-      value || asset.slotType !== 'real-required' || !['brand-svg', 'cc0'].includes(asset.source)
+      value || asset.slotType !== 'real-required' || asset.source === 'user-file'
     ), at)
   }
 

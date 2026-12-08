@@ -1,7 +1,6 @@
 
-import { execFileSync } from 'node:child_process'
 import { accessSync, constants, statSync } from 'node:fs'
-import { join, win32 } from 'node:path'
+import { join, posix, win32 } from 'node:path'
 import { isNetworkOrDevicePath } from './safe-path.mjs'
 import { projectRegistry } from './project.mjs'
 
@@ -35,19 +34,24 @@ function executable(path, platform) {
   }
 }
 
+// Report availability without executing any PATH entry or lookup helper.
 function lookup(name, platform, env) {
-  const where = win32.join(env.SystemRoot ?? env.SYSTEMROOT ?? 'C:\\Windows', 'System32', 'where.exe')
-  const command = platform === 'win32' ? where : 'which'
-  if (isNetworkOrDevicePath(command)) return undefined
-  try {
-    const result = execFileSync(command, [name], {
-      env, encoding: 'utf8', timeout: 1200, windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024,
-    })
-    return result.split(/\r?\n/).map((line) => line.trim()).find((path) => executable(path, platform))
-  } catch {
-    return undefined
+  const windows = platform === 'win32'
+  const paths = windows ? win32 : posix
+  const value = windows ? Object.entries(env).find(([key]) => key.toLowerCase() === 'path')?.[1] : env.PATH
+  if (typeof value !== 'string') return undefined
+  const suffixes = windows ? ['.exe', '.com', '.bat', '.cmd'] : ['']
+  for (const entry of value.split(paths.delimiter)) {
+    const dir = windows ? entry.trim().replace(/^"([^"]+)"$/, '$1') : entry
+    if (!paths.isAbsolute(dir) || isNetworkOrDevicePath(dir) || dir.includes('\0')) continue
+    if (windows && !/^[a-z]:[\\/]/i.test(dir)) continue
+    if (/(^|[\\/])node_modules([\\/]|$)/i.test(paths.normalize(dir))) continue
+    for (const suffix of suffixes) {
+      const path = paths.join(dir, name + suffix)
+      if (executable(path, platform)) return path
+    }
   }
+  return undefined
 }
 
 function findBrowser(platform, env) {
