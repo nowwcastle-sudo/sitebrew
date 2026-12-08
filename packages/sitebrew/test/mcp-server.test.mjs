@@ -28,8 +28,12 @@ for (const framing of ['ndjson', 'framed']) {
       assert.equal(preflight.ok, true)
       const { projectId, projectRoot } = preflight.data
       assert.equal((await call('extract_reference', { projectId: 'unknown' })).blockers[0].code, 'UNKNOWN_PROJECT_ID')
-      assert.deepEqual((await call('extract_reference', { projectId })).data,
-        { plannedPR: 3, tool: 'sitebrew_extract_reference' })
+      assert.equal((await call('extract_reference', { projectId })).blockers[0].code, 'INVALID_INPUT')
+      assert.equal((await call('extract_reference', { projectId, url: 'http://127.0.0.1/' })).blockers[0].code, 'SSRF_BLOCKED')
+      writeFileSync(join(projectDir, 'reference.svg'), '<svg viewBox="0 0 80 40"><rect fill="#345678"/></svg>')
+      const reference = await call('extract_reference', { projectId, imagePath: 'reference.svg' })
+      assert.equal(reference.ok, true)
+      assert.equal(reference.data.referenceDna.aspectRatio, 2)
       const composed = await call('compose_candidates', composeArgs(projectId), { split: true })
       assert.equal(composed.ok, true)
       assert.equal(composed.data.revision, 1)
@@ -56,7 +60,19 @@ for (const framing of ['ndjson', 'framed']) {
       assert.equal(revised.data.ir.revision, 2)
       assert.equal(revised.data.ir.sections.hero.props.headline, 'New wording')
       assert.equal((await call('revise', { projectId, expectedRevision: 1, mode: 'L2_prepare' })).blockers[0].code, 'REVISION_CONFLICT')
-      assert.equal((await call('revise', { projectId, expectedRevision: 2, mode: 'L2_verify' })).data.plannedPR, 3)
+      const staged = await call('revise', { projectId, expectedRevision: 2, mode: 'L2_prepare',
+        payload: { targetSectionId: 'hero' } })
+      assert.equal(staged.ok, true)
+      const rejected = await call('revise', { projectId, expectedRevision: 2, mode: 'L2_verify', payload: {
+        l2SessionId: staged.data.l2SessionId, stagedFiles: { [staged.data.allowedPaths[0]]:
+          'export default function Draft() { return <p>TODO</p> }' },
+      } })
+      assert.equal(rejected.blockers[0].code, 'TRUTH_PLACEHOLDER_TEXT')
+      const unsafe = await call('revise', { projectId, expectedRevision: 2, mode: 'L2_verify', payload: {
+        l2SessionId: staged.data.l2SessionId, stagedFiles: { [staged.data.allowedPaths[0]]:
+          'export default function Draft() { return <p>{process.env.NAME}</p> }' },
+      } })
+      assert.equal(unsafe.blockers[0].code, 'L2_UNSAFE_CODE')
       const acked = await call('pins_ack', { projectId, pinIds: ['first'], appliedRevision: 2 })
       assert.deepEqual(acked.data.pins.map(({ status }) => status), ['acked', 'stale'])
       const undone = await call('revise', { projectId, expectedRevision: 2, mode: 'undo' })

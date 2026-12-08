@@ -1,9 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { validateSiteIR, resolveCandidate } from '../core/ir.mjs'
-import { mediaType } from '../core/media.mjs'
+import { mediaType, readMediaAsset } from '../core/media.mjs'
 import { atLeast } from '../core/preflight.mjs'
 import { errorWithCode, projectRegistry } from '../core/project.mjs'
-import { readLocalInputFile } from '../core/safe-path.mjs'
 import { buildThemeCss, resolveDesignTokens } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { analyzeOwnershipConflicts } from './ownership.mjs'
@@ -16,6 +15,7 @@ const renderer = `'use client'
 import { createElement } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { buildRenderTree } from './render-tree.mjs'
+import { handleWidgetEvent } from './widgets.mjs'
 import type siteModel from '@/lib/site-model.json'
 
 type SubmitConfig = {
@@ -52,7 +52,8 @@ export default function SiteRenderer({ document }: { document: Document }) {
 
   function render(node: Node, key: number): ReactNode {
     if (typeof node === 'string') return node
-    const props = { ...node.attributes, key, ...(node.tag === 'form' ? { onSubmit: submit } : {}) }
+    const props = { ...node.attributes, key, ...(node.tag === 'form' ? { onSubmit: submit } : {}),
+      ...('data-sb-widget' in node.attributes ? { onClick: handleWidgetEvent, onInput: handleWidgetEvent } : {}) }
     return createElement(node.tag, props, ...node.children.map(render))
   }
 
@@ -107,6 +108,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     'lib/site-model.json': json(documents),
     'components/sitebrew/SiteRenderer.tsx': renderer,
     'components/sitebrew/render-tree.mjs': readFileSync(new URL('./render-tree.mjs', import.meta.url)),
+    'components/sitebrew/widgets.mjs': readFileSync(new URL('./widgets.mjs', import.meta.url)),
   }
   documents.forEach(({ page }, index) => {
     files[pageFile(page.route)] = `import SiteRenderer from '@/components/sitebrew/SiteRenderer'
@@ -149,8 +151,7 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
       if (!mediaType(asset.path)) throw errorWithCode('INVALID_INPUT', 'Unsupported media path.', { assetId: asset.id })
       const path = 'public/media/' + asset.path.replaceAll('\\', '/')
       if (!Object.hasOwn(files, path)) {
-        const mediaRoot = asset.source === 'custom-media' ? registry.resolveProject(projectId).mediaRoot : null
-        files[path] = readLocalInputFile(asset.path, { root: mediaRoot ?? projectRoot })
+        files[path] = readMediaAsset(asset, projectRoot, registry.resolveProject(projectId).mediaRoot)
       }
     }
   }

@@ -1,5 +1,7 @@
 import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
 import { errorWithCode } from '../core/project.mjs'
+import { WIDGET_REGISTRY } from '../core/grammar.mjs'
+import { normalizeL2Tree } from '../core/l2-markup.mjs'
 
 export function buildRenderDocument(view, route = '/') {
   const page = view.pages.find((item) => item.route === route)
@@ -9,7 +11,10 @@ export function buildRenderDocument(view, route = '/') {
     const facts = Object.fromEntries(factRefs
       .filter((key) => Object.hasOwn(view.verifiedFacts, key) && view.verifiedFacts[key] != null)
       .map((key) => [key, view.verifiedFacts[key]]))
-    return { id, componentId, kind, props, facts, assets: assetIds.map((key) => view.assets[key]) }
+    const custom = kind === 'l2-custom' && view.customModules?.find((module) => module.id === componentId && module.sectionId === id)
+    return { id, componentId, kind, props, facts, assets: assetIds.map((key) => view.assets[key]),
+      ...(custom?.tree ? { custom: normalizeL2Tree(custom.tree) } : {}),
+      ...(kind === 'widget' && Object.hasOwn(WIDGET_REGISTRY, componentId) ? { widget: componentId } : {}) }
   }
   const sections = page.sectionIds.map(section)
   const contactPage = view.pages.find((item) => item.route === '/contact') ?? view.pages[0]

@@ -4,7 +4,7 @@ import { resolveCandidate } from './ir.mjs'
 const PLACEHOLDER = /lorem ipsum|\b(?:TBD|TODO|FIXME)\b|example\.(?:com|org)|your-domain|010-0000-0000|02-000-0000|123-456-7890|홍길동|\[placeholder\]|\{\{[\s\S]*?\}\}/i
 const REGULATED = new Set(['clinic', 'store', 'commerce', 'academy', 'salon', 'restaurant', 'medical'])
 
-function containsPlaceholder(values) {
+export function containsPlaceholder(values) {
   const pending = [values]
   const seen = new Set()
   while (pending.length) {
@@ -28,7 +28,7 @@ export function runTruthGate(ir, extraTexts = [], { env = process.env, candidate
   }
   if (containsPlaceholder([
     ir.verifiedFacts, sections.map(({ props }) => props), view.pages.map(({ title, description }) => [title, description]),
-    view.brand.name, view.forms, extraTexts,
+    view.brand.name, view.forms, view.customModules?.map(({ tree }) => tree), extraTexts,
   ])) blockers.push({ code: 'TRUTH_PLACEHOLDER_TEXT' })
   for (const asset of Object.values(view.assets)) {
     if (asset.slotType === 'real-required' && (asset.previewOnly || asset.source !== 'user-file')) {

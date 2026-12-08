@@ -12,6 +12,22 @@ const unsafe = /[;{}<>\\\0\r\n]|javascript\s*:|@import/i
 const color = /^(?:#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})|[a-z]+|(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color)\([\da-z.,% /+-]+\))$/i
 const font = /^(?:"[\p{L}\p{N} ._-]+"|'[\p{L}\p{N} ._-]+'|[\p{L}\p{N} ._-]+)(?:\s*,\s*(?:"[\p{L}\p{N} ._-]+"|'[\p{L}\p{N} ._-]+'|[\p{L}\p{N} ._-]+))*$/u
 
+// Native CSS equivalents for the shared renderer's display and surface axis hooks.
+const displayCss = {
+  d1: 'font-size: clamp(2.25rem, 4.5vw, 4.5rem); line-height: 1.1;',
+  d2: 'font-size: clamp(2.75rem, 14vw, 18rem); line-height: .88; letter-spacing: -.035em;',
+  d3: 'font-size: clamp(2.75rem, 10vw, 12rem); line-height: .95; letter-spacing: -.02em;',
+}
+const surfaceCss = {
+  c1: 'border: 1px solid var(--sb-border);',
+  c2: 'border: 1px solid var(--sb-border); border-radius: 0;',
+  c3: 'border-radius: 1rem; box-shadow: 0 .4rem 1rem color-mix(in srgb, var(--sb-fg) 15%, transparent);',
+  c4: 'border: 3px double var(--sb-border);',
+  c5: 'border: 1px solid var(--sb-border); border-radius: var(--sb-radius);',
+  c6: 'border: 2px solid var(--sb-primary);',
+  c8: 'border: 2px solid var(--sb-fg); box-shadow: .2rem .2rem var(--sb-fg);',
+}
+
 function checked(value, pattern, field) {
   if (!nonempty(value) || unsafe.test(value) || !pattern.test(value.trim())) throw invalid(field)
   return value.trim()
@@ -95,7 +111,7 @@ export function resolveDesignTokens({ recipeId = 'r1-measure', axes: overrides =
       display: checked(Object.hasOwn(fonts, 'display') ? fonts.display : 'system-ui', font, 'fonts.display'),
       body: checked(Object.hasOwn(fonts, 'body') ? fonts.body : 'system-ui', font, 'fonts.body'),
     },
-    wordBreak: /^ko(?:-|$)/i.test(locale ?? '') ? 'keep-all' : 'normal',
+    wordBreak: /^ko/i.test(locale ?? '') ? 'keep-all' : 'normal',
     axes: chosenAxes, axisCss,
   }
 }
@@ -104,6 +120,8 @@ export function buildThemeCss(tokens) {
   const declarations = (theme) => Object.entries(theme).map(([key, value]) => '  --sb-' + key + ': ' + value + ';').join('\n')
   const system = tokens.mode === 'system'
     ? '\n@media (prefers-color-scheme: dark) {\n:root {\n  color-scheme: dark;\n' + declarations(tokens.dark) + '\n}\n}\n' : ''
+  const display = displayCss[tokens.axes.display?.toLowerCase()]
+  const surface = surfaceCss[tokens.axes.surface?.toLowerCase()]
   return `:root {
   color-scheme: ${tokens.mode === 'dark' ? 'dark' : 'light'};
 ${declarations(tokens.mode === 'dark' ? tokens.dark : tokens.light)}
@@ -137,6 +155,15 @@ html, body { margin: 0; overflow-x: clip; }
 .sb-form { display: grid; gap: 0.75rem; max-width: 36rem; margin-block: 1rem; justify-items: start; }
 .sb-form label { display: grid; gap: 0.25rem; width: 100%; }
 .sb-form :is(input, textarea) { width: 100%; padding: 0.65rem; font: inherit; color: inherit; background: var(--sb-card); border: 1px solid var(--sb-border); border-radius: var(--sb-radius); }
+.sb-body :is(input, textarea, select, summary) { min-height: 44px; min-width: 44px; max-width: 100%; }
+.sb-body :is(select, summary):focus-visible { outline: 2px solid var(--sb-ring); outline-offset: 3px; }
+[data-sb-widget] fieldset { min-inline-size: 0; max-width: 100%; }
+[data-sb-widget] table { width: 100%; table-layout: fixed; text-align: start; }
+[data-sb-widget] :is(th, td) { text-align: start; overflow-wrap: anywhere; padding: 0.4rem; }
+[data-sb-widget] button[aria-pressed="true"] { font-weight: 700; outline: 2px solid var(--sb-ring); outline-offset: -3px; }
+[data-sb-widget] [hidden] { display: none; }
+${display ? '.sb-body .sb-hero h1 { ' + display + ' }' : ''}
+${surface ? '.sb-body [data-sb-widget], .sb-body [data-sb-l2-module] { padding: 1rem; margin-block: 1rem; background: var(--sb-card); color: var(--sb-card-fg); ' + surface + ' }' : ''}
 @media (max-width: 48rem) { .sb-hero, .sb-section { padding-block: min(2rem, var(--sb-space-y)); } }
 ` + tokens.axisCss.replace(/@apply\s+[^;]*;/g, '')
 }

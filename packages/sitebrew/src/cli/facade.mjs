@@ -1,11 +1,17 @@
 
-import { CANDIDATE_IDS, isRecord, resolveCandidate, composeSiteIRFromBrief } from '../core/ir.mjs'
+import { CANDIDATE_IDS, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
+import { generateCandidateDeltas } from '../core/grammar.mjs'
+import { prepareL2Revision, verifyL2Revision } from '../core/l2.mjs'
+import { extractReferenceFromImage, extractReferenceFromUrl } from '../core/reference.mjs'
 import { l1Patch } from '../core/l1.mjs'
 import { runPreflight } from '../core/preflight.mjs'
 import { errorWithCode, PIN_STATUSES, projectRegistry } from '../core/project.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { compileSiteToNextjs } from '../compiler/nextjs.mjs'
 import { computeDeltaMetrics } from '../compiler/render-model.mjs'
+import { routeMediaSlots } from '../media/router.mjs'
+import { runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
+import { runBrowserSmoke } from '../qa/smoke.mjs'
 
 const string = { type: 'string', minLength: 1 }
 const object = { type: 'object' }
@@ -20,16 +26,16 @@ export const TOOLS = [
   ['preflight', 'Check Node and optional local tools, then register a local project.', schema({
     projectDir: string, mediaDir: string, checkBrowser: boolean, requireServer: boolean, create: boolean,
   }, ['projectDir'])],
-  ['extract_reference', 'Extract design DNA from a reference. Planned for PR 3.', projectSchema({ url: string, imagePath: string })],
-  ['compose_candidates', 'Save revision 1 with three candidates and run Truth Gate.', projectSchema({
-    brief: object, contentCore: object, deltas: object,
-  }, ['brief', 'contentCore', 'deltas'])],
+  ['extract_reference', 'Extract design DNA from one URL or local image.', projectSchema({ url: string, imagePath: string })],
+  ['compose_candidates', 'Save revision 1 with three candidates and their QA report.', projectSchema({
+    brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean,
+  }, ['brief', 'contentCore'])],
   ['studio_open', 'Open Sitebrew Studio on loopback for this session.', projectSchema({ mode: enumString('compare', 'revise') }, ['mode'])],
   ['pins_list', 'List project pins.', projectSchema({ status: enumString(...PIN_STATUSES) })],
   ['pins_ack', 'Acknowledge applied pins and mark older open pins stale.', projectSchema({
     pinIds: arrayOf(string), appliedRevision: revision,
   }, ['pinIds', 'appliedRevision'])],
-  ['revise', 'Apply L1 changes or restore a snapshot at a new revision. L2 is planned for PR 3.', projectSchema({
+  ['revise', 'Apply L1 changes, stage or verify an isolated L2 revision, or restore a snapshot.', projectSchema({
     expectedRevision: revision, mode: enumString('L1', 'L2_prepare', 'L2_verify', 'undo'), payload: object, targetRevision: revision,
   }, ['expectedRevision', 'mode'])],
   ['compile', 'Compile the project into owned Next.js code.', projectSchema({
@@ -71,15 +77,15 @@ function validateArguments(args, { properties, required }) {
   }
 }
 
-function draftResult(state, summary, includeCandidates) {
+function draftResult(state, summary, includeCandidates, measuredTruth) {
   const { ir, manifest } = state
   const views = includeCandidates
     ? Object.fromEntries(CANDIDATE_IDS.map((id) => [id, resolveCandidate(ir, id)]))
     : undefined
   const truthByCandidate = includeCandidates
-    ? Object.fromEntries(CANDIDATE_IDS.map((id) => [id, runTruthGate(ir, [], { candidateId: id })]))
+    ? measuredTruth ?? Object.fromEntries(CANDIDATE_IDS.map((id) => [id, runTruthGate(ir, [], { candidateId: id })]))
     : undefined
-  const truthGate = runTruthGate(ir)
+  const truthGate = truthByCandidate?.[ir.selectedCandidate ?? 'a'] ?? runTruthGate(ir)
   const relevant = truthByCandidate ? Object.values(truthByCandidate) : [truthGate]
   const blockers = [...new Map(relevant.flatMap((gate) => gate.blockers)
     .map((blocker) => [JSON.stringify(blocker), blocker])).values()]
@@ -106,15 +112,44 @@ export async function callTool(name, args, registry = projectRegistry, context =
     if (!tool) return failure('UNKNOWN_TOOL', 'Unknown Sitebrew tool.')
     validateArguments(args, tool.inputSchema)
     if (name === 'sitebrew_preflight') return runPreflight(args, registry)
-    const { projectRoot, projectId } = registry.resolveProject(args.projectId)
+    const { projectRoot, projectId, mediaRoot } = registry.resolveProject(args.projectId)
     const studio = context.studioManager?.get(projectId)
     const notifyRevision = (state) => studio?.refresh('revision', { revision: state.ir.revision }, state.ir)
     switch (name) {
       case 'sitebrew_compose_candidates': {
-        const nextIR = composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas: args.deltas })
-        const state = registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR, summary: 'Compose candidates' })
+        registry.readProject(projectRoot, 0)
+        let deltas
+        try {
+          deltas = generateCandidateDeltas(args)
+        } catch (error) {
+          if (error.code !== 'CANDIDATE_DISTANCE' || !CANDIDATE_IDS.every((id) => isRecord(args.deltas?.[id]))) throw error
+          // A complete prior-format candidate set can enter the existing grammar repair pass.
+          deltas = args.deltas
+        }
+        const draft = composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas })
+        const env = context.env ?? process.env
+        const { ir, filesToWrite } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
+          aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider })
+        const { valid, errors } = validateSiteIR(ir)
+        if (!valid) throw errorWithCode('INVALID_SITE_IR', 'Site IR validation failed.', { errors })
+        const healed = runSelfHeal({ ir, env })
+        let finalReport = healed
+        if (args.runBrowserSmoke) {
+          const chromePath = runPreflight({ env }).data.browser.path
+          const pages = Object.values(healed.renderedByCandidate).flat().map(({ html }) => html)
+          const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages } })
+          finalReport = { ...healed, ...scoreDraft({ ir: healed.ir, renderedByCandidate: healed.renderedByCandidate, browserResult, env }),
+            browserResult }
+        }
+        const { status, score, axes, hardGates, passesRun, fixesApplied } = finalReport
+        const qaReport = { status, score, axes, hardGates, passesRun, fixesApplied,
+          ...(finalReport.browserResult ? { browserResult: finalReport.browserResult } : {}) }
+        const state = registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR: healed.ir,
+          filesToWrite, summary: 'Compose candidates' })
         notifyRevision(state)
-        return draftResult(state, 'Candidate drafts saved.', true)
+        const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
+        result.data.qaReport = qaReport
+        return result
       }
       case 'sitebrew_pins_list': return success('Pins loaded.', 'review_pins', { pins: registry.listPins(projectRoot, args.status) })
       case 'sitebrew_pins_ack': {
@@ -124,18 +159,33 @@ export async function callTool(name, args, registry = projectRegistry, context =
       }
       case 'sitebrew_revise': {
         const { expectedRevision, mode, payload } = args
+        const options = { projectRoot, projectId, expectedRevision, payload, registry }
+        if (mode === 'L2_prepare') {
+          return success('L2 workspace prepared.', 'stage_l2_module', prepareL2Revision(options))
+        }
+        if (mode === 'L2_verify') {
+          const result = await verifyL2Revision(options)
+          if (studio) notifyRevision(registry.readProject(projectRoot, result.revision))
+          return success('L2 workspace verified and promoted.', 'review_revision', result)
+        }
         if (mode === 'undo') {
           const state = registry.undoRevision({ projectRoot, expectedRevision, targetRevision: args.targetRevision ?? payload?.targetRevision })
           notifyRevision(state)
           return draftResult(state, 'Snapshot restored at a new revision.', false)
         }
         const { ir } = registry.readProject(projectRoot, expectedRevision)
-        if (mode !== 'L1') return planned(name + ':' + mode, 3)
         const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, payload), summary: 'Apply L1 patch' })
         notifyRevision(state)
         return draftResult(state, 'L1 revision saved.', false)
       }
-      case 'sitebrew_extract_reference': return planned(name, 3)
+      case 'sitebrew_extract_reference': {
+        if (Boolean(args.url) === Boolean(args.imagePath)) {
+          throw errorWithCode('INVALID_INPUT', 'Provide exactly one reference URL or image path.')
+        }
+        const referenceDna = args.url ? await extractReferenceFromUrl(args.url, context.referenceDeps)
+          : extractReferenceFromImage({ imagePath: args.imagePath, root: mediaRoot ?? projectRoot })
+        return success('Reference DNA extracted.', 'compose_candidates', { referenceDna })
+      }
       case 'sitebrew_studio_open': {
         if (!context.studioManager) throw errorWithCode('INVALID_INPUT', 'Studio requires a session StudioManager.')
         const { mode, controlUrl, launchUrl, previewOrigin, revision, ports } = await context.studioManager.open({
@@ -155,7 +205,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
       default: return failure('UNKNOWN_TOOL', 'Unknown Sitebrew tool.')
     }
   } catch (error) {
-    if (typeof error.code === 'string' && /^[A-Z][A-Z_]+$/.test(error.code) && !/^E[A-Z]+$/.test(error.code)) {
+    if (typeof error.code === 'string' && /^[A-Z][A-Z0-9_]+$/.test(error.code) && !/^E[A-Z0-9]+$/.test(error.code)) {
       return failure(error.code, error.message, error.details ?? null)
     }
     if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(String(error.stack ?? error) + '\n')

@@ -2,9 +2,8 @@ import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { CANDIDATE_IDS, isRecord, isRevision, mergeBrand, nonempty, resolveCandidate, validateSiteIR } from '../core/ir.mjs'
 import { l1Patch } from '../core/l1.mjs'
-import { mediaType } from '../core/media.mjs'
+import { mediaType, readMediaAsset } from '../core/media.mjs'
 import { errorWithCode, projectRegistry } from '../core/project.mjs'
-import { readLocalInputFile } from '../core/safe-path.mjs'
 import { resolveDesignTokens } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { buildRenderDocument } from '../compiler/render-model.mjs'
@@ -281,9 +280,9 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         const type = mediaType(relative)
         if (!type) return notFound(res)
         const pathKey = relative.replaceAll('\\', '/')
-        const custom = project.mediaRoot && Object.values(previewIR.assets).some((asset) =>
-          asset.source === 'custom-media' && asset.path.replaceAll('\\', '/') === pathKey)
-        return respond(res, 200, readLocalInputFile(pathKey, { root: custom ? project.mediaRoot : projectRoot }), {
+        const asset = Object.values(previewIR.assets).find((item) => item.path.replaceAll('\\', '/') === pathKey)
+        if (!asset) return notFound(res)
+        return respond(res, 200, readMediaAsset(asset, projectRoot, project.mediaRoot), {
           'Content-Type': type, 'Content-Security-Policy': "sandbox; default-src 'none'; frame-ancestors 'none'",
         })
       }
