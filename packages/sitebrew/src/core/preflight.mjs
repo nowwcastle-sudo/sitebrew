@@ -13,7 +13,7 @@ export function resolveCustomMedia(env = process.env) {
   return { dir: null, source: 'none' }
 }
 
-function atLeast(version, required) {
+export function atLeast(version, required) {
   const match = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[\da-z-]+(?:\.[\da-z-]+)*)?(?:\+[\da-z-]+(?:\.[\da-z-]+)*)?$/i.exec(version)
   if (!match || match[0] !== version) return false
   const core = match.slice(1, 4).map(Number)

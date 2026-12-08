@@ -1,0 +1,10 @@
+import { extname } from 'node:path'
+import { isSafeRelativePath } from './safe-path.mjs'
+
+const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp', '.svg': 'image/svg+xml' }
+
+export function mediaType(path) {
+  if (!isSafeRelativePath(path) || path.split(/[\\/]/).some((part) => part.toLowerCase() === '.sitebrew')) return
+  return types[extname(path).toLowerCase()]
+}

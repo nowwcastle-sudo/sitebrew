@@ -214,11 +214,13 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   const id = candidateId ?? ir.selectedCandidate ?? 'a'
   if (!CANDIDATE_IDS.includes(id)) throw new RangeError('Unknown candidate: ' + id)
   const delta = ir.candidates?.[id]
-  const sections = mergeSections(ir.sections, delta?.sectionOverrides)
+  const sections = mergeSections(Object.fromEntries(Object.entries(ir.sections)
+    .map(([key, section]) => [key, applyCopy(section, delta?.copyDelta ?? {})])), delta?.sectionOverrides)
   return structuredClone({
     candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
+    locale: ir.locale, verifiedFacts: ir.verifiedFacts,
     brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages: ir.pages,
-    sections: Object.fromEntries(Object.entries(sections).map(([key, section]) => [key, applyCopy(section, delta?.copyDelta ?? {})])),
+    sections,
     assets: ir.assets, forms: ir.forms,
   })
 }

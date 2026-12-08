@@ -140,7 +140,7 @@ export function ensureSafeDirectory(root, target) {
 export function atomicWriteFileSafe(root, targetPath, content, encoding) {
   const target = resolveSafeWritePath(root, targetPath)
   const parent = dirname(target)
-  if (relative(localDirectory(root), parent) !== '') ensureSafeDirectory(root, parent)
+  if (!lstatIfPresent(parent)?.isDirectory()) ensureSafeDirectory(root, parent)
   const temp = join(parent, '.sitebrew-' + randomUUID() + '.tmp')
   let created = false
   try {
