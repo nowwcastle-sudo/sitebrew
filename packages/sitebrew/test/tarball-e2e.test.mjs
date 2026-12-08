@@ -58,9 +58,11 @@ test('pack, install from an empty cache, and run the installed MCP lifecycle', {
     assert.ok(bytes > 0 && bytes <= 8 * 1024 * 1024)
     t.diagnostic('Tarball: ' + bytes + ' bytes (limit 8388608 bytes)')
     const packTime = Math.round(performance.now() - started)
+    const installStarted = performance.now()
     runNpm(['install', tarball, '--offline', '--no-audit', '--no-fund', '--ignore-scripts', '--no-package-lock'],
       install, emptyCache, Math.min(120000, 150000 - packTime))
-    t.diagnostic('npm pack: ' + packTime + ' ms, empty-cache install: ' + Math.round(performance.now() - started - packTime) + ' ms')
+    const coldInstallMs = performance.now() - installStarted
+    t.diagnostic('npm pack: ' + packTime + ' ms, empty-cache install: ' + Math.round(coldInstallMs) + ' ms')
     const installed = join(install, 'node_modules', 'sitebrew')
     const pkg = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'))
     assert.deepEqual(pkg.dependencies, {})
@@ -68,10 +70,15 @@ test('pack, install from an empty cache, and run the installed MCP lifecycle', {
     assert.ok(!existsSync(join(installed, 'scripts')))
     const entry = join(installed, pkg.bin.sitebrew)
     assert.match(readFileSync(entry, 'utf8'), /^#!\/usr\/bin\/env node\r?\n/)
+    const mcpStarted = performance.now()
     await withMcp({ entry, cwd: install }, async ({ request, call }) => {
       const initialized = await request('initialize', { protocolVersion: 'future' })
       assert.equal(initialized.result.protocolVersion, '2024-11-05')
-      assert.equal((await request('tools/list', {})).result.tools.length, 10)
+      const tools = await request('tools/list', {})
+      const mcpReadyMs = performance.now() - mcpStarted
+      assert.equal(tools.result.tools.length, 10)
+      t.diagnostic(`[BENCHMARK] platform=${process.platform} node=${process.version} tarball_bytes=${bytes} pack_ms=${packTime} cold_install_ms=${coldInstallMs} mcp_ready_ms=${mcpReadyMs} cold_total_ms=${coldInstallMs + mcpReadyMs}`)
+      assert.ok(coldInstallMs + mcpReadyMs <= 45000, 'Cold install and MCP readiness exceeded 45000 ms')
       const preflight = await call('preflight', { projectDir, checkBrowser: false })
       assert.equal(preflight.ok, true)
       const { projectId } = preflight.data

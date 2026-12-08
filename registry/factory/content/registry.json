@@ -17,7 +17,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -36,7 +36,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -55,7 +55,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/phone#v0.9.0"
+        "nowwcastle-sudo/sitebrew/phone#v1.0.0"
       ]
     },
     {
@@ -74,7 +74,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -93,7 +93,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -112,7 +112,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -131,7 +131,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -150,7 +150,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -169,7 +169,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -188,7 +188,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -207,7 +207,7 @@
         "zod@4.6.7"
       ],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
       ]
     },
     {
@@ -224,8 +224,8 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v0.9.0",
-        "nowwcastle-sudo/sitebrew/content-local#v0.9.0"
+        "nowwcastle-sudo/sitebrew/content-core#v1.0.0",
+        "nowwcastle-sudo/sitebrew/content-local#v1.0.0"
       ]
     }
   ]

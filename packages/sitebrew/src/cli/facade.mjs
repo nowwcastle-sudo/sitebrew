@@ -174,7 +174,9 @@ export async function callTool(name, args, registry = projectRegistry, context =
           return draftResult(state, 'Snapshot restored at a new revision.', false)
         }
         const { ir } = registry.readProject(projectRoot, expectedRevision)
-        const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, payload), summary: 'Apply L1 patch' })
+        const { ackPinIds = [], ...patch } = payload ?? {}
+        const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
+          summary: 'Apply L1 patch' })
         notifyRevision(state)
         return draftResult(state, 'L1 revision saved.', false)
       }

@@ -22,6 +22,7 @@ export const deployAdapters = { 'instant-share': instant, vercel, 'cloudflare-pa
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const now = () => new Date().toISOString()
 const approvalCode = /^[a-f0-9]{64}$/
+const completedStatuses = ['deployed', 'temporary', 'exported']
 const success = (summary, nextAction, data) => ({ ok: true, summary, nextAction, data, blockers: [] })
 const blocked = (summary, blockers, data = null) => ({ ok: false, summary, nextAction: 'resolve_blockers', data, blockers })
 const errorResult = (error) => blocked(error.code ? error.message : 'Deployment failed.',
@@ -189,14 +190,16 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
   let exportHashes = {}
   let remoteProjectId, remoteStarted = false
   const finish = (status, data = {}) => registry.mutateDeployment(projectRoot, ({ manifest, save }) => {
-    const { url, files, lifetime, recovered } = data
+    const { url, files, lifetime, recovered, deploymentId } = data
     const receipt = { deployId, target: approval.target, status, visibility: approval.visibility,
-      artifactHash: approval.artifactHash, updatedAt: now(), ...(url ? { url } : {}),
+      artifactHash: approval.artifactHash, expectedRevision: approval.expectedRevision, updatedAt: now(), ...(url ? { url } : {}),
+      ...(deploymentId ? { deploymentId } : {}),
       ...(files ? { files } : {}), ...(lifetime ? { lifetime } : {}), ...(recovered ? { recovered } : {}),
       ...(dryRun ? { dryRun: true } : {}) }
     if (manifest.lastDeploy?.deployId !== deployId) throw errorWithCode('PROJECT_BUSY', 'Deployment state changed during execution.')
     manifest.lastDeploy = receipt
     if (status !== 'failed') {
+      manifest.deployments = [...(manifest.deployments ?? []), receipt]
       manifest.adapterId = approval.target
       manifest.remoteProjectId = data.remoteProjectId ?? null
       manifest.deployExports = { ...manifest.deployExports, ...exportHashes }
@@ -252,8 +255,9 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
       const id = previous?.deployId ?? randomUUID()
       const pending = { ...previous, deployId: id, target, status: 'pending', visibility, artifactHash, expectedRevision,
         pid: process.pid, updatedAt: now() }
+      const deployments = manifest.deployments ?? (completedStatuses.includes(manifest.lastDeploy?.status) ? [manifest.lastDeploy] : [])
       approval.used = true
-      save({ manifest: { ...manifest, lastDeploy: pending }, approvals })
+      save({ manifest: { ...manifest, deployments, lastDeploy: pending }, approvals })
       deployId = id
       return { adapter, files, ir, truthGate, outputMode: manifest.outputMode, exportOwners: manifest.deployExports ?? {} }
     })
@@ -306,7 +310,7 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
       }
       outcome = { ...outcome, recovered: true }
     } else outcome = await start.adapter.deploy(options)
-    if (!['deployed', 'temporary', 'exported'].includes(outcome?.status)) throw errorWithCode('DEPLOY_FAILED', 'The adapter did not complete.')
+    if (!completedStatuses.includes(outcome?.status)) throw errorWithCode('DEPLOY_FAILED', 'The adapter did not complete.')
     const receipt = finish(outcome.status, { ...outcome, truthPassed: start.truthGate.allowExternalPublish })
     return success('Deployment completed.', 'review_delivery', { ...receipt, dryRun,
       ...(start.truthGate.allowExternalPublish ? { optbrewHint: 'Optional: run optbrew for search and AI discovery.' } : {}) })

@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "sitebrew@0.9.0",
+        "sitebrew@1.0.0",
         "mcp"
       ]
     }

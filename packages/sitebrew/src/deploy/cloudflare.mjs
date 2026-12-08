@@ -1,6 +1,17 @@
 import { join } from 'node:path'
 import { errorWithCode } from '../core/project.mjs'
+import { readLocalInputFile } from '../core/safe-path.mjs'
 import { buildNext, publicUrl } from './runner.mjs'
+
+function pagesReceipt(path, cwd, name) {
+  try {
+    return readLocalInputFile(path, { root: cwd, maxBytes: 64 * 1024 }).toString('utf8').trim().split(/\r?\n/)
+      .map((line) => JSON.parse(line)).find((entry) => entry?.type === 'pages-deploy' && entry.pages_project === name)
+  } catch {
+    // Older Wrangler versions only report the URL in their terminal output.
+    return undefined
+  }
+}
 
 export const cloudflare = {
   async deploy(options) {
@@ -15,10 +26,15 @@ export const cloudflare = {
     }
     await buildNext(options)
     const branch = visibility === 'production' ? production : 'sitebrew-preview'
+    const outputPath = join(cwd, '.sitebrew-wrangler.ndjson')
     options.markRemoteStarted(name)
     const { stdout, stderr } = await runner('wrangler', [
       'pages', 'deploy', join(cwd, 'out'), '--project-name', name, '--branch', branch,
-    ], { cwd, env })
-    return { status: 'deployed', remoteProjectId: name, url: publicUrl(stdout + '\n' + stderr, '.pages.dev') }
+    ], { cwd, env: { ...env, WRANGLER_OUTPUT_FILE_PATH: outputPath } })
+    const receipt = pagesReceipt(outputPath, cwd, name)
+    const url = publicUrl([receipt?.url, stdout, stderr].join('\n'), '.pages.dev')
+    const deploymentId = receipt?.deployment_id
+    return { status: 'deployed', remoteProjectId: name, url,
+      ...(typeof deploymentId === 'string' && deploymentId ? { deploymentId } : {}) }
   },
 }

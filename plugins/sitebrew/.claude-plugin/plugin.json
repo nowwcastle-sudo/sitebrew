@@ -1,6 +1,6 @@
 {
   "name": "sitebrew",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Create, revise and deliver sites in local Sitebrew Studio using the pinned, zero-clone MCP runtime.",
   "author": {
     "name": "Sitebrew maintainers"
@@ -17,7 +17,7 @@
     "launch-factory"
   ],
   "hooks": "./hooks/claude-hooks.json",
-  "mcpServers": { "sitebrew": { "command": "npx", "args": ["-y", "sitebrew@0.9.0", "mcp"] } },
+  "mcpServers": { "sitebrew": { "command": "npx", "args": ["-y", "sitebrew@1.0.0", "mcp"] } },
   "userConfig": {
     "CUSTOM_MEDIA_DIR": {
       "type": "directory",

@@ -1,6 +1,6 @@
 {
   "name": "create-sitebrew",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Download Sitebrew at its immutable release commit and print the next steps.",
   "type": "module",
   "bin": {
