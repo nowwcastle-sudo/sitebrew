@@ -54,31 +54,31 @@ export function tagArg(argv) {
   return tag
 }
 
-function command(name, args) {
-  const r = spawnSync(name, args, { encoding: 'utf8' })
+function command(name, args, exec = spawnSync) {
+  const r = exec(name, args, { encoding: 'utf8' })
   return { ok: r.status === 0, stdout: r.stdout?.trim() ?? '', error: r.stderr?.trim() || `${name} 종료 코드 ${r.status}` }
 }
 
-function api(path) {
-  const r = command('gh', ['api', path, '-H', 'Accept: application/vnd.github+json', '-H', 'X-GitHub-Api-Version: 2022-11-28'])
+function api(path, exec = spawnSync) {
+  const r = command('gh', ['api', path, '-H', 'Accept: application/vnd.github+json', '-H', 'X-GitHub-Api-Version: 2022-11-28'], exec)
   if (!r.ok) return { error: `gh api ${path}: ${r.error}` }
   try { return { value: JSON.parse(r.stdout) } } catch (e) { return { error: `gh api ${path}: JSON 을 읽지 못했습니다 (${e.message})` } }
 }
 
-function releaseState(tag) {
+export function releaseState(tag, exec = spawnSync) {
   const errors = []
-  const headResult = command('git', ['rev-parse', 'HEAD'])
+  const headResult = command('git', ['rev-parse', 'HEAD'], exec)
   if (!headResult.ok) errors.push(`git rev-parse HEAD: ${headResult.error}`)
-  const signature = command('git', ['verify-tag', '--raw', tag])
+  const signature = command('git', ['verify-tag', '--raw', tag], exec)
   if (!signature.ok) errors.push(`git verify-tag ${tag}: ${signature.error}`)
 
-  const releaseResult = api(`repos/${RELEASE_REPO}/releases/tags/${tag}`)
+  const releaseResult = api(`repos/${RELEASE_REPO}/releases/tags/${tag}`, exec)
   if (releaseResult.error) errors.push(releaseResult.error)
-  const refResult = api(`repos/${RELEASE_REPO}/git/ref/tags/${tag}`)
+  const refResult = api(`repos/${RELEASE_REPO}/git/ref/tags/${tag}`, exec)
   if (refResult.error) errors.push(refResult.error)
   let tagResult = {}
   if (refResult.value?.object?.type === 'tag' && OID.test(refResult.value.object.sha ?? '')) {
-    tagResult = api(`repos/${RELEASE_REPO}/git/tags/${refResult.value.object.sha}`)
+    tagResult = api(`repos/${RELEASE_REPO}/git/tags/${refResult.value.object.sha}`, exec)
     if (tagResult.error) errors.push(tagResult.error)
   }
   return {
@@ -93,21 +93,22 @@ function releaseState(tag) {
   }
 }
 
-const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]
-if (isMain) {
-  const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-  const argv = process.argv.slice(2)
+export function runPincheck(argv, { root = join(dirname(fileURLToPath(import.meta.url)), '..', '..'), exec = spawnSync, out = console.log, err = console.error } = {}) {
   const releaseMode = argv.includes('--release')
   let tag
-  try { tag = tagArg(argv) } catch (e) { console.error(`pincheck: ${e.message} — 사용: npm run registry:pincheck -- vX.Y.Z | -- --ref vX.Y.Z | -- --release vX.Y.Z`); process.exit(2) }
+  try { tag = tagArg(argv) } catch (e) { err(`pincheck: ${e.message} — 사용: npm run registry:pincheck -- vX.Y.Z | -- --ref vX.Y.Z | -- --release vX.Y.Z`); return 2 }
   const registries = LAYERS.map((l) => join(root, 'registry', 'factory', l, 'registry.json')).filter(existsSync).map((p) => JSON.parse(readFileSync(p, 'utf8')))
   const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
   const problems = pinProblems(tag, registries, version)
   if (releaseMode && RELEASE_TAG.test(tag)) {
-    const { errors, state } = releaseState(tag)
+    const { errors, state } = releaseState(tag, exec)
     problems.push(...errors, ...releaseProblems(tag, state))
   }
   const total = registries.reduce((n, r) => n + r.items.reduce((m, i) => m + (i.registryDependencies?.length ?? 0), 0), 0)
-  if (problems.length) { console.error(`pincheck ${tag}: 실패 ${problems.length}건 (의존 주소 ${total}개)`); for (const p of problems) console.error('  ' + p); process.exit(1) }
-  console.log(`pincheck ${tag}: 통과 — 의존 주소 ${total}개 모두 #${tag}, package.json ${version}${releaseMode ? ', immutable signed release = HEAD' : ''}`)
+  if (problems.length) { err(`pincheck ${tag}: 실패 ${problems.length}건 (의존 주소 ${total}개)`); for (const p of problems) err('  ' + p); return 1 }
+  out(`pincheck ${tag}: 통과 — 의존 주소 ${total}개 모두 #${tag}, package.json ${version}${releaseMode ? ', immutable signed release = HEAD' : ''}`)
+  return 0
 }
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]
+if (isMain) process.exitCode = runPincheck(process.argv.slice(2))

@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { parseImports, buildItems, parseRef, pinDependency, themeFromCss, BASE_ITEM } from './gen-registry.mjs'
-import { pinProblems, releaseProblems, LAYERS, tagArg } from './pincheck.mjs'
+import { pinProblems, releaseProblems, releaseState, runPincheck, LAYERS, RELEASE_REPO, tagArg } from './pincheck.mjs'
 import { steps, regenCheckCommands } from './gen-all.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -158,6 +158,43 @@ test('release pincheck accepts only an immutable signed annotated tag bound to H
     ['lightweight tag', { ref: { object: { type: 'commit', sha: commit } } }],
     ['moved tag', { tagObject: { ...state.tagObject, object: { type: 'commit', sha: 'c'.repeat(40) } } }],
   ]) assert.ok(releaseProblems('v1.2.3', { ...state, ...changed }).length > 0, name)
+})
+
+test('releaseState and runPincheck --release exercise git/gh verification and error paths', () => {
+  const commit = 'a'.repeat(40)
+  const tagSha = 'b'.repeat(40)
+  const ver = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version
+  const tag = `v${ver}`
+  const fakeOk = (name, args) => {
+    if (name === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: commit + '\n', stderr: '' }
+    if (name === 'git' && args[0] === 'verify-tag') return { status: 0, stdout: '', stderr: '' }
+    if (name === 'gh' && args[1] === `repos/${RELEASE_REPO}/releases/tags/${tag}`) {
+      return { status: 0, stdout: JSON.stringify({ tag_name: tag, draft: false, immutable: true }), stderr: '' }
+    }
+    if (name === 'gh' && args[1] === `repos/${RELEASE_REPO}/git/ref/tags/${tag}`) {
+      return { status: 0, stdout: JSON.stringify({ object: { type: 'tag', sha: tagSha } }), stderr: '' }
+    }
+    if (name === 'gh' && args[1] === `repos/${RELEASE_REPO}/git/tags/${tagSha}`) {
+      return { status: 0, stdout: JSON.stringify({ tag, object: { type: 'commit', sha: commit }, verification: { verified: true, reason: 'valid' } }), stderr: '' }
+    }
+    return { status: 1, stdout: '', stderr: 'unexpected' }
+  }
+  const ok = releaseState(tag, fakeOk)
+  assert.deepEqual(ok.errors, [])
+  assert.deepEqual(releaseProblems(tag, ok.state), [])
+  const logs = []
+  assert.equal(runPincheck(['--release', tag], { root, exec: fakeOk, out: (m) => logs.push(m), err: () => {} }), 0)
+  assert.match(logs[0], /immutable signed release = HEAD/)
+
+  const fakeBad = (name, args) => {
+    if (name === 'gh' && args[1]?.includes('/releases/')) return { status: 0, stdout: '{bad json', stderr: '' }
+    if (name === 'gh' && args[1]?.includes('/git/ref/')) return { status: 0, stdout: JSON.stringify({ object: { type: 'tag', sha: tagSha } }), stderr: '' }
+    return { status: 1, stdout: '', stderr: 'boom' }
+  }
+  const errs = []
+  assert.equal(runPincheck(['--release', tag], { root, exec: fakeBad, out: () => {}, err: (m) => errs.push(m) }), 1)
+  assert.ok(errs.some((l) => l.includes('git rev-parse HEAD: boom')))
+  assert.ok(errs.some((l) => l.includes('JSON 을 읽지 못했습니다')))
 })
 
 test('pincheck CLI exits 2 without a tag (argument error), 1 on a mismatched one, the same for --ref', async () => {
