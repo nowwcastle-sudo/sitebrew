@@ -144,7 +144,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   let previewIR = registry.readProject(projectRoot).ir
   if (!previewIR) throw invalid('Compose candidates before opening Studio.')
 
-  let controlPort, previewPort, controlOrigin, previewOrigin, closing, closed = false
+  let controlPort, previewPort, controlOrigin, previewOrigin, sessionCookieName, closing, closed = false
   const emit = (event, data) => {
     const chunk = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'
     for (const client of clients) {
@@ -167,8 +167,9 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     if (!hostMatch(req, res, HOST + ':' + controlPort)) return
     try {
       const { path, query } = parseTarget(req.url)
+      const cookiePrefix = sessionCookieName + '='
       const cookie = req.headers.cookie?.split(';').map((part) => part.trim())
-        .find((part) => part.startsWith('sb_session='))?.slice('sb_session='.length)
+        .find((part) => part.startsWith(cookiePrefix))?.slice(cookiePrefix.length)
       const validCookie = equalToken(cookie, sessionToken)
       if (req.method === 'GET' && path === '/') {
         if (!validCookie && !equalToken(query.get('token'), sessionToken)) {
@@ -181,7 +182,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         return respond(res, 200, renderControlHtml({ previewOrigin, csrfNonce, pinNonce, initial,
           frameUrl: previewOrigin + framePath + '?revision=' + initial.revision }), {
           'Content-Type': 'text/html; charset=utf-8',
-          'Set-Cookie': 'sb_session=' + sessionToken + '; HttpOnly; SameSite=Strict; Path=/',
+          'Set-Cookie': cookiePrefix + sessionToken + '; HttpOnly; SameSite=Strict; Path=/',
           'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" + csrfNonce +
             "'; frame-src " + previewOrigin + "; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         })
@@ -313,6 +314,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     previewPort = await listen(preview)
     previewOrigin = 'http://' + HOST + ':' + previewPort
     controlPort = await listen(control)
+    sessionCookieName = 'sb_session_' + controlPort
     controlOrigin = 'http://' + HOST + ':' + controlPort
     return { projectId, mode, controlOrigin, controlUrl: controlOrigin, previewOrigin,
       launchUrl: controlOrigin + '/?token=' + sessionToken, ports: { control: controlPort, preview: previewPort },

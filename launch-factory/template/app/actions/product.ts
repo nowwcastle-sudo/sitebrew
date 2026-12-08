@@ -2,7 +2,7 @@
 // 제품 서버 액션(v0 Task 10). 블록 props 로 넘기는 포트 메서드 — 서버 컴포넌트가 이 함수들을 클라이언트 블록에 그대로 넘긴다
 // (서버 액션은 직렬화된다. 목 어댑터의 함수는 안 된다). 두 모드 모두 lib/ports.ts 를 부르므로 블록 쪽 코드는 같다.
 // 공개 입구다: 로그인한 사용자 자신에게만 작용하고, 입력 모양은 어댑터(live 는 authActions·checkoutAction)가 먼저 검사한다.
-// LFAX(M03·M04): ① 사람 승인 행동(요금제 변경·해지·가격 변경 동의/거절·해지 대안 적용)은 입력의 `confirmed: true` 없이는 실행하지 않는다 —
+// LFAX(M03·M04): ① 사람 승인 행동(요금제 변경·해지·구독 재개·가격 변경 동의/거절·해지 대안 적용)은 입력의 `confirmed: true` 없이는 실행하지 않는다 —
 //   화면을 건너뛴 호출은 포트에 닿기 전에 code `confirmation_required`(승인 대기)로 끝난다. 화면은 자기 확인 단계 뒤에 블록이 `confirmed: true` 를 직접 싣는다(web-factory v0.0.11 — 조립의 `watch.confirmed` 는 걷었다).
 //   서명(타입)은 블록 props 모양(계약 포트 입력 — 확인 칸 선택)이고, 확인 칸 검사는 런타임 `gated()` 가 한다.
 //   ② 모든 결과가 `code`·`retryable` 을 갖고 나간다(machineResult) — mock 어댑터가 준 글뿐인 실패도 같다.
@@ -39,7 +39,7 @@ export const checkout = async (input: Parameters<BillingPort["checkout"]>[0] & {
 export const changePlan = async (input: Parameters<BillingPort["changePlan"]>[0]) => (await gated()).changePlan(input as Confirmed<typeof input>)
 /** 입력: { confirmed: true } — 가격 변경 동의(L6). 무응답은 동의가 아니다 */
 export const acceptPriceChange = async (input?: Parameters<BillingPort["acceptPriceChange"]>[0]) => (await gated()).acceptPriceChange(input as { confirmed: true })
-export const resume = async () => coded(await (await ports()).billing.resume())
+export const resume = async (input: Parameters<BillingPort["resume"]>[0]) => (await gated()).resume(input)
 export const updatePaymentMethod = async () => coded(await (await ports()).billing.updatePaymentMethod())
 export const portal = async () => coded(await (await ports()).billing.portal())
 export const session = async () => coded(await (await ports()).auth.session())

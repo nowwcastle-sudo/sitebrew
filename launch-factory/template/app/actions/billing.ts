@@ -2,9 +2,10 @@
 // launch-factory: 결제 서버 액션. 로그인한 사용자 자신의 구독에만 작용한다(세션에서 userId 를 읽는다 — 입력으로 받지 않는다).
 // 결제 시작은 요청 제한(checkoutStart — 사용자·IP 별 60초 10번, D130)을 먼저 지나고, 청약철회 제한 고지에 동의해야 열린다(동의 기록 저장, 전자상거래법 제17조제2항). 유료 기능의 서버 쪽 입구는 requireEntitlement 로 막는다.
 // 대리 로그인(관리자가 사용자 대신 들어온 세션) 중에는 읽기(구독 조회)만 되고 나머지는 결제 포트를 부르기 전에 403 으로 막는다(대장 D204).
-// 가격 변경 동의·해지는 사람의 확인 입력(`confirmed: true`) 없이는 실행하지 않는다(LFAX M03) — 없으면 결제 포트를 부르지 않고 confirmation_required.
+// 가격 변경 동의·해지·구독 재개는 사람의 확인 입력(`confirmed: true`) 없이는 실행하지 않는다(LFAX M03) — 없으면 결제 포트를 부르지 않고 confirmation_required.
 import { BILLING_READS, blockWhileImpersonating } from "@launch-factory/auth"
 import { checkoutAction, confirmedBillingActions, withWithdrawalConsent } from "@launch-factory/consent"
+import type { HumanConfirmation } from "@launch-factory/contract"
 import { coded, signInRequiredResult } from "@launch-factory/security/action"
 import { headers } from "next/headers"
 import { authPort } from "@/lib/launch/auth"
@@ -66,6 +67,9 @@ export async function cancelAtPeriodEnd(input: { confirmed: true }) {
   }, locale)()
 }
 
-export async function resumeSubscription() {
-  return coded(async () => (await port())?.resume() ?? signInRequired(), locale)()
+export async function resumeSubscription(input: HumanConfirmation) {
+  return coded(async () => {
+    const p = await port()
+    return p ? confirmedBillingActions(p, { locale }).resume(input) : signInRequired()
+  }, locale)()
 }

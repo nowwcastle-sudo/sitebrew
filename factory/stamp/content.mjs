@@ -241,6 +241,7 @@ export function ruleList(locale, withStructure = false) {
     ['structure-missing', '구조 칸의 사실이 브리프에 있으면 그 칸을 사실 항목마다 채운다(본문 섹션이 그 칸을 읽는다)'],
     ['structure-trace', '구조 칸 항목의 이름·제목·날짜·연도·주소·숫자는 브리프 사실에 있는 것만이다'],
     ] : []),
+    ['media-asset', 'media.file·model 은 요청 mediaAssets 의 id 만, higgsfield·higgsfieldModel 은 credits.json 파일 이름만 쓴다. 호스트 경로를 적지 않는다'],
     ['cta', 'CTA 칸은 동사 + 받는 것으로 쓴다(맨 「확인·제출·더보기」 같은 라벨 금지)'],
     ['copy-variant', 'copyVariants 는 요청 sections 의 키에만, 소문자·숫자·- 32자 이하 id 로 붙인다'],
     ...COMMON_BANNED.map(([id, , why]) => [id, why]),
@@ -253,7 +254,7 @@ export function ruleList(locale, withStructure = false) {
 
 // ── 요청 ─────────────────────────────────────────────────────────────────
 export const UI_ROLE = (example) => `화면 안내 문구 — 블록 예시 「${example}」 를 이 서비스에 맞게 다시 쓴다. 예시 표지(「예시」)·가상 이름·지어낸 숫자·약속을 쓰지 않고, {…} 자리 표시는 예시와 같은 것을 그대로 둔다`
-// 콘텐츠 봉투 칸 — 스키마 밖이지만 04-content.json 이 싣는 것: locale · facts(브리프 사실 원문·빈 사실의 자리 표시) · copyVariants(J2) · media(대표 파일) · site(사이트 주소)
+// 콘텐츠 봉투 칸 — 스키마 밖이지만 04-content.json 이 싣는 것: locale · facts(브리프 사실 원문·빈 사실의 자리 표시) · copyVariants(J2) · media(대표 자산 id·생성물 이름) · site(사이트 주소)
 export const ENVELOPE_KEYS = ['locale', 'facts', 'copyVariants', 'media', 'site']
 export const UI_EXAMPLE_MARKER = /예시|\((?:example|sample)\)/i
 
@@ -277,10 +278,11 @@ const uiTokens = (s) => [...String(s).matchAll(/\{[A-Za-z_]+\}/g)].map((m) => m[
  * @param {{ archetype: string, pages: object[] }} sitemap  buildSitemap 결과(Task 6)
  * @param {object} variants  chooseVariants 결과 전체({ 후보 id: { "<쪽>/<섹션>": 블록 } }) 또는 이 후보의 것
  * @param {number} seed  결정 씨앗 — 이 후보의 문구 목소리(형용사 3개)를 고른다
- * @param {{ archetype: object, brief: object, uiSlots?: Map<string, { path: string, example: string, why: string }[]> }} ctx  원형(Task 1)·브리프(Task 2). 사이트맵은 문구 칸을 싣지 않아 원형에서 읽는다.
+ * @param {{ archetype: object, brief: object, uiSlots?: Map<string, { path: string, example: string, why: string }[]>, mediaAssets?: { id: string, kind: string }[] }} ctx  원형(Task 1)·브리프(Task 2). 사이트맵은 문구 칸을 싣지 않아 원형에서 읽는다.
  *   uiSlots(선택, ui-copy.mjs uiSlotTable): 블록 → 예시 표지·가상 이름·지어낸 숫자가 남은 화면 문구 잎. 있으면 그 블록의 잎마다 문구 칸("ui:<잎 경로>")을 더 요청한다(대장 C112)
+ *   mediaAssets(선택): 실행 폴더의 운영자 manifest 가 승인한 대표 자산 id·종류. 호스트 파일 경로는 요청에 싣지 않는다.
  */
-export function contentRequest(cand, sitemap, variants, seed = 0, { archetype, brief, uiSlots } = {}) {
+export function contentRequest(cand, sitemap, variants, seed = 0, { archetype, brief, uiSlots, mediaAssets } = {}) {
   if (!cand?.id) throw new Error('후보(cand.id)가 없다')
   if (!archetype || !brief) throw new Error('contentRequest 는 { archetype, brief } 를 받아야 한다')
   const b = BriefSchema.parse(brief)
@@ -335,6 +337,7 @@ export function contentRequest(cand, sitemap, variants, seed = 0, { archetype, b
     placeholder: PLACEHOLDER[locale],
     facts, missing, factPaths, structures: structuresOf(archetype.id), ...(archetype.id === 'detail' ? { currency: briefCurrency(facts.price) } : {}), seedContent,
     sections, slots, skipped,
+    ...(mediaAssets?.length ? { mediaAssets } : {}),
     ...(structure.length ? { structureRule: STRUCTURE_RULE, structureSlots: structure, siteRoutes: sitemap.pages.map((pg) => pg.route) } : {}), // 구조 칸이 없는 요청은 옛 모양 그대로(요청 해시·이미 쓴 04 가 안 바뀐다)
     checks: ruleList(locale, structure.length > 0),
   }
@@ -384,6 +387,7 @@ export function loadContentSchema(archetypeId) {
 
 // ── 검사 도우미 ──────────────────────────────────────────────────────────
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+const MEDIA_ASSET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 const at = (obj, path) => path.reduce((o, k) => (o == null ? undefined : o[k]), obj)
 const fmt = (path) => path.reduce((s, k) => (typeof k === 'number' ? `${s}[${k}]` : s ? `${s}.${k}` : String(k)), '')
 const startsWith = (path, prefix) => prefix.every((k, i) => String(path[i]) === String(k))
@@ -546,7 +550,32 @@ export function validateContent(request, content, { schema } = {}) {
   const knownTop = new Set([...Object.keys((schema ?? loadContentSchema(request.archetype)).shape ?? {}), ...ENVELOPE_KEYS])
   for (const k of Object.keys(content)) if (!knownTop.has(k)) add('schema', `알 수 없는 최상위 칸이다(스키마에도 봉투에도 없다): ${k}`, k)
 
-  // 1c) saas 요금제의 부가세 표기 — price 사실이 포함/별도를 말하면 요금제마다 vatIncluded 가 그 값이어야 한다(없으면 요금표가 세금 표기를 못 그려 marketing price-notation 이 떨어진다, P3-3 Task 14b)
+  // 1c) 미디어 봉투 — 낮은 신뢰의 04-content 는 호스트 경로를 쓸 수 없다.
+  // 대표 파일·모델은 실행 폴더 media-assets/manifest.json 이 공개한 불투명 id, Higgsfield 값은 credits.json 과 대조할 파일 이름 하나만 받는다.
+  if (content.media !== undefined) {
+    if (!isObj(content.media)) add('media-asset', 'media 는 "<쪽>/<섹션>/<칸>": { ... } 객체여야 한다', 'media')
+    else {
+      const approved = new Map((request.mediaAssets ?? []).filter((x) => isObj(x) && typeof x.id === 'string').map((x) => [x.id, x.kind]))
+      for (const [slot, media] of Object.entries(content.media)) {
+        if (!isObj(media)) { add('media-asset', '미디어 칸은 객체여야 한다', `media.${slot}`); continue }
+        for (const [field, kinds] of [['file', ['image', 'video']], ['model', ['model']]]) {
+          const value = media[field]
+          if (value === undefined || value === null) continue
+          const where = `media.${slot}.${field}`
+          if (typeof value !== 'string' || !MEDIA_ASSET_ID.test(value)) add('media-asset', `${field} 은 경로가 아니라 대표 자산 manifest 의 불투명 id 여야 한다`, where)
+          else if (!approved.has(value)) add('media-asset', `대표 자산 manifest 에 없는 id 다: ${value}`, where)
+          else if (!kinds.includes(approved.get(value))) add('media-asset', `대표 자산 종류가 맞지 않는다: ${value}(${approved.get(value)})`, where)
+        }
+        for (const field of ['higgsfield', 'higgsfieldModel']) {
+          const value = media[field]
+          if (value !== undefined && value !== null && (typeof value !== 'string' || !MEDIA_ASSET_ID.test(value)))
+            add('media-asset', `${field} 은 CUSTOM_MEDIA_DIR/credits.json 에 기록된 파일 이름 하나여야 한다`, `media.${slot}.${field}`)
+        }
+      }
+    }
+  }
+
+  // 1d) saas 요금제의 부가세 표기 — price 사실이 포함/별도를 말하면 요금제마다 vatIncluded 가 그 값이어야 한다(없으면 요금표가 세금 표기를 못 그려 marketing price-notation 이 떨어진다, P3-3 Task 14b)
   if (request.archetype === 'saas' && Array.isArray(content.plans) && typeof request.facts?.price === 'string') {
     const said = VAT_SAID(request.facts.price)
     if (said !== null) content.plans.forEach((pl, i) => {

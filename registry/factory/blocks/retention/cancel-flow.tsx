@@ -147,7 +147,8 @@ export function RetentionCancelFlow({ copy, locale, timeZone, subscription, plan
   const keepPlan = async () => {
     if (!resume) return
     setBusy("offer")
-    const r = await form.run(() => resume())
+    // confirmed: [계속 쓰기]가 청구 재개 확인 단계다 — 직접 누른 뒤에만 포트로 싣는다(P3-7 AXC, R20)
+    const r = await form.run(() => resume({ confirmed: true }))
     setBusy(null)
     if (!r) return
     track?.("resume", {})

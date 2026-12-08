@@ -1,7 +1,7 @@
 {
   "source": "nowwcastle-sudo/sitebrew",
-  "ref": "fd56069ca5b55a633bce7a22532fec2e5af82784",
-  "commit": "fd56069ca5b55a633bce7a22532fec2e5af82784",
+  "ref": "bc19ef849def63e197412b289aaaa4b4e4aa589c",
+  "commit": "bc19ef849def63e197412b289aaaa4b4e4aa589c",
   "contractVersion": 2,
   "files": [
     {
@@ -30,9 +30,9 @@
     },
     {
       "path": "registry/factory/contract/conformance/conformance-core.ts",
-      "upstreamSha256": "e8d2a12351fcba5b410f5cbec9d416203e8369e9433f214295c97712891adc05",
+      "upstreamSha256": "e1c461371626be6bc0b1c7a9c12863009e8331a27195d1fa8322ddc8eb2955da",
       "vendored": "src/web-factory/contract/conformance/conformance-core.ts",
-      "sha256": "e8d2a12351fcba5b410f5cbec9d416203e8369e9433f214295c97712891adc05"
+      "sha256": "e1c461371626be6bc0b1c7a9c12863009e8331a27195d1fa8322ddc8eb2955da"
     },
     {
       "path": "registry/factory/contract/events.ts",
@@ -42,9 +42,9 @@
     },
     {
       "path": "registry/factory/contract/ports.ts",
-      "upstreamSha256": "642dabf644e4173102c13a882aaef545453900f59a8a6d3bb43e47e496f062c7",
+      "upstreamSha256": "9acb82f4181f731afcdde65b2fbed99cd5d070d30614a7beb1020abeea905352",
       "vendored": "src/web-factory/contract/ports.ts",
-      "sha256": "bc85cd934e26b604904361a0b7c7883344647df1dceb0adb6792c2aa5f8b5966"
+      "sha256": "a3d953a581c3f52b880a6442e7c2f21ce7ca26868d6c25dc88e5817022623c0c"
     }
   ]
 }

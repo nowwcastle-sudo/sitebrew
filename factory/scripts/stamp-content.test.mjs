@@ -586,6 +586,16 @@ test('validate: 알 수 없는 최상위 칸은 떨어진다 — 스키마에도
   assert.equal(has(validateContent(S.request, envelope), /알 수 없는 최상위 칸/), false, '봉투 칸은 통과')
 })
 
+test('validate: media 의 대표 파일·모델은 요청 manifest 의 불투명 id 만 받고, 경로·없는 id·종류 바꾸기는 거절한다', () => {
+  const request = { ...S.request, mediaAssets: [{ id: 'hero-photo', kind: 'image' }, { id: 'hero-model', kind: 'model' }] }
+  const problems = (media) => validateContent(request, { ...okContent(S), media }).filter((p) => /^\[media-asset\]/.test(p))
+  assert.deepEqual(problems({ 'home/hero/visual': { file: 'hero-photo', model: 'hero-model', higgsfield: 'made.png', higgsfieldModel: 'made.glb' } }), [])
+  for (const file of ['/etc/passwd', '../secret', 'C:\\private\\photo.jpg', '\\\\host\\share\\photo.jpg', 'missing-id'])
+    assert.ok(problems({ 'home/hero/visual': { file } }).length > 0, file)
+  assert.ok(problems({ 'home/hero/visual': { file: 'hero-model' } }).some((p) => /종류/.test(p)))
+  assert.ok(problems({ 'home/hero/visual': { higgsfieldModel: '../secret.glb' } }).some((p) => /credits\.json/.test(p)))
+})
+
 test('request: detail 의 중첩 필수 자리(택배사·고시 품목·고시 항목)와 숫자·구조로만 받는 사실(배송·반품)은 missing 에 오르고, 사실→구조 표(structures)가 실린다', () => {
   const bare = setup({ topic: '린넨 앞치마', archetype: 'detail', locale: 'ko', facts: { name: '린넨 앞치마', price: '29,000원', seller: '결이 공방', bizNo: '123-45-67890' } }).request
   for (const name of ['shipping', 'returns', 'notice.category', 'notice.rows']) assert.ok(bare.missing.includes(name), name)

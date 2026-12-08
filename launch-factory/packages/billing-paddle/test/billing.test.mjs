@@ -52,6 +52,25 @@ async function dbSnapshot() {
 }
 const sentFor = (template, subId) => h.sent.filter((m) => m.template === template && (!subId || m.idempotencyKey.includes(subId)))
 
+test("Paddle 구독 재개는 확인 뒤에만 해지 예약을 철회한다", async () => {
+  const { userId, subId } = await subscribed()
+  const port = h.base().port({ userId })
+  const canceled = await port.cancel({ when: "period_end" })
+  assert.ok(canceled.ok && canceled.data.cancelAt)
+  const endpoint = new RegExp(`^/subscriptions/${subId}$`)
+  const before = h.fake.count("PATCH", endpoint)
+  for (const input of [undefined, {}, { confirmed: false }, { confirmed: "true" }]) {
+    const result = await port.resume(input)
+    assert.deepEqual([result.ok, result.code, result.retryable], [false, "confirmation_required", false])
+  }
+  assert.equal(h.fake.count("PATCH", endpoint), before)
+  assert.deepEqual(await port.subscription(), canceled)
+  const result = await port.resume({ confirmed: true })
+  assert.ok(result.ok)
+  assert.equal(result.data.cancelAt, undefined)
+  assert.equal(h.fake.count("PATCH", endpoint), before + 1)
+})
+
 // ── 서명 ──────────────────────────────────────────────
 
 test("서명이 틀리면 401 이고 DB 는 그대로다(틀린 비밀·본문 변조·헤더 없음·5초 지난 ts·헤더 모양 틀림)", async () => {

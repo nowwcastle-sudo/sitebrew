@@ -4,7 +4,7 @@
 
 web-factory(화면 블록 저장소)와 짝을 이루는 출시 키트로, 뒷단인 인증·데이터·결제·메일·계측·작업을 이 저장소가 맡는다. 제품은 `template/` 을 복제해 시작하고 `@launch-factory/*` 패키지 판만 올려서 보안 패치를 받는다.
 
-현재 버전 `v1.0.0` · web-factory 고정 `v0.2.8` · 블록 `fd56069c` · contract `fd56069c` (블록과 contract 는 v0.2.8 변경을 담은 main 커밋)
+현재 버전 `v1.0.0` · web-factory 고정 `v0.2.8` · 블록 `bc19ef84` · contract `bc19ef84` (블록과 contract는 1부 보안 백포트 커밋에 고정)
 
 - 블록은 공급자를 모르고 어댑터가 web-factory 포트를 구현한다. 같은 적합성 묶음으로 어댑터가 mock 과 같은 시나리오를 재현하는지 검사한다.
 - 기능 번들(어댑터·서버 액션·웹훅 경로·스키마·마이그레이션)은 `registry.json` 의 항목 하나로 묶인다. 판을 고정한 내역은 [`docs/versions.md`](docs/versions.md)에 있다.

@@ -26,7 +26,7 @@ const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 const BASE = join(root, '.tmp', 'deliver-product-test')
 mkdirSync(BASE, { recursive: true })
 const tmp = mkdtempSync(join(BASE, 't-'))
-const lfDir = resolveLf({ env: process.env, wfRoot: root })
+const lfDir = resolveLf({ env: process.env })
 const servers = []
 
 let keep = false
@@ -49,7 +49,7 @@ const serve = async (...args) => {
 /** 시험을 돌릴 수 있는지: launch-factory 를 찾았고, 메모리 여유가 있고, (needs 가 있으면) 앞 시험의 결과가 있다. 아니면 이유를 적고 건너뛴다(조용히 통과하지 않는다). */
 const guard = (t, needs = null) => {
   const free = freeGb()
-  const why = !lfDir ? 'launch-factory 를 못 찾음(LF_DIR 또는 ../launch-factory)' : free < MIN_FREE_GB ? `heavy batch(메모리)로 미룸: 여유 ${free.toFixed(2)} GB < ${MIN_FREE_GB} GB` : needs && !needs.value ? `앞 시험이 건너뛰어졌다: ${needs.label}` : null
+  const why = !lfDir ? 'launch-factory 를 못 찾음(LF_DIR)' : free < MIN_FREE_GB ? `heavy batch(메모리)로 미룸: 여유 ${free.toFixed(2)} GB < ${MIN_FREE_GB} GB` : needs && !needs.value ? `앞 시험이 건너뛰어졌다: ${needs.label}` : null
   if (why) { t.skip(why); return false }
   return true
 }

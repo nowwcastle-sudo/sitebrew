@@ -40,6 +40,8 @@
 2. `seedContent`를 복사해 `04-content.json` 초안을 만든다. 원형 스키마 `registry/factory/content/schemas/<요청의 archetype>.ts`를 열어 필수 칸(예: local 은 `hours`·`booking`·`mapLinks`·`directions`)을 채운다. 브리프 사실로 채울 수 없는 칸은 지어내지 않는다 — 아래 「빈 사실」을 따른다.
 2b. `structureSlots[]` 가 있으면 칸마다 채운다(아래 「구조 칸」) — 본문 섹션이 이 칸에서 값을 읽는다. 사실이 있는 칸을 비워 두면 그 섹션이 비어 06 이 「자료 연결 안 됨」을 남기고, 사실이 없는 칸을 채우면 검사가 떨어진다.
 3. 최상위에 `"locale": "<요청의 locale>"`을 적는다. `archetype`은 요청 값 그대로다. **최상위 칸은 원형 스키마의 칸과 봉투 칸(`locale`·`facts`·`copyVariants`·`media`·`site`)뿐이다.** 그 밖의 이름(스키마에 없는 원형에 `product` 를 두는 것 등)은 스키마가 조용히 떼어 내던 것이라 검사(`schema`)가 떨어진다. 스키마에 있는 칸은 그 자리에, 사실 원문·자리 표시는 `facts`에 적는다.
+   - 대표가 준 사진·영상·GLB 는 호스트 경로를 `media`에 적지 않는다. 운영자가 실행 폴더의 `media-assets/manifest.json`에 `{ "version": 1, "assets": { "hero-photo": { "file": "photos/hero.jpg", "kind": "image" } } }`처럼 승인한 뒤, 요청의 `mediaAssets`에 보이는 id만 `media["<칸>"].file`(image·video) 또는 `.model`(model)에 적는다.
+   - Higgsfield 생성물은 `CUSTOM_MEDIA_DIR/credits.json`에 기록된 파일 이름 하나만 `.higgsfield`·`.higgsfieldModel`에 적는다. 절대 경로, `..`, `/`·`\\`가 든 경로는 쓰지 않는다.
 4. `slots.copy`에 요청 `slots`와 **같은 순서·같은 개수**로 한 줄씩 쓴다: `{ "id": <slot.id>, "role": <slot.role>, "text": <문구> }`. 같은 id 가 여러 섹션에 있으면(예: `headline`) 요청 순서대로 쓴다. 요청에 없는 id 를 더하지 않는다.
 5. 문구를 다 쓴 뒤 윤문한다(아래 「윤문」).
 6. 검사한다: `node factory/stamp/content.mjs --check <요청 파일> <04-content.json>` — 종료 0 이 통과다. 1 이면 출력된 줄(`[규칙] 설명 — 위치`)을 고치고 다시 돈다. 2 는 경로·파일 오류다.

@@ -286,6 +286,12 @@ export async function billingConformance(makeBilling: MakeBilling, options: Conf
     )
     await gate("cancel", { sub: "active" }, (port, confirmed) => port.cancel({ when: "period_end", ...(confirmed ? { confirmed: true as const } : {}) }), (s) => (isDate(s.cancelAt) ? null : "해지 예약(cancelAt)이 구독에 남지 않았어요"))
     await gate(
+      "resume",
+      { sub: "paused" },
+      (port, confirmed) => port.resume(confirmed ? { confirmed: true } : {}),
+      (s) => (s.status === "active" && s.pausedUntil === undefined ? null : `재개 뒤 일시정지가 풀리지 않았어요: ${show(s)}`),
+    )
+    await gate(
       "apply-retention-offer",
       { sub: "active", retentionOffers: retentionOffersWithin(planOf("without-trial").id) },
       (port, confirmed) => port.applyRetentionOffer({ offerId: "conf-pause-1m", ...(confirmed ? { confirmed: true as const } : {}) }),
@@ -302,7 +308,7 @@ export async function billingConformance(makeBilling: MakeBilling, options: Conf
     const cancelThenResume = async (port: BillingPort, key?: string) => {
       const r = await port.cancel({ when: "period_end", ...(key ? { idempotencyKey: key } : {}) })
       if (!r.ok) throw new Error(`cancel 실패: ${show(r)}`)
-      const back = await port.resume()
+      const back = await port.resume({})
       if (!back.ok) throw new Error(`resume 실패: ${show(back)}`)
       return r
     }

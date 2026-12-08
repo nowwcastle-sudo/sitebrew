@@ -125,8 +125,8 @@ export interface BillingPort {
   /** detail 은 사용자가 쓴 자유 글이다 — 계측 props 로 옮기지 않는다(개인정보가 섞일 수 있다) */
   cancel(input: { reason?: CancelReason; detail?: string; when: "period_end" | "now" } & HumanConfirmation & IdempotencyInput): Promise<ActionResult<Subscription>>
   pause(input: { until: IsoDate } & IdempotencyInput): Promise<ActionResult<Subscription>>
-  /** 일시정지를 풀고, 예약된 해지(cancelAt)도 거둔다 */
-  resume(): Promise<ActionResult<Subscription>>
+  /** 일시정지를 풀고, 예약된 해지(cancelAt)도 거둔다. 청구가 다시 시작되는 승인 행동이라 확인 입력을 받는다 */
+  resume(input: HumanConfirmation): Promise<ActionResult<Subscription>>
   updatePaymentMethod(): Promise<ActionResult<{ redirectUrl: string }>>
   /**
    * 결제 포털(선택, 계약 판 2 — 청구서·영수증·결제수단. 대장 D110·A48). redirectUrl 은 포털 첫 화면, paymentMethodUrl 은 결제수단 변경 바로가기.

@@ -411,7 +411,8 @@ export async function runStamp(opts, deps) {
     const s = state[c.id]
     // variants: 고른 블록의 meta.media(video·stills)가 칸의 모양을 정한다. WF_MEDIA_PREVIEW=1(보드 미리보기 전용)은 입력 해시에도 들어 두 모드의 결과가 섞이지 않는다.
     const preview = process.env.WF_MEDIA_PREVIEW === '1'
-    s.media = await step(c.id, '05-media', { cand: c, content: s.content, sitemap: s.sitemap, variants: s.variants, topic: brief.topic, ...(preview ? { preview } : {}) }, () => deps.media({ runDir, cand: c, archetype, content: s.content, sitemap: s.sitemap, variants: s.variants, preview, topic: brief.topic }))
+    const mediaAssets = await deps.mediaKey?.({ runDir })
+    s.media = await step(c.id, '05-media', { cand: c, content: s.content, sitemap: s.sitemap, variants: s.variants, topic: brief.topic, ...(mediaAssets ? { mediaAssets } : {}), ...(preview ? { preview } : {}) }, () => deps.media({ runDir, cand: c, archetype, content: s.content, sitemap: s.sitemap, variants: s.variants, preview, topic: brief.topic }))
   }))) return stop()
   if (!reaches('06-pages')) return finish(EXIT.done, 'done', done('05'))
 
@@ -540,15 +541,17 @@ export async function defaultDeps({ say = console.log, preferences = true } = {}
     variantsKey: async ({ sitemap, brief }) => [...(await uiCopyMod.leakTable(sitemap))].sort().concat([...variantsMod.unfitBlocks(brief)].map((b) => `unfit:${b}`)),
     content: async ({ run, cand, sitemap, variants, seed, archetype, brief }) => {
       const uiSlots = await uiCopyMod.uiSlotTable(Object.values(variants), { locale: brief.locale })
-      return contentMod.runContentStage(run, cand, sitemap, variants, seed, { archetype, brief, uiSlots })
+      const mediaAssets = mediaMod.mediaAssetCatalog(join(run.dir, mediaMod.MEDIA_ASSET_DIR))
+      return contentMod.runContentStage(run, cand, sitemap, variants, seed, { archetype, brief, uiSlots, mediaAssets })
     },
+    mediaKey: ({ runDir }) => mediaMod.mediaAssetKey(join(runDir, mediaMod.MEDIA_ASSET_DIR)),
     media: async ({ runDir, cand, archetype, content, sitemap, variants, preview, topic }) => {
       const head = typeof cand.recipe === 'object' ? cand.recipe : presetsMod.loadLibrary().find((r) => r.id === cand.recipe)
       const plan = mediaMod.mediaPlan(archetype, content, { ...cand, head }, { sitemap, variants, preview, topic })
       const out = join(runDir, cand.id, '05-media')
       mkdirSync(out, { recursive: true })
       // Pexels 키가 없고 엄격 모드(WF_REQUIRE_KEYS=1)도 아니면 스톡 칸은 「이미지 준비 중」 틀로 두고 계속한다(D24 미리보기 모드).
-      const r = await mediaMod.fetchMedia(plan, out, { pexelsOptional: !doctor.strictFromEnv(), locale: content?.locale === 'en' ? 'en' : 'ko' })
+      const r = await mediaMod.fetchMedia(plan, out, { assetDir: join(runDir, mediaMod.MEDIA_ASSET_DIR), pexelsOptional: !doctor.strictFromEnv(), locale: content?.locale === 'en' ? 'en' : 'ko' })
       return { plan: plan.length, assets: r.manifest.assets.length, placeholders: r.manifest.placeholders.length, requests: r.requests.length, credits: r.credits.length, ...(preview ? { preview } : {}), ...(r.hyperframesRequests?.length ? { hyperframesRequests: r.hyperframesRequests.length } : {}) }
     },
     pages: async ({ runDir, cand, logo }) => {

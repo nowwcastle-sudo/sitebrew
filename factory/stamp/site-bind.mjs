@@ -1087,7 +1087,7 @@ function bindConfirmation(ctx) {
     if (usableText(at(ctx.content, 'business.phone'))) c.help.phone = ref('business.phone')
     else ctx.drop(p, 'copy.help.phone')
   }
-  // 요청한 예약(날짜·인원·요청 번호)은 예시가 아니라 방문자가 보낸 값이다 — 폼을 보낸 뒤 이 쪽 주소의 ?ref=&at=&people= 에서 잎이 읽는다(lib/booking.ts). 없으면 그리지 않는다.
+  // 예약 값은 예시나 주소에서 만들지 않는다. 정적 lib/booking.ts 는 null 로 닫히고, launch-factory 의 서버 확인 어댑터가 붙은 뒤에만 잎이 그린다.
   if (isObj(p.booking)) delete p.booking
   return p
 }

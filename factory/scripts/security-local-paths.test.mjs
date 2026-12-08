@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { assertNoLinkInPath, isNetworkOrDevicePath, isSafeRelativePath, readLocalInputFile, realInside, statLocalInputFile } from '../lib/safe-path.mjs'
-import { mediaPlan, fetchMedia } from '../stamp/media.mjs'
+import { mediaPlan, fetchMedia, mediaAssetCatalog, mediaAssetKey } from '../stamp/media.mjs'
 import { copyMediaFiles } from '../stamp/site-media.mjs'
 import { headerLogoOf, markSvg } from '../stamp/site-files.mjs'
 import { emptySiteDir, prepareSiteDir } from '../stamp/site-install.mjs'
@@ -169,61 +169,89 @@ async function mediaFolder() {
   return { dir, hf, out }
 }
 
-test('WF-3 재현: 모델 칸에 비밀 텍스트 파일 경로를 적으면 복사되지 않고 실패한다 · 정상 GLB 는 복사된다', async () => {
-  const { hf, out } = await mediaFolder()
-  const secret = join(hf, 'secret.txt')
-  writeFileSync(secret, 'private notes: do not publish')
-  const bad = planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'secret.txt' })
-  await assert.rejects(() => fetchMedia(bad, out, { higgsfieldDir: hf }), /모델 파일을 쓸 수 없다/)
-  const leaked = existsSync(join(out, 'r5-celadon')) ? readdirSync(join(out, 'r5-celadon')).filter((f) => f.endsWith('.glb')) : []
-  assert.deepEqual(leaked, [], '비밀 파일이 .glb 로 복사되면 안 된다')
+function assetManifest(dir, assets) {
+  const root = join(dir, 'media-assets')
+  mkdirSync(root, { recursive: true })
+  writeFileSync(join(root, 'manifest.json'), JSON.stringify({ version: 1, assets }))
+  return root
+}
 
-  const good = join(hf, 'ok.glb')
-  writeFileSync(good, GLB())
-  const r = await fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'ok.glb' }), out, { higgsfieldDir: hf })
+test('WF-3: 모델 칸은 호스트 경로를 거절하고 승인된 model id만 복사한다', async () => {
+  const { dir, hf, out } = await mediaFolder()
+  const outside = join(dir, 'outside.glb')
+  writeFileSync(outside, GLB())
+  const plan = (model) => planOf('generated-ok', { higgsfield: 'obj.png', model })
+  const assetDir = assetManifest(dir, { 'approved-model': { file: 'ok.glb', kind: 'model' } })
+  writeFileSync(join(assetDir, 'ok.glb'), GLB())
+  for (const model of [outside, '../outside.glb', '\\\\127.0.0.1\\nope\\m.glb']) {
+    await assert.rejects(() => fetchMedia(plan(model), out, { higgsfieldDir: hf, assetDir }), /manifest 에 없다/)
+  }
+  await assert.rejects(() => fetchMedia(plan('approved-model'), out, { higgsfieldDir: hf }), /manifest 에 없다/)
+  const r = await fetchMedia(plan('approved-model'), out, { higgsfieldDir: hf, assetDir })
   assert.equal(r.manifest.assets[0].kind, 'model')
   assert.deepEqual(readFileSync(join(out, r.manifest.assets[0].model.glb)), GLB())
+  assert.equal(r.credits.at(-1).url, 'owner:approved-model')
 })
 
-test('WF-3 재현: 절대·상위·링크 경로의 정상 GLB 도 HIGGSFIELD_DIR 밖이면 거절한다', async () => {
+test('WF-3: CUSTOM_MEDIA_DIR의 GLB는 장부에 있는 파일 이름과 링크 없는 파일만 받는다', async () => {
   const { dir, hf, out } = await mediaFolder(), outside = join(dir, 'outside')
   mkdirSync(outside); writeFileSync(join(outside, 'private.glb'), GLB())
-  for (const model of [join(outside, 'private.glb'), '../outside/private.glb']) {
-    await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: model }), out, { higgsfieldDir: hf }), /CUSTOM_MEDIA_DIR 안의 상대 경로/)
+  const plan = (higgsfieldModel) => planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel })
+  for (const model of [join(outside, 'private.glb'), '../outside/private.glb', 'nested/private.glb', '\\\\127.0.0.1\\nope\\m.glb']) {
+    await assert.rejects(() => fetchMedia(plan(model), out, { higgsfieldDir: hf }), /파일 이름 하나/)
   }
-  junction(outside, join(hf, 'linked'))
-  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'linked/private.glb' }), out, { higgsfieldDir: hf }), /링크|밖/)
+  writeFileSync(join(hf, 'unlisted.glb'), GLB())
+  await assert.rejects(() => fetchMedia(plan('unlisted.glb'), out, { higgsfieldDir: hf }), /credits\.json 에 승인된 파일이 없다/)
+  const credits = JSON.parse(readFileSync(join(hf, 'credits.json'), 'utf8'))
+  writeFileSync(join(hf, 'credits.json'), JSON.stringify([...credits, { file: 'linked.glb' }]))
+  junction(outside, join(hf, 'linked.glb'))
+  await assert.rejects(() => fetchMedia(plan('linked.glb'), out, { higgsfieldDir: hf }), /링크/)
 })
 
-test('WF-3 재현: glTF 네 글자만 맞고 GLB 2.0 구조가 아닌 파일은 복사하지 않는다', async () => {
-  const { hf, out } = await mediaFolder()
-  writeFileSync(join(hf, 'fake.glb'), Buffer.concat([Buffer.from('glTF'), Buffer.alloc(64)]))
-  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'fake.glb' }), out, { higgsfieldDir: hf }), /모델 파일을 쓸 수 없다/)
-})
-
-test('WF-3 재현: 2 MB 를 넘는 큰 비 GLB 파일은 줄이는 도구에도 넘기지 않는다', async () => {
-  const { hf, out } = await mediaFolder()
-  const big = join(hf, 'big.txt')
-  writeFileSync(big, Buffer.alloc(2 * 1024 * 1024 + 64, 65))
+test('WF-3: 승인된 model id도 GLB v2 구조가 틀리면 복사하거나 최적화하지 않는다', async () => {
+  const { dir, hf, out } = await mediaFolder()
+  const assetDir = assetManifest(dir, { 'bad-model': { file: 'local.glb', kind: 'model' } })
   let called = 0
-  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: 'big.txt' }), out, { higgsfieldDir: hf, optimizeGlb: async () => { called++ } }), /모델 파일을 쓸 수 없다/)
+  const glbV1 = GLB()
+  glbV1.writeUInt32LE(1, 4)
+  const badLength = GLB()
+  badLength.writeUInt32LE(badLength.length + 4, 8)
+  const badChunk = GLB()
+  badChunk.writeUInt32LE(1, 12)
+  const badJson = GLB()
+  badJson.write('garbage', 20)
+  for (const bytes of [Buffer.from('glTF'), Buffer.alloc(2 * 1024 * 1024 + 64, 65), glbV1, badLength, badChunk, badJson]) {
+    writeFileSync(join(assetDir, 'local.glb'), bytes)
+    const plan = planOf('generated-ok', { higgsfield: 'obj.png', model: 'bad-model' })
+    await assert.rejects(() => fetchMedia(plan, out, { higgsfieldDir: hf, assetDir, optimizeGlb: async () => { called++ } }), /모델 파일을 쓸 수 없다/)
+  }
   assert.equal(called, 0)
+  assert.ok(readdirSync(join(out, 'r5-celadon')).every((file) => !file.endsWith('.glb')))
 })
 
-test('WF-3 재현: UNC 모델 경로는 파일 시스템을 건드리지 않고 거절한다', async () => {
-  const { hf, out } = await mediaFolder()
-  await assert.rejects(() => fetchMedia(planOf('generated-ok', { higgsfield: 'obj.png', higgsfieldModel: '\\\\127.0.0.1\\nope\\m.glb' }), out, { higgsfieldDir: hf }), /네트워크·장치 경로/)
-})
-
-test('WF-3 재현: 대표 사진 칸이 링크(junction)·UNC 이면 거절하고, 정상 사진은 그대로 쓴다', async () => {
+test('WF-3: 대표 사진은 image id를 받고 manifest 상대 경로와 링크 경계를 지킨다', async () => {
   const { dir, out } = await mediaFolder()
-  const real = join(dir, 'photos'); mkdirSync(real)
-  await sharp({ create: { width: 640, height: 480, channels: 3, background: { r: 200, g: 100, b: 50 } } }).jpeg().toFile(join(real, 'p.jpg'))
-  const link = join(dir, 'photolink'); junction(real, link)
-  await assert.rejects(() => fetchMedia(planOf('real-required', { file: link }), out, { higgsfieldDir: null }), /링크/)
-  await assert.rejects(() => fetchMedia(planOf('real-required', { file: '\\\\127.0.0.1\\nope\\p.jpg' }), out, { higgsfieldDir: null }), /네트워크·장치 경로/)
-  const ok = await fetchMedia(planOf('real-required', { file: join(real, 'p.jpg') }), out, { higgsfieldDir: null })
+  const assetDir = assetManifest(dir, { portrait: { file: 'photos/p.jpg', kind: 'image' } })
+  const photo = join(assetDir, 'photos', 'p.jpg')
+  mkdirSync(join(assetDir, 'photos'))
+  await sharp({ create: { width: 640, height: 480, channels: 3, background: { r: 200, g: 100, b: 50 } } }).jpeg().toFile(photo)
+  const fetchPhoto = (file) => fetchMedia(planOf('real-required', { file }), out, { higgsfieldDir: null, assetDir })
+  await assert.rejects(() => fetchPhoto(photo), /manifest 에 없다/)
+  const ok = await fetchPhoto('portrait')
   assert.equal(ok.manifest.assets[0].source, 'brand')
+  assert.deepEqual(mediaAssetCatalog(assetDir), [{ id: 'portrait', kind: 'image' }])
+  const key = mediaAssetKey(assetDir)
+  assert.equal(mediaAssetKey(assetDir), key)
+  writeFileSync(photo, 'changed bytes')
+  assert.notEqual(mediaAssetKey(assetDir), key)
+
+  const outside = join(dir, 'outside'); mkdirSync(outside)
+  writeFileSync(join(outside, 'x.png'), 'outside asset')
+  assetManifest(dir, { escaped: { file: '../outside/x.png', kind: 'image' } })
+  await assert.rejects(() => fetchPhoto('escaped'), /안전한 상대 경로/)
+  junction(outside, join(assetDir, 'linked'))
+  assetManifest(dir, { linked: { file: 'linked/x.png', kind: 'image' } })
+  await assert.rejects(() => fetchPhoto('linked'), /링크|밖/)
 })
 
 // ── WF-3: manifest 파일 이름 ─────────────────────────────────────────────────────────────────────

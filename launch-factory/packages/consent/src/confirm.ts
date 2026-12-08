@@ -4,7 +4,7 @@
 // 계약 BillingPort·NotifyPort 의 입력에는 이 칸이 없다 — 계약 밖 추가 입력이다(web-factory 가 더할 것: docs/qa/ux-audit/apply-lfax.md).
 import type { BillingPort, NotifyPort } from "@launch-factory/contract"
 import type { Locale } from "@launch-factory/i18n"
-import { coded, requireConfirmation, type ActionFailure } from "@launch-factory/security/action"
+import { coded, confirmationRequiredResult, requireConfirmation, type ActionFailure } from "@launch-factory/security/action"
 
 /** 계약 입력에 확인 칸을 더한 모양 */
 export type Confirmed<I> = I & { confirmed: true }
@@ -17,16 +17,20 @@ function gate<I, R extends { ok: boolean }>(run: (input: I) => Promise<R>, local
   }, locale)
 }
 
-export type ConfirmedBillingPort = Pick<BillingPort, "changePlan" | "cancel" | "acceptPriceChange" | "applyRetentionOffer">
+export type ConfirmedBillingPort = Pick<BillingPort, "changePlan" | "cancel" | "resume" | "acceptPriceChange" | "applyRetentionOffer">
 
 /**
- * 결제 승인 행동: 요금제 변경·해지(가격 변경 거절 포함)·가격 변경 동의·해지 대안 적용.
+ * 결제 승인 행동: 요금제 변경·해지(가격 변경 거절 포함)·구독 재개·가격 변경 동의·해지 대안 적용.
  * 해지 사유·자유 글 같은 다른 칸과 멱등 키는 건드리지 않고 그대로 포트에 넘긴다.
  */
 export function confirmedBillingActions(port: ConfirmedBillingPort, { locale }: { locale?: Locale } = {}) {
   return {
     changePlan: gate((i: Parameters<BillingPort["changePlan"]>[0]) => port.changePlan(i), locale) as (input: Confirmed<Parameters<BillingPort["changePlan"]>[0]>) => Promise<Result<BillingPort["changePlan"]> | ActionFailure>,
     cancel: gate((i: Parameters<BillingPort["cancel"]>[0]) => port.cancel(i), locale) as (input: Confirmed<Parameters<BillingPort["cancel"]>[0]>) => Promise<Result<BillingPort["cancel"]> | ActionFailure>,
+    resume: coded(async (input: Parameters<BillingPort["resume"]>[0]) => {
+      if (input?.confirmed !== true) return confirmationRequiredResult(locale)
+      return port.resume({ confirmed: true })
+    }, locale),
     acceptPriceChange: gate(() => port.acceptPriceChange(), locale) as (input: { confirmed: true }) => Promise<Result<BillingPort["acceptPriceChange"]> | ActionFailure>,
     applyRetentionOffer: gate((i: Parameters<BillingPort["applyRetentionOffer"]>[0]) => port.applyRetentionOffer(i), locale) as (input: Confirmed<Parameters<BillingPort["applyRetentionOffer"]>[0]>) => Promise<Result<BillingPort["applyRetentionOffer"]> | ActionFailure>,
   }

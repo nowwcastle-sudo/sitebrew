@@ -69,14 +69,14 @@ test('inside factory/runbook: plan, beginner and record do not import each other
   assert.deepEqual(siblings('runbook.mjs'), ['index.mjs'])
 })
 
-// 모양 잠금 — LF_DIR 또는 형제 ../launch-factory 의 실제 생성 파일.
-const realLf = [process.env.LF_DIR, join(WF_ROOT, '..', 'launch-factory')]
-  .filter(Boolean)
-  .find((d) => existsSync(join(d, 'docs', 'runbook', 'runbook.generated.json')) && existsSync(join(d, 'features', 'outcomes.generated.json')))
+// 모양 잠금 — 운영자가 지정한 LF_DIR 의 실제 생성 파일.
+const configuredLf = process.env.LF_DIR
+const realLf = configuredLf && existsSync(join(configuredLf, 'docs', 'runbook', 'runbook.generated.json'))
+  && existsSync(join(configuredLf, 'features', 'outcomes.generated.json')) ? configuredLf : null
 
 test('shape lock: the real launch-factory runbook data opens, plans every feature and prints the expert text', (t) => {
   if (!realLf) {
-    t.skip('no launch-factory with docs/runbook/runbook.generated.json (LF_DIR or ../launch-factory) — shape lock skipped')
+    t.skip('no launch-factory with docs/runbook/runbook.generated.json (LF_DIR) — shape lock skipped')
     return
   }
   const data = JSON.parse(readFileSync(join(realLf, 'docs', 'runbook', 'runbook.generated.json'), 'utf8'))

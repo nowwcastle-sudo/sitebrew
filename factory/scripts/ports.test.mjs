@@ -246,12 +246,12 @@ test('mockBilling: writes change the instance state — cancel at period end kee
   const c = await b.cancel({ reason: 'too_expensive', when: 'period_end' })
   assert.equal(c.data.status, 'active')
   assert.equal(c.data.cancelAt, before.currentPeriodEnd)
-  const r = await b.resume()
+  const r = await b.resume({})
   assert.equal(r.data.status, 'active')
   assert.equal(r.data.cancelAt, undefined, 'resume 는 예약된 해지도 거둔다')
   const p = await b.pause({ until: '2026-12-01T00:00:00.000Z' })
   assert.deepEqual([p.data.status, p.data.pausedUntil], ['paused', '2026-12-01T00:00:00.000Z'])
-  assert.equal((await b.resume()).data.status, 'active')
+  assert.equal((await b.resume({})).data.status, 'active')
   const later = await b.changePlan({ planId: 'basic', when: 'period_end' })
   assert.deepEqual([later.data.planId, later.data.scheduledPlanId], [before.planId, 'basic'])
   const now = await b.changePlan({ planId: 'basic', when: 'now' })
@@ -276,7 +276,7 @@ test('mockBilling: ?submit= forces write outcomes (server-error retryable, field
   assert.equal(r.retryable, true)
   assert.equal((await b.subscription()).data.status, 'active')
   assert.ok((await mock.mockBilling('?sub=active&submit=field-error').pause({ until: '2026-12-01' })).fieldErrors)
-  assert.equal(await settles(mock.mockBilling('?sub=active&submit=pending').resume()), false)
+  assert.equal(await settles(mock.mockBilling('?sub=active&submit=pending').resume({})), false)
 })
 
 // ③ 인증 목 ───────────────────────────────────────────────────────────────
@@ -382,7 +382,7 @@ test('port mocks use no timer unless a delay is given; &delay= is honoured', asy
     assert.ok((await mock.mockStorage('').upload(new Blob(['x']), { kind: 'image' })).ok)
   } finally { globalThis.setTimeout = saved }
   const t0 = performance.now()
-  await mock.mockBilling('?sub=active&delay=30').resume()
+  await mock.mockBilling('?sub=active&delay=30').resume({})
   assert.ok(performance.now() - t0 >= 25, 'delay 가 적용되지 않았다')
 })
 

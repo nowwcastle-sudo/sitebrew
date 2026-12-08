@@ -51,7 +51,7 @@ test('판은 그대로 2다: 추가는 선택 칸뿐이라 CONTRACT_VERSION 이 
   for (const e of ['page_view', 'cta_click', 'checkout_start', 'consent_update', 'referral_share', 'payment_method_update']) assert.ok(events.EVENTS.includes(e), `${e} 가 빠졌다`)
   const ports = readFileSync(join(DIR, 'ports.ts'), 'utf8')
   // 옛 메서드 이름은 모두 그대로(판을 올리지 않는 근거) — 선택이 아닌 메서드가 줄지 않았다
-  for (const m of ['session()', 'methods()', 'signIn(', 'signUp(', 'verifyTwoFactor(', 'requestPasswordReset(', 'signOut()', 'plans()', 'subscription()', 'checkout(', 'changePlan(', 'cancel(', 'pause(', 'resume()', 'updatePaymentMethod()', 'acceptPriceChange(', 'applyRetentionOffer(', 'consents()', 'setConsents(', 'track<', 'consent()', 'setConsent(', 'upload(']) assert.ok(ports.includes(m), `${m} 가 빠졌다`)
+  for (const m of ['session()', 'methods()', 'signIn(', 'signUp(', 'verifyTwoFactor(', 'requestPasswordReset(', 'signOut()', 'plans()', 'subscription()', 'checkout(', 'changePlan(', 'cancel(', 'pause(', 'resume(', 'updatePaymentMethod()', 'acceptPriceChange(', 'applyRetentionOffer(', 'consents()', 'setConsents(', 'track<', 'consent()', 'setConsent(', 'upload(']) assert.ok(ports.includes(m), `${m} 가 빠졌다`)
 })
 
 // 계획 3a(판매·결제): 이벤트 셋 + 사람 승인 행동 둘. 판은 그대로 2다(더하기만).
@@ -169,7 +169,7 @@ const AWAITING = (r, field = 'confirmed') => {
   assert.deepEqual(Object.keys(r.fieldErrors), [field])
 }
 
-test('mockBilling requireConfirmation: 승인 행동 넷은 confirmed: true 없이는 confirmation_required(retryable false·fieldErrors.confirmed)이고 구독은 그대로, 있으면 통과. 옵션이 없으면 옛 호출도 통과', async () => {
+test('mockBilling requireConfirmation: 승인 행동 다섯은 confirmed: true 없이는 confirmation_required(retryable false·fieldErrors.confirmed)이고 구독은 그대로, 있으면 통과. 옵션이 없으면 확인 칸 없는 입력도 통과', async () => {
   const b = mock.mockBilling('?sub=active', { requireConfirmation: true })
   const before = (await b.subscription()).data
   AWAITING(await b.changePlan({ planId: 'team', when: 'now' }))
@@ -187,10 +187,17 @@ test('mockBilling requireConfirmation: 승인 행동 넷은 confirmed: true 없�
   assert.equal((await p.acceptPriceChange({ confirmed: true })).data.pendingPriceChange, undefined)
   const o = mock.mockBilling('?sub=active', { requireConfirmation: true })
   assert.equal((await o.applyRetentionOffer({ offerId: 'pause-1m', confirmed: true })).data.status, 'paused')
-  // 옵션이 없으면 옛 동작(확인 칸은 있어도 없어도 된다)
+  const paused = mock.mockBilling('?sub=paused', { requireConfirmation: true })
+  const pausedBefore = (await paused.subscription()).data
+  AWAITING(await paused.resume({}))
+  assert.deepEqual((await paused.subscription()).data, pausedBefore, '재개 승인 대기가 일시정지를 풀었다')
+  const resumed = await paused.resume({ confirmed: true })
+  assert.deepEqual([resumed.data.status, resumed.data.pausedUntil], ['active', undefined])
+  // 옵션이 없으면 기존 동작(확인 칸은 있어도 없어도 된다)
   const legacy = mock.mockBilling('?sub=active')
   assert.equal((await legacy.cancel({ when: 'period_end' })).ok, true)
   assert.equal((await mock.mockBilling('?sub=pending-price-change').acceptPriceChange()).ok, true)
+  assert.equal((await mock.mockBilling('?sub=paused').resume({})).data.status, 'active')
   // 읽기·결제 시작·일시정지는 승인 행동 확인 입력과 무관하다
   assert.equal((await b.plans()).ok, true)
 })
@@ -251,6 +258,7 @@ test('ActionFailureCode: LFAX 값(confirmation_required·sign_in_required·provi
   assert.match(contract, /retryable\?: boolean/) // 타입은 선택 — 안 주는 옛 어댑터도 계약을 지킨다
   const ports = readFileSync(join(DIR, 'ports.ts'), 'utf8')
   assert.match(ports, /export type HumanConfirmation = \{ confirmed\?: true \}/)
+  assert.match(ports, /resume\(input: HumanConfirmation\): Promise<ActionResult<Subscription>>/)
   for (const sig of [
     /changePlan\(input: \{ planId: string; when: "now" \| "period_end" \} & HumanConfirmation( & IdempotencyInput)?\)/,
     /cancel\(input: \{[^}]*when: "period_end" \| "now" \} & HumanConfirmation( & IdempotencyInput)?\)/,
@@ -374,7 +382,7 @@ test('tsc: ports-additions.typetest.ts 는 통과하고, @ts-expect-error 줄을
     if (/^\s*\/\/ @ts-expect-error/.test(l)) expected.add(kept.length + 1)
     else kept.push(l)
   })
-  assert.equal(expected.size, 19, '고정물의 @ts-expect-error 는 열아홉 줄이다(만 14세·청약철회 false, retryAfter 문자열, 성공 결과의 code, 푸시 키 없음, identify 특성, web_vital 지표·name, 확인 칸 false·confirmEmail 숫자 — P3-7 AXC, 별점 6·정렬값·문의 요약·스니펫 html·뉴스레터 동의 false·올리기 종류 — p3-3c)')
+  assert.equal(expected.size, 20, '고정물의 @ts-expect-error 는 스무 줄이다(만 14세·청약철회 false, retryAfter 문자열, 성공 결과의 code, 푸시 키 없음, identify 특성, web_vital 지표·name, 확인 칸 false·resume 입력 없음·confirmEmail 숫자 — P3-7 AXC, 별점 6·정렬값·문의 요약·스니펫 html·뉴스레터 동의 false·올리기 종류 — p3-3c)')
   const neg = join(OUT, 'tsc-neg')
   rmSync(neg, { recursive: true, force: true })
   mkdirSync(neg, { recursive: true })

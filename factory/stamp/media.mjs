@@ -4,7 +4,7 @@
 //     manifest.json({ assets, placeholders })·credits.json 을 쓰고, 자산은 <outDir>/<recipe>/<칸>-<폭>.* 에 둔다.
 //
 // 칸 출처(원형 imageSlots.source)마다:
-//   real-required  콘텐츠에 운영자가 준 파일(content.media[칸].file)이 있으면 그것(brand), 없으면 placeholder —
+//   real-required  콘텐츠에 운영자가 승인한 자산 id(content.media[칸].file, media-assets/manifest.json)가 있으면 그것(brand), 없으면 placeholder —
 //                  화면은 「실제 사진 필요」 틀을 그린다. 스톡으로 대신하지 않는다(가게 사진을 스톡으로 채우면 거짓이다).
 //   stock-ok       Pexels(검색어 content.media[칸].query, 없으면 섹션·칸 이름). 사람 없는 사진 → 폭 1440 이상 → 칸 비율 → 레시피 주색 색조 순.
 //   generated-ok   Higgsfield — CUSTOM_MEDIA_DIR 에 이미 있는 파일(content.media[칸].higgsfield)만 쓴다. 이름이 없으면 새로 만들지 않고
@@ -12,8 +12,8 @@
 //                  Higgsfield 로 하고(배치마다 장부 기록) credits.json 에 한 줄을 더한 뒤 다시 돈다 — 스크립트는 생성기를 부르지 않는다.
 //   none           계획에 넣지 않는다.
 //   3D 오브젝트 칸(FV1 3D-GEN): 고른 블록의 meta.media 에 `scene3d` 가 있으면(object-3d-orbit) 섹션의 첫 이미지 칸이 오브젝트 칸이다 — 3D 는 이미지에서 시작한다.
-//                  ① 원본 이미지: 대표 파일(content.media[칸].file — real-required 칸은 이것뿐, 스톡·생성으로 대신하지 않는다) → CUSTOM_MEDIA_DIR 의 content.media[칸].higgsfield → WF_CODEX_IMAGES=1 이면 전용 OpenAI 이미지 API(실사 필수 칸 제외).
-//                  ② GLB 모델: CUSTOM_MEDIA_DIR 의 content.media[칸].higgsfieldModel(≤ 2 MB 로 줄여 둔 것이면 그대로, 크면 optimize-glb 로 줄인다).
+//                  ① 원본 이미지: 대표 자산 id(content.media[칸].file — real-required 칸은 이것뿐, 스톡·생성으로 대신하지 않는다) → CUSTOM_MEDIA_DIR 의 content.media[칸].higgsfield → WF_CODEX_IMAGES=1 이면 전용 OpenAI 이미지 API(실사 필수 칸 제외).
+//                  ② GLB 모델: 대표 자산 id(content.media[칸].model) 또는 CUSTOM_MEDIA_DIR 장부에 있는 content.media[칸].higgsfieldModel(≤ 2 MB 그대로, 크면 optimize-glb 로 줄인다).
 //                  이미지가 없으면 higgsfield.request.json 에 「이미지 생성 → generate_3d」 두 줄, 이미지만 있으면 generate_3d 한 줄(그 칸은 2.5D 로 간다). 스톡(Pexels) 사진으로 3D 를 만들지 않는다 — 제3자 사진에서 만든 파생물이 된다.
 // 03 변형(variants)을 알면(MOTKIT-M): 고른 블록의 meta.media 가 `video` 면 그 섹션의 첫 스톡·생성 칸을 Pexels 영상 한 줄로, `stills` 면 사진 4줄(`<칸>#0…#3`)로 바꾼다. 그 이름이 없으면 위 그대로.
 // 보드 미리보기 전용 모드(WF_MEDIA_PREVIEW=1 → mediaPlan({ preview })): real-required 칸도 스톡으로 채우되 자산·출처 줄에 previewOnly: true 를 달고 칸은 placeholders 에 「실제 사진 필요」로 남긴다
@@ -23,7 +23,8 @@
 // Pexels 키는 stock-ok 칸이 있을 때만 읽고, 없으면 doctor(--stage media)와 같은 문장으로 던진다. 오류 문장에서 키 값은 *** 로 가린다.
 //   예외(D24 · 키 없는 미리보기): deps.pexelsOptional 이면 키가 없을 때 던지지 않고 스톡 칸을 placeholders(reason "stock-pending", 「이미지 준비 중」 틀)로 남긴다 —
 //   06 이 「공개 불가 — 사진 필요」 blocker 로 받아 사이트는 만들어진다. Higgsfield 폴더(CUSTOM_MEDIA_DIR)가 없어도 생성 칸은 요청 파일로 남고 계속된다.
-import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join, extname, basename, resolve, dirname } from 'node:path'
 import { createRequire } from 'node:module'
 import { readSecret as readSecretEnv, maskSecrets } from '../lib/secret-env.mjs'
@@ -32,7 +33,7 @@ import { missingKey, PEXELS_WHERE } from '../doctor.mjs'
 import { searchUrl, candidate, rankCandidates, filterMinDuration, pickVideoDownload, sourceRecord } from '../media/fetch-pexels.mjs'
 import { ROOT, SOURCES, CUSTOM_MEDIA_DIR, stills, videoAsset, creditRow, overBudget } from '../media/build-media.mjs'
 import { hyperframesAvailable, renderTemplate } from '../media/render-hyperframes.mjs'
-import { assertNoLinkInPath, isNetworkOrDevicePath, isSafeRelativePath, readLocalInputFile, realInside, statLocalInputFile } from '../lib/safe-path.mjs'
+import { assertNoLinkInPath, isNetworkOrDevicePath, isSafeRelativePath, readLocalInputFile, realInside } from '../lib/safe-path.mjs'
 import { codexImage, codexImagesEnabled, defaultObjectPrompt, objectRequests, GLB_BUDGET } from './object-media.mjs'
 import { BLOCK_REGISTRY } from '../scripts/archetypes.mjs'
 import { parseOklch } from '../scripts/lib/palette-rules.mjs'
@@ -46,9 +47,62 @@ export const MIN_WIDTH = 1440
 export const HUE_WEIGHT = 0.25 // 색조 차이(0~1)가 비율 차이(로그)에 더해지는 무게 — 같은 비율 사이 순서만 바꿀 만큼
 export const REQUEST_FILE = 'higgsfield.request.json'
 export const HF_REQUEST_FILE = 'hyperframes.request.json'
+export const MEDIA_ASSET_DIR = 'media-assets'
+export const MEDIA_ASSET_MANIFEST = 'manifest.json'
 export const MIN_VIDEO_SECONDS = 8 // 히어로 영상 원본은 build-media 가 8초로 자르므로 그보다 짧으면 안 된다
 export const STILLS_COUNT = 4 // `stills` 블록(켄 번스 몽타주)에 채우는 사진 수 — 계약은 3~5장
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mov'])
+const ASSET_KINDS = new Set(['image', 'video', 'model'])
+const ASSET_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+const MANIFEST_MAX_BYTES = 2 * 1024 * 1024
+const isObj = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+/** 신뢰 폴더 안의 링크 없는 상대 파일만 고른다. */
+function approvedPath(root, rel, label) {
+  if (!isSafeRelativePath(rel) || rel.includes(':')) throw new Error(`${label} 경로가 안전한 상대 경로가 아니다: ${String(rel)}`)
+  const file = join(root, rel)
+  assertNoLinkInPath(root)
+  assertNoLinkInPath(file, { stopAt: root })
+  if (!existsSync(file)) throw new Error(`${label} 파일이 없다: ${rel}`)
+  if (!realInside(root, file)) throw new Error(`${label} 파일이 신뢰 폴더 밖을 가리킨다: ${rel}`)
+  return file
+}
+
+/** manifest: { version: 1, assets: { "hero-photo": { file: "photos/hero.jpg", kind: "image" } } }. */
+export function loadMediaAssetManifest(assetDir) {
+  const catalog = [], byId = new Map()
+  if (!assetDir) return { catalog, byId, manifestBytes: null }
+  if (isNetworkOrDevicePath(assetDir) || isNetworkOrDevicePath(resolve(assetDir))) throw new Error('대표 자산 폴더가 네트워크·장치 경로라 쓰지 않는다')
+  const root = resolve(assetDir)
+  const manifestFile = join(root, MEDIA_ASSET_MANIFEST)
+  assertNoLinkInPath(root)
+  assertNoLinkInPath(manifestFile, { stopAt: root })
+  if (!existsSync(manifestFile)) return { catalog, byId, manifestBytes: null }
+  const manifestBytes = readLocalInputFile(manifestFile, { root, maxBytes: MANIFEST_MAX_BYTES })
+  let manifest
+  try { manifest = JSON.parse(manifestBytes.toString('utf8')) } catch (e) { throw new Error(`대표 자산 manifest 가 JSON 이 아니다: ${e.message}`) }
+  if (!isObj(manifest) || manifest.version !== 1 || !isObj(manifest.assets)) throw new Error('대표 자산 manifest 는 { version: 1, assets: { id: { file, kind } } } 모양이어야 한다')
+  for (const [id, entry] of Object.entries(manifest.assets)) {
+    if (!ASSET_ID.test(id)) throw new Error(`대표 자산 id 가 불투명 id 모양이 아니다: ${JSON.stringify(id)}`)
+    if (!isObj(entry) || typeof entry.file !== 'string' || !ASSET_KINDS.has(entry.kind)) throw new Error(`대표 자산 ${id} 는 { file, kind: image|video|model } 모양이어야 한다`)
+    const file = approvedPath(root, entry.file, `대표 자산 ${id}`)
+    byId.set(id, { file, kind: entry.kind, root })
+    catalog.push({ id, kind: entry.kind })
+  }
+  return { catalog, byId, manifestBytes }
+}
+
+/** 04 요청에는 자산 id와 종류만 싣는다. */
+export const mediaAssetCatalog = (assetDir) => loadMediaAssetManifest(assetDir).catalog
+
+/** 05 캐시는 승인 목록과 파일 바이트가 바뀌면 무효화한다. */
+export function mediaAssetKey(assetDir) {
+  const { byId, manifestBytes } = loadMediaAssetManifest(assetDir)
+  if (!manifestBytes) return null
+  const hash = createHash('sha256').update(manifestBytes)
+  for (const [id, { file, root }] of byId) hash.update(`\0${id}\0`).update(readLocalInputFile(file, { root }))
+  return hash.digest('hex')
+}
 
 // 보드 미리보기 전용 모드(WF_MEDIA_PREVIEW=1): 실사 필수 칸을 스톡으로 채우되 previewOnly 로 표시하고 「실제 사진 필요」 사유(placeholders)는 그대로 둔다.
 // 공개 빌드는 이 변수가 없다 — 켜진 실행의 결과는 06 도 같은 변수가 켜져 있을 때만 사이트에 잇는다(site-media.mjs wireMedia).
@@ -82,7 +136,7 @@ const recipeId = (cand) => (typeof cand?.recipe === 'string' ? cand.recipe : can
  * 원형 이미지 칸 → 계획 줄. sitemap 을 주면 그 페이지·섹션의 칸만.
  * variants(03 의 이 후보 변형표 "<쪽>/<섹션>" → 블록 이름)를 주면 고른 블록의 meta.media 이름으로 칸의 모양을 정한다 — `video` 는 Pexels **영상** 한 줄,
  *   `stills` 는 사진 4줄(`<칸>#0…#3`). 두 이름을 선언하지 않은 블록·변형표 없음은 예전 줄 그대로다(섹션에서 첫 번째 스톡·생성 칸 하나만 바뀐다).
- * preview(보드 미리보기 전용 모드, previewMode())면 실사 필수 칸을 스톡으로 채우는 줄(previewOnly)로 바꾼다 — 대표 파일(content.media[칸].file)이 있으면 그것이 먼저다.
+ * preview(보드 미리보기 전용 모드, previewMode())면 실사 필수 칸을 스톡으로 채우는 줄(previewOnly)로 바꾼다 — 대표 자산 id(content.media[칸].file)가 있으면 그것이 먼저다.
  * content.media[칸].hyperframes = { template, inputs: [앞선 칸 이름…], variables? } 이면 그 칸은 hyperframes 렌더 줄이다(inputs 의 사진으로 합성).
  */
 // 스톡 검색어(FINAL-WF2 AB2): 브리프 주제 낱말 + 칸 이름의 뜻 있는 낱말. 예전 검색어는 구조 이름뿐(「hero hero visual」)이라 Pexels 가 주제와 상관없는 사진(북페어 히어로에 배달 오토바이)을 돌려줬다.
@@ -124,7 +178,13 @@ export function mediaPlan(archetype, content = {}, cand = {}, { sitemap, variant
         shaped = true
         const realRequired = img.source === 'real-required'
         if (realRequired && !given.file) rows.push({ ...base, source: 'placeholder', label: PLACEHOLDER_LABEL[locale] }) // 판매 대상은 실제 사진에서 — 생성·스톡으로 대신하지 않는다
-        else rows.push({ ...base, source: 'object3d', realRequired, query, file: given.file ?? null, higgsfield: given.higgsfield ?? null, model: given.higgsfieldModel ?? given.model ?? null, prompt: given.prompt ?? null, label: PLACEHOLDER_LABEL.pending[locale] })
+        else rows.push({
+          ...base, source: 'object3d', realRequired, query,
+          file: given.file ?? null, higgsfield: given.higgsfield ?? null,
+          model: given.higgsfieldModel ?? given.model ?? null,
+          modelSource: given.higgsfieldModel != null ? 'higgsfield' : given.model != null ? 'owner' : null,
+          prompt: given.prompt ?? null, label: PLACEHOLDER_LABEL.pending[locale],
+        })
         continue
       }
       if (given.file) rows.push({ ...base, source: 'brand', file: given.file })
@@ -188,7 +248,7 @@ function assertGlb(bytes) {
 }
 
 /**
- * 계획을 받아 자산을 만든다. deps: { fetch, readSecret, sharp, higgsfieldDir, buildVideo, renderHyperframes, now } — 시험은 fetch·buildVideo·renderHyperframes 를 바꿔 끼운다.
+ * 계획을 받아 자산을 만든다. deps: { fetch, readSecret, sharp, assetDir, higgsfieldDir, buildVideo, renderHyperframes, now } — 시험은 fetch·buildVideo·renderHyperframes 를 바꿔 끼운다.
  * hyperframes 줄은 deps.renderHyperframes 가 있거나 WF_HYPERFRAMES=1(+npx)일 때만 렌더하고, 아니면 hyperframes.request.json + 「이미지 준비 중」 틀로 둔다.
  * @returns {Promise<{ manifest: { assets: object[], placeholders: object[] }, credits: object[], requests: object[] }>}
  */
@@ -196,6 +256,7 @@ export async function fetchMedia(plan, outDir, deps = {}) {
   const fetch = deps.fetch ?? globalThis.fetch
   // null 은 「폴더 없음」을 뜻한다 — ?? 로 쓰면 null 이 기본 폴더($WF_DESIGN_RULES_DIR/…)로 바뀐다
   const hfDir = 'higgsfieldDir' in deps ? deps.higgsfieldDir : CUSTOM_MEDIA_DIR
+  const ownerAssets = loadMediaAssetManifest(deps.assetDir)
   const buildVideo = deps.buildVideo ?? videoAsset
   const at = deps.now ?? now
   const srcDir = join(outDir, '.src')
@@ -238,40 +299,47 @@ export async function fetchMedia(plan, outDir, deps = {}) {
   const hfLicense = JSON.parse(readFileSync(SOURCES, 'utf8')).higgsfieldLicenseUrl ?? null
   let hfCredits = null
   const hfCredit = (file) => {
-    hfCredits ??= hfDir && existsSync(join(hfDir, 'credits.json')) ? JSON.parse(readFileSync(join(hfDir, 'credits.json'), 'utf8')) : []
-    return hfCredits.find((x) => x.file === file) ?? null
+    if (hfCredits === null) {
+      const creditsFile = join(hfDir, 'credits.json')
+      assertNoLinkInPath(hfDir)
+      assertNoLinkInPath(creditsFile, { stopAt: hfDir })
+      hfCredits = existsSync(creditsFile)
+        ? JSON.parse(readLocalInputFile(creditsFile, { root: hfDir, maxBytes: MANIFEST_MAX_BYTES }).toString('utf8'))
+        : []
+      if (!Array.isArray(hfCredits)) throw new Error('Higgsfield credits.json 은 배열이어야 한다')
+    }
+    return hfCredits.find((x) => x?.file === file) ?? null
   }
 
-  // 대표 제공 파일(content.media[칸].file): 네트워크·장치 경로와 링크는 거절한다(UNC 는 열기만 해도 Windows 가 SMB 접속을 시도한다). 디스크 어디의 정상 사진이든 쓴다.
-  const ownerFile = (raw, slot) => {
-    if (isNetworkOrDevicePath(raw) || isNetworkOrDevicePath(resolve(raw))) throw new Error(`대표 제공 파일 경로가 네트워크·장치 경로라 쓰지 않는다 — ${slot}`)
-    const src = resolve(raw)
-    if (!existsSync(src)) throw new Error(`대표 제공 파일이 없다 — ${slot}: ${raw}`)
-    try { statLocalInputFile(src) } catch (e) { throw new Error(`대표 제공 파일을 쓸 수 없다 — ${slot}: ${e.message}`) }
-    return src
+  const ownerFile = (id, slot, kinds) => {
+    const asset = ownerAssets.byId.get(id)
+    if (!asset) throw new Error(`대표 자산 id 가 manifest 에 없다 — ${slot}: ${String(id)}`)
+    if (!kinds.includes(asset.kind)) throw new Error(`대표 자산 종류가 맞지 않는다 — ${slot}: ${id}(${asset.kind}, 필요한 종류 ${kinds.join('|')})`)
+    return asset
   }
-  // 에이전트가 쓰는 Higgsfield 파일 이름은 운영자가 고른 CUSTOM_MEDIA_DIR 아래의 상대 경로만 받는다. 내부 링크로 루트를 빠져나가는 길도 막는다.
-  const higgsfieldFile = (name, slot, kind = 'Higgsfield 원본') => {
-    if (isNetworkOrDevicePath(name)) throw new Error(`${kind} 경로가 네트워크·장치 경로라 쓰지 않는다 — ${slot}`)
+  const higgsfieldFile = (name, slot) => {
     if (!hfDir) throw new Error(`Higgsfield 원본 폴더가 없다(CUSTOM_MEDIA_DIR 미설정) — ${slot}: ${name} 를 쓰려면 폴더를 설정한다`)
     if (isNetworkOrDevicePath(hfDir) || isNetworkOrDevicePath(resolve(hfDir))) throw new Error('CUSTOM_MEDIA_DIR 가 네트워크·장치 경로라 쓰지 않는다')
-    if (!isSafeRelativePath(name)) throw new Error(`${kind} 경로는 CUSTOM_MEDIA_DIR 안의 상대 경로여야 한다 — ${slot}`)
-    const src = join(hfDir, name)
-    if (!existsSync(src)) return src
-    try {
-      assertNoLinkInPath(src, { stopAt: hfDir })
-      statLocalInputFile(src)
-    } catch (e) { throw new Error(`${kind} 파일을 쓸 수 없다 — ${slot}: ${e.message}`) }
-    if (!realInside(hfDir, src)) throw new Error(`${kind} 파일이 CUSTOM_MEDIA_DIR 밖을 가리킨다 — ${slot}`)
-    return src
+    if (typeof name !== 'string' || !ASSET_ID.test(name)) throw new Error(`CUSTOM_MEDIA_DIR 의 credits.json 에 기록된 파일 이름 하나여야 한다 — ${slot}`)
+    const credit = hfCredit(name)
+    if (!credit) throw new Error(`Higgsfield credits.json 에 승인된 파일이 없다 — ${slot}: ${name}`)
+    return { file: approvedPath(hfDir, name, `Higgsfield 자산 ${name}`), root: hfDir, credit }
   }
-  // `model`은 예전 별칭으로만 남기고 `higgsfieldModel`과 같은 신뢰 경계를 쓴다.
-  const modelFile = (name, slot) => higgsfieldFile(name, slot, '모델')
+  const modelFile = (row) => row.modelSource === 'higgsfield'
+    ? higgsfieldFile(row.model, row.slot)
+    : ownerFile(row.model, row.slot, ['model'])
+
+  // 파서에는 안전하게 읽은 파일의 05-media 내부 사본만 넘긴다.
+  const stageInput = ({ file, root }, slot, role) => {
+    const ext = extname(file).toLowerCase() || '.bin'
+    const staged = join(srcDir, `${fileName(slot)}.${role}${ext}`)
+    writeFileSync(staged, readLocalInputFile(file, { root }))
+    return staged
+  }
 
   const assets = [], placeholders = [], credits = [], requests = [], hfRequests = [], used = new Set()
-  const build = async (src, row) => {
+  const build = async (src, row, kind = VIDEO_EXT.has(extname(src).toLowerCase()) ? 'video' : 'image') => {
     const name = fileName(row.slot)
-    const kind = VIDEO_EXT.has(extname(src).toLowerCase()) ? 'video' : 'image'
     const made = kind === 'video'
       ? await buildVideo(needSharp(), src, row.recipe, name, { widths: WIDTHS, videoWidth: VIDEO_WIDTH, outDir, tmpDir: srcDir })
       : await stills(needSharp(), src, row.recipe, name, WIDTHS, { outDir })
@@ -346,10 +414,11 @@ export async function fetchMedia(plan, outDir, deps = {}) {
       // 3D 오브젝트 칸: 원본 이미지 → (있으면) GLB 모델. 이미지가 없으면 요청 줄을 남기고 「이미지 준비 중」 틀로 둔다.
       let imgSrc = null, kind = null, hf = null
       if (row.file) {
-        imgSrc = ownerFile(row.file, row.slot); kind = 'brand'
+        const owner = ownerFile(row.file, row.slot, ['image'])
+        imgSrc = stageInput(owner, row.slot, 'owner-image'); kind = 'brand'
       } else if (row.higgsfield) {
-        imgSrc = higgsfieldFile(row.higgsfield, row.slot); kind = 'higgsfield'; hf = hfCredit(row.higgsfield)
-        if (!existsSync(imgSrc) || !hf) throw new Error(`Higgsfield 원본 또는 credits.json 기록이 없다 — ${row.slot}: ${imgSrc}`)
+        const approved = higgsfieldFile(row.higgsfield, row.slot)
+        imgSrc = stageInput(approved, row.slot, 'higgsfield-image'); kind = 'higgsfield'; hf = approved.credit
       } else if (!row.realRequired && (deps.codexImages ?? codexImagesEnabled())) {
         const made = await (deps.codexImage ?? codexImage)({ prompt: row.prompt ?? defaultObjectPrompt(row.query), workDir: join(srcDir, 'openai', fileName(row.slot)) })
         imgSrc = made.file; kind = 'codex'
@@ -359,53 +428,61 @@ export async function fetchMedia(plan, outDir, deps = {}) {
         placeholders.push({ recipe: row.recipe, slot: row.slot, aspect: row.aspect, reason: 'generate-pending', label: row.label })
         continue
       }
-      const main = await build(imgSrc, { ...row, source: kind })
+      const main = await build(imgSrc, { ...row, source: kind }, 'image')
       const asset = assets.at(-1)
-      if (kind === 'brand') credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'brand', url: `owner:${basename(imgSrc)}`, author: '대표 제공', license: '대표 제공 자료 — 사용권은 운영자가 확인', licenseUrl: null, fetchedAt: at() })
+      if (kind === 'brand') credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'brand', url: `owner:${row.file}`, author: '대표 제공', license: '대표 제공 자료 — 사용권은 운영자가 확인', licenseUrl: null, fetchedAt: at() })
       else if (kind === 'higgsfield') credits.push(creditRow({ recipe: row.recipe, slot: row.slot, source: 'higgsfield', file: row.higgsfield }, { higgsfield: hf, license: `생성물 — 운영자 계정 Higgsfield 생성(${hf.created})`, licenseUrl: hfLicense, file: main }))
       else credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'codex', url: 'openai:image-generations', author: 'OpenAI 이미지 API 생성', license: '생성물 — 사용 약관 확인 필요(docs/qa/factory-v1/asset-licenses.md)', licenseUrl: null, fetchedAt: at() })
-      const modelSrc = row.model ? modelFile(row.model, row.slot) : null
-      if (modelSrc && existsSync(modelSrc)) {
+      if (row.model != null) {
         const rel = `${row.recipe}/${fileName(row.slot)}.glb`, out = join(outDir, rel)
-        mkdirSync(dirname(out), { recursive: true })
-        const unusable = (e) => new Error(`모델 파일을 쓸 수 없다 — ${row.slot}: ${e.message}`)
-        let source
-        try { source = readLocalInputFile(modelSrc); assertGlb(source) } catch (e) { throw unusable(e) }
-        const size = source.length
-        if (size <= GLB_BUDGET) {
-          writeFileSync(out, source)
-        } else {
-          // 검사가 끝난 바이트의 내부 사본만 최적화기에 넘긴다. 원본 경로를 다시 열게 해 검사-사용 사이 교체를 허용하지 않는다.
-          const snapshot = join(srcDir, `${fileName(row.slot)}.source.glb`)
-          writeFileSync(snapshot, source)
-          try { await (deps.optimizeGlb ?? (async (a, b) => (await import('../media/optimize-glb.mjs')).optimizeGlb(a, b)))(snapshot, out) } finally { rmSync(snapshot, { force: true }) }
-          try { assertGlb(readLocalInputFile(out)) } catch (e) { throw unusable(e) }
+        let model, output
+        try {
+          model = modelFile(row)
+          output = readLocalInputFile(model.file, { root: model.root })
+          assertGlb(output)
+          if (output.length > GLB_BUDGET) {
+            const snapshot = join(srcDir, `${fileName(row.slot)}.source.glb`)
+            const optimized = join(srcDir, `${fileName(row.slot)}.optimized.glb`)
+            // 검사를 마친 내부 사본을 넘기고 최적화 결과도 공개 경로로 쓰기 전에 검사한다.
+            writeFileSync(snapshot, output)
+            try {
+              await (deps.optimizeGlb ?? (async (a, b) => (await import('../media/optimize-glb.mjs')).optimizeGlb(a, b)))(snapshot, optimized)
+              output = readLocalInputFile(optimized, { root: srcDir, maxBytes: GLB_BUDGET })
+              assertGlb(output)
+            } finally {
+              rmSync(snapshot, { force: true })
+              rmSync(optimized, { force: true })
+            }
+          }
+        } catch (e) {
+          throw new Error(`모델 파일을 쓸 수 없다 — ${row.slot}: ${e.message}`)
         }
-        const bytes = statSync(out).size
+        mkdirSync(dirname(out), { recursive: true })
+        writeFileSync(out, output)
+        const bytes = output.length
         asset.kind = 'model'
         asset.model = { glb: rel, bytes }
         asset.files.push({ file: rel, bytes, role: 'glb' })
-        const mhf = hfCredit(row.model)
+        const mhf = model.credit
         credits.push(mhf
           ? { recipe: row.recipe, slot: row.slot, file: rel, source: 'higgsfield', url: `higgsfield:job/${mhf.job}`, author: `운영자 계정 Higgsfield(${mhf.model})`, license: `생성물 — 운영자 계정 Higgsfield 생성(${mhf.created})`, licenseUrl: hfLicense, fetchedAt: mhf.created }
-          : { recipe: row.recipe, slot: row.slot, file: rel, source: 'brand', url: `owner:${basename(modelSrc)}`, author: '대표 제공', license: '대표 제공 자료 — 사용권은 운영자가 확인', licenseUrl: null, fetchedAt: at() })
+          : { recipe: row.recipe, slot: row.slot, file: rel, source: 'brand', url: `owner:${row.model}`, author: '대표 제공', license: '대표 제공 자료 — 사용권은 운영자가 확인', licenseUrl: null, fetchedAt: at() })
       } else {
         requests.push(...objectRequests({ slot: row.slot, recipe: row.recipe, aspect: row.aspect, haveImage: true, imageFile: row.higgsfield ?? row.file ?? basename(imgSrc) })) // 이미지는 있다 — 그 칸은 2.5D 로 그려지고 모델은 요청으로 남는다
       }
     } else if (row.source === 'brand') {
-      const src = ownerFile(row.file, row.slot)
-      const main = await build(src, row)
-      credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'brand', url: `owner:${basename(src)}`, author: '대표 제공', license: '대표 제공 자료 — 사용권은 운영자가 확인', licenseUrl: null, fetchedAt: at() })
+      const owner = ownerFile(row.file, row.slot, ['image', 'video'])
+      const main = await build(stageInput(owner, row.slot, 'owner'), row, owner.kind)
+      credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'brand', url: `owner:${row.file}`, author: '대표 제공', license: '대표 제공 자료 — 사용권은 운영자가 확인', licenseUrl: null, fetchedAt: at() })
     } else if (row.source === 'higgsfield') {
       if (!row.file) {
         requests.push({ slot: row.slot, recipe: row.recipe, aspect: row.aspect, prompt: row.prompt })
         placeholders.push({ recipe: row.recipe, slot: row.slot, aspect: row.aspect, reason: 'generate-pending', label: row.label })
         continue
       }
-      const src = higgsfieldFile(row.file, row.slot)
-      const hf = hfCredit(row.file)
-      if (!existsSync(src) || !hf) throw new Error(`Higgsfield 원본 또는 credits.json 기록이 없다 — ${row.slot}: ${src}`)
-      const main = await build(src, row)
+      const approved = higgsfieldFile(row.file, row.slot)
+      const main = await build(stageInput(approved, row.slot, 'higgsfield'), row)
+      const hf = approved.credit
       credits.push(creditRow({ recipe: row.recipe, slot: row.slot, source: 'higgsfield', file: row.file }, { higgsfield: hf, license: `생성물 — 운영자 계정 Higgsfield 생성(${hf.created})`, licenseUrl: hfLicense, file: main }))
     } else {
       throw new Error(`모르는 계획 출처: ${row.source} — ${row.slot}`)

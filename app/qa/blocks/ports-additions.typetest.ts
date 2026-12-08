@@ -119,6 +119,10 @@ export const oldCancel: Parameters<BillingPort["cancel"]>[0] = { when: "now" }
 export const confirmedCancel: Parameters<BillingPort["cancel"]>[0] = { when: "now", confirmed: true }
 export const confirmedPlan: Parameters<BillingPort["changePlan"]>[0] = { planId: "pro", when: "period_end", confirmed: true }
 export const confirmedOffer: Parameters<BillingPort["applyRetentionOffer"]>[0] = { offerId: "pause-1m", confirmed: true }
+export const resumeUnconfirmed: Parameters<BillingPort["resume"]>[0] = {}
+export const resumeConfirmed = billing.resume({ confirmed: true })
+// @ts-expect-error — 구독 재개는 어댑터가 확인 여부를 판정할 입력 객체가 필요하다
+export const resumeMissingInput = billing.resume()
 export const acceptBare = billing.acceptPriceChange()
 export const acceptConfirmed = billing.acceptPriceChange({ confirmed: true })
 export const confirmedEmail: Parameters<NonNullable<AuthPort["changeEmail"]>>[0] = { newEmail: "new@example.com", currentPassword: "pw", confirmed: true }

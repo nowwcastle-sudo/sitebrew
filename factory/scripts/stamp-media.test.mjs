@@ -66,11 +66,11 @@ test("plan: real-required without an owner file becomes a placeholder, never sto
   assert.equal(mediaPlan(arch, { media: { "home/hero/hero": { query: "cozy shop front" } } }, cand)[0].source, "placeholder")
 })
 
-test("plan: an owner file in the content fills a real-required slot as brand; sitemap limits the slots", () => {
-  const content = { locale: "ko", media: { "home/hero/hero": { file: "D:/owner/shop-front.jpg" }, "home/gallery/space": { query: "ceramic studio shelves" } } }
+test("plan: an owner asset ID fills a real-required slot as brand; sitemap limits the slots", () => {
+  const content = { locale: "ko", media: { "home/hero/hero": { file: "shop-front" }, "home/gallery/space": { query: "ceramic studio shelves" } } }
   const plan = mediaPlan(arch, content, cand, { sitemap: { pages: [{ id: "home", sections: [{ kind: "hero" }, { kind: "gallery" }] }] } })
   assert.deepEqual(plan.map((r) => [r.slot, r.source]), [["home/hero/hero", "brand"], ["home/gallery/space", "pexels"]])
-  assert.equal(plan[0].file, "D:/owner/shop-front.jpg")
+  assert.equal(plan[0].file, "shop-front")
   assert.equal(plan[1].query, "ceramic studio shelves")
 })
 
@@ -140,7 +140,8 @@ test("fetch: an existing Higgsfield file becomes a video asset with the owner-ge
   const plan = mediaPlan(arch, content, cand).filter((r) => r.source !== "pexels")
   const { manifest, credits, requests } = await fetchMedia(plan, out, { readSecret: () => null, sharp, higgsfieldDir: hf, buildVideo })
   assert.equal(built.length, 1)
-  assert.equal(built[0].src, join(hf, "r9-A-cookies.mp4"))
+  assert.equal(built[0].src, join(out, ".src", "home.story.mood.higgsfield.mp4"))
+  assert.deepEqual(readFileSync(built[0].src), readFileSync(join(hf, "r9-A-cookies.mp4")))
   assert.equal(built[0].outDir, out)
   assert.deepEqual(requests, [])
   assert.equal(existsSync(join(out, REQUEST_FILE)), false)

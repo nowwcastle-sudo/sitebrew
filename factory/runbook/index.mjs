@@ -1,7 +1,7 @@
 // 런북 모듈의 바깥 면(sitebrew v0.2.0 계획 5 Task 14) — factory/ 의 다른 모듈은 factory/runbook/ 에서 이 파일만 import 한다(boundary.test.mjs 가 막는다).
 //   recordDelivery(at, d) — deliver.mjs 만 부른다: 넘겨진 것(Delivered)을 <run>/.sitebrew/delivered.json 과 <dest>/.sitebrew/delivered.json(+ .gitignore)에 남긴다.
-//   openRunbook({ site?, run?, lf?, today, lang?, env?, now?, wfRoot? }) → Runbook
-//     LF 위치는 resolveLf(--lf → LF_DIR → <wfRoot>/launch-factory → <wfRoot>/../launch-factory), 데이터는 <lf>/docs/runbook/runbook.generated.json.
+//   openRunbook({ site?, run?, lf?, today, lang?, env?, now? }) → Runbook
+//     LF 위치는 운영자가 지정한 resolveLf(--lf → LF_DIR), 데이터는 <lf>/docs/runbook/runbook.generated.json.
 //     데이터는 처음 쓰일 때 읽는다 — 문(door·answerDoor)은 LF 없이도 돈다(deliver 끝의 문 질문). 데이터 문제는 본문 메서드에서 RunbookToolError(noData|badVersion|hashMismatch).
 //     시계는 읽지 않는다: today(YYYY-MM-DD)·now(ISO, 상태 기록 시각 — 없으면 today 의 0시)를 받는다. 한 객체 안의 쓰기는 1ms 씩 늦춰 뒤에 쓴 것이 이긴다.
 //
@@ -30,7 +30,6 @@ import { createRecord, RECORD_DIR, RecordError } from './record.mjs'
 import { tossTestData } from './toss-test.mjs'
 export { TOSS_TEST_CHECK_SKIP } from './toss-test.mjs'
 
-const WF_ROOT = join(import.meta.dirname, '..', '..')
 export const DATA_FILE = join('docs', 'runbook', 'runbook.generated.json')
 const DATA_VERSION = 1
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -74,11 +73,10 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory()
 
 /** LF 를 찾아 결과 표와 런북 데이터를 읽는다. 문제는 RunbookToolError 로. */
-function loadKit({ lf, env, wfRoot }) {
-  // 이름을 댄 --lf 가 키트가 아니면 다른 자리로 넘어가지 않는다(엉뚱한 키트로 런북을 만들지 않게).
-  if (lf !== undefined && !existsSync(join(resolve(lf), TABLE_FILE))) throw new RunbookToolError('noData', `--lf is not a launch-factory folder (no ${TABLE_FILE})`, 'pass the launch-factory folder to --lf')
-  const lfDir = resolveLf({ arg: lf, env, wfRoot })
-  if (!lfDir) throw new RunbookToolError('noData', 'launch-factory not found (tried --lf, LF_DIR, <web-factory>/launch-factory, <web-factory>/../launch-factory)', 'pass --lf <launch-factory folder> or set LF_DIR')
+function loadKit({ lf, env }) {
+  const lfDir = resolveLf({ arg: lf, env })
+  if (!lfDir && lf !== undefined) throw new RunbookToolError('noData', `--lf is not a launch-factory folder (no ${TABLE_FILE})`, 'pass the launch-factory folder to --lf')
+  if (!lfDir) throw new RunbookToolError('noData', 'launch-factory not found (tried --lf, LF_DIR)', 'pass --lf <launch-factory folder> or set LF_DIR')
   let table
   try { table = loadOutcomes(lfDir) } catch (e) {
     if (e instanceof TableVersionError) throw new RunbookToolError('badVersion', 'launch-factory outcome table has a version this web-factory does not know', 'use matching web-factory and launch-factory versions')
@@ -122,7 +120,7 @@ export function recordDelivery(at, d) {
   return createRecord().recordDelivery(at, d)
 }
 
-export function openRunbook({ site, run, lf, today, lang, env = process.env, now, wfRoot = WF_ROOT } = {}) {
+export function openRunbook({ site, run, lf, today, lang, env = process.env, now } = {}) {
   if (!site && !run) throw new RunbookArgError('openRunbook: give site or run')
   if (typeof today !== 'string' || !DAY.test(today)) throw new RunbookArgError('openRunbook: today must be YYYY-MM-DD')
   if (lang !== undefined && !LANGS.includes(lang)) throw new RunbookArgError(`openRunbook: lang must be one of ${LANGS.join('|')}`)
@@ -134,7 +132,7 @@ export function openRunbook({ site, run, lf, today, lang, env = process.env, now
   let kit
   const tryKit = () => {
     if (kit === undefined) {
-      try { kit = loadKit({ lf, env, wfRoot }) } catch (e) {
+      try { kit = loadKit({ lf, env }) } catch (e) {
         if (!(e instanceof RunbookToolError)) throw e
         kit = e
       }

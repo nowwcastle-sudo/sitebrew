@@ -57,7 +57,7 @@ test("D204 Paddle: 대리 세션에서 읽기(getSubscription)만 통과하고 �
     ["openPortal", []],
     ["acceptPriceChange", [{ confirmed: true }]],
     ["cancelAtPeriodEnd", [{ confirmed: true }]],
-    ["resumeSubscription", []],
+    ["resumeSubscription", [{ confirmed: true }]],
   ]) {
     assert.deepEqual(await a[name](...args), BLOCKED, name)
   }
@@ -72,7 +72,7 @@ test("D204 Paddle: 본인 세션이면 모두 통과하고 결제 시작은 동�
   const before = await consentRows()
   assert.equal((await a.getSubscription()).ok, true)
   assert.deepEqual(await a.startCheckout({ planId: "pro", withdrawalConsent: true }), { ok: true, data: { redirectUrl: "https://pay.example/checkout" } })
-  for (const [name, args] of [["openPortal", []], ["acceptPriceChange", [{ confirmed: true }]], ["cancelAtPeriodEnd", [{ confirmed: true }]], ["resumeSubscription", []]]) assert.equal((await a[name](...args)).ok, true, name)
+  for (const [name, args] of [["openPortal", []], ["acceptPriceChange", [{ confirmed: true }]], ["cancelAtPeriodEnd", [{ confirmed: true }]], ["resumeSubscription", [{ confirmed: true }]]]) assert.equal((await a[name](...args)).ok, true, name)
   assert.deepEqual(calls, ["subscription", "checkout", "portal", "acceptPriceChange", "cancel", "resume"])
   assert.equal(await consentRows(), before + 1)
 })

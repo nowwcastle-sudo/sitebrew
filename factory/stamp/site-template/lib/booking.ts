@@ -1,18 +1,13 @@
 "use client"
 
-// 예약 완료 쪽이 그릴 예약(P3-3 Task 9b, C111) — 예시 예약이 아니라 방문자가 폼으로 보낸 값이다. 폼을 보낸 뒤 이 쪽으로 오는 주소의 ?ref=&at=&people=(&confirmed=1)에서 읽는다.
-// 값이 없거나 모양이 틀리면 null — 잎이 아무것도 그리지 않는다(가짜 요청 번호를 보이지 않는다). 폼 → 이 쪽 이동은 접수 서버(launch-factory 어댑터)가 잇는다.
-import { useSearchParams } from "next/navigation"
+// 예약 완료 쪽의 launch-factory 접합면(P3-3 Task 9b, C111).
+// 주소는 누구나 만들 수 있으므로 정적 사이트는 날짜·인원·요청 번호·확정 여부를 주소에서 예약 상태로 바꾸지 않는다.
+// 실제 어댑터는 이 훅을 바꿔, 주소에는 수명이 짧고 추측하기 어려운 영수증 식별자만 두고 서버가 확인한 예약을 돌려줘야 한다.
+// 어댑터가 없는 찍어낸 사이트는 null 로 닫혀 영수증·캘린더를 그리지 않는다.
 
-export type UrlBooking = { at: string; people: number; ref: string; confirmed?: boolean }
+export type VerifiedBooking = { at: string; people: number; ref: string; confirmed?: boolean }
 
-const REF = /^[A-Za-z0-9_-]{1,40}$/
-
-export function useBookingFromUrl(): UrlBooking | null {
-  const q = useSearchParams()
-  const ref = q.get("ref")
-  const at = q.get("at")
-  if (!ref || !REF.test(ref) || !at || Number.isNaN(Date.parse(at))) return null
-  const n = Number(q.get("people") ?? 1)
-  return { ref, at, people: Number.isInteger(n) && n > 0 && n < 1000 ? n : 1, ...(q.get("confirmed") === "1" ? { confirmed: true } : {}) }
+// 이름은 기존 생성 잎과의 호환을 위해 유지한다. URL을 읽는 구현으로 되돌리면 안 된다.
+export function useBookingFromUrl(): VerifiedBooking | null {
+  return null
 }
