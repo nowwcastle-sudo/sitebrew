@@ -1,11 +1,11 @@
 // FV1 3D-GEN — 3D 오브젝트 히어로(object-3d-orbit): 이미지에서 시작하는 3D · 다른 사용자용 대체 순서 · 재료 도구.
 //   대체 순서(위가 좋은 쪽): 모델(GLB) → 원본 이미지만(2.5D) → 포스터만 → 03 이 이 히어로를 고르지 않음. 기본 도형만으로 채우는 길은 대체가 아니다.
-//   이 파일은 찍어내기 쪽(03 readiness · 05-media 오브젝트 칸 · 06 wireMedia · Codex 래퍼 · doctor 문구 · 예시 GLB 예산 · 문서)을 본다.
+//   이 파일은 찍어내기 쪽(03 readiness · 05-media 오브젝트 칸 · 06 wireMedia · 전용 이미지 API 래퍼 · doctor 문구 · 예시 GLB 예산 · 문서)을 본다.
 //   블록 렌더 네 갈래는 hero-new.test.mjs, 실제 그림은 factory/qa/object-3d-orbit.browser.test.mjs(Chrome).
 // 실행: node --test --test-force-exit --test-timeout=120000 factory/scripts/object-3d-gen.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { mediaPlan, fetchMedia, REQUEST_FILE } from '../stamp/media.mjs'
 import { wireMedia, modelSlotOf } from '../stamp/site-media.mjs'
-import { applyObjectReadiness, objectMediaTools, objectRequests, threadIdOf, generatedImageOf, codexImage, OBJECT_HERO_BLOCK, GLB_BUDGET } from '../stamp/object-media.mjs'
+import { applyObjectReadiness, objectMediaTools, objectRequests, codexImage, OPENAI_IMAGE_ENDPOINT, OPENAI_IMAGE_MAX_BYTES, OPENAI_IMAGE_MODEL, OBJECT_HERO_BLOCK, GLB_BUDGET } from '../stamp/object-media.mjs'
 import { runDoctor, formatResult } from '../doctor.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -53,7 +53,7 @@ async function folder() {
 }
 
 // ── 03: 재료가 없는 사용자는 이 히어로를 못 채운다 ────────────────────────────────────────────────────
-test('03 readiness: 재료(Higgsfield 폴더·Codex 이미지 생성)가 하나도 없으면 3D 히어로는 「못 채움(2)」이고 다른 블록은 그대로다', async () => {
+test('03 readiness: 재료(Higgsfield 폴더·전용 이미지 API)가 하나도 없으면 3D 히어로는 「못 채움(2)」이고 다른 블록은 그대로다', async () => {
   const none = await objectMediaTools({ env: {}, exists: () => false })
   assert.deepEqual(none, { higgsfield: false, codex: false, any: false })
   const base = new Map([[OBJECT_HERO_BLOCK, 0], ['block-hero-other', 0], ['block-hero-x', 1]])
@@ -68,11 +68,11 @@ test('03 readiness: 재료(Higgsfield 폴더·Codex 이미지 생성)가 하나�
   assert.equal(applyObjectReadiness(base, hf).get(OBJECT_HERO_BLOCK), 0)
 })
 
-test('03 readiness: Codex 는 WF_CODEX_IMAGES=1 이고 codex 가 실제로 돌 때만 재료다(스위치만으로, 설치만으로는 아니다)', async () => {
-  const ok = async () => ({ code: 0, out: '' }), bad = async () => ({ code: -1, out: '' })
-  assert.equal((await objectMediaTools({ env: { WF_CODEX_IMAGES: '1' }, exists: () => false, run: ok })).codex, true)
-  assert.equal((await objectMediaTools({ env: {}, exists: () => false, run: ok })).codex, false, '스위치가 없으면 codex 가 있어도 쓰지 않는다')
-  assert.equal((await objectMediaTools({ env: { WF_CODEX_IMAGES: '1' }, exists: () => false, run: bad })).codex, false, '스위치가 켜져도 codex 가 안 돌면 재료가 아니다')
+test('03 readiness: 전용 이미지 API는 WF_CODEX_IMAGES=1 과 OPENAI_API_KEY 가 모두 있을 때만 재료다', async () => {
+  assert.equal((await objectMediaTools({ env: { WF_CODEX_IMAGES: '1', OPENAI_API_KEY: 'sk-test' }, exists: () => false })).codex, true)
+  assert.equal((await objectMediaTools({ env: { OPENAI_API_KEY: 'sk-test' }, exists: () => false })).codex, false, '스위치가 없으면 키가 있어도 쓰지 않는다')
+  assert.equal((await objectMediaTools({ env: { WF_CODEX_IMAGES: '1' }, exists: () => false })).codex, false, '스위치만 켜고 API 키가 없으면 재료가 아니다')
+  assert.equal((await objectMediaTools({ env: { WF_CODEX_IMAGES: '1', OPENAI_API_KEY: ' \t' }, exists: () => false })).codex, false, '공백만 있는 API 키는 사용할 수 없다')
 })
 
 // ── 05: 오브젝트 칸 계획 ───────────────────────────────────────────────────────────────────────────
@@ -152,7 +152,7 @@ test('05 fetch: 아무것도 없으면 「이미지 생성 → generate_3d」 �
   assert.deepEqual(r2.requests.map((x) => x.step), ['image', 'generate_3d'])
 })
 
-test('05 fetch: Codex 이미지 생성은 켠 사용자(codexImages)에게만, 실사 필수 칸에는 쓰지 않는다 · 출처 줄에 약관 확인 필요', async () => {
+test('05 fetch: 전용 이미지 API는 켠 사용자(codexImages)에게만, 실사 필수 칸에는 쓰지 않는다 · 출처 줄에 약관 확인 필요', async () => {
   const { hf, out } = await folder()
   const made = []
   const codexImage = async ({ prompt, workDir }) => { made.push({ prompt, workDir }); return { file: join(hf, 'obj.png'), threadId: 't1' } }
@@ -165,7 +165,7 @@ test('05 fetch: Codex 이미지 생성은 켠 사용자(codexImages)에게만, �
   const off = await fetchMedia(plan('generated-ok'), (await folder()).out, { higgsfieldDir: null, codexImages: false, codexImage })
   assert.equal(made.length, 1, '스위치가 없으면 부르지 않는다')
   assert.deepEqual(off.requests.map((x) => x.step), ['image', 'generate_3d'])
-  // real-required 칸: 계획 단계에서 자리 표시라 Codex 가 불릴 길이 없다
+  // real-required 칸: 계획 단계에서 자리 표시라 이미지 API가 불릴 길이 없다
   const real = await fetchMedia(plan('real-required'), (await folder()).out, { higgsfieldDir: null, codexImages: true, codexImage })
   assert.equal(made.length, 1)
   assert.deepEqual(real.manifest.placeholders.map((x) => x.reason), ['real-required'])
@@ -205,34 +205,74 @@ test('06 wireMedia: 미리보기 전용 자산은 보드 모드가 아니면 mod
   assert.equal('model' in wire(pv, { hasMediaProp: true, hasModelProp: true }).props, false)
 })
 
-// ── Codex 래퍼 ─────────────────────────────────────────────────────────────────────────────────────
-test('Codex 래퍼: thread_id 를 JSONL 첫 줄에서 읽고, generated_images/<thread>/ 의 가장 새 이미지를 돌려준다', async () => {
-  assert.equal(threadIdOf('noise\n{"type":"thread.started","thread_id":"abc-1"}\n{"type":"turn.started"}'), 'abc-1')
-  assert.equal(threadIdOf('not json\n{"type":"turn.started"}'), null)
-  const home = await mkdtemp(join(tmpdir(), 'fv1-3dgen-cx-'))
-  await mkdir(join(home, 'generated_images', 'abc-1'), { recursive: true })
-  assert.equal(generatedImageOf('abc-1', { codexHome: home }), null)
-  await writeFile(join(home, 'generated_images', 'abc-1', 'exec-1.png'), 'x')
-  assert.match(generatedImageOf('abc-1', { codexHome: home }), /exec-1\.png$/)
+// ── 전용 이미지 API 래퍼 ────────────────────────────────────────────────────────────────────────────
+test('이미지 API 래퍼: 고정 엔드포인트에 프롬프트를 JSON 자료로 보내고 PNG 한 장만 저장한다', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'fv1-3dgen-openai-'))
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('image')])
+  let seen
+  const fetch = async (url, init) => {
+    seen = { url, init }
+    return new Response(JSON.stringify({ data: [{ b64_json: png.toString('base64') }] }), { status: 200, headers: { 'content-type': 'application/json', 'x-request-id': 'image-1' } })
+  }
+  const r = await codexImage({ prompt: '  a "quoted"\u0000brief with spaces  ', workDir: join(home, 'w'), fetch, env: { OPENAI_API_KEY: '  sk-test  ' } })
+  assert.match(r.file, /openai-image\.png$/)
+  assert.deepEqual(readFileSync(r.file), png)
+  assert.equal(r.requestId, 'image-1')
+  assert.equal(r.threadId, r.requestId)
+  assert.equal(seen.url, OPENAI_IMAGE_ENDPOINT)
+  assert.equal(seen.init.method, 'POST')
+  assert.equal(seen.init.redirect, 'error')
+  assert.equal(seen.init.headers.Authorization, 'Bearer sk-test')
+  assert.deepEqual(JSON.parse(seen.init.body), { model: OPENAI_IMAGE_MODEL, prompt: 'a "quoted" brief with spaces', n: 1, size: '1024x1024', output_format: 'png' })
+  await assert.rejects(() => codexImage({ prompt: 'x', workDir: join(home, 'w2'), fetch, env: {} }), /OPENAI_API_KEY/)
+  await assert.rejects(() => codexImage({ prompt: 'x', workDir: join(home, 'w3'), fetch: async () => new Response('', { status: 401 }), env: { OPENAI_API_KEY: 'bad' } }), /HTTP 401/)
+  await assert.rejects(() => codexImage({ prompt: 'x', workDir: join(home, 'w4'), fetch: async () => new Response('{"data":[]}', { status: 200 }), env: { OPENAI_API_KEY: 'sk-test' } }), /이미지 한 장/)
 })
 
-test('Codex 래퍼: 실측한 비대화형 호출 모양 — 설정 무시·임시 세션·읽기 전용 샌드박스, 프롬프트는 인자가 아니라 표준 입력', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'fv1-3dgen-cx-'))
-  await mkdir(join(home, 'generated_images', 't9'), { recursive: true })
-  await writeFile(join(home, 'generated_images', 't9', 'exec-9.png'), 'x')
-  let seen
-  const run = async (cmd, args, opts) => { seen = { cmd, args, opts }; return { code: 0, out: '{"type":"thread.started","thread_id":"t9"}\n' } }
-  const r = await codexImage({ prompt: 'a "quoted" brief with spaces', workDir: join(home, 'w'), run, codexHome: home })
-  assert.match(r.file, /exec-9\.png$/)
-  assert.equal(seen.cmd, 'codex')
-  for (const flag of ['exec', '--ephemeral', '--ignore-user-config', '--skip-git-repo-check', '--json']) assert.ok(seen.args.includes(flag), flag)
-  assert.equal(seen.args[seen.args.indexOf('--sandbox') + 1], 'read-only')
-  assert.equal(seen.args.at(-1), '-', '프롬프트는 표준 입력')
-  assert.ok(!seen.args.some((a) => a.includes('quoted')), '프롬프트가 인자에 없다(Windows 셸 따옴표)')
-  assert.match(seen.opts.input, /a "quoted" brief with spaces/)
-  await assert.rejects(() => codexImage({ prompt: 'x', workDir: join(home, 'w2'), run: async () => ({ code: 1, out: '' }), codexHome: home }), /thread_id/)
-  await assert.rejects(() => codexImage({ prompt: 'x', workDir: join(home, 'w3'), run: async () => ({ code: 0, out: '{"type":"thread.started","thread_id":"empty"}' }), codexHome: home }), /이미지를 만들지 않았다/)
-  await assert.rejects(() => codexImage({ prompt: 'x', workDir: join(home, 'w4'), run: async () => ({ code: -2, out: '' }), codexHome: home, timeoutMs: 1000 }), /1초 안에/)
+test('이미지 API 래퍼: 빈 설명은 전송하지 않고 네트워크 오류에 자격증명을 남기지 않는다', async (t) => {
+  const workDir = await mkdtemp(join(tmpdir(), 'fv1-3dgen-openai-'))
+  t.after(() => rm(workDir, { recursive: true, force: true }))
+  const fetch = t.mock.fn(async () => { throw new Error('only-this-key') })
+  const options = { workDir, fetch, env: { OPENAI_API_KEY: 'only-this-key' }, timeoutMs: 1000 }
+
+  for (const prompt of [undefined, ' \u0000 ']) {
+    await assert.rejects(() => codexImage({ ...options, prompt }), /이미지 설명이 비었다/)
+  }
+  assert.equal(fetch.mock.callCount(), 0)
+
+  await assert.rejects(() => codexImage({ ...options, prompt: 'small red mug' }), {
+    message: '도구 실패: OpenAI 이미지 API가 1초 안에 응답하지 않았다 — 네트워크를 확인한다',
+  })
+  assert.equal(fetch.mock.callCount(), 1)
+})
+
+test('이미지 API 래퍼: 형식이 틀리거나 용량을 넘는 응답은 파일로 저장하지 않는다', async (t) => {
+  const workDir = await mkdtemp(join(tmpdir(), 'fv1-3dgen-openai-'))
+  t.after(() => rm(workDir, { recursive: true, force: true }))
+  const options = { workDir, prompt: 'small red mug', env: { OPENAI_API_KEY: 'sk-test' } }
+  const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const oversizedPng = Buffer.alloc(OPENAI_IMAGE_MAX_BYTES + 1)
+  pngSignature.copy(oversizedPng)
+
+  await assert.rejects(() => codexImage({ ...options, fetch: async () => new Response('invalid JSON') }), /JSON이 아니다/)
+  const cases = [
+    [null, /이미지 한 장이 없다/],
+    [{}, /이미지 한 장이 없다/],
+    [{ data: [null] }, /이미지 한 장이 없다/],
+    [{ data: [{ b64_json: '' }] }, /이미지 한 장이 없다/],
+    [{ data: [{ b64_json: Buffer.from('not a PNG').toString('base64') }] }, /허용된 PNG 한 장이 아니다/],
+    [{ data: [{ b64_json: oversizedPng.toString('base64') }] }, /허용된 PNG 한 장이 아니다/],
+  ]
+  for (const [payload, error] of cases) {
+    await assert.rejects(() => codexImage({ ...options, fetch: async () => Response.json(payload) }), error)
+  }
+  assert.throws(() => readFileSync(join(workDir, 'openai-image.png')), { code: 'ENOENT' })
+
+  const result = await codexImage({
+    ...options,
+    fetch: async () => Response.json({ data: [{ b64_json: pngSignature.toString('base64') }] }),
+  })
+  assert.deepEqual(result, { file: join(workDir, 'openai-image.png'), requestId: null, threadId: null })
 })
 
 // ── doctor ─────────────────────────────────────────────────────────────────────────────────────────
@@ -251,16 +291,18 @@ test('doctor: 재료가 없으면 ko·en 한 줄씩 알리고 통과(note) — �
   }
 })
 
-test('doctor: Higgsfield 폴더가 있거나 Codex 이미지 생성이 켜져 돌면 note 가 없다', async () => {
+test('doctor: Higgsfield 폴더가 있거나 전용 이미지 API가 설정되면 note 가 없다', async () => {
   const base = { readSecret: () => null, fetch: async () => { throw new Error('no net') }, strict: false }
   const hf = await runDoctor('media', { ...base, env: { HIGGSFIELD_DIR: 'X:/hf' }, isDir: () => true, exec: async () => ({ code: -1 }) })
   assert.equal(hf.results.find((x) => x.id === '3D_OBJECT_HERO').note, undefined)
-  const cx = await runDoctor('media', { ...base, env: { WF_CODEX_IMAGES: '1' }, isDir: () => false, exec: async () => ({ code: 0 }) })
+  const cx = await runDoctor('media', { ...base, env: { WF_CODEX_IMAGES: '1', OPENAI_API_KEY: 'sk-test' }, isDir: () => false, exec: async () => ({ code: -1 }) })
   const r = cx.results.find((x) => x.id === '3D_OBJECT_HERO')
   assert.equal(r.note, undefined)
-  assert.match(r.message, /Codex CLI/)
-  const cxBad = await runDoctor('media', { ...base, env: { WF_CODEX_IMAGES: '1' }, isDir: () => false, exec: async () => ({ code: -1 }) })
-  assert.equal(cxBad.results.find((x) => x.id === '3D_OBJECT_HERO').note, true, '스위치만 켜고 codex 가 안 돌면 알린다')
+  assert.match(r.message, /OpenAI 이미지 API/)
+  const cxBad = await runDoctor('media', { ...base, env: { WF_CODEX_IMAGES: '1' }, isDir: () => false, exec: async () => ({ code: 0 }) })
+  assert.equal(cxBad.results.find((x) => x.id === '3D_OBJECT_HERO').note, true, '스위치만 켜고 API 키가 없으면 알린다')
+  const cxBlank = await runDoctor('media', { ...base, env: { WF_CODEX_IMAGES: '1', OPENAI_API_KEY: ' \t' }, isDir: () => false, exec: async () => ({ code: 0 }) })
+  assert.equal(cxBlank.results.find((x) => x.id === '3D_OBJECT_HERO').note, true, '공백만 있는 API 키로 켜면 알린다')
 })
 
 // ── 예시 자산 · 문서 ───────────────────────────────────────────────────────────────────────────────

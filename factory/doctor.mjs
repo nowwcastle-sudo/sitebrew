@@ -100,20 +100,17 @@ const higgsfieldCheck = {
   },
 }
 
-// 3D 오브젝트 히어로(object-3d-orbit)의 재료(FV1 3D-GEN): 3D 는 이미지에서 시작한다. 원본 이미지를 만들 길 — Higgsfield 폴더(HIGGSFIELD_DIR) 또는 Codex CLI 이미지 생성(WF_CODEX_IMAGES=1, codex 설치·로그인) — 이 하나도 없으면
+// 3D 오브젝트 히어로(object-3d-orbit)의 재료(FV1 3D-GEN): 3D 는 이미지에서 시작한다. 원본 이미지를 만들 길 — Higgsfield 폴더(HIGGSFIELD_DIR) 또는 전용 OpenAI 이미지 API(WF_CODEX_IMAGES=1, OPENAI_API_KEY) — 이 하나도 없으면
 // 모델 대신 2.5D(이미지는 사용자가 직접 주면), 이미지도 없으면 포스터만 그리고 03 은 이 히어로를 고르지 않는다. 막는 것이 아니라 알리는 것이라 엄격 모드에서도 실패가 아니다(종료 코드 그대로).
 const objectHeroCheck = {
   id: '3D_OBJECT_HERO',
-  guide: 'HIGGSFIELD_DIR 에 Higgsfield 원본 폴더를 두거나, WF_CODEX_IMAGES=1 과 codex 로그인으로 Codex CLI 이미지 생성을 켠다',
+  guide: 'HIGGSFIELD_DIR 에 Higgsfield 원본 폴더를 두거나, WF_CODEX_IMAGES=1 과 OPENAI_API_KEY 로 OpenAI 이미지 API를 켠다',
   async run(ctx) {
     if (higgsfieldDir({ env: ctx.env, isDir: ctx.isDir, rulesPath: ctx.designRulesPath }).dir) return { ok: true, message: '3D 오브젝트 히어로 재료 있음 — Higgsfield 원본 폴더로 이미지·모델을 쓴다' }
-    if (ctx.env.WF_CODEX_IMAGES === '1') {
-      const { code } = await ctx.exec('codex', ['--version'])
-      if (code === 0) return { ok: true, message: '3D 오브젝트 히어로 재료 있음 — Codex CLI 이미지 생성(WF_CODEX_IMAGES=1)으로 이미지를 만든다(모델은 이미지-3D 변환 도구가 필요하다)' }
-    }
+    if (ctx.env.WF_CODEX_IMAGES === '1' && typeof ctx.env.OPENAI_API_KEY === 'string' && ctx.env.OPENAI_API_KEY.trim()) return { ok: true, message: '3D 오브젝트 히어로 재료 있음 — OpenAI 이미지 API(WF_CODEX_IMAGES=1)로 이미지를 만든다(모델은 이미지-3D 변환 도구가 필요하다)' }
     return note(
-      '선택: 3D 오브젝트 히어로(object-3d-orbit) — 모델 대신 2.5D/포스터, 이미지도 없으면 이 히어로를 고르지 않는다. 재료(Higgsfield 폴더 HIGGSFIELD_DIR · Codex 이미지 생성 WF_CODEX_IMAGES=1)가 없다.',
-      'optional: 3D object hero (object-3d-orbit) - 2.5D/poster instead of a model; with no image at all this hero is not chosen. No source found (Higgsfield folder HIGGSFIELD_DIR / Codex image generation WF_CODEX_IMAGES=1).',
+      '선택: 3D 오브젝트 히어로(object-3d-orbit) — 모델 대신 2.5D/포스터, 이미지도 없으면 이 히어로를 고르지 않는다. 재료(Higgsfield 폴더 HIGGSFIELD_DIR · OpenAI 이미지 API WF_CODEX_IMAGES=1 + OPENAI_API_KEY)가 없다.',
+      'optional: 3D object hero (object-3d-orbit) - 2.5D/poster instead of a model; with no image at all this hero is not chosen. No source found (Higgsfield folder HIGGSFIELD_DIR / OpenAI image API with WF_CODEX_IMAGES=1 and OPENAI_API_KEY).',
     )
   },
 }

@@ -12,7 +12,7 @@
 //                  Higgsfield 로 하고(배치마다 장부 기록) credits.json 에 한 줄을 더한 뒤 다시 돈다 — 스크립트는 생성기를 부르지 않는다.
 //   none           계획에 넣지 않는다.
 //   3D 오브젝트 칸(FV1 3D-GEN): 고른 블록의 meta.media 에 `scene3d` 가 있으면(object-3d-orbit) 섹션의 첫 이미지 칸이 오브젝트 칸이다 — 3D 는 이미지에서 시작한다.
-//                  ① 원본 이미지: 대표 파일(content.media[칸].file — real-required 칸은 이것뿐, 스톡·생성으로 대신하지 않는다) → HIGGSFIELD_DIR 의 content.media[칸].higgsfield → WF_CODEX_IMAGES=1 이면 Codex CLI 이미지 생성(실사 필수 칸 제외).
+//                  ① 원본 이미지: 대표 파일(content.media[칸].file — real-required 칸은 이것뿐, 스톡·생성으로 대신하지 않는다) → HIGGSFIELD_DIR 의 content.media[칸].higgsfield → WF_CODEX_IMAGES=1 이면 전용 OpenAI 이미지 API(실사 필수 칸 제외).
 //                  ② GLB 모델: HIGGSFIELD_DIR 의 content.media[칸].higgsfieldModel(≤ 2 MB 로 줄여 둔 것이면 그대로, 크면 optimize-glb 로 줄인다).
 //                  이미지가 없으면 higgsfield.request.json 에 「이미지 생성 → generate_3d」 두 줄, 이미지만 있으면 generate_3d 한 줄(그 칸은 2.5D 로 간다). 스톡(Pexels) 사진으로 3D 를 만들지 않는다 — 제3자 사진에서 만든 파생물이 된다.
 // 03 변형(variants)을 알면(MOTKIT-M): 고른 블록의 meta.media 가 `video` 면 그 섹션의 첫 스톡·생성 칸을 Pexels 영상 한 줄로, `stills` 면 사진 4줄(`<칸>#0…#3`)로 바꾼다. 그 이름이 없으면 위 그대로.
@@ -351,7 +351,7 @@ export async function fetchMedia(plan, outDir, deps = {}) {
         imgSrc = higgsfieldFile(row.higgsfield, row.slot); kind = 'higgsfield'; hf = hfCredit(row.higgsfield)
         if (!existsSync(imgSrc) || !hf) throw new Error(`Higgsfield 원본 또는 credits.json 기록이 없다 — ${row.slot}: ${imgSrc}`)
       } else if (!row.realRequired && (deps.codexImages ?? codexImagesEnabled())) {
-        const made = await (deps.codexImage ?? codexImage)({ prompt: row.prompt ?? defaultObjectPrompt(row.query), workDir: join(srcDir, 'codex', fileName(row.slot)) })
+        const made = await (deps.codexImage ?? codexImage)({ prompt: row.prompt ?? defaultObjectPrompt(row.query), workDir: join(srcDir, 'openai', fileName(row.slot)) })
         imgSrc = made.file; kind = 'codex'
       }
       if (!imgSrc) {
@@ -363,7 +363,7 @@ export async function fetchMedia(plan, outDir, deps = {}) {
       const asset = assets.at(-1)
       if (kind === 'brand') credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'brand', url: `owner:${basename(imgSrc)}`, author: '대표 제공', license: '대표 제공 자료 — 사용권은 운영자가 확인', licenseUrl: null, fetchedAt: at() })
       else if (kind === 'higgsfield') credits.push(creditRow({ recipe: row.recipe, slot: row.slot, source: 'higgsfield', file: row.higgsfield }, { higgsfield: hf, license: `생성물 — 운영자 계정 Higgsfield 생성(${hf.created})`, licenseUrl: hfLicense, file: main }))
-      else credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'codex', url: 'codex-exec:image_generation', author: 'Codex CLI 이미지 생성(OpenAI)', license: '생성물 — 사용 약관 확인 필요(docs/qa/factory-v1/asset-licenses.md)', licenseUrl: null, fetchedAt: at() })
+      else credits.push({ recipe: row.recipe, slot: row.slot, file: main, source: 'codex', url: 'openai:image-generations', author: 'OpenAI 이미지 API 생성', license: '생성물 — 사용 약관 확인 필요(docs/qa/factory-v1/asset-licenses.md)', licenseUrl: null, fetchedAt: at() })
       const modelSrc = row.model ? modelFile(row.model, row.slot) : null
       if (modelSrc && existsSync(modelSrc)) {
         const rel = `${row.recipe}/${fileName(row.slot)}.glb`, out = join(outDir, rel)
@@ -420,7 +420,7 @@ export async function fetchMedia(plan, outDir, deps = {}) {
   const reqPath = join(outDir, REQUEST_FILE)
   if (requests.length) {
     writeFileSync(reqPath, JSON.stringify({
-      how: `Higgsfield 로 칸마다 만들고(배치마다 장부 기록), 파일을 ${hfDir ?? 'HIGGSFIELD_DIR 로 정한 폴더'} 에 두고 그 폴더 credits.json 에 { file, job, model, credits, slot, created } 한 줄을 더한 뒤, 콘텐츠 media["<칸>"].higgsfield 에 파일 이름을 적고 05-media 를 다시 돈다. step 이 generate_image 면 이미지, generate_3d 면 그 이미지를 3D 모델(GLB)로 바꾸는 요청이다(결과 파일 이름은 media["<칸>"].higgsfieldModel). WF_CODEX_IMAGES=1 이면 이미지 줄은 Codex CLI 로도 만들 수 있다.`,
+      how: `Higgsfield 로 칸마다 만들고(배치마다 장부 기록), 파일을 ${hfDir ?? 'HIGGSFIELD_DIR 로 정한 폴더'} 에 두고 그 폴더 credits.json 에 { file, job, model, credits, slot, created } 한 줄을 더한 뒤, 콘텐츠 media["<칸>"].higgsfield 에 파일 이름을 적고 05-media 를 다시 돈다. step 이 generate_image 면 이미지, generate_3d 면 그 이미지를 3D 모델(GLB)로 바꾸는 요청이다(결과 파일 이름은 media["<칸>"].higgsfieldModel). WF_CODEX_IMAGES=1 과 OPENAI_API_KEY 가 있으면 이미지 줄은 전용 OpenAI 이미지 API로도 만들 수 있다.`,
       requests,
     }, null, 2) + '\n')
   } else rmSync(reqPath, { force: true })
