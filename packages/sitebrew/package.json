@@ -26,7 +26,7 @@
     "access": "public"
   },
   "scripts": {
-    "test": "node --test --test-force-exit test/*.test.mjs",
+    "test": "node --test --test-force-exit --test-concurrency=2 test/*.test.mjs",
     "sync:assets": "node scripts/sync-assets.mjs",
     "check:assets": "node scripts/sync-assets.mjs --check"
   }

@@ -214,9 +214,10 @@ test('headless smoke returns actual DOM measurements when an installed browser r
 test('headless smoke fails Korean h1 wrapping past four lines only at 375px', { timeout: 45000 }, async (t) => {
   const chromePath = runPreflight().data.browser.path
   if (!chromePath || (process.platform === 'linux' && process.getuid() === 0)) return t.skip('No runnable headless browser')
-  const html = smokePage({ lang: 'ko', title: '오늘도 따뜻한 한잔을 집에서 즐기는 포켓브루',
-    css: '@media(max-width:400px){h1{width:135px;font:32px/1.25 system-ui;word-break:keep-all}}' })
+  const html = smokePage({ lang: 'ko', title: '가나다 라마바 사아자 차카타 파하가 나다라 마바사 아자차 카타파',
+    css: '@media(max-width:400px){h1{width:48px;font:24px/1.2 system-ui;word-break:keep-all}}' })
   const report = await runBrowserSmoke({ chromePath, htmlByViewport: smokeViews(html) })
+  t.diagnostic('ko h1Lines at 375: ' + report.viewports[375].h1Lines)
   assert.equal(report.viewports[1440].status, 'pass', JSON.stringify(report))
   assert.equal(report.viewports[375].status, 'fail')
   assert.ok(report.viewports[375].h1Lines > 4)
