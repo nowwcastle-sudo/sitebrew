@@ -5,7 +5,9 @@ import { resolveCustomMedia } from '../core/preflight.mjs'
 import { errorWithCode } from '../core/project.mjs'
 import { readLocalInputFile } from '../core/safe-path.mjs'
 import { generateBrandSvg } from './brand-svg.mjs'
-import { CC0_PACK } from './cc0-pack.mjs'
+import { CC0_WEBP_PACK, readCc0PackAsset } from './cc0-pack.mjs'
+import { createOpenAiImageProvider, createPexelsStockProvider } from './providers.mjs'
+import { rasterFormat } from '../core/reference.mjs'
 
 const byteLimit = 10 * 1024 * 1024
 const absent = (error) => ['ENOENT', 'ENOTDIR'].includes(error.code)
@@ -33,21 +35,28 @@ function supported(path, bytes) {
   if (!bytes?.length || bytes.length > byteLimit) return false
   switch (mediaType(path)) {
     case 'image/svg+xml': return safeSvg(bytes)
-    case 'image/png': return bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a'
-    case 'image/jpeg': return bytes.subarray(0, 3).toString('hex') === 'ffd8ff'
-    case 'image/webp': return bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP'
+    case 'image/png': case 'image/jpeg': case 'image/webp': return 'image/' + rasterFormat(bytes) === mediaType(path)
     default: return false
   }
 }
 
 export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaDir,
-  aiGenerator, pexelsProvider, env = process.env }) {
+  aiGenerator, pexelsProvider, requestImpl, lookupImpl, env = process.env }) {
   const filesToWrite = {}
+  const providerWarnings = []
+  const openAiKey = env.OPENAI_API_KEY?.trim()
+  const pexelsKey = env.PEXELS_API_KEY?.trim()
+  if (!aiGenerator && openAiKey && (env.SITEBREW_AI_IMAGES === '1' || env.WF_CODEX_IMAGES === '1')) {
+    aiGenerator = createOpenAiImageProvider({ apiKey: openAiKey, requestImpl, lookupImpl })
+  }
+  if (!pexelsProvider && pexelsKey) {
+    pexelsProvider = createPexelsStockProvider({ apiKey: pexelsKey, requestImpl, lookupImpl })
+  }
   const routed = structuredClone(ir)
   const custom = customMediaDir ?? resolveCustomMedia(env).dir ?? mediaRoot
   for (const [id, slot] of Object.entries(routed.assets)) {
     if (!mediaType(slot.path)) throw errorWithCode('INVALID_INPUT', 'Use a supported media path.', { assetId: id })
-    let source, path, bytes
+    let source, path, bytes, attribution, license
     if (slot.source === 'user-file') {
       const userBytes = readAsset(slot.path, projectRoot)
       if (userBytes && !supported(slot.path, userBytes)) {
@@ -65,32 +74,41 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
     }
     for (const [provider, hook] of [['ai-gen', aiGenerator], ['pexels', pexelsProvider]]) {
       if (source || !hook) continue
-      const result = await hook({ slot: structuredClone(slot), brand: structuredClone(ir.brand) })
-      if (!result) continue
-      const file = result.path
-      if (!mediaType(file)) continue
-      const content = result.bytes instanceof Uint8Array ? Buffer.from(result.bytes) : readAsset(file, projectRoot)
-      if (supported(file, content)) {
-        source = provider
-        path = file
-        bytes = content
+      try {
+        const result = await hook({ slot: structuredClone(slot), brand: structuredClone(ir.brand) })
+        if (!result) continue
+        const file = result.path
+        if (!mediaType(file)) continue
+        const content = result.bytes instanceof Uint8Array ? Buffer.from(result.bytes) : readAsset(file, projectRoot)
+        if (supported(file, content)) {
+          source = provider
+          path = file
+          bytes = content
+          attribution = result.attribution
+          license = attribution?.license
+        }
+      } catch (error) {
+        providerWarnings.push({ assetId: id, provider, code: error.code === 'SSRF_BLOCKED' ? 'SSRF_BLOCKED' : 'MEDIA_PROVIDER_FAILED' })
       }
     }
+    if (!source && slot.source === 'cc0' && slot.slotType === 'decorative') {
+      const packId = Object.hasOwn(CC0_WEBP_PACK, id) ? id : ir.archetypePreset === 'clinic' ? 'cc0-clinic-care' : 'cc0-studio-calm'
+      source = 'cc0'
+      ;({ path, bytes, license } = readCc0PackAsset(packId))
+    }
     if (!source) {
-      const cc0 = slot.source === 'cc0' && slot.slotType === 'decorative'
-      const packId = Object.hasOwn(CC0_PACK, id) ? id : ir.archetypePreset === 'clinic' ? 'cc0-clinic-care' : 'cc0-studio-calm'
-      source = cc0 ? 'cc0' : 'brand-svg'
+      source = 'brand-svg'
       path = slot.path
       const existing = slot.source === source && mediaType(path) === 'image/svg+xml' ? readAsset(path, projectRoot) : undefined
       if (!supported(path, existing)) {
-        bytes = Buffer.from(cc0 ? CC0_PACK[packId] : generateBrandSvg({
+        bytes = Buffer.from(generateBrandSvg({
           motif: slot.motif, label: slot.alt, brand: ir.brand,
         }))
         if (slot.source !== source || mediaType(path) !== 'image/svg+xml' || existing) path = 'artwork.svg'
       }
     }
     // Preserve existing SVG URLs without creating or overwriting the caller's media path.
-    const preservePath = bytes && ['brand-svg', 'cc0'].includes(source) && path === slot.path
+    const preservePath = bytes && source === 'brand-svg' && path === slot.path
     let fallbackPath
     if (bytes) {
       const hash = createHash('sha256').update(bytes).digest('hex')
@@ -99,12 +117,15 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
       if (preservePath) fallbackPath = managedPath
       else path = managedPath
     }
+    const { attribution: previousAttribution, license: previousLicense, fallbackPath: previousFallback, ...input } = slot
     routed.assets[id] = {
-      ...slot, id, source, path, alt: slot.alt?.trim() || ir.brand.name,
+      ...input, id, source, path, alt: slot.alt?.trim() || ir.brand.name, mimeType: mediaType(path),
       previewOnly: slot.slotType === 'real-required' ? source !== 'user-file' : false,
       ...(source === 'custom-media' && bytes ? { projectCopy: true } : {}),
       ...(fallbackPath ? { fallbackPath } : {}),
+      ...(attribution ? { attribution } : {}),
+      ...(license ? { license } : {}),
     }
   }
-  return { ir: routed, filesToWrite }
+  return { ir: routed, filesToWrite, providerWarnings }
 }

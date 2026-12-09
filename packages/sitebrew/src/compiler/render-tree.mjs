@@ -126,11 +126,11 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
       actions,
     ]
     const widget = region.widget ? widgetTree(region.widget, region.props, document.locale, n) : null
-    const custom = region.custom && n('div', 'custom', { 'data-sb-l2-module': region.componentId },
+    const custom = region.kind === 'l2-custom' ? n('div', 'custom', { 'data-sb-l2-module': region.componentId },
       (function customNode(item, key) {
         if (typeof item === 'string') return item
         return n(item.tag, key, item.attributes, item.children.map((child, i) => customNode(child, key + '-' + i)))
-      })(region.custom, 'custom-content'))
+      })(region.custom ?? { tag: 'div', attributes: {}, children: [] }, 'custom-content')) : null
     const media = region.assets.map((asset) => {
       const id = 'media-' + asset.id
       return n('figure', id + '-figure', { className: 'sb-media-frame sb-surface' },

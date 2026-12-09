@@ -8,6 +8,7 @@ import { runPreflight } from '../core/preflight.mjs'
 import { errorWithCode, PIN_STATUSES, projectRegistry } from '../core/project.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { compileSiteToNextjs } from '../compiler/nextjs.mjs'
+import { applyLaunchAddon } from '../compiler/launch-addon.mjs'
 import { computeDeltaMetrics } from '../compiler/render-model.mjs'
 import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
 import { DEPLOY_TARGETS } from '../deploy/types.mjs'
@@ -45,6 +46,8 @@ export const TOOLS = [
   ['compile', 'Compile the project into owned Next.js code.', projectSchema({
     expectedRevision: revision, outputMode: enumString('static', 'server'), launchAddons: arrayOf(string),
     siteUrl: string, target, allowMissingDbPlan: boolean,
+    launchFactoryDir: string, launchBundle: schema({ url: string, sha256: string }, ['url']),
+    billingProvider: string, applyLaunchAddon: boolean,
   }, ['expectedRevision', 'outputMode'])],
   ['deploy_prepare', 'Prepare a one-time approval for the exact compiled artifact, target and visibility.', projectSchema({
     target, visibility, expectedRevision: revision,
@@ -64,7 +67,8 @@ function matches(value, rule) {
   switch (rule.type) {
     case 'string': return typeof value === 'string' && value.trim().length >= (rule.minLength ?? 0) &&
       (!rule.enum || rule.enum.includes(value))
-    case 'object': return isRecord(value)
+    case 'object': return isRecord(value) && (!rule.properties || Object.keys(value).concat(rule.required).every((key) =>
+      Object.hasOwn(rule.properties, key) && matches(value[key], rule.properties[key])))
     case 'boolean': return typeof value === 'boolean'
     case 'integer': return Number.isSafeInteger(value) && value >= rule.minimum
     case 'array': return Array.isArray(value) && value.every((item) => matches(item, rule.items))
@@ -128,8 +132,9 @@ export async function callTool(name, args, registry = projectRegistry, context =
         }
         const draft = composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas })
         const env = context.env ?? process.env
-        const { ir, filesToWrite } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
-          aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider })
+        const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
+          aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider,
+          requestImpl: context.requestImpl, lookupImpl: context.lookupImpl })
         const { valid, errors } = validateSiteIR(ir)
         if (!valid) throw errorWithCode('INVALID_SITE_IR', 'Site IR validation failed.', { errors })
         const healed = runSelfHeal({ ir, env })
@@ -149,6 +154,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
+        if (providerWarnings.length) result.data.providerWarnings = providerWarnings
         return result
       }
       case 'sitebrew_pins_list': return success('Pins loaded.', 'review_pins', { pins: registry.listPins(projectRoot, args.status) })
@@ -190,15 +196,20 @@ export async function callTool(name, args, registry = projectRegistry, context =
       }
       case 'sitebrew_studio_open': {
         if (!context.studioManager) throw errorWithCode('INVALID_INPUT', 'Studio requires a session StudioManager.')
-        const { mode, controlUrl, launchUrl, previewOrigin, revision, ports } = await context.studioManager.open({
+        const { mode, controlUrl, launchUrl, previewOrigin, l2PreviewOrigin, revision, ports } = await context.studioManager.open({
           projectId, mode: args.mode, registry,
         })
         return success('Sitebrew Studio is listening on loopback.', 'inspect_studio', {
-          projectId, mode, controlUrl, launchUrl, previewOrigin, revision, ports,
+          projectId, mode, controlUrl, launchUrl, previewOrigin, l2PreviewOrigin: l2PreviewOrigin ?? null, revision, ports,
         })
       }
       case 'sitebrew_compile': {
-        const result = compileSiteToNextjs({ ...args, projectRoot, projectId, registry, env: context.env })
+        const options = { ...args, projectRoot, projectId, registry, env: context.env, nodeVersion: context.nodeVersion }
+        const apply = args.launchAddons?.length && (args.applyLaunchAddon || args.launchFactoryDir || args.launchBundle)
+        const result = apply && args.outputMode === 'server'
+          ? await applyLaunchAddon({ ...options, requestImpl: context.requestImpl, lookupImpl: context.lookupImpl,
+            smokeRunner: context.smokeRunner })
+          : compileSiteToNextjs(options)
         if (result.ok && studio) notifyRevision(registry.readProject(projectRoot))
         return result
       }

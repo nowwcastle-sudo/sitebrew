@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join } from 'node:path'
 import test from 'node:test'
 import { callTool } from '../src/cli/facade.mjs'
+import { compileSiteToNextjs } from '../src/compiler/nextjs.mjs'
 import { prepareL2Revision, verifyL2Revision } from '../src/core/l2.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { startStudioServer } from '../src/studio/server.mjs'
@@ -10,6 +11,15 @@ import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { assertPortClosed, composeArgs, withTemp } from './helpers.mjs'
 
 const component = 'export default function Custom() { return <div><h1>Workshop hours</h1><details><summary>Opening days</summary><p>Monday to Friday</p></details></div> }'
+const interactive = [
+  "'use client'",
+  "import { useState } from 'react'",
+  "import { Button } from '@/components/ui/button'",
+  'export default function Calculator() {',
+  '  const [count, setCount] = useState<number>(0)',
+  '  return <Button onClick={() => setCount(count + 1)}>Workshops: {count}</Button>',
+  '}',
+].join('\n')
 
 async function setup(root) {
   const registry = new ProjectRegistry()
@@ -108,4 +118,70 @@ test('existing user files, generated drift and stale sessions stay protected', (
   assert.equal(readFileSync(join(root, path), 'utf8'), '// Local work')
   assert.equal(readFileSync(join(root, generated), 'utf8'), '// Edited outside Sitebrew')
   assert.equal(registry.readProject(root).ir.revision, 2)
+}))
+
+test('React L2 verifies on a credential-free child origin and wires Base UI into Next.js', () => withTemp(async (root) => {
+  const options = await setup(root)
+  const studio = await startStudioServer({ ...options, mode: 'revise' })
+  const previous = process.env.OPENAI_API_KEY
+  try {
+    process.env.OPENAI_API_KEY = 'test-parent-only-value'
+    const prepared = prepareL2Revision({ ...options, payload: { targetSectionId: 'hero' } })
+    const [path] = prepared.allowedPaths
+    const result = await verifyL2Revision({ ...options, payload: {
+      l2SessionId: prepared.l2SessionId, stagedFiles: { [path]: interactive },
+    } })
+    assert.equal(result.mode, 'react-client')
+    assert.match(result.verificationOrigin, /^http:\/\/127\.0\.0\.1:[1-9]\d+$/)
+    assert.notEqual(result.verificationOrigin, studio.controlOrigin)
+    assert.notEqual(result.verificationOrigin, studio.previewOrigin)
+    assert.deepEqual(result.verificationEnvironmentKeys, ['NODE_ENV', 'PATH', 'SITEBREW_L2_CANDIDATE_HTML', 'SITEBREW_L2_STAGE'])
+    assert.equal(options.registry.readProject(root).ir.customModules[0].runtime, 'isolated-child')
+    await assertPortClosed(result.verificationOrigin)
+
+    const compiled = compileSiteToNextjs({ ...options, expectedRevision: 2, outputMode: 'static' })
+    assert.equal(compiled.ok, true)
+    const read = (path) => readFileSync(join(root, path), 'utf8')
+    assert.match(read('components/sitebrew/custom-registry.tsx'), /import Module0 from "@\/components\/custom\/hero"/)
+    assert.match(read('components/sitebrew/SiteRenderer.tsx'), /<CustomModule \/>/)
+    assert.match(read('components/ui/button.tsx'), /@base-ui\/react\/button/)
+    assert.match(read('lib/utils.ts'), /export \{ cn \}/)
+    assert.ok(JSON.parse(read('package.json')).dependencies['@base-ui/react'])
+
+    assert.throws(() => studio.setL2PreviewOrigin(studio.controlOrigin), { code: 'INVALID_INPUT' })
+    assert.throws(() => studio.setL2PreviewOrigin(studio.previewOrigin), { code: 'INVALID_INPUT' })
+    assert.throws(() => studio.setL2PreviewOrigin(result.verificationOrigin + '/path'), { code: 'INVALID_INPUT' })
+    studio.setL2PreviewOrigin(result.verificationOrigin)
+    const response = await fetch(studio.controlOrigin + '/api/state', {
+      headers: { Authorization: 'Bearer ' + studio.sessionToken },
+    })
+    assert.equal((await response.json()).l2PreviewOrigin, result.verificationOrigin)
+    const control = await (await fetch(studio.launchUrl)).text()
+    assert.ok(control.includes('src="' + result.verificationOrigin + '/preview/a/'))
+  } finally {
+    if (previous === undefined) delete process.env.OPENAI_API_KEY
+    else process.env.OPENAI_API_KEY = previous
+    await studio.close()
+  }
+  assert.equal(studio.l2PreviewOrigin, undefined)
+}))
+
+test('React L2 rejects unsafe APIs, missing imports and malformed JSX before promotion', () => withTemp(async (root) => {
+  const options = await setup(root)
+  const prepared = prepareL2Revision({ ...options, payload: { targetSectionId: 'hero' } })
+  const [path] = prepared.allowedPaths
+  for (const source of [
+    ...['document.cookie', 'window.parent', "fetch('/api')", 'process.env.SECRET'].map((code) =>
+      interactive.replace('Workshops: {count}', '{' + code + '}')),
+    interactive.replace('<Button onClick', '<Button dangerouslySetInnerHTML={{}} onClick'),
+    interactive.replace('@/components/ui/button', '../escape'),
+    interactive.replace('@/components/ui/button', 'node:fs'),
+    interactive.replace('@/components/ui/button', '@/components/ui/missing'),
+    interactive.replace('</Button>', '</div>'),
+  ]) {
+    await assert.rejects(verifyL2Revision({ ...options, payload: {
+      l2SessionId: prepared.l2SessionId, stagedFiles: { [path]: source },
+    } }), { code: 'L2_UNSAFE_CODE' })
+  }
+  assert.equal(options.registry.readProject(root).ir.revision, 1)
 }))

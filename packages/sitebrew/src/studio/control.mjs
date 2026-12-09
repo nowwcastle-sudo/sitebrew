@@ -23,7 +23,8 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
   const dial = get('dial')
   const pinButton = get('pin-mode')
   let state, route = initial.route, pin, pinMode = false, busy = false, generation = 0
-  let loaded = initial.candidateId + ':' + route + ':' + initial.revision
+  let frameOrigin = initial.frameOrigin ?? previewOrigin
+  let loaded = frameOrigin + ':' + initial.candidateId + ':' + route + ':' + initial.revision
   const candidate = () => state.ir.selectedCandidate ?? 'a'
   const currentView = () => state.candidates[candidate()]
   const report = (error) => { message.textContent = error.message ?? String(error) }
@@ -46,13 +47,16 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
   }
   function setPinMode() {
     pinButton.setAttribute('aria-pressed', String(pinMode))
+    if (frameOrigin !== previewOrigin) return
     frame.contentWindow?.postMessage({ type: 'sitebrew:pin-mode', enabled: pinMode, pinNonce }, previewOrigin)
   }
   function loadFrame() {
-    const key = candidate() + ':' + route + ':' + state.revision
+    frameOrigin = state.l2CandidateId === candidate() && state.l2PreviewOrigin ? state.l2PreviewOrigin : previewOrigin
+    pinButton.disabled = frameOrigin !== previewOrigin
+    const key = frameOrigin + ':' + candidate() + ':' + route + ':' + state.revision
     if (key === loaded) return
     loaded = key
-    frame.src = previewOrigin + '/preview/' + candidate() + route.split('/').map(encodeURIComponent).join('/') +
+    frame.src = frameOrigin + '/preview/' + candidate() + route.split('/').map(encodeURIComponent).join('/') +
       '?revision=' + state.revision
   }
   function updateCopy() {
@@ -177,13 +181,13 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
   frame.addEventListener('load', setPinMode)
   addEventListener('message', (event) => {
     const data = event.data
-    if (event.source !== frame.contentWindow || event.origin !== previewOrigin ||
+    if (frameOrigin !== previewOrigin || event.source !== frame.contentWindow || event.origin !== previewOrigin ||
         data?.pinNonce !== pinNonce || !state || data.candidateId !== candidate() || data.baseRevision !== state.revision) return
     const page = currentView().pages.find(({ id }) => id === data.pageId)
     if (!page) return
     if (data.type === 'sitebrew:preview-ready') {
       route = page.route
-      loaded = candidate() + ':' + route + ':' + state.revision
+      loaded = frameOrigin + ':' + candidate() + ':' + route + ':' + state.revision
       routeSelect.value = route
       updateSections()
       setPinMode()
@@ -232,6 +236,7 @@ function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
   if (location.search) history.replaceState(null, '', location.pathname)
   const events = new EventSource('/api/events')
   events.addEventListener('revision', () => { if (!busy) refresh().catch(report) })
+  events.addEventListener('l2-preview', () => refresh().catch(report))
   events.addEventListener('pin', () => { if (!busy) refreshPins().catch(report) })
   events.addEventListener('approval', () => { refreshApprovals().catch(report) })
   addEventListener('pagehide', () => events.close(), { once: true })

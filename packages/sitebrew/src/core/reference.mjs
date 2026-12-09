@@ -46,27 +46,21 @@ function parseUrl(input, base) {
   return url
 }
 
-function fetchHop(url, hostname, pinned, { request, maxBytes, signal }) {
+function fetchHop(url, hostname, pinned, { request, maxBytes, signal, headers, body, acceptType, allowRedirects, errors }) {
   return new Promise((resolve, reject) => {
     const send = request ?? (url.protocol === 'https:' ? httpsRequest : httpRequest)
-    const req = send({
-      protocol: url.protocol, hostname, port: url.port || undefined, path: url.pathname + url.search,
-      headers: { Host: url.host, Accept: 'text/html', 'Accept-Encoding': 'identity' }, agent: false, signal,
-      ...(url.protocol === 'https:' && !isIP(hostname) ? { servername: hostname } : {}),
-      lookup: (_host, options, callback) => options?.all
-        ? callback(null, [pinned]) : callback(null, pinned.address, pinned.family),
-    }, (res) => {
-      res.on('error', reject)
+    const onResponse = (res) => {
+      res.on('error', () => reject(errors.failed()))
       const status = res.statusCode
-      if (status >= 300 && status < 400 && res.headers.location) {
+      if (allowRedirects && status >= 300 && status < 400 && res.headers.location) {
         resolve({ redirect: res.headers.location })
         res.destroy()
         return
       }
       const contentType = res.headers['content-type']
-      if (status < 200 || status >= 300 || (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity') ||
-          (contentType && !/^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i.test(contentType))) {
-        reject(errorWithCode('REFERENCE_FETCH_FAILED', 'The reference did not return a readable success response.'))
+      if (!(status >= 200 && status < 300) || (res.headers['content-encoding'] && res.headers['content-encoding'] !== 'identity') ||
+          (contentType && acceptType && !acceptType.test(contentType))) {
+        reject(errors.failed())
         res.destroy()
         return
       }
@@ -76,20 +70,33 @@ function fetchHop(url, hostname, pinned, { request, maxBytes, signal }) {
         const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
         size += bytes.length
         if (size > maxBytes) {
-          reject(tooLarge())
+          reject(errors.tooLarge())
           res.destroy()
         } else chunks.push(bytes)
       })
-      res.once('end', () => resolve({ html: Buffer.concat(chunks).toString('utf8') }))
-      res.once('close', () => reject(errorWithCode('REFERENCE_FETCH_FAILED', 'The reference response closed early.')))
+      res.once('end', () => resolve({ bytes: Buffer.concat(chunks) }))
+      res.once('close', () => reject(errors.failed()))
       if (Number(res.headers['content-length']) > maxBytes) {
-        reject(tooLarge())
+        reject(errors.tooLarge())
         res.destroy()
       }
-    })
-    req.on('error', reject)
-    signal.addEventListener('abort', () => req.destroy(signal.reason), { once: true })
-    req.end()
+    }
+    try {
+      const req = send({
+        protocol: url.protocol, hostname, port: url.port || undefined, path: url.pathname + url.search,
+        method: body === undefined ? 'GET' : 'POST',
+        headers: { ...headers, Host: url.host, 'Accept-Encoding': 'identity' }, agent: false, signal,
+        ...(url.protocol === 'https:' ? { rejectUnauthorized: true } : {}),
+        ...(url.protocol === 'https:' && !isIP(hostname) ? { servername: hostname } : {}),
+        lookup: (_host, options, callback) => options?.all
+          ? callback(null, [pinned]) : callback(null, pinned.address, pinned.family),
+      }, onResponse)
+      req.on('error', () => reject(errors.failed()))
+      signal.addEventListener('abort', () => req.destroy(signal.reason), { once: true })
+      req.end(body)
+    } catch {
+      reject(errors.failed())
+    }
   })
 }
 
@@ -123,8 +130,10 @@ function styling(text, themeColor) {
     radiusHint: px === null ? null : px === 0 ? 'none' : px <= 5 ? 'sm' : px <= 10 ? 'md' : px <= 24 ? 'lg' : 'full' }
 }
 
-export async function extractReferenceFromUrl(urlString, {
-  lookup = dnsLookup, request, maxRedirects = 3, timeoutMs = 8000, maxBytes = 2 * 1024 * 1024,
+export async function fetchPinnedBytes(urlString, {
+  lookup = dnsLookup, request, maxRedirects = 0, timeoutMs = 8000, maxBytes = 2 * 1024 * 1024,
+  headers, body, acceptType, allowHost = () => true, allowLoopback = false, allowRedirects = maxRedirects > 0,
+  errors = { timeout, tooLarge, failed: () => errorWithCode('REFERENCE_FETCH_FAILED', 'The reference did not return a readable success response.') },
 } = {}) {
   if (![maxRedirects, timeoutMs, maxBytes].every(Number.isSafeInteger) ||
       maxRedirects < 0 || timeoutMs < 1 || timeoutMs > 2147483647 || maxBytes < 1) throw invalid('Invalid reference limits.')
@@ -133,7 +142,7 @@ export async function extractReferenceFromUrl(urlString, {
   let timer
   const deadline = new Promise((_, reject) => {
     timer = setTimeout(() => {
-      const error = timeout()
+      const error = errors.timeout()
       reject(error)
       controller.abort(error)
     }, timeoutMs)
@@ -141,31 +150,41 @@ export async function extractReferenceFromUrl(urlString, {
   try {
     for (let hop = 0; hop <= maxRedirects; hop++) {
       const hostname = url.hostname.replace(/^\[|\]$/g, '')
+      if (!allowHost(url, hostname)) throw blocked()
+      const loopback = allowLoopback && ['localhost', '127.0.0.1', '::1'].includes(hostname)
       const family = isIP(hostname)
       const addresses = family ? [{ address: hostname, family }]
         : await Promise.race([Promise.resolve().then(() => lookup(hostname, { all: true, verbatim: true }))
           .catch(() => { throw blocked() }), deadline])
       if (!Array.isArray(addresses) || !addresses.length ||
-          addresses.some((item) => isBlockedIp(item?.address) || item.family !== isIP(item.address))) throw blocked()
-      const { html, redirect } = await Promise.race([
-        fetchHop(url, hostname, addresses[0], { request, maxBytes, signal: controller.signal }), deadline,
+          addresses.some((item) => !item || item.family !== isIP(item.address) ||
+            (loopback ? !['127.0.0.1', '::1'].includes(item.address) : isBlockedIp(item.address)))) throw blocked()
+      const { bytes, redirect } = await Promise.race([
+        fetchHop(url, hostname, addresses[0], { request, maxBytes, signal: controller.signal, headers, body,
+          acceptType, allowRedirects, errors }), deadline,
       ])
       if (redirect !== undefined) {
         if (hop === maxRedirects) throw errorWithCode('TOO_MANY_REDIRECTS', 'The reference redirected too many times.')
         url = parseUrl(redirect, url)
         continue
       }
-      const safeText = html.replace(/<!--[^]*?(?:-->|$)|<script\b[^<>]*>[^]*?(?:<\/script\s*>|$)/gi, '')
-      const theme = (safeText.match(/<meta\b[^<>]*>/gi) ?? [])
-        .find((tag) => attribute(tag, 'name')?.toLowerCase() === 'theme-color')
-      const title = /<title\b[^>]*>([^<]*)<\/title\s*>/i.exec(safeText)?.[1] ?? ''
-      return { sourceType: 'url', url: url.href, ...styling(safeText, theme && attribute(theme, 'content')),
-        keywords: unique(title.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{2,32}/gu) ?? [], 12) }
+      return { bytes, url: url.href }
     }
   } finally {
     clearTimeout(timer)
     controller.abort()
   }
+}
+
+export async function extractReferenceFromUrl(urlString, { maxRedirects = 3, ...options } = {}) {
+  const { bytes, url } = await fetchPinnedBytes(urlString, { ...options, maxRedirects, allowRedirects: true,
+    headers: { Accept: 'text/html' }, acceptType: /^(?:text\/html|application\/xhtml\+xml)(?:\s*;|$)/i })
+  const safeText = bytes.toString('utf8').replace(/<!--[^]*?(?:-->|$)|<script\b[^<>]*>[^]*?(?:<\/script\s*>|$)/gi, '')
+  const theme = (safeText.match(/<meta\b[^<>]*>/gi) ?? [])
+    .find((tag) => attribute(tag, 'name')?.toLowerCase() === 'theme-color')
+  const title = /<title\b[^>]*>([^<]*)<\/title\s*>/i.exec(safeText)?.[1] ?? ''
+  return { sourceType: 'url', url, ...styling(safeText, theme && attribute(theme, 'content')),
+    keywords: unique(title.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{2,32}/gu) ?? [], 12) }
 }
 
 function dimensions(buffer) {
@@ -201,6 +220,11 @@ function dimensions(buffer) {
     return ['jpeg']
   }
   return []
+}
+
+export function rasterFormat(bytes) {
+  if (bytes.subarray(0, 8).toString('hex') === '89504e470d0a1a0a') return 'png'
+  return dimensions(bytes)[0]
 }
 
 export function extractReferenceFromImage({ imagePath, root, mediaRoot }) {
