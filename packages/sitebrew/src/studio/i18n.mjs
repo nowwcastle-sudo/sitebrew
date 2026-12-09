@@ -1,0 +1,48 @@
+const ko = {
+  candidate: '후보', style: '🎨 스타일', palette: '색 조합', fonts: '글꼴 조합', radius: '모서리', density: '간격',
+  radii: ['각진', '부드러운', '둥근'], densities: ['촘촘', '보통', '여유'],
+  theme: '테마', viewport: '화면 크기', widths: ['휴대전화', '태블릿', '데스크톱'], undo: '되돌리기',
+  notes: '💬 수정 메모', pinMode: '편집할 곳 선택', stageCompare: '이 디자인 선택하기', stageRevise: '내보내기·배포 준비',
+  restore: '숨긴 섹션 복원', page: '페이지', preview: '사이트 미리보기', media: '사진/이미지 안내',
+  copyNote: "대화창에 '수정 반영해줘' 요청", notePrompt: '수정 반영해줘', copy: '요청 문구 복사', copied: '복사했습니다.',
+  copyFailed: '복사하지 못했습니다. 표시된 문구를 직접 복사해 주세요.', exportPrompt: '이 디자인을 내보내고 배포를 준비해줘',
+  noPins: '아직 메모가 없습니다.', pinTarget: '미리보기에서 수정할 곳을 선택해 주세요.', note: '메모', savePin: '메모 저장',
+  pinStatuses: { open: '미반영', acked: '반영됨', stale: '이전 버전' },
+  deploy: '배포 승인', approve: '이 배포 승인', approved: '배포를 승인했습니다.', close: '닫기', save: '저장',
+  text: '문구', headline: '제목', subheadline: '부제목', ctaLabel: '버튼 문구', ctaHref: '버튼 링크',
+  required: '제목을 입력해 주세요.', urlInvalid: '올바른 링크를 입력해 주세요.', layout: '레이아웃 바꾸기 ⟳',
+  hide: '이 섹션 숨기기', replace: '사진 안내 · 교체', remove: '사진 빼기',
+  realEmpty: '실제 제품/현장 사진을 추가해 주세요', realGuide: '대화창에 사진 올리기 · AI 시안 먼저 채우기 ↗',
+  ambientEmpty: '아직 이미지가 비어 있습니다', ambientGuide: '이미지 채우는 방법 ↗',
+  mediaHelp: "가장 쉬운 방법: 지금 쓰는 대화창에 '빈 사진 자리 채워줘'라고 입력하거나 사진 파일을 올려 주세요",
+  mediaPrompt: '빈 사진 자리 채워줘', mediaSecurity: '보안상 이 화면에는 키 입력칸이 없습니다. 발급받은 키는 대화창에도 붙여넣지 마세요.',
+  keySetup: '선택 사항 · 환경 변수로 API 키 설정', pexelsLimit: '신규 발급 제한 가능',
+  keyHelp: 'Studio를 실행할 터미널에서 발급받은 키로 예시 값을 바꿔 설정해 주세요.',
+  debug: '진단 정보', revision: '버전', requestFailed: '요청을 처리하지 못했습니다.',
+}
+
+const en = {
+  candidate: 'Candidate', style: '🎨 Style', palette: 'Palette', fonts: 'Font pairs', radius: 'Corners', density: 'Spacing',
+  radii: ['Square', 'Soft', 'Rounded'], densities: ['Compact', 'Balanced', 'Airy'],
+  theme: 'Theme', viewport: 'Screen width', widths: ['Phone', 'Tablet', 'Desktop'], undo: 'Undo',
+  notes: '💬 Notes', pinMode: 'Select an element to edit', stageCompare: 'Choose this design', stageRevise: 'Prepare export and deployment',
+  restore: 'Restore hidden sections', page: 'Page', preview: 'Site preview', media: 'Photo and image guide',
+  copyNote: "Ask in chat to 'apply my edits'", notePrompt: 'Apply my edits', copy: 'Copy prompt', copied: 'Copied.',
+  copyFailed: 'Copy failed. Select and copy the displayed text.', exportPrompt: 'Export this design and prepare deployment',
+  noPins: 'No notes yet.', pinTarget: 'Select an element in the preview.', note: 'Note', savePin: 'Save note',
+  pinStatuses: { open: 'Open', acked: 'Applied', stale: 'Earlier version' },
+  deploy: 'Deployment approval', approve: 'Approve this deployment', approved: 'Deployment approved.', close: 'Close', save: 'Save',
+  text: 'Text', headline: 'Heading', subheadline: 'Subheading', ctaLabel: 'Button label', ctaHref: 'Button link',
+  required: 'Enter a heading.', urlInvalid: 'Enter a valid link.', layout: 'Change layout ⟳',
+  hide: 'Hide this section', replace: 'Photo guide or replacement', remove: 'Remove photo',
+  realEmpty: 'Add a real photo of your product or location', realGuide: 'Upload a photo in chat · Try an AI draft first ↗',
+  ambientEmpty: 'This image slot is empty', ambientGuide: 'How to add an image ↗',
+  mediaHelp: "The easiest way: ask to 'fill the empty image slots' in your current chat, or upload a photo.",
+  mediaPrompt: 'Fill the empty image slots', mediaSecurity: 'For security, there are no key fields here. Keep issued keys out of your chat as well.',
+  keySetup: 'Optional · Configure API keys with environment variables', pexelsLimit: 'New key issuance may be limited',
+  keyHelp: 'In the terminal where you start Studio, replace the example value with your issued key.',
+  debug: 'Diagnostics', revision: 'Revision', requestFailed: 'Studio could not complete the request.',
+}
+
+export const studioLanguage = (locale) => /^ko/i.test(locale ?? 'ko') ? 'ko' : 'en'
+export const studioStrings = (locale) => studioLanguage(locale) === 'ko' ? ko : en

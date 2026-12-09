@@ -4,14 +4,16 @@ import { WIDGET_REGISTRY } from '../core/grammar.mjs'
 import { normalizeL2Tree } from '../core/l2-markup.mjs'
 import { resolveDesignTokens, resolveLayoutSkeleton } from '../core/tokens.mjs'
 import { localizedRoute, routeAlternates } from './og-i18n.mjs'
+import { studioStrings } from '../studio/i18n.mjs'
 
-export function buildRenderDocument(view, route = '/', { locale = view.locale, includeAlternates = false } = {}) {
+export function buildRenderDocument(view, route = '/', { locale = view.locale, includeAlternates = false, includeEmptyMedia = false } = {}) {
   const page = view.pages.find((item) => item.route === route)
   if (!page) throw errorWithCode('INVALID_ROUTE', 'The route is missing from the site.')
   const localize = (path) => localizedRoute(path, locale, view.locale)
   const tokens = resolveDesignTokens(view)
   const section = (id) => {
-    const { componentId, kind, props, assetIds, factRefs, hidden, topologyId } = view.sections[id]
+    const { componentId, kind, props, assetIds, factRefs, hidden, topologyId, topologyOverride } = view.sections[id]
+    const assets = assetIds.map((key) => view.assets[key]).filter(({ source }) => includeEmptyMedia || source !== 'empty')
     const facts = Object.fromEntries(factRefs
       .filter((key) => Object.hasOwn(view.verifiedFacts, key) && view.verifiedFacts[key] != null)
       .map((key) => [key, view.verifiedFacts[key]]))
@@ -21,7 +23,9 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
     const copy = linkFields.length ? { ...props, ...Object.fromEntries(linkFields.map((key) => [key, localize(props[key])])) } : props
     return { id, componentId, kind, props: copy, facts,
       ...(hidden === undefined ? {} : { hidden }), ...(topologyId ? { topologyId } : {}),
-      assets: assetIds.map((key) => view.assets[key]).filter(({ source }) => source !== 'empty'),
+      ...(topologyOverride ? { topologyOverride } : {}),
+      ...(assetIds.length && !assets.length ? { omitMediaLayout: true } : {}),
+      assets,
       ...(custom?.tree ? { custom: normalizeL2Tree(custom.tree) } : {}),
       ...(kind === 'widget' && Object.hasOwn(WIDGET_REGISTRY, componentId) ? { widget: componentId } : {}) }
   }
@@ -30,6 +34,7 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
   const contact = view.forms.contactLink
   const submit = page.id === contactPage.id ? view.forms.submitForm : undefined
   const ko = /^ko(?:-|$)/i.test(locale)
+  const mediaLabels = includeEmptyMedia ? studioStrings(locale) : null
   const contactLink = contact ? { href: contact.type + ':' + contact.value.replace(/^(mailto|tel):/i, ''),
     label: ko ? '문의하기' : 'Contact us' } : null
   return {
@@ -54,7 +59,10 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
       status: ko ? { pending: '보내는 중', success: '보냈습니다', error: '전송에 실패했습니다' }
         : { pending: 'Sending', success: 'Message sent', error: 'Could not send your message' },
     } : null,
-    labels: { nav: ko ? '주 메뉴' : 'Main navigation' },
+    labels: { nav: ko ? '주 메뉴' : 'Main navigation', ...(mediaLabels ? { emptyMedia: {
+      'real-required': { caption: mediaLabels.realEmpty, button: mediaLabels.realGuide },
+      decorative: { caption: mediaLabels.ambientEmpty, button: mediaLabels.ambientGuide },
+    } } : {}) },
   }
 }
 

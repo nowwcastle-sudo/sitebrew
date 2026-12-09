@@ -3,6 +3,7 @@ import { isSafeRelativePath } from './safe-path.mjs'
 
 export const SCHEMA_VERSION = '2.0.0'
 export const CANDIDATE_IDS = ['a', 'b', 'c']
+export const ASSET_SOURCES = ['user-file', 'custom-media', 'ai-gen', 'agent-gen', 'pexels', 'empty']
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 export const nonempty = (value) => typeof value === 'string' && value.trim() !== ''
 export const isRevision = (value) => Number.isSafeInteger(value) && value > 0
@@ -20,9 +21,10 @@ function validateBrand(brand, at, field, partial = false) {
     (value.type === 'file' ? isSafeRelativePath(value.value) : nonempty(value.value)) && string(value.alt), at, true)
   field(brand, 'colors', isRecord, at, partial)
   if (isRecord(brand.colors)) {
-    for (const key of ['primary', 'primary-foreground', 'secondary', 'ink', 'surface']) {
+    for (const key of ['primary', 'primary-foreground', 'secondary', 'accent', 'ink', 'surface']) {
       field(brand.colors, key, nonempty, at + '.colors', true)
     }
+    for (const mode of ['light', 'dark']) field(brand.colors, mode, isRecord, at + '.colors', true)
   }
   field(brand, 'fonts', isRecord, at, partial)
   if (isRecord(brand.fonts)) {
@@ -108,8 +110,8 @@ export function validateSiteIR(ir) {
     }
     field(asset, 'id', (value) => nonempty(value) && value === id, at)
     field(asset, 'slotType', oneOf('decorative', 'real-required'), at)
-    field(asset, 'source', oneOf('user-file', 'custom-media', 'ai-gen', 'pexels', 'brand-svg', 'cc0', 'agent-gen', 'empty'), at)
-    if (asset.source !== 'empty') field(asset, 'path', isSafeRelativePath, at)
+    field(asset, 'source', oneOf(...ASSET_SOURCES), at)
+    field(asset, 'path', (path) => isSafeRelativePath(path) || (asset.source === 'empty' && path == null), at)
     field(asset, 'alt', string, at)
     field(asset, 'previewOnly', (value) => boolean(value) && (
       value || asset.slotType !== 'real-required' || asset.source === 'user-file'
@@ -235,6 +237,9 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   const delta = ir.candidates?.[id]
   const sections = mergeSections(Object.fromEntries(Object.entries(ir.sections)
     .map(([key, section]) => [key, applyCopy(section, delta?.copyDelta ?? {})])), delta?.sectionOverrides)
+  for (const [key, override] of Object.entries(delta?.sectionOverrides ?? {})) {
+    if (override.topologyId) sections[key] = { ...sections[key], topologyOverride: override.topologyId }
+  }
   const pages = [...ir.pages]
   const pageIndex = pages.findIndex((page) => page.route === '/' && !page.legal)
   if (delta?.widget?.kind === 'widget' && pageIndex !== -1) {

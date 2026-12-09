@@ -55,8 +55,9 @@ test('pack, install from an empty cache, and run the installed MCP lifecycle', {
     assert.equal(output[0].filename, 'sitebrew-' + version + '.tgz')
     const tarball = join(dir, output[0].filename)
     const bytes = statSync(tarball).size
-    assert.ok(bytes > 0 && bytes <= 8 * 1024 * 1024)
-    t.diagnostic('Tarball: ' + bytes + ' bytes (limit 8388608 bytes)')
+    assert.ok(bytes > 0 && bytes <= 3 * 1024 * 1024)
+    assert.ok(output[0].files.every(({ path }) => !/(^|\/)cc0-pack([/.]|$)/.test(path)))
+    t.diagnostic('Tarball: ' + bytes + ' bytes (limit 3145728 bytes)')
     const packTime = Math.round(performance.now() - started)
     const installStarted = performance.now()
     runNpm(['install', tarball, '--offline', '--no-audit', '--no-fund', '--ignore-scripts', '--no-package-lock'],

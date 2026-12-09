@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import test from 'node:test'
 import { callTool } from '../src/cli/facade.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
-import { startStudioServer } from '../src/studio/server.mjs'
-import { assertPortClosed, multiPageArgs, withTemp } from './helpers.mjs'
+import { resolveCandidate } from '../src/core/ir.mjs'
+import { dialPatch, startStudioServer } from '../src/studio/server.mjs'
+import { renderPreviewHtml } from '../src/studio/shell.mjs'
+import { assertPortClosed, cli, multiPageArgs, withTemp } from './helpers.mjs'
 
 const fetchLocal = (url, options) => fetch(url, { signal: AbortSignal.timeout(5000), ...options })
 
@@ -98,7 +101,22 @@ test('Studio isolates origins, authenticates requests and streams revision and p
       assert.ok(cookie.startsWith(`sb_session_${studio.ports.control}=`))
       assert.match(cookie, /; HttpOnly; SameSite=Strict; Path=\/$/)
       const controlHtml = await launch.text()
-      assert.match(controlHtml, /Design Dial/)
+      assert.match(controlHtml, /<html lang="ko"/)
+      assert.doesNotMatch(controlHtml, /id="dial"|data-axis=|Apply changes|id="advanced"/)
+      assert.match(controlHtml, /id="inline-edit-popover"/)
+      assert.equal([...controlHtml.matchAll(/data-choice="palettes"/g)].length, 5)
+      assert.equal([...controlHtml.matchAll(/data-choice="fonts"/g)].length, 4)
+      const guide = /<dialog id="media-key-guide"[\s\S]+?<\/dialog>/.exec(controlHtml)?.[0]
+      assert.ok(guide)
+      assert.doesNotMatch(guide, /<input\b/)
+      assert.match(guide, /신규 발급 제한 가능/)
+      for (const url of ['https://aistudio.google.com/apikey', 'https://platform.openai.com/api-keys',
+        'https://console.x.ai', 'https://www.pexels.com/api/']) {
+        assert.ok(guide.includes('href="' + url + '" target="_blank" rel="noopener noreferrer"'))
+      }
+      assert.match(launch.headers.get('content-security-policy'), /font-src 'self' data: https:\/\/fonts.gstatic.com https:\/\/cdn.jsdelivr.net/)
+      const debug = await fetchLocal(studio.launchUrl + '&advanced=1')
+      assert.match(await debug.text(), /<pre id="debug-data"/)
       assert.ok(controlHtml.includes('src="' + previewOrigin + '/preview/a/?revision=1"'))
       assert.match(controlHtml, /event.origin !== previewOrigin/)
       assert.match(controlHtml, /data\?\.pinNonce !== pinNonce/)
@@ -192,3 +210,81 @@ test('Studio isolates origins, authenticates requests and streams revision and p
     }
     for (const origin of [controlOrigin, previewOrigin]) await assertPortClosed(origin)
   }))
+
+test('Design Dial isolates candidate copy, colors, fonts, layouts, visibility and asset removal', () => withTemp(async (root) => {
+  const registry = new ProjectRegistry()
+  const { projectId } = registry.registerProject({ projectDir: root })
+  const { data: { ir } } = await callTool('sitebrew_compose_candidates', multiPageArgs(projectId), registry, { env: {} })
+  const colors = { accent: '#164e63', light: { background: '#ffffff', foreground: '#111111' },
+    dark: { background: '#111111', foreground: '#ffffff' } }
+  const fonts = { display: 'Young Serif', displayKo: 'Song Myung', body: 'Pretendard', mono: 'IBM Plex Mono' }
+  const next = dialPatch(ir, { candidateId: 'a', recipeId: 'r13-folio', axes: { radius: 'R2' },
+    brand: { colors, fonts, mode: 'dark', density: 'airy', radius: 'md' },
+    copyDelta: { ctaLabel: 'Find out more' },
+    sectionOverrides: { hero: { topologyId: 'hero/twin-panels', props: {
+      headline: '편집한 제목 <script>plain text</script>', subheadline: '새 문구', ctaHref: ' /pricing ',
+      secondaryCtaLabel: '도움말', secondaryCtaHref: '#help',
+    } }, footer: { hidden: true } }, assets: { workshop: null },
+  })
+  assert.deepEqual(next.brand, ir.brand)
+  assert.deepEqual(next.sections, ir.sections)
+  assert.deepEqual(next.assets, ir.assets)
+  for (const id of ['b', 'c']) assert.deepEqual(resolveCandidate(next, id), resolveCandidate(ir, id))
+  const edited = resolveCandidate(next, 'a')
+  assert.deepEqual(edited.brand.fonts, fonts)
+  assert.equal(edited.brand.colors.accent, colors.accent)
+  assert.equal(edited.recipeId, 'r13-folio')
+  assert.equal(edited.sections.hero.props.ctaHref, '/pricing')
+  assert.equal(edited.sections.footer.hidden, true)
+  assert.deepEqual(edited.sections.hero.assetIds, [])
+  const html = renderPreviewHtml(next, { candidateId: 'a' })
+  assert.match(html, /data-sb-topology="hero\/twin-panels"/)
+  assert.match(html, /&lt;script&gt;plain text&lt;\/script&gt;/)
+  assert.doesNotMatch(html, /<script>plain text|<footer/)
+  for (const bad of ['javascript:alert(1)', 'java\nscript:alert(1)', '//outside.test/', '/\\outside.test/']) {
+    assert.throws(() => dialPatch(ir, { sectionOverrides: { hero: { props: { ctaHref: bad } } } }), { code: 'INVALID_INPUT' })
+  }
+  assert.throws(() => dialPatch(ir, { sectionOverrides: { hero: { props: { headline: '   ' } } } }), { code: 'INVALID_INPUT' })
+  assert.throws(() => dialPatch(ir, { sectionOverrides: { hero: { topologyId: 'pricing/tier-matrix' } } }), { code: 'INVALID_INPUT' })
+  assert.throws(() => dialPatch(ir, { brand: { colors: { light: { foreground: '#ffffff', background: '#ffffff' } } } }),
+    { code: 'INVALID_INPUT' })
+}))
+
+test('Studio mtime polling reloads a separate CLI media import and announces it over SSE', () => withTemp(async (root) => {
+  const registry = new ProjectRegistry()
+  const { projectId } = registry.registerProject({ projectDir: root })
+  const composed = await callTool('sitebrew_compose_candidates', multiPageArgs(projectId), registry, { env: {} })
+  assert.equal(composed.ok, true)
+  assert.deepEqual(composed.data.missingMediaSlots, [{
+    assetId: 'workshop', slotType: 'real-required', alt: '공방 내부', sectionIds: ['hero'],
+    recommendedAspect: '16:9', promptHint: '공방 내부',
+  }])
+  const studio = await startStudioServer({ projectId, registry })
+  let stream
+  try {
+    assert.match(await (await fetchLocal(studio.previewOrigin + '/preview/a/')).text(), /data-sb-empty-media="true"/)
+    const events = await fetchLocal(studio.controlOrigin + '/api/events', { headers: { 'X-Sitebrew-Token': studio.sessionToken } })
+    stream = events.body.pipeThrough(new TextDecoderStream()).getReader()
+    assert.match((await stream.read()).value, /event: connected/)
+    writeFileSync(join(root, 'new.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>')
+    const imported = spawnSync(process.execPath, [cli, 'media-import', '--project', root, '--slot', 'workshop',
+      '--file', 'new.svg', '--alt', '새 공방 사진', '--expected-revision', '1', '--json'],
+    { encoding: 'utf8', timeout: 5000, windowsHide: true })
+    assert.equal(imported.status, 0, imported.stderr + imported.stdout)
+    assert.equal(JSON.parse(imported.stdout).data.revision, 2)
+    let message = ''
+    while (!message.includes('\n\n')) {
+      const { value, done } = await stream.read()
+      assert.equal(done, false)
+      message += value
+    }
+    assert.match(message, /event: revision\ndata: {"revision":2}/)
+    assert.equal(studio.revision, 2)
+    const preview = await (await fetchLocal(studio.previewOrigin + '/preview/a/')).text()
+    assert.doesNotMatch(preview, /data-sb-empty-media=/)
+    assert.match(preview, /alt="새 공방 사진"/)
+  } finally {
+    await stream?.cancel().catch(() => {})
+    await studio.close()
+  }
+}))

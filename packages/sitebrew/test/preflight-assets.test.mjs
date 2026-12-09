@@ -74,7 +74,9 @@ test('sync-assets --check verifies the exact inventory, dependency closure and S
   assert.notEqual(nocturne.color.light.background, nocturne.color.dark.background)
   assert.deepEqual(nocturne.archetypes, ['dashboard'])
   assert.equal(nocturne.defaultTheme, 'dark')
-  assert.deepEqual(manifest.binaryFiles, Object.keys(manifest.files).filter((path) => path.endsWith('.webp')))
+  assert.deepEqual(manifest.binaryFiles, ['textures/glass-grain-dark.webp', 'textures/glass-grain-light.webp'])
+  assert.equal(Object.hasOwn(manifest, 'cc0Pack'), false)
+  assert.ok(Object.keys(manifest.files).every((path) => !path.startsWith('cc0-pack/')))
   for (const [path, digest] of Object.entries(manifest.files)) {
     const bytes = readFileSync(join(dir, path))
     const content = manifest.binaryFiles.includes(path) ? bytes : bytes.toString('utf8').replace(/\r\n?/g, '\n')

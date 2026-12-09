@@ -1,7 +1,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { ProjectRegistry } from '../src/core/project.mjs'
@@ -20,6 +20,7 @@ for (const framing of ['ndjson', 'framed']) {
       await request('notifications/initialized', {}, { notify: true })
       const listed = await request('tools/list', {}, { format: framing === 'framed' ? 'ndjson' : 'framed' })
       assert.deepEqual(listed.result.tools.map(({ name }) => name), names.map((name) => 'sitebrew_' + name))
+      assert.ok(listed.result.tools.find(({ name }) => name === 'sitebrew_revise').inputSchema.properties.mode.enum.includes('media_import'))
       for (const { inputSchema } of listed.result.tools) {
         assert.equal(inputSchema.type, 'object')
         assert.ok(inputSchema.required.every((key) => Object.hasOwn(inputSchema.properties, key)))
@@ -120,3 +121,43 @@ test('CLI shares the structured registration, composition and revision behavior'
   assert.equal(invoke(['deploy', '--approval-id', approvalId, '--target', 'docker',
     '--visibility', 'local', '--artifact-hash', artifactHash]).data.status, 'exported')
 }))
+
+test('MCP imports checked media and CLI promotes a real photo at the expected revision', () => withTemp((projectDir) =>
+  withMcp({ framing: 'ndjson' }, async ({ request, call }) => {
+    await request('initialize', { protocolVersion: '2025-03-26' })
+    await request('notifications/initialized', {}, { notify: true })
+    const { data: { projectId } } = await call('preflight', { projectDir, checkBrowser: false })
+    const args = composeArgs(projectId)
+    args.contentCore.assets = { photo: { id: 'photo', slotType: 'real-required', source: 'empty', path: null,
+      alt: 'Workshop', previewOnly: true } }
+    args.contentCore.sections = { hero: { id: 'hero', kind: 'block', componentId: 'hero',
+      props: { headline: args.contentCore.headline }, assetIds: ['photo'], factRefs: [] } }
+    const draft = await call('compose_candidates', args)
+    assert.equal(draft.ok, true)
+    assert.equal(draft.data.missingMediaSlots[0].assetId, 'photo')
+    const file = 'picture.svg'
+    const path = join(projectDir, file)
+    const useFile = (filePath, source) => call('revise', { projectId, expectedRevision: 1, mode: 'media_import',
+      payload: { slotId: 'photo', filePath, source, projectRelative: true } })
+    assert.equal((await useFile('../picture.svg', 'agent-gen')).blockers[0].code, 'INVALID_INPUT')
+    writeFileSync(path, '<?xml-stylesheet type="text/css" href="https://example.test/style.css"?><svg/>')
+    assert.equal((await useFile(file, 'agent-gen')).blockers[0].code, 'INVALID_INPUT')
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>'
+    writeFileSync(path, svg)
+    const imported = await useFile(file, 'agent-gen')
+    assert.equal(imported.ok, true, imported.summary)
+    const preview = imported.data.ir.assets.photo
+    assert.equal(preview.source, 'agent-gen')
+    assert.equal(preview.previewOnly, true)
+    assert.equal(preview.mimeType, 'image/svg+xml')
+    assert.match(preview.path, /^sitebrew-media\/[a-f0-9]{64}\.svg$/)
+    assert.equal(readFileSync(join(projectDir, preview.path), 'utf8'), svg)
+    const invoke = (revision) => spawnSync(process.execPath, [cli, 'media-import', '--project', projectDir,
+      '--slot', 'photo', '--file', path, '--source', 'user-file', '--alt', 'Actual workshop', '--expected-revision',
+      String(revision), '--json'], { encoding: 'utf8', timeout: 5000, windowsHide: true })
+    assert.equal(JSON.parse(invoke(1).stdout).blockers[0].code, 'REVISION_CONFLICT')
+    const promoted = invoke(2)
+    assert.equal(promoted.status, 0, promoted.stdout + promoted.stderr)
+    assert.deepEqual(JSON.parse(promoted.stdout).data.ir.assets.photo, { ...preview, source: 'user-file',
+      previewOnly: false, alt: 'Actual workshop' })
+  })))

@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -14,8 +13,7 @@ import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { handleWidgetEvent } from '../src/compiler/widgets.mjs'
 import { TOPOLOGY_FAMILIES } from '../src/compiler/topologies/index.mjs'
-import { generateBrandSvg } from '../src/media/brand-svg.mjs'
-import { CC0_PACK, CC0_WEBP_PACK, readCc0PackAsset } from '../src/media/cc0-pack.mjs'
+import { createGeminiImageProvider, createXaiImageProvider } from '../src/media/providers.mjs'
 import { routeMediaSlots } from '../src/media/router.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { withTemp } from './helpers.mjs'
@@ -121,20 +119,21 @@ test('the shared widget handler changes values and filters without evaluating pa
   assert.equal(item.hidden, false)
 })
 
-test('media priority preserves the real-required boundary for every fallback and escapes SVG labels', () => withTemp(async (root) => {
+test('media waterfall keeps local files first and keeps missing, real and product slots honest', () => withTemp(async (root) => {
   const custom = join(root, 'custom')
   mkdirSync(custom)
-  const image = (label) => generateBrandSvg({ label })
+  const image = (label) => '<svg xmlns="http://www.w3.org/2000/svg"><title>' + label + '</title></svg>'
   writeFileSync(join(root, 'user.svg'), image('User'))
   writeFileSync(join(custom, 'user.svg'), image('Custom ignored'))
   writeFileSync(join(custom, 'custom.svg'), image('Custom'))
-  const makeSlot = (id, source = 'user-file', slotType = 'real-required') =>
-    ({ id, path: id + '.svg', slotType, source, previewOnly: false, alt: 'Artwork' })
+  const makeSlot = (id, slotType = 'real-required') =>
+    ({ id, path: id + '.svg', slotType, source: 'user-file', previewOnly: false, alt: 'Artwork' })
   const assets = { user: makeSlot('user'), custom: makeSlot('custom'), generated: makeSlot('generated'),
-    stock: makeSlot('stock'), fallback: makeSlot('fallback'), 'cc0-studio-calm': makeSlot('cc0-studio-calm', 'cc0', 'decorative') }
+    stock: makeSlot('stock', 'decorative'), fallback: makeSlot('fallback'), 'product-detail': makeSlot('product-detail', 'decorative'),
+    ambient: { ...makeSlot('ambient', 'decorative'), source: 'empty', path: null } }
   const ir = composeSiteIRFromBrief({ projectId: 'media', brief: { assets } })
   const seen = []
-  const result = await routeMediaSlots({ ir, projectRoot: root, env: { HIGGSFIELD_DIR: custom },
+  const result = await routeMediaSlots({ ir, projectRoot: root, env: {}, customMediaDir: custom,
     aiGenerator: ({ slot }) => {
       seen.push('ai:' + slot.id)
       return slot.id === 'generated' ? { path: slot.path, bytes: Buffer.from(image('Generated')) } : null
@@ -146,35 +145,19 @@ test('media priority preserves the real-required boundary for every fallback and
   })
   const routed = result.ir.assets
   assert.deepEqual(Object.values(routed).map(({ source, previewOnly }) => [source, previewOnly]), [
-    ['user-file', false], ['custom-media', true], ['ai-gen', true], ['pexels', true], ['brand-svg', true], ['cc0', false],
+    ['user-file', false], ['custom-media', true], ['ai-gen', true], ['pexels', false], ['empty', true],
+    ['empty', false], ['empty', false],
   ])
-  assert.deepEqual(seen, ['ai:generated', 'ai:stock', 'stock:stock', 'ai:fallback', 'stock:fallback',
-    'ai:cc0-studio-calm', 'stock:cc0-studio-calm'])
+  assert.deepEqual(seen, ['ai:generated', 'ai:stock', 'stock:stock', 'ai:fallback', 'ai:product-detail', 'ai:ambient', 'stock:ambient'])
+  for (const slot of [routed.fallback, routed['product-detail'], routed.ambient]) {
+    assert.equal(slot.path, null)
+    assert.equal(slot.mimeType, null)
+  }
+  assert.equal(Object.keys(result.filesToWrite).length, 3)
   assert.equal(assets.fallback.source, 'user-file')
-  assert.equal(Object.keys(CC0_PACK).length, 3)
-  assert.equal(routed['cc0-studio-calm'].mimeType, 'image/webp')
-  assert.equal(routed['cc0-studio-calm'].license, 'CC0-1.0')
-  const svg = generateBrandSvg({ motif: 'editorial-grid', label: '<script> & "work" <foreignObject>',
-    brand: { colors: { primary: 'url(https://art.test/shape)' } } })
-  assert.match(svg, /&lt;script&gt;/)
-  assert.doesNotMatch(svg, /<script|<foreignObject|https:|\bhref=/i)
-  assert.equal(svg, generateBrandSvg({ motif: 'editorial-grid', label: '<script> & "work" <foreignObject>' }))
 }))
 
-test('all six CC0 artworks are lossless WebP and match the asset manifest', () => {
-  const manifest = JSON.parse(readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'))
-  assert.equal(Object.keys(CC0_WEBP_PACK).length, 6)
-  for (const id of Object.keys(CC0_WEBP_PACK)) {
-    const { path, bytes, mimeType, license } = readCc0PackAsset(id)
-    assert.equal(mimeType, 'image/webp')
-    assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
-    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8L')
-    const sha256 = createHash('sha256').update(bytes).digest('hex')
-    assert.equal(manifest.files[path], sha256)
-    assert.deepEqual(manifest.cc0Pack[path], { sha256, bytes: bytes.length, license })
-    assert.equal(license, 'CC0-1.0')
-  }
-})
+const imageFixture = readFileSync(new URL('../assets/textures/glass-grain-light.webp', import.meta.url))
 
 function mockProvider(handler) {
   return {
@@ -198,16 +181,16 @@ function mockProvider(handler) {
   }
 }
 
-const providerIR = () => composeSiteIRFromBrief({ projectId: 'media', brief: { assets: {
-  picture: { id: 'picture', path: 'picture.jpg', slotType: 'real-required', source: 'user-file',
+const providerIR = (slotType = 'real-required') => composeSiteIRFromBrief({ projectId: 'media', brief: { assets: {
+  picture: { id: 'picture', path: 'picture.jpg', slotType, source: 'user-file',
     previewOnly: false, alt: 'Color workshop' },
 } } })
 
 test('built-in OpenAI routes a pinned image with Truth Gate protection and redacts provider failures', () => withTemp(async (projectRoot) => {
   const secret = 'test-openai-private'
-  const image = readCc0PackAsset('cc0-studio-calm').bytes
+  const image = imageFixture
   let reply = [200, { data: [{ b64_json: image.toString('base64') }] }]
-  const config = { ir: providerIR(), projectRoot, env: { OPENAI_API_KEY: secret, SITEBREW_AI_IMAGES: '1' },
+  const config = { ir: providerIR(), projectRoot, env: { OPENAI_API_KEY: secret },
     ...mockProvider((options, body) => {
       assert.equal(options.hostname, 'api.openai.com')
       assert.equal(options.path, '/v1/images/generations')
@@ -225,18 +208,18 @@ test('built-in OpenAI routes a pinned image with Truth Gate protection and redac
   for (const bad of [[500, { error: secret }], [200, { data: [{ b64_json: Buffer.from(secret).toString('base64') }] }]]) {
     reply = bad
     const fallback = await routeMediaSlots(config)
-    assert.equal(fallback.ir.assets.picture.source, 'brand-svg')
+    assert.equal(fallback.ir.assets.picture.source, 'empty')
     assert.equal(fallback.providerWarnings.length, 1)
     assert.ok(!JSON.stringify(fallback).includes(secret))
   }
 }))
 
 test('built-in Pexels pins both requests, preserves credit, and rejects an unlisted image origin', () => withTemp(async (projectRoot) => {
-  const image = readCc0PackAsset('cc0-clinic-care').bytes
+  const image = imageFixture
   const photoUrl = 'https://www.pexels.com/photo/123/'
   let downloadUrl = 'https://images.pexels.com/photos/123/plate.webp'
   const hosts = []
-  const config = { ir: providerIR(), projectRoot, env: { PEXELS_API_KEY: 'test-pexels-private' },
+  const config = { ir: providerIR('decorative'), projectRoot, env: { PEXELS_API_KEY: 'test-pexels-private' },
     ...mockProvider((options) => {
       hosts.push(options.hostname)
       if (options.hostname === 'images.pexels.com') {
@@ -250,7 +233,7 @@ test('built-in Pexels pins both requests, preserves credit, and rejects an unlis
   const result = await routeMediaSlots(config)
   assert.deepEqual(hosts, ['api.pexels.com', 'images.pexels.com'])
   assert.equal(result.ir.assets.picture.source, 'pexels')
-  assert.equal(result.ir.assets.picture.previewOnly, true)
+  assert.equal(result.ir.assets.picture.previewOnly, false)
   assert.deepEqual(result.ir.assets.picture.attribution, { provider: 'pexels', photographer: 'Studio Artist', photoUrl,
     license: 'Pexels License', licenseUrl: 'https://www.pexels.com/license/' })
   for (const url of ['https://evil.example/x.jpg', 'https://127.0.0.1/x.jpg']) {
@@ -259,7 +242,68 @@ test('built-in Pexels pins both requests, preserves credit, and rejects an unlis
     const blocked = await routeMediaSlots(config)
     assert.deepEqual(hosts, ['api.pexels.com'])
     assert.equal(blocked.providerWarnings[0].code, 'SSRF_BLOCKED')
-    assert.equal(blocked.ir.assets.picture.source, 'brand-svg')
-    assert.equal(blocked.ir.assets.picture.previewOnly, true)
+    assert.equal(blocked.ir.assets.picture.source, 'empty')
+    assert.equal(blocked.ir.assets.picture.previewOnly, false)
   }
+}))
+
+test('Gemini sends its key in the pinned request header and validates inline raster bytes', async () => {
+  const apiKey = 'test-gemini-private'
+  let bytes = imageFixture
+  const provider = createGeminiImageProvider({ apiKey, ...mockProvider((options, body) => {
+    assert.equal(options.hostname, 'generativelanguage.googleapis.com')
+    assert.match(options.path, /^\/v1beta\/models\/[^?:]+:generateContent$/)
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers['x-goog-api-key'], apiKey)
+    assert.equal(JSON.parse(body).generationConfig.responseModalities[0], 'IMAGE')
+    return [200, { candidates: [{ content: { parts: [{ text: 'image follows' },
+      { inlineData: { mimeType: 'image/webp', data: bytes.toString('base64') } }] } }] }]
+  }) })
+  const { assets, brand } = providerIR()
+  assert.deepEqual((await provider({ slot: assets.picture, brand })).bytes, bytes)
+  bytes = Buffer.from('not a raster image')
+  await assert.rejects(provider({ slot: assets.picture, brand }), { code: 'MEDIA_PROVIDER_INVALID_IMAGE' })
+})
+
+test('xAI accepts verified base64 or a pinned CDN URL, without forwarding the API key', async () => {
+  const apiKey = 'test-xai-private'
+  let payload = { b64_json: imageFixture.toString('base64') }
+  const hosts = []
+  const provider = createXaiImageProvider({ apiKey, ...mockProvider((options, body) => {
+    hosts.push(options.hostname)
+    if (options.hostname === 'imgen.x.ai') {
+      assert.equal(options.headers.Authorization, undefined)
+      return [200, imageFixture]
+    }
+    assert.equal(options.hostname, 'api.x.ai')
+    assert.equal(options.path, '/v1/images/generations')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers.Authorization, 'Bearer ' + apiKey)
+    assert.equal(JSON.parse(body).response_format, 'b64_json')
+    return [200, { data: [payload] }]
+  }) })
+  const { assets, brand } = providerIR()
+  const request = { slot: assets.picture, brand }
+  assert.deepEqual((await provider(request)).bytes, imageFixture)
+  payload = { url: 'https://imgen.x.ai/image.webp' }
+  assert.deepEqual((await provider(request)).bytes, imageFixture)
+  assert.deepEqual(hosts, ['api.x.ai', 'api.x.ai', 'imgen.x.ai'])
+  payload = { url: 'https://imgen.x.ai.evil.example/probe.webp' }
+  await assert.rejects(provider(request), { code: 'SSRF_BLOCKED' })
+  payload = { b64_json: Buffer.from('not a raster image').toString('base64') }
+  await assert.rejects(provider(request), { code: 'MEDIA_PROVIDER_INVALID_IMAGE' })
+})
+
+test('configured Gemini and xAI follow a failing OpenAI response ahead of stock', () => withTemp(async (projectRoot) => {
+  const hosts = []
+  const result = await routeMediaSlots({ ir: providerIR('decorative'), projectRoot,
+    env: { OPENAI_API_KEY: 'test-openai', GEMINI_API_KEY: 'test-gemini', XAI_API_KEY: 'test-xai', PEXELS_API_KEY: 'test-pexels' },
+    ...mockProvider(({ hostname }) => {
+      hosts.push(hostname)
+      return hostname === 'api.x.ai' ? [200, { data: [{ b64_json: imageFixture.toString('base64') }] }] : [503, {}]
+    }),
+  })
+  assert.deepEqual(hosts, ['api.openai.com', 'generativelanguage.googleapis.com', 'api.x.ai'])
+  assert.deepEqual(result.providerWarnings.map(({ code }) => code), ['MEDIA_PROVIDER_FAILED', 'MEDIA_PROVIDER_FAILED'])
+  assert.equal(result.ir.assets.picture.source, 'ai-gen')
 }))

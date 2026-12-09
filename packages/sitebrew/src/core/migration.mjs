@@ -3,6 +3,13 @@ import { CANDIDATE_IDS, isRecord, SCHEMA_VERSION } from './ir.mjs'
 import { isHeroRegion, resolveHeroTopology } from '../compiler/topologies/index.mjs'
 
 export function migrateIR(ir) {
+  if (isRecord(ir?.assets) && Object.values(ir.assets).some(isLegacyArtwork)) {
+    ir = { ...ir, assets: Object.fromEntries(Object.entries(ir.assets).map(([id, asset]) => {
+      if (!isLegacyArtwork(asset)) return [id, asset]
+      const { fallbackPath, attribution, license, projectCopy, ...slot } = asset
+      return [id, { ...slot, source: 'empty', path: null, mimeType: null, previewOnly: slot.slotType === 'real-required' }]
+    })) }
+  }
   if (ir?.schemaVersion !== '1.0.0') return ir
   let candidates = ir.candidates
   if (isRecord(candidates)) {
@@ -22,6 +29,8 @@ export function migrateIR(ir) {
   }
   return { ...ir, schemaVersion: SCHEMA_VERSION, ...(candidates === undefined ? {} : { candidates }) }
 }
+
+const isLegacyArtwork = (asset) => ['cc0', 'brand-svg'].includes(asset?.source)
 
 export function migrateManifest(manifest) {
   return manifest?.schemaVersion === '1.0.0' ? { ...manifest, schemaVersion: SCHEMA_VERSION } : manifest

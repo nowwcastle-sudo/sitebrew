@@ -17,6 +17,22 @@ import { runBrowserSmoke } from '../src/qa/smoke.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { withTemp } from './helpers.mjs'
 
+test('empty decorative media has a localized editorial surface and a nonce-bound parent action', () => {
+  const ir = composeSiteIRFromBrief({ projectId: 'empty-media', brief: { locale: 'en', headline: 'A studio',
+    assets: { ambient: { id: 'ambient', source: 'empty', path: null, alt: 'Visual', previewOnly: false, slotType: 'decorative' } },
+  } })
+  ir.sections.hero.assetIds = ['ambient']
+  const body = htmlBody(renderPreviewHtml(ir, { candidateId: 'a' }))
+  assert.match(body, /<figure[^>]*class="sb-media-frame sb-media-empty"[^>]*data-sb-slot-type="decorative"/)
+  assert.match(body, /This image slot is empty/)
+  assert.match(body, /<button[^>]*data-sb-open-media-guide="ambient"/)
+  assert.doesNotMatch(body, /<img|<svg|contenteditable/)
+  const preview = renderPreviewHtml(ir, { candidateId: 'a', enablePinScript: true,
+    pinNonce: 'nonce', controlOrigin: 'http://127.0.0.1:4123' })
+  assert.match(preview, /type: 'sitebrew:open-media-guide', pinNonce: config.pinNonce/)
+  assert.match(preview, /assetId: guide.dataset.sbOpenMediaGuide }, config.controlOrigin/)
+})
+
 const semanticKeys = ['background', 'foreground', 'card', 'card-foreground', 'popover', 'popover-foreground',
   'primary', 'primary-foreground', 'secondary', 'secondary-foreground', 'muted', 'muted-foreground',
   'accent', 'accent-foreground', 'border', 'input', 'ring', 'buttonBg', 'buttonFg',

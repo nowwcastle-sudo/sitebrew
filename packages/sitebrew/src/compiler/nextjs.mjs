@@ -254,7 +254,7 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   const tokens = resolveDesignTokens(view)
   const locales = [view.locale, ...(view.locales ?? []).filter((locale) => locale !== view.locale)]
   const documents = locales.flatMap((locale) => view.pages.map(({ route }) =>
-    buildRenderDocument(view, route, { locale, includeAlternates: locales.length > 1 })))
+    buildRenderDocument(view, route, { locale, includeAlternates: locales.length > 1, includeEmptyMedia: false })))
   const css = buildThemeCss(tokens)
   const crawlFiles = ogAndCrawlFiles({ documents, tokens, siteUrl })
   const custom = customOutput(projectRoot, view, documents)

@@ -75,13 +75,21 @@ function manifestFor(project, ir, previous, fileOwnership, outputMode) {
   return manifest
 }
 
+const lockWait = new Int32Array(new SharedArrayBuffer(4))
+
 function withLock(root, action) {
   let fd
-  try {
-    fd = openSync(resolveSafeWritePath(root, LOCK_PATH), 'wx', 0o600)
-  } catch (error) {
-    if (error.code === 'EEXIST') throw errorWithCode('PROJECT_BUSY', 'Another writer holds the project lock.')
-    throw error
+  const delays = [20, 40, 80, 120, 120]
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fd = openSync(resolveSafeWritePath(root, LOCK_PATH), 'wx', 0o600)
+      break
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+      if (attempt === delays.length) throw errorWithCode('PROJECT_BUSY', 'Another writer holds the project lock.')
+      // Registry transactions are synchronous. A competing process can release the lock during this wait.
+      Atomics.wait(lockWait, 0, 0, delays[attempt])
+    }
   }
   try {
     return action()
