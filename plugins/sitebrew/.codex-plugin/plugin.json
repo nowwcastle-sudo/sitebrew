@@ -1,6 +1,6 @@
 {
   "name": "sitebrew",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Create, revise and deliver sites in local Sitebrew Studio using the pinned, zero-clone MCP runtime.",
   "author": { "name": "Sitebrew maintainers" },
   "license": "MIT",

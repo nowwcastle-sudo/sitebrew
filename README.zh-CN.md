@@ -6,7 +6,7 @@
 
 Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要会写代码，开始时也不需要 API 密钥。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
 
-当前版本 `v1.0.0` · MIT 许可证 · Windows、macOS 和 Linux
+当前版本 `v2.0.0` · MIT 许可证 · Windows、macOS 和 Linux
 
 ## 配方展示
 
@@ -44,7 +44,7 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 | Git | 最新 | 是 | `winget install Git.Git` |
 | Chrome | 最新 | 否 | `winget install Google.Chrome` |
 
-插件无需克隆仓库即可启动 `sitebrew@1.0.0` MCP 运行时。运行时需要 Node >=22.12.0。下表列出完整套件和 Windows 安装程序的要求。Launch Add-on 的服务器输出需要 Node >=24.13.0。请以普通用户身份运行 PowerShell 安装程序。
+插件无需克隆仓库即可启动 `sitebrew@2.0.0` MCP 运行时。运行时需要 Node >=22.12.0。下表列出完整套件和 Windows 安装程序的要求。Launch Add-on 的服务器输出需要 Node >=24.13.0。请以普通用户身份运行 PowerShell 安装程序。
 
 ### 五种方式任选其一
 
@@ -61,13 +61,13 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 #### 1. npm
 
 ```powershell
-npm create sitebrew@1.0.0 sitebrew
+npm create sitebrew@2.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@1.0.0 sitebrew
+npx create-sitebrew@2.0.0 sitebrew
 ```
 
 两者的选项相同：`--dry-run` 只显示计划，不做任何改动；`--yes` 对所有问题回答“是”；`--tool` 从 `claude`、`codex`、`both` 中选择。
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 在 Claude Code 中：
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 在 Codex 中：
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -138,8 +138,8 @@ npm run dev
 也可以只把部件加到另一个 Next.js 项目中。地址里一定要带上标签：
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
 ```
 
 ## 参与贡献
@@ -154,6 +154,7 @@ MIT。见 [LICENSE](LICENSE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md
 
 | 标签 | 日期 | 变更 | 记录 |
 |---|---|---|---|
+| `v2.0.0` | 2026-12-09 | 六类首屏共 22 种纯 AST 布局。每套配方都有符合 WCAG AA 的浅色和深色配色，可即时切换。Studio 精简为五个控件，编辑浮窗紧贴所选元素。缺失图片明确留空，密钥设置对话框让密钥远离聊天。扩展了真实浏览器 DOM 和韩文排版检查，更新了精简技能，并支持 Gemini、OpenAI 和 xAI 密钥。 | — |
 | `v1.0.0` | 2026-12-08 | 新增 Windows、macOS 和 Linux 上无需克隆仓库的 `sitebrew` MCP 运行时、Sitebrew Studio、七个部署目标、三项技能和 `optbrew` 交接。安装程序固定到不可变的提交并验证套件摘要，限制凭据传递范围，新增三张配方截图。 | — |
 | `v0.2.9` | 2026-11-27 | 新增仅供测试的 Toss Payments 订阅组装和模拟付款流程；尚不支持生产付款，也未完成官方测试商店验证。 | — |
 | `v0.2.8` | 2026-11-24 | 维护版本。依赖：仓库根目录、启动套件、模板和生成物升级到 next 16.4.6（安全修复版），另有 7 项 npm 小版本和补丁更新 · web-factory：商品列表（网格卡片、排行列表）的价格跟随页面的区域设置 · 新增 palette-lib 函数测试 · CI 修复：e2e-admin 种子 preload 可在 Windows 上运行，gitleaks 树检查保持 LF · v0.2.7 行为变更的说明改为实际条件 | — |

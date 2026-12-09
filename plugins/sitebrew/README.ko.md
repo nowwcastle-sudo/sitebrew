@@ -7,5 +7,5 @@
 MCP 서버를 직접 실행하는 명령입니다.
 
 ```sh
-npx -y sitebrew@1.0.0 mcp
+npx -y sitebrew@2.0.0 mcp
 ```

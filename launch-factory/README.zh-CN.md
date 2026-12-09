@@ -4,7 +4,7 @@
 
 这是与 web-factory（界面区块仓库）配套的上线套件，后端的认证、数据、支付、邮件、埋点和任务由本仓库负责。产品从复制 `template/` 开始，只需升级 `@launch-factory/*` 包版本，就能获得安全补丁。
 
-当前版本 `v1.0.0` · web-factory 固定 `v0.2.8` · 区块 `bc19ef84` · contract `bc19ef84`（区块和 contract 固定到第 1 部分的安全修复回移提交）
+当前版本 `v2.0.0` · web-factory 固定 `v0.2.8` · 区块 `bc19ef84` · contract `bc19ef84`（区块和 contract 固定到第 1 部分的安全修复回移提交）
 
 - 区块不了解具体的服务商，由适配器实现 web-factory 的端口。同一套一致性测试用来检查适配器能否复现与 mock 相同的场景。
 - 功能包（适配器、Server Action、Webhook 路由、schema、迁移）由 `registry.json` 中的一个条目打包。版本固定的记录见 [`docs/versions.md`](docs/versions.md)。
@@ -123,10 +123,9 @@ git diff template/package.json
 
 ## 发布记录
 
-未发布的 `v0.2.10` · 启动套件版本与 Sitebrew 安全版本同步。
-
 | 标签 | 日期 | 内容 | 记录 |
 |---|---|---|---|
+| `v2.0.0` | 2026-12-09 | Launch Add-on 随 Sitebrew 2.0.0 发布，模板区块和 contract 延续原有的固定版本。 | — |
 | `v1.0.0` | 2026-12-08 | Launch Add-on 随 Sitebrew 1.0.0 发布。 | — |
 | `v0.2.9` | 2026-11-27 | 新增仅供测试的 Toss Payments 订阅组装和模拟付款流程；尚不支持生产付款，也未完成官方测试商店验证。 | — |
 | `v0.2.8` | 2026-11-24 | 维护版本：next 16.4.6（安全修复版），playwright 和 tailwindcss 同步到相同版本 · 模板区块和 contract 跟随 web-factory（商品列表价格跟随页面区域设置） · e2e-admin 种子 preload 可在 Windows 上运行 · gitleaks 树检查保持 LF · web-factory 固定在发布时跟随 | — |
