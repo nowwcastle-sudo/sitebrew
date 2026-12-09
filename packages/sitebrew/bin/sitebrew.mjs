@@ -8,7 +8,7 @@ import { runMcpServer } from '../src/mcp/server.mjs'
 import { StudioManager } from '../src/studio/server.mjs'
 
 const HELP = [
-  'Usage: sitebrew <mcp|preflight|new|revise|deliver|studio|deploy> [options]',
+  'Usage: sitebrew <mcp|preflight|new|revise|media-import|deliver|studio|deploy> [options]',
   '  --json                      Print the structured tool result.',
   '  --project <dir>             Local project directory (default: current directory).',
   '  --host 127.0.0.1            Studio loopback host (the default and only allowed value).',
@@ -17,6 +17,7 @@ const HELP = [
   '  --browser <bool>            Inspect local browsers during preflight.',
   '  --require-server <bool>     Use the server Node minimum; --node is an alias.',
   '  --create <bool>             Create a missing project directory during preflight.',
+  '  media-import --slot <id> --file <path> [--source <user-file|agent-gen>] [--alt <text>] [--expected-revision <n>]',
   '  deploy --target <name> [--visibility <scope>] prepares an approval.',
   '  deploy --approval-id <id> executes a Studio approval, or pass --target, --visibility and --artifact-hash after confirmation.',
   '  --help, --version           Print help or the package version.',
@@ -31,6 +32,7 @@ const VALUE_OPTIONS = {
   '--expected-revision': 'expectedRevision', '--target-revision': 'targetRevision',
   '--output-mode': 'outputMode', '--target': 'target', '--approval-id': 'approvalId',
   '--host': 'host', '--visibility': 'visibility', '--artifact-hash': 'artifactHash', '--site-url': 'siteUrl',
+  '--slot': 'slotId', '--file': 'filePath', '--source': 'source', '--alt': 'alt',
 }
 
 function invalid(message) {
@@ -46,7 +48,7 @@ function parseOptions(argv) {
       Object.hasOwn(VALUE_OPTIONS, flag) ? VALUE_OPTIONS[flag] : undefined
     if (!key || Object.hasOwn(options, key)) invalid('Unknown or duplicate option: ' + flag)
     const value = argv[++index]
-    if (!value || value.startsWith('--')) invalid('Missing value for ' + flag)
+    if (value === undefined || (!value && key !== 'alt') || value.startsWith('--')) invalid('Missing value for ' + flag)
     if (Object.hasOwn(BOOL_OPTIONS, flag)) {
       if (!['true', 'false'].includes(value)) invalid(flag + ' expects true or false.')
       options[key] = value === 'true'
@@ -96,6 +98,10 @@ async function execute(command, { input, ...options }, registry, context) {
   switch (command) {
     case 'revise':
       return callTool('sitebrew_revise', { mode: 'L1', ...toolArgs }, registry)
+    case 'media-import': {
+      const { expectedRevision = registry.readProject(projectRoot).ir?.revision, projectId, ...payload } = toolArgs
+      return callTool('sitebrew_revise', { projectId, expectedRevision, mode: 'media_import', payload }, registry, context)
+    }
     case 'studio': {
       const { host = '127.0.0.1', ...studioArgs } = toolArgs
       if (host !== '127.0.0.1') invalid('Studio binds only to 127.0.0.1.')
@@ -138,7 +144,7 @@ if (command === '--version' && argv.length === 0) {
   }
   let result
   try {
-    if (!['preflight', 'new', 'revise', 'deliver', 'studio', 'deploy'].includes(command)) invalid('Unknown Sitebrew command.')
+    if (!['preflight', 'new', 'revise', 'media-import', 'deliver', 'studio', 'deploy'].includes(command)) invalid('Unknown Sitebrew command.')
     result = await execute(command, parseOptions(argv), new ProjectRegistry(), { studioManager, deploySession })
   } catch (error) {
     const code = ['INVALID_INPUT', 'UNKNOWN_PROJECT_ID', 'UNSAFE_PATH', 'PROJECT_STATE_INVALID', 'PROJECT_BUSY'].includes(error.code)

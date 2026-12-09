@@ -1,342 +1,213 @@
+import { readFileSync } from 'node:fs'
+import { resolveDesignTokens, resolveFontLinks, resolveLayoutSkeleton } from '../core/tokens.mjs'
+import { HERO_TOPOLOGIES, normalizeCtaHref, resolveSectionTopology, SECTION_TOPOLOGIES } from '../compiler/topologies/index.mjs'
+import { themeContrast } from '../qa/gates.mjs'
+import { studioApp } from './control-client.mjs'
+import { studioLanguage, studioStrings } from './i18n.mjs'
 import { escapeHtml, scriptJson } from './shell.mjs'
-import { resolveDesignTokens, resolveLayoutSkeleton } from '../core/tokens.mjs'
 
+const catalog = JSON.parse(readFileSync(new URL('../../assets/design-catalog.json', import.meta.url), 'utf8'))
 const paletteKeys = ['surface', 'card', 'primary', 'ink']
-const axisKeys = ['header', 'surface', 'button', 'radius']
+const catalogSwatches = ['background', 'secondary', 'primary', 'foreground']
+const paletteIds = ['r1-measure', 'r5-celadon', 'r9-clay', 'r12-spectrum', 'r13-folio']
+const fontPairIds = ['r1-measure', 'r3-woodblock', 'r12-spectrum', 'r13-folio']
+const providers = [
+  ['Google AI Studio', 'GEMINI_API_KEY', 'https://aistudio.google.com/apikey'],
+  ['OpenAI', 'OPENAI_API_KEY', 'https://platform.openai.com/api-keys'],
+  ['xAI', 'XAI_API_KEY', 'https://console.x.ai'],
+  ['Pexels', 'PEXELS_API_KEY', 'https://www.pexels.com/api/'],
+]
 
-export function describeCandidateDesign(view) {
+const groupTopologies = Object.groupBy([...Object.keys(HERO_TOPOLOGIES), ...Object.keys(SECTION_TOPOLOGIES)],
+  (key) => key.split('/')[0])
+for (const [family, items] of Object.entries(groupTopologies)) {
+  if (family !== 'hero' && family !== 'content') items.push('content/editorial')
+}
+groupTopologies.content.push('features/spec-ledger')
+
+const styles = {
+  palettes: paletteIds.map((id) => {
+    const { label, light, dark } = catalog.palettes.find((item) => item.id === 'pal-recipe-' + id)
+    const brand = { colors: Object.fromEntries(Object.entries({ light, dark }).map(([mode, colors]) =>
+      [mode, Object.fromEntries(Object.entries(colors).filter(([key]) => !/^block-|^field-/.test(key)))])) }
+    const tokens = resolveDesignTokens({ recipeId: id, brand })
+    if (!themeContrast(tokens).every(({ ratio, minimum }) => ratio >= minimum)) throw Error('Studio palette must meet AA: ' + id)
+    return { label, brand }
+  }),
+  fonts: fontPairIds.map((id) => {
+    const { label, fonts } = catalog.fontPairs.find((item) => item.id === 'pair-recipe-' + id)
+    const brand = { fonts: Object.fromEntries(Object.entries(fonts).filter(([, font]) => font)
+      .map(([role, { family }]) => [role, '"' + family + '"'])) }
+    return { label, brand }
+  }),
+  topologies: groupTopologies,
+}
+
+export function describeCandidateDesign(view, baseSections = view.sections) {
   const tokens = resolveDesignTokens(view)
+  const lang = studioLanguage(view.locale)
+  const label = catalog.palettes.find((item) => item.id === 'pal-recipe-' + tokens.recipeId)?.label[lang]
   const palette = (mode) => Object.fromEntries(paletteKeys.map((key) => [key, tokens[mode][key]]))
   return {
-    recipeName: tokens.recipeName, layoutSkeleton: resolveLayoutSkeleton(view, tokens), mode: tokens.mode,
-    axes: Object.fromEntries(axisKeys.map((key) => [key, tokens.axes[key]])),
-    light: palette('light'), dark: palette('dark'), fonts: { display: tokens.fonts.display, body: tokens.fonts.body },
+    recipeName: label ?? tokens.recipeName,
+    mood: lang === 'ko' ? tokens.mood.join(' · ') : '',
+    layoutSkeleton: resolveLayoutSkeleton(view, tokens), mode: tokens.mode, axes: tokens.axes,
+    light: palette('light'), dark: palette('dark'), fonts: tokens.fonts,
+    sectionFamilies: Object.fromEntries(Object.entries(baseSections).map(([id, section]) =>
+      [id, resolveSectionTopology(section).split('/')[0]])),
   }
 }
 
-function studioApp({ previewOrigin, csrfNonce, pinNonce, initial }) {
-  const get = (id) => document.getElementById(id)
-  const frame = get('preview')
-  const message = get('message')
-  const routeSelect = get('route')
-  const sectionSelect = get('section')
-  const dial = get('dial')
-  const pinButton = get('pin-mode')
-  let state, route = initial.route, pin, pinMode = false, busy = false, generation = 0
-  let frameOrigin = initial.frameOrigin ?? previewOrigin
-  let loaded = frameOrigin + ':' + initial.candidateId + ':' + route + ':' + initial.revision
-  const candidate = () => state.ir.selectedCandidate ?? 'a'
-  const currentView = () => state.candidates[candidate()]
-  const report = (error) => { message.textContent = error.message ?? String(error) }
-  const options = (select, items, value) => {
-    select.replaceChildren(...items.map(({ id, label }) => new Option(label, id)))
-    if (items.some(({ id }) => id === value)) select.value = value
-  }
-  async function api(path, method = 'GET', data) {
-    const response = await fetch('/api/' + path, {
-      method,
-      ...(data ? { headers: { 'Content-Type': 'application/json', 'X-Sitebrew-Nonce': csrfNonce },
-        body: JSON.stringify(data) } : {}),
-    })
-    const result = await response.json()
-    if (!response.ok) {
-      if (response.status === 409) await refresh()
-      throw new Error(result.message ?? 'Studio request failed.')
-    }
-    return result
-  }
-  function setPinMode() {
-    pinButton.setAttribute('aria-pressed', String(pinMode))
-    if (frameOrigin !== previewOrigin) return
-    frame.contentWindow?.postMessage({ type: 'sitebrew:pin-mode', enabled: pinMode, pinNonce }, previewOrigin)
-  }
-  function loadFrame() {
-    frameOrigin = state.l2CandidateId === candidate() && state.l2PreviewOrigin ? state.l2PreviewOrigin : previewOrigin
-    pinButton.disabled = frameOrigin !== previewOrigin
-    const key = frameOrigin + ':' + candidate() + ':' + route + ':' + state.revision
-    if (key === loaded) return
-    loaded = key
-    frame.src = frameOrigin + '/preview/' + candidate() + route.split('/').map(encodeURIComponent).join('/') +
-      '?revision=' + state.revision
-  }
-  function updateCopy() {
-    const props = currentView().sections[sectionSelect.value]?.props ?? {}
-    for (const field of ['headline', 'subheadline', 'ctaLabel']) dial.elements[field].value = props[field] ?? ''
-    get('copy').disabled = !sectionSelect.value
-  }
-  function updateSections() {
-    const view = currentView()
-    const page = view.pages.find((item) => item.route === route)
-    options(sectionSelect, page.sectionIds.map((id) => ({ id,
-      label: view.sections[id].props.headline || view.sections[id].props.title || id })), sectionSelect.value)
-    updateCopy()
-  }
-  async function refresh() {
-    const read = ++generation
-    const latest = await api('ir')
-    if (read !== generation) return
-    state = latest
-    const { pages, brand } = currentView()
-    if (!pages.some((page) => page.route === route)) route = pages.find((page) => page.route === '/')?.route ?? pages[0].route
-    options(routeSelect, pages.map((page) => ({ id: page.route, label: page.title })), route)
-    get('revision').textContent = 'Revision ' + state.revision
-    const truth = get('truth')
-    truth.textContent = state.truthGate.ok ? 'Truth Gate passed' : 'Truth Gate blocked'
-    truth.dataset.passed = String(state.truthGate.ok)
-    truth.title = state.truthGate.blockers.map(({ code }) => code).join('\n')
-    get('undo').disabled = state.revision < 2
-    document.querySelectorAll('[data-candidate]').forEach((button) => {
-      const id = button.dataset.candidate
-      const design = state.designs[id]
-      button.setAttribute('aria-pressed', String(id === candidate()))
-      button.querySelector('[data-recipe-name]').textContent = design.recipeName
-      button.querySelector('[data-layout-name]').textContent = design.layoutSkeleton
-      for (const dot of button.querySelectorAll('[data-swatch]')) {
-        dot.style.setProperty('--swatch', design[design.mode === 'dark' ? 'dark' : 'light'][dot.dataset.swatch])
-        dot.style.setProperty('--swatch-dark', design[design.mode === 'system' ? 'dark' : design.mode][dot.dataset.swatch])
-      }
-      for (const pill of button.querySelectorAll('[data-axis]')) pill.textContent = design.axes[pill.dataset.axis]
-    })
-    for (const key of ['primary', 'secondary']) dial.elements[key].value = brand.colors[key] ?? ''
-    for (const key of ['display', 'body']) {
-      dial.elements[key].value = brand.fonts[key] ?? ''
-      dial.elements[key].placeholder = state.designs[candidate()].fonts[key]
-    }
-    for (const key of ['radius', 'density', 'mode']) dial.elements[key].value = brand[key] ?? ''
-    updateSections()
-    loadFrame()
-    if (pin?.baseRevision !== state.revision) {
-      pin = undefined
-      get('pin-target').textContent = 'Select an element in the preview.'
-      get('save-pin').disabled = true
-    }
-    await refreshApprovals()
-  }
-  async function refreshApprovals() {
-    const { approvals } = await api('deploy/approvals')
-    get('deploy-approvals').replaceChildren(...approvals.map(({ approvalId, target, visibility, artifactHash, expectedRevision }) => {
-      const item = document.createElement('li')
-      const details = document.createElement('p')
-      details.textContent = [target, visibility, artifactHash].join(' · ')
-      details.style.overflowWrap = 'anywhere'
-      const button = document.createElement('button')
-      button.textContent = 'Approve deployment'
-      button.addEventListener('click', async () => {
-        button.disabled = true
-        try {
-          await api('deploy/approve', 'POST', { approvalId, target, visibility, artifactHash, expectedRevision })
-          await refreshApprovals()
-          message.textContent = 'Deployment approved.'
-        } catch (error) {
-          report(error)
-          button.disabled = false
-        }
-      })
-      item.append(details, button)
-      return item
-    }))
-    get('deploy-review').hidden = approvals.length === 0
-  }
-  async function refreshPins() {
-    const { pins } = await api('pins')
-    const items = pins.map(({ note, status, candidateId, pageId, sectionId, elementId }) => {
-      const item = document.createElement('li')
-      const title = document.createElement('strong')
-      title.textContent = note
-      const details = document.createElement('small')
-      details.textContent = candidateId.toUpperCase() + ' / ' + pageId + ' / ' + sectionId +
-        ' / ' + elementId + ' · ' + status
-      item.append(title, details)
-      return item
-    })
-    get('pins').replaceChildren(...items)
-    get('no-pins').hidden = items.length !== 0
-  }
-  async function mutate(path, method, data) {
-    if (!state || busy) return false
-    busy = true
-    message.textContent = ''
-    try {
-      await api(path, method, { expectedRevision: state.revision, ...data })
-      if (path === 'pins') await refreshPins()
-      else await refresh()
-      return true
-    } catch (error) {
-      report(error)
-      return false
-    } finally {
-      busy = false
-    }
-  }
-  document.querySelectorAll('[data-candidate]').forEach((button) => button.addEventListener('click',
-    () => mutate('pick', 'POST', { candidateId: button.dataset.candidate })))
-  document.querySelectorAll('[data-width]').forEach((button) => button.addEventListener('click', () => {
-    frame.style.width = button.dataset.width === '1440' ? 'min(100%, 1440px)' : button.dataset.width + 'px'
-    document.querySelectorAll('[data-width]').forEach((item) => item.setAttribute('aria-pressed', String(item === button)))
-  }))
-  get('undo').addEventListener('click', () => mutate('undo', 'POST'))
-  pinButton.addEventListener('click', () => { pinMode = !pinMode; setPinMode() })
-  routeSelect.addEventListener('change', () => { route = routeSelect.value; updateSections(); loadFrame() })
-  sectionSelect.addEventListener('change', updateCopy)
-  frame.addEventListener('load', setPinMode)
-  addEventListener('message', (event) => {
-    const data = event.data
-    if (frameOrigin !== previewOrigin || event.source !== frame.contentWindow || event.origin !== previewOrigin ||
-        data?.pinNonce !== pinNonce || !state || data.candidateId !== candidate() || data.baseRevision !== state.revision) return
-    const page = currentView().pages.find(({ id }) => id === data.pageId)
-    if (!page) return
-    if (data.type === 'sitebrew:preview-ready') {
-      route = page.route
-      loaded = frameOrigin + ':' + candidate() + ':' + route + ':' + state.revision
-      routeSelect.value = route
-      updateSections()
-      setPinMode()
-    }
-    if (data.type !== 'sitebrew:pin-select' || !pinMode || typeof data.sectionId !== 'string' ||
-        typeof data.elementId !== 'string' || typeof data.label !== 'string') return
-    pin = { candidateId: data.candidateId, pageId: page.id, sectionId: data.sectionId,
-      elementId: data.elementId, baseRevision: data.baseRevision }
-    get('pin-target').textContent = page.title + ' / ' + data.label.slice(0, 160)
-    get('save-pin').disabled = false
-    get('pin-note').focus()
-  })
-  dial.addEventListener('submit', (event) => {
-    event.preventDefault()
-    if (!state) return
-    const values = new FormData(dial)
-    const view = currentView()
-    const brand = {}
-    for (const [group, fields] of [['colors', ['primary', 'secondary']], ['fonts', ['display', 'body']]]) {
-      const changes = Object.fromEntries(fields.filter((key) => values.get(key) &&
-        values.get(key) !== view.brand[group][key]).map((key) => [key, values.get(key)]))
-      if (Object.keys(changes).length) brand[group] = changes
-    }
-    for (const key of ['radius', 'density', 'mode']) {
-      if (values.get(key) && values.get(key) !== view.brand[key]) brand[key] = values.get(key)
-    }
-    const section = view.sections[sectionSelect.value]
-    const props = section ? Object.fromEntries(['headline', 'subheadline', 'ctaLabel']
-      .filter((key) => values.get(key) !== (section.props[key] ?? '')).map((key) => [key, values.get(key)])) : {}
-    const patch = {
-      ...(Object.keys(brand).length ? { brand } : {}),
-      ...(Object.keys(props).length ? { sectionOverrides: { [section.id]: { props } } } : {}),
-    }
-    if (Object.keys(patch).length) mutate('ir/dial', 'PATCH', { patch })
-  })
-  get('pin-form').addEventListener('submit', async (event) => {
-    event.preventDefault()
-    const note = get('pin-note')
-    if (pin && await mutate('pins', 'POST', { ...pin, note: note.value })) {
-      note.value = ''
-      get('save-pin').disabled = true
-      get('pin-target').textContent = 'Select another element in the preview.'
-      pin = undefined
-    }
-  })
-  if (location.search) history.replaceState(null, '', location.pathname)
-  const events = new EventSource('/api/events')
-  events.addEventListener('revision', () => { if (!busy) refresh().catch(report) })
-  events.addEventListener('l2-preview', () => refresh().catch(report))
-  events.addEventListener('pin', () => { if (!busy) refreshPins().catch(report) })
-  events.addEventListener('approval', () => { refreshApprovals().catch(report) })
-  addEventListener('pagehide', () => events.close(), { once: true })
-  refresh().catch(report)
-  refreshPins().catch(report)
-}
-
-const choice = (key, label, options) => `<label>${label}<select name="${key}">
-${options.map((value) => `<option value="${value}"${value ? '' : ' disabled'}>${value || 'Recipe default'}</option>`).join('')}</select></label>`
-
-function candidateCard(id, design, selected) {
-  const label = 'Candidate ' + id.toUpperCase()
+function candidateCard(id, design, selected, t) {
+  const label = t.candidate + ' ' + id.toUpperCase()
   const colors = design[design.mode === 'dark' ? 'dark' : 'light']
-  const dark = design[design.mode === 'system' ? 'dark' : design.mode]
-  return `<button class="candidate-card" data-candidate="${id}" aria-pressed="${selected}" aria-label="${label}" aria-describedby="candidate-${id}-design">
-    <span class="candidate-title"><span>${label}</span><span class="layout-badge" data-layout-name>${escapeHtml(design.layoutSkeleton)}</span></span>
-    <strong id="candidate-${id}-design" data-recipe-name>${escapeHtml(design.recipeName)}</strong>
+  return `<button type="button" class="candidate-card" data-candidate="${id}" aria-pressed="${selected}" aria-label="${label}">
+    <span class="candidate-title">${label}</span>
+    <strong data-recipe-name>${escapeHtml(design.recipeName)}</strong>
+    <small data-mood>${escapeHtml(design.mood)}</small>
     <span class="palette" aria-hidden="true">${paletteKeys.map((key) =>
-      `<span data-swatch="${key}" title="${key}" style="--swatch:${escapeHtml(colors[key])};--swatch-dark:${escapeHtml(dark[key])}"></span>`).join('')}</span>
-    <span class="axis-pills">${axisKeys.map((key) => `<span data-axis="${key}" title="${key}">${escapeHtml(design.axes[key])}</span>`).join('')}</span>
+      `<span data-swatch="${key}" style="--swatch:${escapeHtml(colors[key])}"></span>`).join('')}</span>
   </button>`
 }
 
+const copyButton = (text, value, id = '') => `<button type="button"${id ? ' id="' + id + '"' : ''} data-copy="${escapeHtml(value)}">${escapeHtml(text)}</button>`
+const segment = (title, key, values, labels) => `<fieldset><legend>${title}</legend><div class="segments">
+  ${values.map((value, i) => `<button type="button" data-brand="${key}" aria-pressed="false" value="${value}">${labels[i]}</button>`).join('')}
+</div></fieldset>`
+
+const css = `
+*{box-sizing:border-box}[hidden]{display:none!important}html{color-scheme:light}body{margin:0;font:14px/1.48 system-ui,sans-serif;color:#222723;background:#e9eae4}
+button,input,select,textarea{font:inherit;color:inherit;min-height:44px;border:1px solid #c6cbc1;border-radius:8px;background:#fff;padding:7px 11px}
+button,select{cursor:pointer}button:disabled{cursor:default;opacity:.56}button:hover:not(:disabled){border-color:#506650}
+button[aria-pressed=true]{background:#e4ecdf;border-color:#456848;color:#1f4324}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,iframe:focus-visible{outline:2px solid #24683e;outline-offset:2px}
+h1,h2,p{margin:0}h1{font-size:17px;letter-spacing:-.03em;white-space:nowrap}h2{font-size:16px}small{color:#525d50}
+.toolbar{position:relative;z-index:1;display:grid;gap:8px;padding:10px 16px;background:#fbfcf7;border-bottom:1px solid #c6cbc1}
+.toolbar-row,.actions,.segments{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.toolbar-row h1{margin-inline-end:8px}.toolbar-row #stage-cta{margin-inline-start:auto}
+.primary,button[type=submit]{background:#234f35;border-color:#234f35;color:white}
+.candidates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:min(100%,760px)}
+.candidate-card{display:grid;align-content:start;gap:3px;min-width:0;text-align:start;overflow-wrap:anywhere}
+.candidate-title{color:#405246;font-size:12px}.candidate-card strong{font-size:15px}.candidate-card small:empty{display:none}
+.palette{display:flex;gap:5px;flex-wrap:wrap}.palette span{width:14px;height:14px;border-radius:50%;background:var(--swatch);border:1px solid #2225}
+.viewport{display:flex;gap:2px;background:#eeefe8;padding:2px;border-radius:9px}.viewport button{border-color:transparent}
+.viewport button[aria-pressed=true]{border-color:#456848}.viewport button span{margin-inline-end:3px}
+.route-label{display:flex;align-items:center;gap:6px}.route-label select{max-width:12em}
+#message{min-width:0;color:#3e5540;overflow-wrap:anywhere}#message:empty{display:none}
+.stage{padding:12px;min-width:0}.frame-wrap{overflow:auto}iframe{display:block;width:min(100%,1440px);height:calc(100dvh - 195px);min-height:360px;margin:0 auto;background:#fff;border:1px solid #c6cbc1;border-radius:9px}
+.panel,dialog{max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;border:1px solid #b6c0b4;border-radius:14px;background:#fbfcf7;color:#222723;padding:16px;box-shadow:0 12px 32px #28382630}
+#style-popover{width:480px;position:fixed;inset:60px 8px auto auto;margin:0}
+#inline-edit-popover{width:340px;position:fixed;inset:auto;margin:0}
+#notes-drawer{position:fixed;top:64px;right:8px;z-index:2;width:370px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px}
+fieldset{min-width:0;border:0;margin:0 0 14px;padding:0}legend{margin-bottom:5px;font-weight:600}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.choices button{text-align:start;display:grid;gap:4px;overflow-wrap:anywhere}.font-sample{font-size:16px}
+label,form{display:grid;gap:5px}form+form,.actions+form,details{margin-top:10px}
+textarea,input{width:100%;background:white}textarea{min-height:56px;resize:vertical}ul{padding-inline-start:20px;overflow-wrap:anywhere}li small{display:block}
+#edit-error{color:#a1242a}#edit-error:empty,#media-slot:empty,#media-feedback:empty{display:none}
+#notes-prompt,.media-primary{padding:10px;border-radius:8px;background:#e5eddd;display:grid;gap:7px}
+dialog{width:580px}dialog::backdrop{background:#1e281e77}dialog p{margin-block:8px}dialog code{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
+dialog a{color:#174e31}dialog li{margin-block:12px}summary{cursor:pointer}.badge{font-size:12px;padding:3px 6px;background:#f4e8c7;border-radius:5px}
+@media(max-width:670px){.toolbar{padding-inline:8px}.stage{padding-inline:5px}.toolbar-row{gap:4px}.toolbar-row #stage-cta{margin-inline-start:0}.viewport button span{display:none}.candidate-card{padding-inline:6px}iframe{height:65dvh}}
+`
+
 export function renderControlHtml(config) {
+  const lang = studioLanguage(config.locale)
+  const t = studioStrings(lang)
+  const fontUrls = [...new Set(styles.fonts.flatMap(({ brand }) => resolveFontLinks(resolveDesignTokens({ brand }))))]
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sitebrew Studio</title>
-<style>
-*{box-sizing:border-box}html{color-scheme:light}body{margin:0;font:14px/1.45 system-ui,sans-serif;color:#15213a;background:#e9edf3}
-button,input,select,textarea{font:inherit;color:inherit}button,select{cursor:pointer}button:disabled{cursor:default;opacity:.55}
-button,select,input,textarea{border:1px solid #c7d0dd;border-radius:6px;background:white;padding:8px 10px;min-height:44px}
-button[aria-pressed=true],button[type=submit]{background:#173e78;color:#fff;border-color:#173e78}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,iframe:focus-visible{outline:2px solid #1d64c8;outline-offset:2px}
-.toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;padding:12px 18px;background:#fff;border-bottom:1px solid #cbd5e1}
-.brand{font-size:19px;letter-spacing:-.03em;margin:0;margin-right:12px}.group{display:flex;flex-wrap:wrap;gap:4px}.status{margin-left:auto;display:flex;gap:10px;align-items:center}
-.viewport{padding:3px;border-radius:9px;background:#e9edf3}.viewport button{border:0;background:transparent}
-.viewport button[aria-pressed=true]{background:#173e78;color:white}
-.candidates{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 14px;background:#f4f6fa;border-bottom:1px solid #cbd5e1}
-.candidate-card{display:grid;gap:7px;min-width:0;text-align:start;border-radius:9px;overflow-wrap:anywhere}
-.candidate-card[aria-pressed=true]{background:#eff5ff;color:#14294c;border-color:#3567aa;box-shadow:inset 0 0 0 1px #3567aa}
-.candidate-title{display:flex;flex-wrap:wrap;gap:4px 8px;justify-content:space-between;align-items:center;font-size:12px}
-.candidate-card strong{font-size:17px;line-height:1.2}
-.layout-badge,.axis-pills span{border-radius:4px;background:#e3eaf4;color:#263f63;padding:2px 5px;font-size:11px}
-.palette,.axis-pills{display:flex;gap:5px;flex-wrap:wrap}.palette{min-height:16px}
-.palette span{width:15px;height:15px;border-radius:50%;background:var(--swatch);border:1px solid #15213a66}
-@media(prefers-color-scheme:dark){.palette span{background:var(--swatch-dark)}}
-#truth{padding:4px 8px;border-radius:5px;background:#fff0d0;color:#6d3d00}#truth[data-passed=true]{background:#e5f3eb;color:#205436}
-.layout{display:grid;grid-template-columns:minmax(16rem,19rem) minmax(0,1fr);min-height:calc(100dvh - 70px)}
-aside{padding:18px;background:#fafbfe;border-right:1px solid #cbd5e1}h2{font-size:16px;margin:0 0 10px}h3{font-size:14px;margin:0}
-h2 small,small{font-weight:400;color:#4a5971}aside form,label,fieldset{display:grid;gap:7px}label{align-content:start}
-input,select,textarea{width:100%;min-width:0}textarea{resize:vertical}fieldset{margin:8px 0;padding:0;border:0;min-width:0}legend{margin-bottom:8px}
-.pairs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pins{margin-top:22px;padding-top:16px;border-top:1px solid #cbd5e1}
-.pins p{margin:0}.pins ul{padding-left:20px;overflow-wrap:anywhere}.pins li small{display:block}.pins textarea{min-height:66px}
-.stage{padding:14px;min-width:0;overflow:auto}.stage-bar{display:flex;align-items:center;gap:12px;min-height:48px;margin:0 0 10px}
-.stage-bar label{display:flex;align-items:center;gap:8px}.stage-bar select{min-width:9rem}.stage-bar p{margin:0;color:#92242b}
-.frame-wrap{overflow:auto}iframe{display:block;width:min(100%,1440px);height:calc(100dvh - 140px);min-height:360px;
-margin:0 auto;background:#fff;border:1px solid #cbd5e1;border-radius:8px}
-@media(max-width:760px){.layout{display:flex;flex-direction:column}.stage{order:-1}.status{margin-left:0}iframe{height:60dvh}}
-@media(max-width:420px){.candidates{padding-inline:8px;gap:5px}.candidate-card{padding-inline:7px}.candidate-card strong{font-size:14px}}
-</style></head>
+${fontUrls.map((url) => '<link rel="stylesheet" href="' + escapeHtml(url) + '">').join('\n')}
+<style>${css}</style></head>
 <body>
 <header class="toolbar">
-  <h1 class="brand">Sitebrew Studio</h1>
-  <div class="group viewport" role="group" aria-label="Viewport width">
-    <button data-width="1440" aria-pressed="true">Desktop 1440</button><button data-width="768" aria-pressed="false">Tablet 768</button><button data-width="375" aria-pressed="false">Mobile 375</button>
+  <div class="toolbar-row">
+    <h1>Sitebrew Studio</h1>
+    <button type="button" id="style-toggle" popovertarget="style-popover">${t.style}</button>
+    <button type="button" id="theme-toggle" aria-pressed="false" title="${t.theme}">☀ / ☾ ${t.theme}</button>
+    <div class="viewport" role="group" aria-label="${t.viewport}">
+      ${[375, 768, 1440].map((width, i) => `<button type="button" data-width="${width}" aria-pressed="${width === 1440}" aria-label="${t.widths[i]} ${width}"><span aria-hidden="true">${['📱', '▭', '🖥'][i]}</span>${width}</button>`).join('')}
+    </div>
+    <button type="button" id="notes-toggle" aria-controls="notes-drawer" aria-expanded="false">${t.notes} <span id="notes-count">0</span></button>
+    <button type="button" id="stage-cta" class="primary">${config.mode === 'revise' ? t.stageRevise : t.stageCompare}</button>
   </div>
-  <button id="pin-mode" aria-pressed="false">Pin Mode</button><button id="undo" disabled>Undo</button>
-  <div class="status"><span id="revision"></span><span id="truth"></span></div>
+  <div class="candidates" role="group" aria-label="${t.candidate}">
+    ${Object.entries(config.designs).map(([id, design]) => candidateCard(id, design, config.initial.candidateId === id, t)).join('\n')}
+  </div>
+  <div class="toolbar-row">
+    <label class="route-label">${t.page}<select id="route"></select></label>
+    <button type="button" id="pin-mode" data-pin-mode aria-pressed="false">${t.pinMode}</button>
+    <button type="button" id="undo" disabled>${t.undo}</button>
+    <button type="button" id="restore-hidden" hidden>${t.restore}</button>
+    <button type="button" id="media-guide">${t.media}</button>
+    <p id="message" role="status"></p>
+  </div>
 </header>
-<div class="candidates" role="group" aria-label="Candidate">
-  ${Object.entries(config.designs).map(([id, design]) => candidateCard(id, design, config.initial.candidateId === id)).join('\n')}
+<div id="style-popover" class="panel" popover="auto">
+  <div class="panel-head"><h2>${t.style}</h2><button type="button" popovertarget="style-popover" popovertargetaction="hide">${t.close}</button></div>
+  <fieldset><legend>${t.palette}</legend><div class="choices">
+    ${styles.palettes.map(({ label, brand }, i) => `<button type="button" data-choice="palettes" value="${i}">${escapeHtml(label[lang])}
+    <span class="palette" aria-hidden="true">${catalogSwatches.map((key) =>
+      `<span style="--swatch:${escapeHtml(brand.colors.light[key])}"></span>`).join('')}</span></button>`).join('')}
+  </div></fieldset>
+  <fieldset><legend>${t.fonts}</legend><div class="choices">
+    ${styles.fonts.map(({ label, brand }, i) => `<button type="button" data-choice="fonts" value="${i}">
+    <span class="font-sample" style="font-family:${escapeHtml(brand.fonts[lang === 'ko' ? 'displayKo' : 'display'])},sans-serif">${escapeHtml(label[lang])}</span>
+    <small>${escapeHtml(Object.values(brand.fonts).slice(0, 3).map((name) => name.slice(1, -1)).join(' · '))}</small></button>`).join('')}
+  </div></fieldset>
+  ${segment(t.radius, 'radius', ['none', 'md', 'lg'], t.radii)}
+  ${segment(t.density, 'density', ['compact', 'balanced', 'airy'], t.densities)}
 </div>
-<div class="layout">
-  <aside><h2>Design Dial <small>0 LLM tokens</small></h2>
-    <form id="dial">
-      <div class="pairs"><label>Primary color<input name="primary" placeholder="#245e50"></label><label>Secondary color<input name="secondary" placeholder="#d1e1d9"></label>
-      <label>Display font<input name="display"></label><label>Body font<input name="body"></label></div>
-      ${choice('radius', 'Corner radius', ['', 'none', 'sm', 'md', 'lg', 'full'])}
-      ${choice('density', 'Spacing', ['compact', 'balanced', 'airy'])}
-      ${choice('mode', 'Color mode', ['light', 'dark', 'system'])}
-      <fieldset id="copy"><legend><h3>Section copy</h3></legend>
-        <label>Section<select id="section"></select></label>
-        <label>Headline<input name="headline"></label><label>Subheadline<input name="subheadline"></label>
-        <label>Call to action<input name="ctaLabel"></label>
-      </fieldset>
-      <button type="submit">Apply changes</button>
-    </form>
-    <section class="pins"><h2>Pins</h2><form id="pin-form">
-      <p id="pin-target">Select an element in the preview.</p>
-      <label>Note<textarea id="pin-note" maxlength="4000" required></textarea></label>
-      <button type="submit" id="save-pin" disabled>Save pin</button>
-    </form><ul id="pins"></ul><p id="no-pins">No pins yet.</p></section>
-    <section id="deploy-review" hidden><h2>Deployment approval</h2><ul id="deploy-approvals"></ul></section>
-  </aside>
-  <main class="stage"><div class="stage-bar"><label>Page <select id="route"></select></label>
-    <p id="message" role="status"></p></div>
-    <div class="frame-wrap"><iframe id="preview" title="Site preview" sandbox="allow-same-origin allow-scripts"
-      credentialless referrerpolicy="no-referrer" src="${escapeHtml(config.frameUrl)}"></iframe></div>
-  </main>
+<aside id="notes-drawer" class="panel" aria-label="${t.notes}" hidden>
+  <h2>${t.notes}</h2>
+  <div class="notes-prompt" id="notes-prompt" hidden><p>${escapeHtml(t.copyNote)}</p>${copyButton(t.copy, t.notePrompt)}</div>
+  <form id="drawer-pin-form">
+    <p id="drawer-pin-target">${t.pinTarget}</p>
+    <label>${t.note}<textarea id="drawer-pin-note" maxlength="4000" required></textarea></label>
+    <button type="submit" id="drawer-save-pin" disabled>${t.savePin}</button>
+  </form>
+  <p id="no-pins">${t.noPins}</p><ul id="pins"></ul>
+  <section id="deploy-review" hidden><h2>${t.deploy}</h2><ul id="deploy-approvals"></ul></section>
+</aside>
+<main class="stage">
+  ${config.advanced ? `<details id="advanced"><summary>${t.debug}</summary><pre id="debug-data"></pre></details>` : ''}
+  <div class="frame-wrap"><iframe id="preview" title="${t.preview}" sandbox="allow-same-origin allow-scripts"
+    credentialless referrerpolicy="no-referrer" src="${escapeHtml(config.frameUrl)}"></iframe></div>
+</main>
+<div id="inline-edit-popover" class="panel" popover="manual" role="dialog" aria-labelledby="pin-target">
+  <div class="panel-head"><h2 id="pin-target">${t.pinTarget}</h2><button type="button" id="edit-close">${t.close}</button></div>
+  <form id="edit-form">
+    <label><span id="edit-field">${t.text}</span><textarea id="edit-text" rows="2"></textarea></label>
+    <label id="edit-link-row" hidden>${t.ctaHref}<input id="edit-link" inputmode="url"></label>
+    <p id="edit-error" role="status"></p><button type="submit" id="edit-save">${t.save}</button>
+  </form>
+  <div class="actions">
+    <button type="button" id="edit-layout">${t.layout}</button><button type="button" id="edit-hide">${t.hide}</button>
+    <button type="button" id="edit-media">${t.replace}</button><button type="button" id="edit-remove">${t.remove}</button>
+  </div>
+  <form id="pin-form"><label>${t.note}<textarea id="pin-note" maxlength="4000" required></textarea></label>
+    <button type="submit" id="save-pin">${t.savePin}</button></form>
 </div>
-<script nonce="${escapeHtml(config.csrfNonce)}">(${studioApp.toString()})(${scriptJson(config)});</script>
+<dialog id="media-key-guide" aria-labelledby="media-title">
+  <div class="panel-head"><h2 id="media-title">${t.media}</h2><form method="dialog"><button>${t.close}</button></form></div>
+  <div class="media-primary"><p>${escapeHtml(t.mediaHelp)}</p>${copyButton(t.copy, t.mediaPrompt, 'media-copy')}</div>
+  <p id="media-slot"></p><p id="media-feedback" role="status"></p><p>${t.mediaSecurity}</p>
+  <details><summary>${t.keySetup}</summary><p>${t.keyHelp}</p><ul>
+    ${providers.map(([label, key, url]) => {
+      const pwsh = '$env:' + key + ' = "YOUR_KEY"'
+      const zsh = 'export ' + key + '="YOUR_KEY"'
+      return `<li><a href="${url}" target="_blank" rel="noopener noreferrer">${label} (${key})</a>
+        ${label === 'Pexels' ? '<span class="badge">' + t.pexelsLimit + '</span>' : ''}
+        <code>${escapeHtml(pwsh)}</code>${copyButton('PowerShell', pwsh)}
+        <code>${escapeHtml(zsh)}</code>${copyButton('zsh', zsh)}</li>`
+    }).join('')}
+  </ul></details>
+</dialog>
+<script nonce="${escapeHtml(config.csrfNonce)}">(${studioApp.toString()})(${scriptJson({
+    previewOrigin: config.previewOrigin, l2PreviewOrigin: config.l2PreviewOrigin, initial: config.initial,
+    csrfNonce: config.csrfNonce, pinNonce: config.pinNonce, mode: config.mode, advanced: config.advanced, strings: t, choices: styles,
+  })},${normalizeCtaHref.toString()});</script>
 </body></html>`
 }

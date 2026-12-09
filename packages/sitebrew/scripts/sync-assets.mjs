@@ -4,7 +4,6 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, extname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { atomicWriteFileSafe, ensureSafeDirectory, localDirectory, safeRemoveFile } from '../src/core/safe-path.mjs'
-import { CC0_WEBP_PACK, readCc0PackAsset } from '../src/media/cc0-pack.mjs'
 import { buildDesignCatalog } from './design-catalog.mjs'
 
 const packageDir = localDirectory(fileURLToPath(new URL('..', import.meta.url)))
@@ -210,13 +209,8 @@ for (const mode of ['light', 'dark']) {
 assets.set('styles/motion.css', read(join(factory, 'motion', 'motion.css'))
   .replace(/\/\*[\s\S]*?\*\/\s*/g, '').replace(/^@theme\s*\{/m, ':root {'))
 
-const cc0Pack = Object.fromEntries(Object.keys(CC0_WEBP_PACK).sort().map((id) => {
-  const { path, bytes, license } = readCc0PackAsset(id)
-  assets.set(path, bytes)
-  return [path, { sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, license }]
-}))
 const fileHashes = Object.fromEntries([...assets.keys()].sort().map((path) => [
-  path, cc0Pack[path]?.sha256 ?? createHash('sha256').update(assets.get(path)).digest('hex'),
+  path, createHash('sha256').update(assets.get(path)).digest('hex'),
 ]))
 const binaryFiles = Object.keys(fileHashes).filter((path) => Buffer.isBuffer(assets.get(path)))
 const locked = JSON.parse(read(join(repo, 'package-lock.json'))).packages
@@ -227,7 +221,7 @@ const manifest = {
   schemaVersion: '1.0.0',
   uiComponents: ui.map((path) => 'ui/' + path), recipes, excludedRecipes, files: fileHashes, binaryFiles,
   localImports: Object.fromEntries([...sources.keys()].sort().map((path) => [outputPath(path), [...sources.get(path)].sort()])),
-  externalImports: [...externalImports].sort(), externalVersions, cc0Pack,
+  externalImports: [...externalImports].sort(), externalVersions,
 }
 assets.set('manifest.json', json(manifest))
 

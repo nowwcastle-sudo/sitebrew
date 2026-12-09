@@ -52,10 +52,50 @@ export function createOpenAiImageProvider({ apiKey, model = 'gpt-image-1', size 
   }
 }
 
+const decodeImage = (data) => typeof data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(data)
+  ? Buffer.from(data, 'base64') : null
+
+export function createGeminiImageProvider({ apiKey, model = 'gemini-3.1-flash-image', ...options }) {
+  const download = imageFetch(options)
+  return async ({ slot, brand }) => {
+    const body = JSON.stringify({
+      contents: [{ parts: [{ text: describe(slot, brand) }] }],
+      generationConfig: { responseModalities: ['IMAGE'] },
+    })
+    const response = await download('https://generativelanguage.googleapis.com/v1beta/models/' +
+      encodeURIComponent(model) + ':generateContent', (host) => host === 'generativelanguage.googleapis.com',
+    { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }, body)
+    for (const candidate of parseResponse(response)?.candidates ?? []) {
+      for (const part of candidate.content?.parts ?? []) {
+        const bytes = decodeImage(part.inlineData?.data)
+        if (bytes) return { ...imageResult('ai-', slot, bytes), source: 'ai-gen', provider: 'gemini' }
+      }
+    }
+    throw invalid()
+  }
+}
+
+export function createXaiImageProvider({ apiKey, model = 'grok-imagine-image', ...options }) {
+  const download = imageFetch(options)
+  return async ({ slot, brand }) => {
+    const body = JSON.stringify({ model, prompt: describe(slot, brand), n: 1, response_format: 'b64_json' })
+    const response = await download('https://api.x.ai/v1/images/generations', (host) => host === 'api.x.ai',
+      { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }, body)
+    const image = parseResponse(response)?.data?.[0]
+    const bytes = decodeImage(image?.b64_json) ??
+      (typeof image?.url === 'string' ? await download(image.url, (host) => host === 'imgen.x.ai') : null)
+    if (!bytes) throw invalid()
+    return { ...imageResult('ai-', slot, bytes), source: 'ai-gen', provider: 'xai' }
+  }
+}
+
+export const allowsStock = (slot) => slot.slotType !== 'real-required' && !/^product/i.test(slot.id ?? '')
+
 export function createPexelsStockProvider({ apiKey, ...options }) {
   const download = imageFetch(options)
   const safeMetadata = (value) => typeof value === 'string' && apiKey && !value.includes(apiKey) ? value : ''
   return async ({ slot, brand }) => {
+    if (!allowsStock(slot)) return null
     const query = new URLSearchParams({ query: describe(slot, brand), per_page: '1' })
     const response = await download('https://api.pexels.com/v1/search?' + query, (host) => host === 'api.pexels.com',
       { Authorization: apiKey })

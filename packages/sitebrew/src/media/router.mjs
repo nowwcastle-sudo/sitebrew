@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
-import { extname } from 'node:path'
+import { extname, isAbsolute } from 'node:path'
+import { ASSET_SOURCES, isRecord, nonempty } from '../core/ir.mjs'
 import { mediaType } from '../core/media.mjs'
 import { resolveCustomMedia } from '../core/preflight.mjs'
 import { errorWithCode } from '../core/project.mjs'
-import { readLocalInputFile } from '../core/safe-path.mjs'
-import { generateBrandSvg } from './brand-svg.mjs'
-import { CC0_WEBP_PACK, readCc0PackAsset } from './cc0-pack.mjs'
-import { createOpenAiImageProvider, createPexelsStockProvider } from './providers.mjs'
+import { isSafeRelativePath, readLocalInputFile } from '../core/safe-path.mjs'
+import { allowsStock, createGeminiImageProvider, createOpenAiImageProvider, createPexelsStockProvider,
+  createXaiImageProvider } from './providers.mjs'
 import { rasterFormat } from '../core/reference.mjs'
 
 const byteLimit = 10 * 1024 * 1024
@@ -21,8 +21,8 @@ function readAsset(path, root) {
 }
 
 function safeSvg(bytes) {
-  const svg = bytes.toString('utf8').trim().replace(/^<\?xml[^?]*\?>\s*/i, '')
-  if (!/^<svg(?:\s|\/?>)/i.test(svg)) return false
+  const svg = bytes.toString('utf8').trim().replace(/^<\?xml\s[^?]*\?>\s*/i, '')
+  if (!/^<svg(?:\s|\/?>)/i.test(svg) || !(/<\/svg\s*>$/i.test(svg) || /^<svg[^<>]*\/>$/i.test(svg))) return false
   const allowed = /^(?:svg|title|desc|g|path|rect|circle|ellipse|line|polygon|polyline)$/i
   for (const match of svg.matchAll(/<([^<>]*)>/g)) {
     const tag = /^\/?([a-z]+)(?=\s|\/|$)/i.exec(match[1])
@@ -40,23 +40,60 @@ function supported(path, bytes) {
   }
 }
 
+const managedPath = (bytes, ext) => 'sitebrew-media/' + createHash('sha256').update(bytes).digest('hex') + ext
+
+function mediaAsset(slot, fields) {
+  const { attribution, license, fallbackPath, projectCopy, ...input } = slot
+  return { ...input, ...fields,
+    previewOnly: slot.slotType === 'real-required' && fields.source !== 'user-file' }
+}
+
+export function importMediaSlot(ir, projectRoot, payload) {
+  const invalid = (message) => errorWithCode('INVALID_INPUT', message)
+  if (!isRecord(payload) || Object.keys(payload).some((key) =>
+    !['slotId', 'filePath', 'source', 'alt', 'projectRelative'].includes(key))) throw invalid('Provide media import options.')
+  const { slotId, filePath, source = 'user-file', alt,
+    projectRelative = typeof payload.filePath === 'string' && !isAbsolute(payload.filePath) } = payload
+  if (!nonempty(slotId) || !Object.hasOwn(ir.assets, slotId) || !nonempty(filePath) ||
+      !['user-file', 'agent-gen'].includes(source) || (alt !== undefined && typeof alt !== 'string') ||
+      typeof projectRelative !== 'boolean') throw invalid('Choose an existing media slot and a local image file.')
+  if (projectRelative && !isSafeRelativePath(filePath)) throw invalid('Use a safe project-relative file path.')
+  const bytes = readAsset(filePath, projectRelative ? projectRoot : undefined)
+  if (!bytes) throw invalid('The image file could not be read.')
+  const format = rasterFormat(bytes) || (safeSvg(bytes) ? 'svg' : null)
+  if (!format) throw invalid('Choose a supported raster image or safe SVG.')
+  const path = managedPath(bytes, '.' + (format === 'jpeg' ? 'jpg' : format))
+  const slot = ir.assets[slotId]
+  const asset = mediaAsset(slot, { source, path, alt: alt?.trim() ?? slot.alt, mimeType: mediaType(path) })
+  const nextIR = { ...ir, assets: { ...ir.assets, [slotId]: asset } }
+  delete nextIR.restoredFromRevision
+  return { nextIR, filesToWrite: { [path]: bytes } }
+}
+
 export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaDir,
   aiGenerator, pexelsProvider, requestImpl, lookupImpl, env = process.env }) {
   const filesToWrite = {}
   const providerWarnings = []
-  const openAiKey = env.OPENAI_API_KEY?.trim()
-  const pexelsKey = env.PEXELS_API_KEY?.trim()
-  if (!aiGenerator && openAiKey && (env.SITEBREW_AI_IMAGES === '1' || env.WF_CODEX_IMAGES === '1')) {
-    aiGenerator = createOpenAiImageProvider({ apiKey: openAiKey, requestImpl, lookupImpl })
+  const configured = (name, create) => {
+    const apiKey = env[name]?.trim()
+    if (apiKey) return create({ apiKey, requestImpl, lookupImpl })
   }
-  if (!pexelsProvider && pexelsKey) {
-    pexelsProvider = createPexelsStockProvider({ apiKey: pexelsKey, requestImpl, lookupImpl })
-  }
+  const providers = [
+    ['ai-gen', aiGenerator ?? configured('OPENAI_API_KEY', createOpenAiImageProvider)],
+    ['ai-gen', configured('GEMINI_API_KEY', createGeminiImageProvider)],
+    ['ai-gen', configured('XAI_API_KEY', createXaiImageProvider)],
+    ['pexels', pexelsProvider ?? configured('PEXELS_API_KEY', createPexelsStockProvider)],
+  ]
   const routed = structuredClone(ir)
   const custom = customMediaDir ?? resolveCustomMedia(env).dir ?? mediaRoot
   for (const [id, slot] of Object.entries(routed.assets)) {
-    if (slot.source === 'empty') continue
-    if (!mediaType(slot.path)) throw errorWithCode('INVALID_INPUT', 'Use a supported media path.', { assetId: id })
+    if (!isRecord(slot) || !ASSET_SOURCES.includes(slot.source)) {
+      throw errorWithCode('INVALID_INPUT', 'Use a supported media source.', { assetId: id })
+    }
+    if ((slot.path != null && !mediaType(slot.path)) ||
+        (slot.source !== 'empty' && slot.path == null)) {
+      throw errorWithCode('INVALID_INPUT', 'Use a supported media path.', { assetId: id })
+    }
     let source, path, bytes, attribution, license
     if (slot.source === 'user-file') {
       const userBytes = readAsset(slot.path, projectRoot)
@@ -65,7 +102,7 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
       }
       if (userBytes) ({ source, path } = slot)
     }
-    if (!source && custom) {
+    if (!source && custom && slot.path != null) {
       const candidate = readAsset(slot.path, custom)
       if (supported(slot.path, candidate)) {
         source = 'custom-media'
@@ -73,8 +110,9 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
         path = slot.path
       }
     }
-    for (const [provider, hook] of [['ai-gen', aiGenerator], ['pexels', pexelsProvider]]) {
-      if (source || !hook) continue
+    for (const [provider, hook] of providers) {
+      if (source) break
+      if (!hook || (provider === 'pexels' && !allowsStock({ ...slot, id }))) continue
       try {
         const result = await hook({ slot: structuredClone(slot), brand: structuredClone(ir.brand) })
         if (!result) continue
@@ -92,41 +130,17 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
         providerWarnings.push({ assetId: id, provider, code: error.code === 'SSRF_BLOCKED' ? 'SSRF_BLOCKED' : 'MEDIA_PROVIDER_FAILED' })
       }
     }
-    if (!source && slot.source === 'cc0' && slot.slotType === 'decorative') {
-      const packId = Object.hasOwn(CC0_WEBP_PACK, id) ? id : ir.archetypePreset === 'clinic' ? 'cc0-clinic-care' : 'cc0-studio-calm'
-      source = 'cc0'
-      ;({ path, bytes, license } = readCc0PackAsset(packId))
-    }
-    if (!source) {
-      source = 'brand-svg'
-      path = slot.path
-      const existing = slot.source === source && mediaType(path) === 'image/svg+xml' ? readAsset(path, projectRoot) : undefined
-      if (!supported(path, existing)) {
-        bytes = Buffer.from(generateBrandSvg({
-          motif: slot.motif, label: slot.alt, brand: ir.brand,
-        }))
-        if (slot.source !== source || mediaType(path) !== 'image/svg+xml' || existing) path = 'artwork.svg'
-      }
-    }
-    // Preserve existing SVG URLs without creating or overwriting the caller's media path.
-    const preservePath = bytes && source === 'brand-svg' && path === slot.path
-    let fallbackPath
     if (bytes) {
-      const hash = createHash('sha256').update(bytes).digest('hex')
-      const managedPath = 'sitebrew-media/' + hash + extname(path).toLowerCase()
-      filesToWrite[managedPath] = bytes
-      if (preservePath) fallbackPath = managedPath
-      else path = managedPath
+      path = managedPath(bytes, extname(path).toLowerCase())
+      filesToWrite[path] = bytes
     }
-    const { attribution: previousAttribution, license: previousLicense, fallbackPath: previousFallback, ...input } = slot
-    routed.assets[id] = {
-      ...input, id, source, path, alt: slot.alt?.trim() || ir.brand.name, mimeType: mediaType(path),
-      previewOnly: slot.slotType === 'real-required' ? source !== 'user-file' : false,
+    routed.assets[id] = mediaAsset(slot, {
+      id, source: source ?? 'empty', path: path ?? null, alt: slot.alt?.trim() || ir.brand.name,
+      mimeType: mediaType(path) ?? null,
       ...(source === 'custom-media' && bytes ? { projectCopy: true } : {}),
-      ...(fallbackPath ? { fallbackPath } : {}),
       ...(attribution ? { attribution } : {}),
       ...(license ? { license } : {}),
-    }
+    })
   }
   return { ir: routed, filesToWrite, providerWarnings }
 }

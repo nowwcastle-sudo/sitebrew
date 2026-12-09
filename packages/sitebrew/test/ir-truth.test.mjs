@@ -31,7 +31,7 @@ test('validation checks references, asset safety, forms and revision fields', ()
   ir.globals.footerSectionId = 'missing'
   ir.globals.navRoutes.push('/missing')
   ir.sections.hero.assetIds.push('missing')
-  ir.assets.visual = { id: 'visual', slotType: 'real-required', source: 'cc0', path: '../escape.svg', alt: '', previewOnly: false }
+  ir.assets.visual = { id: 'visual', slotType: 'real-required', source: 'agent-gen', path: '../escape.svg', alt: '', previewOnly: false }
   ir.forms = {
     contactLink: { type: 'mailto', value: 'javascript:bad' },
     submitForm: { provider: 'formspree', enabled: true, endpoint: 'mailto:studio@solbit.test' },
@@ -86,8 +86,8 @@ test('Truth Gate blocks sample facts, rendered placeholders and missing verified
 
 test('unverified real media permits preview and blocks external publication', () => {
   const ir = draft({ assets: {
-    photo: { id: 'photo', slotType: 'real-required', source: 'brand-svg', path: 'photo.svg', alt: 'Facade', previewOnly: true },
-    shape: { id: 'shape', slotType: 'decorative', source: 'cc0', path: 'shape.svg', alt: '', previewOnly: true },
+    photo: { id: 'photo', slotType: 'real-required', source: 'empty', path: null, alt: 'Facade', previewOnly: true },
+    shape: { id: 'shape', slotType: 'decorative', source: 'empty', path: null, alt: '', previewOnly: false },
   } })
   assert.equal(validateSiteIR(ir).valid, true)
   const result = runTruthGate(ir)
@@ -109,7 +109,7 @@ test('missing LAW_API_OC contributes a warning only for regulated or commercial 
 })
 
 test('required real-image slots accept only supplied originals for external publication', () => {
-  for (const source of ['pexels', 'ai-gen', 'custom-media', 'brand-svg', 'cc0']) {
+  for (const source of ['pexels', 'ai-gen', 'custom-media', 'agent-gen', 'empty']) {
     const asset = { id: 'photo', slotType: 'real-required', source, path: 'photo.jpg', alt: 'Facade' }
     const preview = draft({ assets: { photo: { ...asset, previewOnly: true } } })
     assert.equal(validateSiteIR(preview).valid, true, source)

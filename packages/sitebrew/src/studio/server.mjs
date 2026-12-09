@@ -1,15 +1,17 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { CANDIDATE_IDS, isRecord, isRevision, mergeBrand, nonempty, resolveCandidate, validateSiteIR } from '../core/ir.mjs'
-import { l1Patch } from '../core/l1.mjs'
 import { mediaType, readMediaAsset } from '../core/media.mjs'
 import { errorWithCode, projectRegistry } from '../core/project.mjs'
 import { resolveDesignTokens } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree } from '../compiler/render-tree.mjs'
+import { HERO_TOPOLOGIES, isHeroRegion, normalizeCtaHref, SECTION_TOPOLOGIES } from '../compiler/topologies/index.mjs'
 import { confirmDeployInStudio, listDeployApprovals } from '../deploy/gate.mjs'
+import { themeContrast } from '../qa/gates.mjs'
 import { describeCandidateDesign, renderControlHtml } from './control.mjs'
 import { renderPreviewHtml } from './shell.mjs'
 
@@ -20,6 +22,10 @@ const equalToken = (given, expected) => typeof given === 'string' && /^[a-f0-9]{
   timingSafeEqual(Buffer.from(given, 'hex'), Buffer.from(expected, 'hex'))
 const invalid = (message) => errorWithCode('INVALID_INPUT', message)
 const copyFields = ['headline', 'subheadline', 'ctaLabel']
+const sectionFields = [...copyFields, 'title', 'body', 'ctaHref', 'secondaryCtaLabel', 'secondaryCtaHref']
+const colorKeys = ['primary', 'secondary', 'accent', 'ink', 'surface', 'background', 'foreground', 'card',
+  'popover', 'muted', 'border', 'input', 'ring', ...['primary', 'secondary', 'accent', 'card', 'popover', 'muted']
+    .map((key) => key + '-foreground')]
 const hasFields = (value, allowed) => isRecord(value) && Object.keys(value).every((key) => allowed.includes(key))
 
 function respond(res, status, data, headers = {}) {
@@ -68,33 +74,63 @@ async function readBody(req) {
   throw invalid('Provide a UTF-8 JSON object.')
 }
 
-function dialPatch(ir, patch) {
-  if (!hasFields(patch, ['brand', 'sectionOverrides', 'copyDelta'])) throw invalid('Invalid Design Dial fields.')
-  const brand = patch.brand
+export function dialPatch(ir, patch) {
+  if (!hasFields(patch, ['candidateId', 'recipeId', 'axes', 'brand', 'sectionOverrides', 'copyDelta', 'assets'])) {
+    throw invalid('Invalid Design Dial fields.')
+  }
+  const { recipeId, axes, brand, sectionOverrides, copyDelta, assets } = patch
+  const candidateId = patch.candidateId ?? ir.selectedCandidate ?? 'a'
+  if (!CANDIDATE_IDS.includes(candidateId)) throw invalid('Choose a candidate: a, b or c.')
+  if (axes !== undefined && !isRecord(axes)) throw invalid('Use an object for design axes.')
   if (brand !== undefined && (!hasFields(brand, ['colors', 'fonts', 'radius', 'density', 'mode']) ||
-      (brand.colors !== undefined && !hasFields(brand.colors, ['primary', 'secondary', 'ink', 'surface'])) ||
-      (brand.fonts !== undefined && !hasFields(brand.fonts, ['display', 'body'])))) throw invalid('Invalid brand patch.')
-  const validCopy = (copy) => hasFields(copy, copyFields) && Object.values(copy).every((value) => typeof value === 'string')
-  if (patch.copyDelta !== undefined && !validCopy(patch.copyDelta)) throw invalid('Invalid copy delta.')
-  if (patch.sectionOverrides !== undefined && (!isRecord(patch.sectionOverrides) ||
-      !Object.values(patch.sectionOverrides).every((section) => hasFields(section, ['props']) && validCopy(section.props)))) {
-    throw invalid('Invalid section copy.')
+      (brand.colors !== undefined && !hasFields(brand.colors, [...colorKeys, 'light', 'dark'])) ||
+      (brand.fonts !== undefined && !hasFields(brand.fonts, ['display', 'displayKo', 'body', 'mono'])) ||
+      ['light', 'dark'].some((mode) => brand.colors?.[mode] !== undefined && !hasFields(brand.colors[mode], colorKeys)))) {
+    throw invalid('Invalid brand patch.')
   }
-  const next = l1Patch(ir, patch)
-  const id = ir.selectedCandidate ?? 'a'
-  if (next.candidates) {
-    const candidate = next.candidates[id]
-    const overrides = Object.fromEntries(Object.entries(patch.sectionOverrides ?? {}).map(([sectionId, { props }]) => {
-      const previous = candidate.sectionOverrides?.[sectionId]
-      return [sectionId, { ...previous, props: { ...previous?.props, ...props } }]
-    }))
-    next.candidates = { ...next.candidates, [id]: { ...candidate,
-      sectionOverrides: { ...candidate.sectionOverrides, ...overrides },
-      ...(brand ? { brandOverrides: mergeBrand(candidate.brandOverrides ?? {}, brand) } : {}) } }
+  const validCopy = (copy, fields) => hasFields(copy, fields) && Object.entries(copy).every(([key, value]) =>
+    typeof value === 'string' && (!['headline', 'title'].includes(key) || nonempty(value)) &&
+    (!key.endsWith('Href') || normalizeCtaHref(value) !== null))
+  if (copyDelta !== undefined && !validCopy(copyDelta, copyFields)) throw invalid('Invalid copy delta.')
+  if (sectionOverrides !== undefined && !isRecord(sectionOverrides)) throw invalid('Invalid section overrides.')
+  if (assets !== undefined && (!isRecord(assets) || Object.entries(assets).some(([id, value]) =>
+    !Object.hasOwn(ir.assets, id) || value !== null))) throw invalid('Set an existing asset ID to null to remove it from this candidate.')
+
+  const candidates = ir.candidates ?? Object.fromEntries(CANDIDATE_IDS.map((id) =>
+    [id, { recipeId: 'r1-measure', axes: {}, copyDelta: {} }]))
+  const candidate = candidates[candidateId]
+  const view = resolveCandidate(ir, candidateId)
+  const overrides = Object.assign(Object.create(null), candidate.sectionOverrides)
+  for (const [id, section] of Object.entries(sectionOverrides ?? {})) {
+    if (!Object.hasOwn(ir.sections, id) || !hasFields(section, ['props', 'topologyId', 'hidden', 'assetIds']) ||
+        (section.props !== undefined && !validCopy(section.props, sectionFields)) ||
+        (section.topologyId !== undefined && !Object.hasOwn(isHeroRegion(view.sections[id]) ? HERO_TOPOLOGIES : SECTION_TOPOLOGIES,
+          section.topologyId))) throw invalid('Invalid section edit.')
+    const props = Object.fromEntries(Object.entries(section.props ?? {}).map(([key, value]) =>
+      [key, key.endsWith('Href') ? normalizeCtaHref(value) : value]))
+    overrides[id] = { ...overrides[id], ...section, props: { ...overrides[id]?.props, ...props } }
   }
+  if (assets && Object.keys(assets).length) {
+    for (const id of Object.keys(ir.sections)) {
+      const assetIds = overrides[id]?.assetIds ?? view.sections[id].assetIds
+      if (Array.isArray(assetIds) && assetIds.some((key) => Object.hasOwn(assets, key))) {
+        overrides[id] = { ...overrides[id], assetIds: assetIds.filter((key) => !Object.hasOwn(assets, key)) }
+      }
+    }
+  }
+  const next = { ...ir, candidates: { ...candidates, [candidateId]: {
+    ...candidate, ...(recipeId === undefined ? {} : { recipeId }), axes: { ...candidate.axes, ...axes },
+    copyDelta: { ...candidate.copyDelta, ...copyDelta }, sectionOverrides: overrides,
+    ...(brand ? { brandOverrides: mergeBrand(candidate.brandOverrides ?? {}, brand) } : {}),
+  } } }
   const { valid, errors } = validateSiteIR(next)
   if (!valid) throw errorWithCode('INVALID_INPUT', 'Invalid Design Dial values.', { errors })
-  for (const candidateId of CANDIDATE_IDS) resolveDesignTokens(resolveCandidate(next, candidateId))
+  for (const id of CANDIDATE_IDS) {
+    const tokens = resolveDesignTokens(resolveCandidate(next, id))
+    if (!themeContrast(tokens).every(({ ratio, minimum }) => ratio >= minimum)) {
+      throw invalid('Palette text must meet AA contrast in both themes.')
+    }
+  }
   return next
 }
 
@@ -107,7 +143,8 @@ function validatePin(ir, { candidateId, pageId, sectionId, elementId, note, base
     throw errorWithCode('REVISION_CONFLICT', 'The preview changed. Select a pin again.', { currentRevision: ir.revision })
   }
   const route = ir.pages.find((page) => page.id === pageId)?.route
-  const tree = route === undefined ? [] : buildRenderTree(buildRenderDocument(resolveCandidate(ir, candidateId), route))
+  const tree = route === undefined ? [] : buildRenderTree(buildRenderDocument(resolveCandidate(ir, candidateId), route,
+    { includeEmptyMedia: true }))
   const match = (node) => typeof node !== 'string' && ((
     node.attributes['data-sb-section'] === sectionId && node.attributes['data-sb-element'] === elementId
   ) || node.children.some(match))
@@ -147,7 +184,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   if (!previewIR) throw invalid('Compose candidates before opening Studio.')
 
   let controlPort, previewPort, controlOrigin, previewOrigin, sessionCookieName, closing, closed = false
-  let l2PreviewOrigin, l2CandidateId
+  let l2PreviewOrigin, l2CandidateId, revisionWatcher, diskStamp
   const emit = (event, data) => {
     const chunk = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'
     for (const client of clients) {
@@ -193,11 +230,14 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         const initial = { candidateId, route, revision: previewIR.revision, frameOrigin }
         const designs = Object.fromEntries(CANDIDATE_IDS.map((id) => [id, describeCandidateDesign(resolveCandidate(previewIR, id))]))
         return respond(res, 200, renderControlHtml({ previewOrigin, l2PreviewOrigin, csrfNonce, pinNonce, initial, designs,
+          mode, locale: previewIR.locale, advanced: query.get('advanced') === '1',
           frameUrl: frameOrigin + framePath + '?revision=' + initial.revision }), {
           'Content-Type': 'text/html; charset=utf-8',
           'Set-Cookie': cookiePrefix + sessionToken + '; HttpOnly; SameSite=Strict; Path=/',
-          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" + csrfNonce +
-            "'; frame-src http://127.0.0.1:*; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+          'Content-Security-Policy': "default-src 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
+            "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; script-src 'nonce-" + csrfNonce +
+            "'; frame-src " + [previewOrigin, l2PreviewOrigin].filter(Boolean).join(' ') +
+            "; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         })
       }
       if (!path.startsWith('/api/')) return notFound(res)
@@ -229,9 +269,9 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       }
       if (method === 'GET' && ['/api/ir', '/api/state'].includes(path)) {
         const { ir, manifest } = registry.readProject(projectRoot)
-        previewIR = ir
+        if (ir.revision !== previewIR.revision) onRevision({ ir, manifest })
         const candidates = Object.fromEntries(CANDIDATE_IDS.map((id) => [id, resolveCandidate(ir, id)]))
-        const designs = Object.fromEntries(Object.entries(candidates).map(([id, view]) => [id, describeCandidateDesign(view)]))
+        const designs = Object.fromEntries(Object.entries(candidates).map(([id, view]) => [id, describeCandidateDesign(view, ir.sections)]))
         return respond(res, 200, { ok: true, projectId, revision: ir.revision, ir, manifest, candidates, designs,
           previewOrigin, l2PreviewOrigin: l2PreviewOrigin ?? null, l2CandidateId, truthGate: runTruthGate(ir) })
       }
@@ -326,6 +366,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   const close = () => {
     if (closing) return closing
     closed = true
+    clearInterval(revisionWatcher)
     l2PreviewOrigin = l2CandidateId = undefined
     const stops = [stop(control), stop(preview)]
     for (const client of clients) client.destroy()
@@ -341,6 +382,19 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     sessionCookieName = 'sb_session_' + controlPort
     controlOrigin = 'http://' + HOST + ':' + controlPort
     if (initialL2Origin !== undefined) setL2PreviewOrigin(initialL2Origin)
+    const irPath = join(projectRoot, '.sitebrew', 'site.ir.json')
+    revisionWatcher = setInterval(() => {
+      try {
+        const { mtimeNs, ino, size } = statSync(irPath, { bigint: true })
+        const stamp = [mtimeNs, ino, size].join(':')
+        if (stamp === diskStamp) return
+        const state = registry.readProject(projectRoot)
+        diskStamp = stamp
+        if (state.ir.revision !== previewIR.revision) onRevision(state)
+      } catch {
+        // A competing writer or atomic rename can make the state temporarily unreadable.
+      }
+    }, 400).unref()
     return { projectId, mode, controlOrigin, controlUrl: controlOrigin, previewOrigin,
       get l2PreviewOrigin() { return l2PreviewOrigin }, setL2PreviewOrigin,
       launchUrl: controlOrigin + '/?token=' + sessionToken, ports: { control: controlPort, preview: previewPort },

@@ -93,7 +93,7 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
   assert.deepEqual(state.ir.candidates.b.axes, {})
   assert.deepEqual(state.ir.pages, ir.pages)
   assert.deepEqual(state.ir.sections, ir.sections)
-  assert.deepEqual(state.ir.assets, ir.assets)
+  assert.deepEqual(state.ir.assets, { [asset.id]: { ...asset, source: 'empty', path: null, mimeType: null }, [empty.id]: empty })
   assert.deepEqual(Object.keys(v1Paths).map(read), original)
 
   const revised = await callTool('sitebrew_revise', { projectId, expectedRevision: 2, mode: 'L1',
@@ -115,7 +115,7 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
   assert.equal(Object.hasOwn(registry.readProject(projectRoot).manifest.fileOwnership, obsolete), false)
   assert.equal(read(customPath), manual)
   assert.equal(read(asset.path), svg)
-  assert.equal(read('public/media/' + asset.path), svg)
+  assert.equal(existsSync(join(root, 'public/media', asset.path)), false)
   assert.match(read('lib/site-model.json'), /Workshop details/)
   assert.match(read('lib/site-model.json'), /features\/spec-ledger/)
 

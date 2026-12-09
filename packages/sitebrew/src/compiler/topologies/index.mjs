@@ -31,12 +31,12 @@ export function isHeroRegion(region) {
 }
 
 export function resolveHeroTopology(region, heroTopology) {
-  return topology([heroTopology, region.props?.topology, region.topologyId, region.componentId],
+  return topology([region.topologyOverride, heroTopology, region.props?.topology, region.topologyId, region.componentId],
     HERO_TOPOLOGIES, heroAliases) ?? heroAliases.hero
 }
 
 export function resolveSectionTopology(region) {
-  return topology([region.props?.topology, region.topologyId, region.componentId],
+  return topology([region.topologyOverride, region.props?.topology, region.topologyId, region.componentId],
     SECTION_TOPOLOGIES, sectionAliases) ??
     (region.kind !== 'block' ? 'content/editorial'
       : /^(?:cta)(?:[/:_-]|$)/i.test(region.componentId) ? 'cta/full-bleed-band'
@@ -44,6 +44,21 @@ export function resolveSectionTopology(region) {
 }
 
 export const mediaUrl = (path) => '/media/' + path.split(/[\\/]/).map(encodeURIComponent).join('/')
+
+export function normalizeCtaHref(value) {
+  if (typeof value !== 'string' || /[\\\x00-\x1f\x7f]/.test(value)) return null
+  const href = value.trim()
+  if (!href) return ''
+  if (/\s/.test(href)) return null
+  if (/^(?:\/(?!\/)|#|mailto:[^?]|tel:[+\d])/i.test(href)) return href
+  if (/^https?:\/\/[^/]/i.test(href)) {
+    try {
+      const url = new URL(href)
+      if (url.hostname && !url.username && !url.password) return href
+    } catch {}
+  }
+  return null
+}
 
 export function designAttributes({ layoutSkeleton, axes } = {}) {
   return {
@@ -64,10 +79,11 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
   const design = designAttributes(document)
   const home = navLinks.find(({ route }) => route === '/')?.route ?? navLinks[0]?.route ?? page.route
   const linkHref = (value) => {
-    if (typeof value !== 'string' || /[\s\\\x00-\x1f]/.test(value)) return null
-    const local = navLinks.find(({ route }) => route === value)?.route ??
-      (value === '/' || value === page.route ? value : null)
-    return local ? routeUrl(local) : /^(?:https?:\/\/[^/]|#[\p{L}\w-]|mailto:[^?]|tel:[+\d])/iu.test(value) ? value : null
+    const href = normalizeCtaHref(value)
+    if (!href) return null
+    if (!href.startsWith('/')) return href
+    const suffix = href.search(/[?#]/)
+    return suffix === -1 ? routeUrl(href) : routeUrl(href.slice(0, suffix)) + href.slice(suffix)
   }
   const nav = (n) => n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
     navLinks.map(({ route, label, active }, index) => n('a', 'nav-' + index,
@@ -103,7 +119,15 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
       })(region.custom ?? { tag: 'div', attributes: {}, children: [] }, 'custom-content')) : null
     const media = region.assets.map((asset) => {
       const id = 'media-' + asset.id
-      return n('figure', id + '-figure', { className: 'sb-media-frame sb-surface' },
+      if (asset.source === 'empty') {
+        const { caption, button } = labels.emptyMedia[asset.slotType]
+        return n('figure', id + '-figure', { className: 'sb-media-frame sb-media-empty',
+          'data-sb-empty-media': 'true', 'data-sb-slot-type': asset.slotType, 'data-sb-asset': asset.id },
+        n('figcaption', id + '-caption', {}, caption),
+        n('button', id + '-guide', { type: 'button', className: 'sb-media-guide-btn',
+          'data-sb-open-media-guide': asset.id }, button))
+      }
+      return n('figure', id + '-figure', { className: 'sb-media-frame sb-surface', 'data-sb-asset': asset.id },
         n('img', id, { src: assetUrl(asset.path), alt: asset.alt, decoding: 'async' }),
         asset.previewOnly && asset.slotType === 'real-required'
           ? n('figcaption', id + '-badge', { className: 'sb-preview-badge' }, 'PREVIEW ONLY') : null)
@@ -157,7 +181,8 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
       children: sections.length ? sections.map((region, index) => {
         const hero = isHeroRegion(region)
         const heroOverride = index === heroIndex && !page.legal ? document.heroTopology : undefined
-        const topologyId = hero ? resolveHeroTopology(region, heroOverride) : resolveSectionTopology(region)
+        const topologyId = hero ? (region.omitMediaLayout ? 'hero/editorial-statement' : resolveHeroTopology(region, heroOverride))
+          : resolveSectionTopology(region)
         const n = forRegion(region, topologyId)
         const content = contents(region, n, index, topologyId)
         const contactNode = contact(region, n)

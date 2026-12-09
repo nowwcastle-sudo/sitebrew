@@ -11,11 +11,5 @@ export function mediaType(path) {
 
 export function readMediaAsset(asset, projectRoot, mediaRoot) {
   const root = asset.source === 'custom-media' && !asset.projectCopy ? mediaRoot ?? projectRoot : projectRoot
-  try {
-    return readLocalInputFile(asset.path, { root })
-  } catch (error) {
-    if (error.code !== 'ENOENT' || !/^sitebrew-media\/[a-f\d]{64}\.svg$/.test(asset.fallbackPath ?? '') ||
-        !['cc0', 'brand-svg'].includes(asset.source)) throw error
-    return readLocalInputFile(asset.fallbackPath, { root: projectRoot })
-  }
+  return readLocalInputFile(asset.path, { root })
 }

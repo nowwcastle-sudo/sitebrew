@@ -28,17 +28,38 @@ function pinScript({ controlOrigin, pinNonce, candidateId, pageId, revision }) {
 const config = ${scriptJson({ controlOrigin, pinNonce, candidateId, pageId, revision })};
 addEventListener('message', (event) => {
   if (event.source !== parent || event.origin !== config.controlOrigin ||
-      event.data?.type !== 'sitebrew:pin-mode' || event.data.pinNonce !== config.pinNonce) return;
-  document.body.classList.toggle('sb-pin', event.data.enabled === true);
+      event.data?.pinNonce !== config.pinNonce) return;
+  if (event.data.type === 'sitebrew:pin-mode') {
+    const enabled = event.data.enabled === true;
+    document.body.classList.toggle('sb-pin', enabled);
+    document.body.dataset.pinMode = String(enabled);
+  }
+  if (event.data.type === 'sitebrew:set-theme' && ['light', 'dark'].includes(event.data.theme)) {
+    document.documentElement.dataset.sbTheme = event.data.theme;
+    if (Number.isSafeInteger(event.data.revision) && event.data.revision > config.revision) config.revision = event.data.revision;
+    document.querySelector('[data-sb-theme-toggle]')?.setAttribute('aria-pressed', String(event.data.theme === 'dark'));
+  }
 });
 document.addEventListener('click', (event) => {
+  if (parent === window) return;
+  const guide = event.target.closest('[data-sb-open-media-guide]');
+  if (guide) {
+    parent.postMessage({ type: 'sitebrew:open-media-guide', pinNonce: config.pinNonce,
+      candidateId: config.candidateId, assetId: guide.dataset.sbOpenMediaGuide }, config.controlOrigin);
+    return;
+  }
   if (!document.body.classList.contains('sb-pin')) return;
   const target = event.target.closest('[data-sb-section][data-sb-element]');
   if (!target) return;
   event.preventDefault();
   const { sbPage, sbSection, sbElement } = target.dataset;
+  const { top, left, width, height } = target.getBoundingClientRect();
+  const section = target.closest('section, header, footer') || target;
   parent.postMessage({ type: 'sitebrew:pin-select', pinNonce: config.pinNonce, candidateId: config.candidateId,
     pageId: sbPage, sectionId: sbSection, elementId: sbElement, baseRevision: config.revision,
+    rect: { top, left, width, height }, ctaHref: target.getAttribute('href'),
+    sectionTopology: target.dataset.sbTopology, hasImage: Boolean(section.querySelector('figure[data-sb-asset] img')),
+    assetId: target.closest('[data-sb-asset]')?.dataset.sbAsset,
     label: (target.getAttribute('alt') || target.textContent.trim() || sbElement).slice(0, 160) }, config.controlOrigin);
 }, true);
 parent.postMessage({ type: 'sitebrew:preview-ready', pinNonce: config.pinNonce,
@@ -55,7 +76,7 @@ function widgetScript(nonce) {
 export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin = '', controlOrigin = '', pinNonce = '', enablePinScript = false } = {}) {
   const view = resolveCandidate(ir, candidateId)
   const tokens = resolveDesignTokens(view)
-  const document = buildRenderDocument(view, route)
+  const document = buildRenderDocument(view, route, { includeEmptyMedia: true })
   const nonce = pinNonce ? ' nonce="' + escapeHtml(pinNonce) + '"' : ''
   const theme = tokens.mode === 'system' ? '' : ' data-sb-theme="' + tokens.mode + '"'
   const fonts = resolveFontLinks(tokens).map((href) => '<link rel="stylesheet" href="' + escapeHtml(href) + '">').join('\n')
@@ -67,7 +88,7 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
   })
   return `<!doctype html>
 <html lang="${escapeHtml(view.locale)}"${theme}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<script${nonce}>${BEFORE_PAINT_THEME_SCRIPT}</script>
+${enablePinScript && controlOrigin ? '' : '<script' + nonce + '>' + BEFORE_PAINT_THEME_SCRIPT + '</script>'}
 <title>${escapeHtml(document.page.title)}</title><meta name="description" content="${escapeHtml(document.page.description ?? '')}">
 ${fonts}
 <style>${buildThemeCss(tokens)}</style>

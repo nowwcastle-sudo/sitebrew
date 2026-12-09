@@ -4,6 +4,7 @@ import { generateCandidateDeltas } from '../core/grammar.mjs'
 import { prepareL2Revision, verifyL2Revision } from '../core/l2.mjs'
 import { extractReferenceFromImage, extractReferenceFromUrl } from '../core/reference.mjs'
 import { l1Patch } from '../core/l1.mjs'
+import { migrateIR } from '../core/migration.mjs'
 import { runPreflight } from '../core/preflight.mjs'
 import { errorWithCode, PIN_STATUSES, projectRegistry } from '../core/project.mjs'
 import { runTruthGate } from '../core/truth.mjs'
@@ -12,7 +13,7 @@ import { applyLaunchAddon } from '../compiler/launch-addon.mjs'
 import { computeDeltaMetrics } from '../compiler/render-model.mjs'
 import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
 import { DEPLOY_TARGETS } from '../deploy/types.mjs'
-import { routeMediaSlots } from '../media/router.mjs'
+import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 
@@ -40,8 +41,8 @@ export const TOOLS = [
   ['pins_ack', 'Acknowledge applied pins and mark older open pins stale.', projectSchema({
     pinIds: arrayOf(string), appliedRevision: revision,
   }, ['pinIds', 'appliedRevision'])],
-  ['revise', 'Apply L1 changes, stage or verify an isolated L2 revision, or restore a snapshot.', projectSchema({
-    expectedRevision: revision, mode: enumString('L1', 'L2_prepare', 'L2_verify', 'undo'), payload: object, targetRevision: revision,
+  ['revise', 'Apply L1 changes, import media, stage or verify an isolated L2 revision, or restore a snapshot.', projectSchema({
+    expectedRevision: revision, mode: enumString('L1', 'L2_prepare', 'L2_verify', 'undo', 'media_import'), payload: object, targetRevision: revision,
   }, ['expectedRevision', 'mode'])],
   ['compile', 'Compile the project into owned Next.js code.', projectSchema({
     expectedRevision: revision, outputMode: enumString('static', 'server'), launchAddons: arrayOf(string),
@@ -110,6 +111,19 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   }
 }
 
+function missingMediaSlots(ir) {
+  const views = CANDIDATE_IDS.map((id) => resolveCandidate(ir, id))
+  return Object.values(ir.assets).filter(({ source }) => source === 'empty').map((slot) => {
+    const sections = views.flatMap((view) => Object.values(view.sections).filter(({ assetIds }) => assetIds.includes(slot.id)))
+    return {
+      assetId: slot.id, slotType: slot.slotType, alt: slot.alt,
+      sectionIds: [...new Set(sections.map(({ id }) => id))],
+      recommendedAspect: slot.recommendedAspect ?? slot.aspect ?? (sections.some(({ componentId }) => componentId.includes('hero')) ? '16:9' : '4:3'),
+      promptHint: slot.promptHint ?? slot.query ?? slot.alt,
+    }
+  })
+}
+
 export async function callTool(name, args, registry = projectRegistry, context = {}) {
   try {
     const tool = toolByName.get(name)
@@ -130,7 +144,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           // A complete prior-format candidate set can enter the existing grammar repair pass.
           deltas = args.deltas
         }
-        const draft = composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas })
+        const draft = migrateIR(composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas }))
         const env = context.env ?? process.env
         const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
           aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider,
@@ -154,6 +168,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
+        result.data.missingMediaSlots = missingMediaSlots(state.ir)
         if (providerWarnings.length) result.data.providerWarnings = providerWarnings
         return result
       }
@@ -180,6 +195,12 @@ export async function callTool(name, args, registry = projectRegistry, context =
           return draftResult(state, 'Snapshot restored at a new revision.', false)
         }
         const { ir } = registry.readProject(projectRoot, expectedRevision)
+        if (mode === 'media_import') {
+          const state = registry.commitRevision({ projectRoot, expectedRevision, ...importMediaSlot(ir, projectRoot, payload),
+            summary: 'Import media' })
+          notifyRevision(state)
+          return draftResult(state, 'Media imported.', false)
+        }
         const { ackPinIds = [], ...patch } = payload ?? {}
         const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
           summary: 'Apply L1 patch' })

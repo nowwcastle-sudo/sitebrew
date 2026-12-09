@@ -2094,12 +2094,6 @@
   ],
   "excludedRecipes": [],
   "files": {
-    "cc0-pack/cc0-clinic-care.webp": "56a6c0be3b3503e021d484cdb9a4df44d521153172da8097c76b5c4c9dd214c2",
-    "cc0-pack/cc0-editorial-warm.webp": "06434cbd38427865246a5e4c18c6df83f112ceb29815fc599636c331cbd31615",
-    "cc0-pack/cc0-portfolio-paper.webp": "852ffc87e67e8da0cb29d4c3cbd7219c5966477a62e3f0a2699be222904bb1f8",
-    "cc0-pack/cc0-product-grid.webp": "7e8a8b19186d8de94065311c940044ed09b75397a189df7a2b85213db5b57862",
-    "cc0-pack/cc0-saas-mesh.webp": "f0ec3c9fe06d539e170b3b19a5d63a8d6368cecb4888919fca8905137835ba3f",
-    "cc0-pack/cc0-studio-calm.webp": "29611c78b388ca93f53db5e0ded688b617b736075f8046ebde00521589eafccb",
     "components/theme-provider.tsx": "86d9517da24b16ceb107fb922582baba5e4b6ee04f1b6f751dfe6c9fe023d854",
     "content/content-core.ts": "f7be8311f087b7689dc3b38c171b66affbe92560122082c128f843d900ccd5e0",
     "design-catalog.json": "dab1b949682f31e40b8cc9ef7ea2e8b5b283cf02ef3d69ef2440be6a93f25602",
@@ -2266,12 +2260,6 @@
     "ui/tooltip.tsx": "3cd258f58ab295935a37a8495747055cee4e62150f9118b2514de1fb34fe3ee7"
   },
   "binaryFiles": [
-    "cc0-pack/cc0-clinic-care.webp",
-    "cc0-pack/cc0-editorial-warm.webp",
-    "cc0-pack/cc0-portfolio-paper.webp",
-    "cc0-pack/cc0-product-grid.webp",
-    "cc0-pack/cc0-saas-mesh.webp",
-    "cc0-pack/cc0-studio-calm.webp",
     "textures/glass-grain-dark.webp",
     "textures/glass-grain-light.webp"
   ],
@@ -2535,37 +2523,5 @@
     "react-resizable-panels": "4.24.3",
     "recharts": "3.11.0",
     "zod": "4.6.7"
-  },
-  "cc0Pack": {
-    "cc0-pack/cc0-clinic-care.webp": {
-      "sha256": "56a6c0be3b3503e021d484cdb9a4df44d521153172da8097c76b5c4c9dd214c2",
-      "bytes": 13820,
-      "license": "CC0-1.0"
-    },
-    "cc0-pack/cc0-editorial-warm.webp": {
-      "sha256": "06434cbd38427865246a5e4c18c6df83f112ceb29815fc599636c331cbd31615",
-      "bytes": 13702,
-      "license": "CC0-1.0"
-    },
-    "cc0-pack/cc0-portfolio-paper.webp": {
-      "sha256": "852ffc87e67e8da0cb29d4c3cbd7219c5966477a62e3f0a2699be222904bb1f8",
-      "bytes": 14984,
-      "license": "CC0-1.0"
-    },
-    "cc0-pack/cc0-product-grid.webp": {
-      "sha256": "7e8a8b19186d8de94065311c940044ed09b75397a189df7a2b85213db5b57862",
-      "bytes": 13960,
-      "license": "CC0-1.0"
-    },
-    "cc0-pack/cc0-saas-mesh.webp": {
-      "sha256": "f0ec3c9fe06d539e170b3b19a5d63a8d6368cecb4888919fca8905137835ba3f",
-      "bytes": 11790,
-      "license": "CC0-1.0"
-    },
-    "cc0-pack/cc0-studio-calm.webp": {
-      "sha256": "29611c78b388ca93f53db5e0ded688b617b736075f8046ebde00521589eafccb",
-      "bytes": 14178,
-      "license": "CC0-1.0"
-    }
   }
 }

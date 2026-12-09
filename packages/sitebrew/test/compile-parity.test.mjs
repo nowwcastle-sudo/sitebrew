@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 import { callTool } from '../src/cli/facade.mjs'
@@ -22,11 +23,26 @@ async function project(root, input = composeArgs) {
   return { registry, projectRoot, projectId, expectedRevision: 1, ir: composed.data.ir }
 }
 
+test('static deliver omits empty media and collapses the hero to an editorial layout', () => withTemp(async (root) => {
+  const opts = await project(root, multiPageArgs)
+  assert.equal(opts.ir.assets.workshop.source, 'empty')
+  assert.match(renderPreviewHtml(opts.ir), /data-sb-empty-media="true"[^>]+data-sb-slot-type="real-required"/)
+  const result = compileSiteToNextjs({ ...opts, outputMode: 'static' })
+  assert.equal(result.ok, true)
+  const home = result.data.parityModel.documents.find((document) => document.page.route === '/')
+  assert.deepEqual(home.sections[0].assets, [])
+  const { buildRenderTree } = await import(pathToFileURL(join(root, 'components/sitebrew/render-tree.mjs')))
+  const body = JSON.stringify(buildRenderTree(home))
+  assert.match(body, /hero\/editorial-statement/)
+  assert.doesNotMatch(body, /sb-media-empty|sb-open-media-guide|실제 제품\/현장|공방 내부|hero-aside/)
+  assert.equal(existsSync(join(root, 'public/media/photos/workshop.svg')), false)
+}))
+
 test('preview and compiled Next.js share routes, DOM identities, theme, facts and accessible form descriptors',
   async () => withTemp(async (root) => {
-    const opts = await project(root, multiPageArgs)
     mkdirSync(join(root, 'photos'))
     writeFileSync(join(root, 'photos/workshop.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>')
+    const opts = await project(root, multiPageArgs)
     const { ir, registry } = opts
     const result = compileSiteToNextjs({ ...opts, outputMode: 'static', nodeVersion: '22.12.0' })
     assert.equal(result.ok, true)
@@ -81,7 +97,7 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
       const texture = 'textures/glass-grain-' + mode + '.webp'
       assert.deepEqual(readFileSync(join(root, 'public', texture)), readFileSync(new URL('../assets/' + texture, import.meta.url)))
     }
-    assert.match(home, /PREVIEW ONLY/)
+    assert.doesNotMatch(home, /PREVIEW ONLY/)
     assert.match(home, /src="\/media\/photos\/workshop.svg"/)
     assert.match(home, /10:00–18:00/)
     assert.deepEqual(docs[0].sections[0].facts, { hours: '10:00–18:00' })
@@ -102,7 +118,7 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
     assert.deepEqual(registry.readProject(root).manifest.handoff.optbrew, {
       siteDir: root, locale: 'ko', locales: ['ko', 'en'], routes: result.data.routes,
       brandEntity: { name: '솔빛 공방', archetypePreset: 'general' },
-      verifiedFacts: ir.verifiedFacts, readyForAudit: false, truthGatePassed: false,
+      verifiedFacts: ir.verifiedFacts, readyForAudit: true, truthGatePassed: true,
     })
     assert.throws(() => buildRenderDocument(resolveCandidate(ir), '/missing'), { code: 'INVALID_ROUTE' })
     assert.throws(() => resolveDesignTokens({ ...resolveCandidate(ir), brand: { colors: { primary: 'red; color: blue' } } }),
