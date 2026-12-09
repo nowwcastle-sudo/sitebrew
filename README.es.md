@@ -75,14 +75,14 @@ Las dos aceptan las mismas opciones: `--dry-run` muestra el plan sin cambiar nad
 #### 3. PowerShell
 
 ```powershell
-$env:SITEBREW_COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/a30c2922eb66e27d475e5c392419044ccb24f518/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '776901a1bfc2c7880586306aa204b945f37d4b1e'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/776901a1bfc2c7880586306aa204b945f37d4b1e/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 Para ver lo que haría sin instalar nada:
 
 ```powershell
 $env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = 'a30c2922eb66e27d475e5c392419044ccb24f518'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/a30c2922eb66e27d475e5c392419044ccb24f518/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '776901a1bfc2c7880586306aa204b945f37d4b1e'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/776901a1bfc2c7880586306aa204b945f37d4b1e/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 Remove-Item Env:SITEBREW_WHATIF
 ```
 
