@@ -10,7 +10,7 @@ import { generateCandidateDeltas, listActiveRecipes } from '../src/core/grammar.
 import { CANDIDATE_IDS, composeSiteIRFromBrief, resolveCandidate } from '../src/core/ir.mjs'
 import { runPreflight } from '../src/core/preflight.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
-import { buildThemeCss, resolveDesignTokens, resolveLayoutSkeleton } from '../src/core/tokens.mjs'
+import { buildThemeCss, resolveDesignTokens, resolveFontLinks, resolveLayoutSkeleton } from '../src/core/tokens.mjs'
 import { contrastRatio, htmlBody, themeContrast } from '../src/qa/gates.mjs'
 import { runBrowserSmoke } from '../src/qa/smoke.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
@@ -18,16 +18,20 @@ import { withTemp } from './helpers.mjs'
 
 const semanticKeys = ['background', 'foreground', 'card', 'card-foreground', 'popover', 'popover-foreground',
   'primary', 'primary-foreground', 'secondary', 'secondary-foreground', 'muted', 'muted-foreground',
-  'accent', 'accent-foreground', 'border', 'input', 'ring', 'buttonBg', 'buttonFg']
+  'accent', 'accent-foreground', 'border', 'input', 'ring', 'buttonBg', 'buttonFg',
+  ...['destructive', 'success', 'warning', 'info'].flatMap((key) => [key, key + '-foreground'])]
 const assertAA = (tokens) => {
-  for (const check of themeContrast(tokens)) {
+  const checks = themeContrast(tokens)
+  assert.deepEqual([...new Set(checks.map(({ mode }) => mode))], ['light', 'dark'])
+  for (const check of checks) {
     assert.ok(check.ratio >= Math.max(4.5, check.minimum), JSON.stringify(check))
   }
 }
 
-test('all 15 active recipes expose the complete offline theme and accessible CTA colors', () => {
-  const recipes = listActiveRecipes()
-  assert.equal(recipes.length, 15)
+test('all 16 bundled recipes expose both complete themes and AA status and CTA colors', () => {
+  const recipes = listActiveRecipes({ includeDashboardOnly: true })
+  assert.equal(recipes.length, 16)
+  assert.equal(listActiveRecipes().length, 15)
   const display = new Set(), skeletons = new Set()
   for (const recipe of recipes) {
     const view = { recipeId: recipe.id, brand: { mode: 'system' }, locale: 'ko' }
@@ -39,10 +43,13 @@ test('all 15 active recipes expose the complete offline theme and accessible CTA
     assert.ok(tokens.hero && tokens.motion)
     assert.equal(Object.keys(tokens.axes).length, 9)
     const css = buildThemeCss(tokens)
-    assert.doesNotMatch(css, /@import|url\(\s*['"]?(?:https?:)?\/\//i)
-    assert.match(css, /@media \(prefers-color-scheme: dark\)/)
+    assert.doesNotMatch(css, /@import|@apply|\.cn-|url\(\s*['"]?(?:https?:|\/\/)/i)
+    assert.match(css, /:root\[data-sb-theme="light"\]\s*\{\s*color-scheme: light/)
+    assert.match(css, /:root\[data-sb-theme="dark"\]\s*\{\s*color-scheme: dark/)
+    assert.match(css, /@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-sb-theme\]\)/)
     display.add(tokens.fonts.display)
-    assert.ok(tokens.recipeFonts.display.family && tokens.recipeFonts.display.weight)
+    assert.ok(tokens.recipeFonts.display.family)
+    assert.ok(tokens.fontWeights.display > 0)
     assert.ok(tokens.recipeFonts.body.family)
     assert.match(tokens.fonts.body, /system-ui, sans-serif$/)
     for (const mode of ['light', 'dark']) {
@@ -63,7 +70,7 @@ test('all 15 active recipes expose the complete offline theme and accessible CTA
     assert.equal(new Set(layouts).size, 3)
     for (const layout of layouts) skeletons.add(layout)
   }
-  assert.equal(display.size, 15)
+  assert.equal(display.size, 16)
   assert.deepEqual([...skeletons].sort(), ['band', 'bento', 'editorial', 'framed', 'split'])
   const field = resolveDesignTokens({ recipeId: 'r10-console' }).light
   assert.ok(field['field-1'] && field['field-1-foreground'])
@@ -79,6 +86,58 @@ test('all 15 active recipes expose the complete offline theme and accessible CTA
     assert.deepEqual([tokens.fonts.display, tokens.fonts.displayKo, tokens.fonts.body], ['Georgia', 'Georgia', 'Arial, sans-serif'])
     assertAA(tokens)
   }
+})
+
+test('dark defaults retain explicit light and dark selectors, offline motion, grain and fallback fonts', () => {
+  const tokens = resolveDesignTokens({ recipeId: 'r11-nocturne', axes: { texture: 'X8' } })
+  assert.equal(tokens.mode, 'dark')
+  const css = buildThemeCss(tokens)
+  assert.match(css, /:root\[data-sb-theme="light"\]\s*\{\s*color-scheme: light/)
+  assert.match(css, /:root\[data-sb-theme="dark"\]\s*\{\s*color-scheme: dark/)
+  assert.match(css, /:root:not\(\[data-sb-theme\]\)\s*\{\s*color-scheme: dark/)
+  for (const item of ['[data-sb-texture="X7"]', '[data-sb-texture="X8"]', '--sb-grain-light', '--sb-grain-dark',
+    '@keyframes wf-fade-rise', '[data-paused]', '@media (prefers-reduced-motion: reduce)',
+    '"Pretendard Fallback"', '"Noto Serif KR Fallback"', 'size-adjust:', 'local(']) assert.ok(css.includes(item), item)
+  assert.doesNotMatch(css, /@theme|@import|@apply|\.cn-|url\(\s*['"]?(?:https?:|\/\/)/i)
+})
+
+test('font links resolve known family names and deduplicate approved URLs', () => {
+  const tokens = resolveDesignTokens({ recipeId: 'r1-measure', brand: { fonts: {
+    display: "'Martian Mono', Pretendard, 'unknown font'", displayKo: 'Pretendard, SUIT',
+  } } })
+  const links = resolveFontLinks(tokens)
+  assert.equal(new Set(links).size, links.length)
+  assert.ok(links.some((url) => url.startsWith('https://fonts.googleapis.com/css2?family=Martian+Mono')))
+  assert.ok(links.some((url) => url.endsWith('/pretendard-dynamic-subset.css')))
+  assert.ok(links.some((url) => url.endsWith('/SUIT.css')))
+  assert.ok(links.every((url) => url.startsWith('https://fonts.googleapis.com/css2?') ||
+    /^https:\/\/cdn\.jsdelivr\.net\/gh\/(?:orioncactus\/pretendard@v1\.3\.9|sun-typeface\/SUIT@2)\//.test(url)))
+  assert.deepEqual(resolveFontLinks({ fonts: { display: 'https://outside.example/font.css, constructor, __proto__' } }), [])
+})
+
+test('flat brand surfaces are scoped by polarity, and explicit colors win by mode', () => {
+  const base = resolveDesignTokens({ recipeId: 'r1-measure' })
+  const flatLight = { surface: '#fdf9f3', ink: '#202024', card: '#fffbf3', 'card-foreground': '#24242a' }
+  const flatDark = { background: '#101521', foreground: '#fafafa' }
+  for (const mode of ['light', 'dark', 'system']) {
+    const light = resolveDesignTokens({ brand: { mode, colors: flatLight } })
+    assert.equal(light.light.bg, flatLight.surface)
+    assert.equal(light.light.fg, flatLight.ink)
+    assert.equal(light.light.card, flatLight.card)
+    assert.deepEqual(light.dark, base.dark)
+    assertAA(light)
+    const dark = resolveDesignTokens({ brand: { mode, colors: flatDark } })
+    assert.equal(dark.dark.bg, flatDark.background)
+    assert.equal(dark.dark['card-fg'], flatDark.foreground)
+    assert.deepEqual(dark.light, base.light)
+    assertAA(dark)
+  }
+  const scoped = resolveDesignTokens({ brand: { colors: { ...flatLight, primary: '#777',
+    light: { background: '#fff' }, dark: { surface: '#222', ink: '#fff', secondary: '#777', accent: '#eec' } } } })
+  assert.equal(scoped.light.bg, '#fff')
+  assert.equal(scoped.dark.bg, '#222')
+  assert.equal(scoped.light.primary, scoped.dark.primary)
+  assertAA(scoped)
 })
 
 function richIR(projectId, selectedCandidate = 'a') {

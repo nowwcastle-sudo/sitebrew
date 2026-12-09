@@ -30,6 +30,92 @@
     "hero",
     "data-strip"
   ],
+  "defaultTheme": "dark",
+  "color": {
+    "light": {
+      "background": "oklch(0.9455 0.0067 97.35)",
+      "foreground": "oklch(0.2034 0.0050 325.76)",
+      "card": "oklch(0.9753 0.0040 106.47)",
+      "card-foreground": "oklch(0.2034 0.0050 325.76)",
+      "popover": "oklch(0.9753 0.0040 106.47)",
+      "popover-foreground": "oklch(0.2034 0.0050 325.76)",
+      "primary": "oklch(0.2083 0.0751 316.90)",
+      "primary-foreground": "oklch(0.8604 0.0681 342.94)",
+      "secondary": "oklch(0.9119 0.0081 98.89)",
+      "secondary-foreground": "oklch(0.2034 0.0050 325.76)",
+      "muted": "oklch(0.9119 0.0081 98.89)",
+      "muted-foreground": "oklch(0.3826 0.0159 305.66)",
+      "accent": "oklch(0.8604 0.0681 342.94)",
+      "accent-foreground": "oklch(0.2083 0.0751 316.90)",
+      "destructive": "oklch(0.52 0.17 27)",
+      "border": "oklch(0.8479 0.0098 93.59)",
+      "input": "oklch(0.5583 0.0131 308.20)",
+      "ring": "oklch(0.2083 0.0751 316.90)",
+      "success": "oklch(0.5 0.1 160)",
+      "success-foreground": "oklch(0.985 0.005 160)",
+      "warning": "oklch(0.55 0.13 65)",
+      "warning-foreground": "oklch(0.985 0.005 65)",
+      "info": "oklch(0.5 0.1 245)",
+      "info-foreground": "oklch(0.985 0.004 245)",
+      "field-1": "oklch(0.8600 0.0700 343.00)",
+      "field-1-foreground": "oklch(0.2083 0.0751 316.90)"
+    },
+    "dark": {
+      "background": "oklch(0.1900 0.0120 330.00)",
+      "foreground": "oklch(0.9207 0.0094 99.99)",
+      "card": "oklch(0.2250 0.0130 330.00)",
+      "card-foreground": "oklch(0.9207 0.0094 99.99)",
+      "popover": "oklch(0.2250 0.0130 330.00)",
+      "popover-foreground": "oklch(0.9207 0.0094 99.99)",
+      "primary": "oklch(0.8604 0.0681 342.94)",
+      "primary-foreground": "oklch(0.2083 0.0751 316.90)",
+      "secondary": "oklch(0.2150 0.0120 330.00)",
+      "secondary-foreground": "oklch(0.9207 0.0094 99.99)",
+      "muted": "oklch(0.2150 0.0120 330.00)",
+      "muted-foreground": "oklch(0.7852 0.0090 67.69)",
+      "accent": "oklch(0.2700 0.0300 330.00)",
+      "accent-foreground": "oklch(0.8604 0.0681 342.94)",
+      "destructive": "oklch(0.7 0.16 25)",
+      "border": "oklch(0.3300 0.0150 330.00)",
+      "input": "oklch(0.5859 0.0108 320.56)",
+      "ring": "oklch(0.8604 0.0681 342.94)",
+      "success": "oklch(0.74 0.11 160)",
+      "success-foreground": "oklch(0.19 0.02 160)",
+      "warning": "oklch(0.8 0.12 75)",
+      "warning-foreground": "oklch(0.2 0.03 75)",
+      "info": "oklch(0.74 0.1 245)",
+      "info-foreground": "oklch(0.19 0.015 245)",
+      "field-1": "oklch(0.3300 0.1000 330.00)",
+      "field-1-foreground": "oklch(0.9661 0.0246 317.72)"
+    }
+  },
+  "dashboardOnly": false,
+  "fonts": {
+    "display": {
+      "family": "Azeret Mono",
+      "item": "font-azeret-mono",
+      "weight": 600,
+      "weightKo": null
+    },
+    "displayKo": {
+      "family": "Galmuri11",
+      "item": "font-galmuri11",
+      "weight": null,
+      "weightKo": null
+    },
+    "body": {
+      "family": "Pretendard",
+      "item": "font-pretendard",
+      "weight": null,
+      "weightKo": null
+    },
+    "mono": {
+      "family": "IBM Plex Mono",
+      "item": "font-ibm-plex-mono",
+      "weight": null,
+      "weightKo": null
+    }
+  },
   "fontItems": [
     "font-antonio",
     "font-azeret-mono",

@@ -20,6 +20,7 @@
     "public"
   ],
   "hero": "illustration-scene",
+  "alternateHero": null,
   "motion": "M0",
   "colorLogic": "K3",
   "dynamics": [
@@ -30,6 +31,88 @@
     "hero",
     "doc-page"
   ],
+  "defaultTheme": "light",
+  "color": {
+    "light": {
+      "background": "oklch(0.9900 0.0000 0.00)",
+      "foreground": "oklch(0.2000 0.0000 0.00)",
+      "card": "oklch(1.0000 0.0000 0.00)",
+      "card-foreground": "oklch(0.2000 0.0000 0.00)",
+      "popover": "oklch(1.0000 0.0000 0.00)",
+      "popover-foreground": "oklch(0.2000 0.0000 0.00)",
+      "primary": "oklch(0.3000 0.0000 0.00)",
+      "primary-foreground": "oklch(0.9900 0.0000 0.00)",
+      "secondary": "oklch(0.9600 0.0000 0.00)",
+      "secondary-foreground": "oklch(0.2000 0.0000 0.00)",
+      "muted": "oklch(0.9600 0.0000 0.00)",
+      "muted-foreground": "oklch(0.4400 0.0000 0.00)",
+      "accent": "oklch(0.9400 0.0000 0.00)",
+      "accent-foreground": "oklch(0.2000 0.0000 0.00)",
+      "destructive": "oklch(0.5000 0.1600 27.00)",
+      "border": "oklch(0.5000 0.0000 0.00)",
+      "input": "oklch(0.5000 0.0000 0.00)",
+      "ring": "oklch(0.3000 0.0000 0.00)",
+      "success": "oklch(0.5000 0.0800 152.00)",
+      "success-foreground": "oklch(0.9850 0.0050 152.00)",
+      "warning": "oklch(0.5200 0.0900 68.00)",
+      "warning-foreground": "oklch(0.9850 0.0050 68.00)",
+      "info": "oklch(0.4800 0.0700 255.00)",
+      "info-foreground": "oklch(0.9850 0.0040 255.00)"
+    },
+    "dark": {
+      "background": "oklch(0.1700 0.0000 0.00)",
+      "foreground": "oklch(0.9400 0.0000 0.00)",
+      "card": "oklch(0.2100 0.0000 0.00)",
+      "card-foreground": "oklch(0.9400 0.0000 0.00)",
+      "popover": "oklch(0.2100 0.0000 0.00)",
+      "popover-foreground": "oklch(0.9400 0.0000 0.00)",
+      "primary": "oklch(0.9200 0.0000 0.00)",
+      "primary-foreground": "oklch(0.1700 0.0000 0.00)",
+      "secondary": "oklch(0.2400 0.0000 0.00)",
+      "secondary-foreground": "oklch(0.9400 0.0000 0.00)",
+      "muted": "oklch(0.2400 0.0000 0.00)",
+      "muted-foreground": "oklch(0.7100 0.0000 0.00)",
+      "accent": "oklch(0.2800 0.0000 0.00)",
+      "accent-foreground": "oklch(0.9400 0.0000 0.00)",
+      "destructive": "oklch(0.7000 0.1500 25.00)",
+      "border": "oklch(0.5100 0.0000 0.00)",
+      "input": "oklch(0.5050 0.0000 0.00)",
+      "ring": "oklch(0.8200 0.0000 0.00)",
+      "success": "oklch(0.7400 0.1100 152.00)",
+      "success-foreground": "oklch(0.1900 0.0200 152.00)",
+      "warning": "oklch(0.8000 0.1200 78.00)",
+      "warning-foreground": "oklch(0.2000 0.0300 78.00)",
+      "info": "oklch(0.7400 0.1000 255.00)",
+      "info-foreground": "oklch(0.1900 0.0150 255.00)"
+    }
+  },
+  "dashboardOnly": false,
+  "fonts": {
+    "display": {
+      "family": "IBM Plex Sans",
+      "item": "font-ibm-plex-sans",
+      "weight": 600,
+      "weightKo": null
+    },
+    "displayKo": {
+      "family": "Nanum Myeongjo",
+      "item": "font-nanum-myeongjo",
+      "weight": null,
+      "weightKo": null
+    },
+    "body": {
+      "family": "IBM Plex Sans KR",
+      "item": "font-ibm-plex-sans-kr",
+      "weight": null,
+      "weightKo": null
+    },
+    "mono": {
+      "family": "IBM Plex Mono",
+      "item": "font-ibm-plex-mono",
+      "weight": null,
+      "weightKo": null
+    }
+  },
   "fontItems": [
     "font-ibm-plex-mono",
     "font-ibm-plex-sans",

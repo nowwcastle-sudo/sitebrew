@@ -1,10 +1,11 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { contrastRatio } from './contrast.mjs'
+import { isFontCdnUrl } from './font-sources.mjs'
 import { isRecord, nonempty } from './ir.mjs'
 
 const assets = new URL('../../assets/', import.meta.url)
 const recipes = new Map()
-const axes = new Map()
+const axes = new Set()
 const radii = { none: '0', sm: '0.25rem', md: '0.5rem', lg: '1rem', full: '9999px' }
 const spacing = { compact: '2rem', balanced: '3.5rem', airy: '5rem' }
 const modes = ['light', 'dark', 'system']
@@ -17,13 +18,32 @@ const semanticColors = ['background', 'foreground', 'card', 'card-foreground', '
   'primary', 'primary-foreground', 'secondary', 'secondary-foreground', 'muted', 'muted-foreground',
   'accent', 'accent-foreground', 'border', 'input', 'ring']
 const optionalColors = ['field-1', 'field-1-foreground', 'block-1', 'block-2', 'block-3', 'block-4']
+const statusColors = {
+  light: { destructive: '#9f1239', success: '#166534', warning: '#854d0e', info: '#1e40af' },
+  dark: { destructive: '#fda4af', success: '#86efac', warning: '#fde68a', info: '#93c5fd' },
+}
+const surfaceColors = ['surface', 'background', 'ink', 'foreground', 'card', 'card-foreground']
+const colorAliases = { surface: 'background', ink: 'foreground' }
 const defaultAxes = { button: 'B3', display: 'D1', header: 'H1', input: 'I1', radius: 'R2', shadow: 'S0',
   surface: 'C1', table: 'T2', texture: 'X0' }
-const sans = ["'Pretendard Variable'", "'Pretendard'", "'SUIT Variable'", "'Apple SD Gothic Neo'", "'Noto Sans KR'", 'system-ui', 'sans-serif']
-const serif = ["'Noto Serif KR'", "'Source Serif 4'", 'Georgia', 'Batang', 'serif']
+const sans = ["'Pretendard Variable'", "'Pretendard'", "'SUIT Variable'", "'Pretendard Fallback'", "'Apple SD Gothic Neo'", "'Noto Sans KR'", 'system-ui', 'sans-serif']
+const serif = ["'Noto Serif KR'", "'Noto Serif KR Fallback'", "'Source Serif 4'", 'Georgia', 'Batang', 'serif']
 const mono = ["'IBM Plex Mono'", "'JetBrains Mono'", "'Pretendard'", 'ui-monospace', 'monospace']
 const fontRoles = ['display', 'displayKo', 'body', 'mono']
 const themeRules = readFileSync(new URL('./theme.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+const motionRules = readFileSync(new URL('styles/motion.css', assets), 'utf8').replace(/\r\n/g, '\n')
+let fontsIndex
+function catalogFonts() {
+  return fontsIndex ??= JSON.parse(readFileSync(new URL('design-catalog.json', assets), 'utf8')).fontsIndex
+}
+
+export function resolveFontLinks(tokens) {
+  const index = catalogFonts()
+  const families = Object.values(tokens.fonts).flatMap((stack) =>
+    stack.split(',').map((name) => name.trim().replace(/^(['"])(.*)\1$/, '$2')))
+  return [...new Set(families.map((family) => Object.hasOwn(index, family) ? index[family].cdnUrl : null)
+    .filter(isFontCdnUrl))]
+}
 
 function checked(value, pattern, field) {
   if (!nonempty(value) || unsafe.test(value) || !pattern.test(value.trim())) throw invalid(field)
@@ -33,41 +53,19 @@ function checked(value, pattern, field) {
 function loadRecipe(id) {
   if (recipes.has(id)) return recipes.get(id)
   if (typeof id !== 'string' || !/^r\d+-[a-z0-9-]+$/.test(id)) throw invalid('recipeId')
-  const read = (name) => readFileSync(new URL('recipes/' + id + '/' + name, assets), 'utf8')
-  let meta, front
+  let meta
   try {
-    meta = JSON.parse(read('metadata.json'))
-    front = read('DESIGN.md').split(/^---\s*$/m)[1]
+    meta = JSON.parse(readFileSync(new URL('recipes/' + id + '/metadata.json', assets), 'utf8'))
   } catch (error) {
     if (error.code === 'ENOENT') throw invalid('recipeId')
     throw error
   }
-  // Read the fixed, flat palette block in the bundled recipes.
-  const block = /^color:\r?\n((?: +[^\n]*\n)+)/m.exec(front)?.[1] ?? ''
-  const palette = { light: {}, dark: {} }
-  let mode
-  for (const line of block.split(/\r?\n/)) {
-    const heading = /^  (light|dark):\s*$/.exec(line)
-    if (heading) mode = heading[1]
-    const entry = /^    ([a-z\d-]+):\s+(.+?)\s*$/.exec(line)
-    if (mode && entry) palette[mode][entry[1]] = entry[2].replace(/^(['"])(.*)\1$/, '$2')
-  }
-  const fontBlock = /^fonts:\r?\n((?: +[^\n]*\n)+)/m.exec(front)?.[1] ?? ''
-  const fonts = Object.fromEntries([...fontBlock.matchAll(/^  (display|displayKo|body|mono): \{ family: "([^"]+)"([^\r\n]*)/gm)]
-    .map(([, role, family, fields]) => {
-      const metadata = fields.split(/, tuned:/, 1)[0]
-      const weight = /, weight:\s*(\d+)/.exec(metadata)?.[1]
-      const weightKo = /, weightKo:\s*(\d+)/.exec(metadata)?.[1]
-      return [role, { family, ...(weight ? { weight: Number(weight) } : {}),
-        ...(weightKo ? { weightKo: Number(weightKo) } : {}) }]
-    }))
-  const recipe = { meta, palette, fonts }
+  const recipe = { meta, palette: meta.color, fonts: meta.fonts }
   recipes.set(id, recipe)
   return recipe
 }
 
-function loadAxis(group, value) {
-  if (typeof value !== 'string') throw invalid('axes.' + group)
+function validateAxis(group, value) {
   const code = value.toLowerCase()
   if (!/^[a-z]+$/.test(group) || !/^[a-z]\d+$/.test(code)) throw invalid('axes.' + group)
   const key = group + '/' + code
@@ -82,9 +80,8 @@ function loadAxis(group, value) {
     }
     const file = files.find((name) => name.startsWith(code + '-') && name.endsWith('.css'))
     if (!file) throw invalid('axes.' + group)
-    axes.set(key, readFileSync(new URL(file, dir), 'utf8'))
+    axes.add(key)
   }
-  return axes.get(key)
 }
 
 function recipeTypography(meta, families, overrides) {
@@ -114,6 +111,25 @@ function onPrimary(background) {
   return ['#ffffff', '#111827', '#000000'].find((ink) => contrastRatio(ink, background) >= 4.5) ?? '#ffffff'
 }
 
+function surfaceMode(colors, fallback) {
+  const surface = colors.surface ?? colors.background ?? colors.card
+  const ink = colors.ink ?? colors.foreground ?? colors['card-foreground']
+  const sample = surface ?? ink
+  if (sample === undefined) return fallback
+  const white = contrastRatio('#fff', sample)
+  const black = contrastRatio('#000', sample)
+  if (white === null) return fallback
+  return (surface === undefined ? white > black : black > white) ? 'light' : 'dark'
+}
+
+function canonicalColors(colors) {
+  const canonical = { ...colors }
+  for (const [alias, key] of Object.entries(colorAliases)) {
+    if (Object.hasOwn(colors, alias)) canonical[key] = colors[alias]
+  }
+  return canonical
+}
+
 export function resolveLayoutSkeleton(view, tokens) {
   const { axes, hero, signature } = tokens
   const editorial = axes.header === 'H5' || axes.display === 'D3' || signature.includes('doc-page') ||
@@ -135,24 +151,36 @@ export function resolveDesignTokens({ recipeId = 'r1-measure', axes: overrides =
     if (typeof value !== 'string') throw invalid('axes.' + group)
     return [group, value.toUpperCase()]
   }))
-  const axisCss = Object.keys(chosenAxes).sort().map((group) => loadAxis(group, chosenAxes[group])).join('\n')
-  const { colors = {}, fonts = {}, radius, density = 'balanced', mode = 'light' } = brand
+  for (const [group, value] of Object.entries(chosenAxes)) validateAxis(group, value)
+  const { colors = {}, fonts = {}, radius, density = 'balanced', mode = meta.defaultTheme } = brand
   if (!isRecord(colors) || !isRecord(fonts)) throw invalid('colors or fonts')
   if (radius !== undefined && !Object.hasOwn(radii, radius)) throw invalid('radius')
   if (!Object.hasOwn(spacing, density)) throw invalid('density')
   if (!modes.includes(mode)) throw invalid('mode')
-  const theme = (p) => {
-    const value = (key, fallback) => Object.hasOwn(colors, key) ? colors[key] : fallback
-    const semantic = Object.fromEntries([...semanticColors, ...optionalColors.filter((key) => Object.hasOwn(p, key) || Object.hasOwn(colors, key))]
+  const { light, dark, ...flat } = colors
+  for (const [name, scoped] of Object.entries({ light, dark })) {
+    if (Object.hasOwn(colors, name) && !isRecord(scoped)) throw invalid('colors.' + name)
+  }
+  const flatTheme = surfaceMode(flat, mode === 'system' ? meta.defaultTheme : mode)
+  const shared = Object.fromEntries(Object.entries(flat).filter(([key]) => !surfaceColors.includes(key)))
+  const theme = (name, scoped) => {
+    const p = palette[name]
+    const override = { ...shared, ...(flatTheme === name ? canonicalColors(flat) : {}), ...canonicalColors(scoped ?? {}) }
+    const value = (key, fallback) => Object.hasOwn(override, key) ? override[key] : fallback
+    const semantic = Object.fromEntries([...semanticColors, ...optionalColors.filter((key) => Object.hasOwn(p, key) || Object.hasOwn(override, key))]
       .map((key) => [key, checked(value(key, p[key]), color, key)]))
-    const ink = checked(value('ink', semantic.foreground), color, 'ink')
-    const surface = checked(value('surface', semantic.background), color, 'surface')
-    const card = Object.hasOwn(colors, 'card') ? semantic.card : checked(value('surface', semantic.card), color, 'card')
-    const cardFg = Object.hasOwn(colors, 'card-foreground') ? semantic['card-foreground']
-      : checked(value('ink', semantic['card-foreground']), color, 'card-foreground')
-    const { primary } = semantic
-    const primaryFg = Object.hasOwn(colors, 'primary') && !Object.hasOwn(colors, 'primary-foreground')
-      ? onPrimary(primary) : semantic['primary-foreground']
+    const { foreground: ink, background: surface } = semantic
+    const card = checked(value('card', value('background', semantic.card)), color, 'card')
+    const cardFg = checked(value('card-foreground', value('foreground', semantic['card-foreground'])), color, 'card-foreground')
+    for (const key of ['primary', 'secondary', 'accent', ...Object.keys(statusColors[name])]) {
+      const fg = key + '-foreground'
+      const background = checked(value(key, p[key] ?? statusColors[name][key]), color, key)
+      const preferred = value(fg, p[fg])
+      semantic[key] = background
+      semantic[fg] = Object.hasOwn(override, fg) ? checked(preferred, color, fg)
+        : !Object.hasOwn(override, key) && contrastRatio(preferred, background) >= 4.5 ? preferred : onPrimary(background)
+    }
+    const { primary, 'primary-foreground': primaryFg } = semantic
     const focus = [semantic.ring, ink, '#000000', '#ffffff'].find((candidate) =>
       [surface, card].every((background) => contrastRatio(candidate, background) >= 3)) ?? ink
     return {
@@ -164,32 +192,55 @@ export function resolveDesignTokens({ recipeId = 'r1-measure', axes: overrides =
     }
   }
   return {
-    light: theme(palette.light), dark: theme(palette.dark), mode, radius: radii[radius], spaceY: spacing[density],
+    light: theme('light', light), dark: theme('dark', dark), mode, radius: radii[radius], spaceY: spacing[density],
     recipeId, recipeName: meta.name, mood: meta.mood, hero: meta.hero, signature: meta.signature,
     motion: meta.motion, colorLogic: meta.colorLogic, recipeFonts: families,
     ...recipeTypography(meta, families, fonts),
     wordBreak: /^ko/i.test(locale ?? '') ? 'keep-all' : 'normal',
-    axes: chosenAxes, axisCss,
+    axes: chosenAxes,
   }
+}
+
+function fallbackFaces() {
+  const index = catalogFonts()
+  return ['Pretendard', 'Noto Serif KR'].map((family) => {
+    const m = index[family].fallbackMetrics
+    return `@font-face {
+  font-family: "${family} Fallback";
+  src: ${m.local.map((name) => `local("${name}")`).join(', ')};
+  size-adjust: ${m.sizeAdjust};
+  ascent-override: ${m.ascentOverride};
+  descent-override: ${m.descentOverride};
+  line-gap-override: ${m.lineGapOverride};
+  unicode-range: ${m.unicodeRange};
+}`
+  }).join('\n')
 }
 
 export function buildThemeCss(tokens) {
   const declarations = (theme) => Object.entries(theme).map(([key, value]) =>
     '  --sb-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()) + ': ' + value + ';').join('\n')
-  const system = tokens.mode === 'system'
-    ? '\n@media (prefers-color-scheme: dark) {\n:root {\n  color-scheme: dark;\n' + declarations(tokens.dark) + '\n}\n}\n' : ''
+  const dark = '  color-scheme: dark;\n' + declarations(tokens.dark) + '\n  --sb-grain: var(--sb-grain-dark);'
+  const unqualifiedDark = ':root:not([data-sb-theme]) {\n' + dark + '\n}'
+  const defaultDark = tokens.mode === 'dark' ? unqualifiedDark
+    : tokens.mode === 'system' ? '@media (prefers-color-scheme: dark) {\n' + unqualifiedDark + '\n}' : ''
   const fontVars = Object.entries(tokens.fonts).map(([role, family]) => {
     const key = role === 'displayKo' ? 'display-ko' : role
     return '  --sb-font-' + key + ': ' + family + ';\n  --sb-weight-' + key + ': ' + tokens.fontWeights[role] + ';'
   }).join('\n')
-  return `:root {
-  color-scheme: ${tokens.mode === 'dark' ? 'dark' : 'light'};
-${declarations(tokens.mode === 'dark' ? tokens.dark : tokens.light)}
+  return `:root, :root[data-sb-theme="light"] {
+  color-scheme: light;
+${declarations(tokens.light)}
   --sb-space-y: ${tokens.spaceY};
   --sb-word-break: ${tokens.wordBreak};
+  --sb-grain: var(--sb-grain-light);
 ${fontVars}
 }
-${system}
+:root[data-sb-theme="dark"] {
+${dark}
+}
+${defaultDark}
+${fallbackFaces()}
 .sb-body { --sb-radius: ${tokens.radius ?? 'var(--sb-axis-radius, .5rem)'}; }
-` + themeRules + tokens.axisCss.replace(/@apply\s+[^;]*;/g, '')
+` + themeRules + '\n' + motionRules
 }

@@ -20,6 +20,7 @@
     "portfolio"
   ],
   "hero": "banded-full-bleed",
+  "alternateHero": null,
   "motion": "M3",
   "colorLogic": "K6",
   "dynamics": [
@@ -32,6 +33,87 @@
     "product-hero",
     "hero-display"
   ],
+  "defaultTheme": "light",
+  "color": {
+    "light": {
+      "background": "oklch(0.9654 0.0025 165.08)",
+      "foreground": "oklch(0.2170 0.0038 106.71)",
+      "card": "oklch(0.9871 0.0017 145.56)",
+      "card-foreground": "oklch(0.2170 0.0038 106.71)",
+      "popover": "oklch(0.9871 0.0017 145.56)",
+      "popover-foreground": "oklch(0.2170 0.0038 106.71)",
+      "primary": "oklch(0.2933 0.0168 338.38)",
+      "primary-foreground": "oklch(0.9654 0.0025 165.08)",
+      "secondary": "oklch(0.9402 0.0042 157.17)",
+      "secondary-foreground": "oklch(0.2170 0.0038 106.71)",
+      "muted": "oklch(0.9402 0.0042 157.17)",
+      "muted-foreground": "oklch(0.3869 0.0087 88.72)",
+      "accent": "oklch(0.9408 0.0154 181.77)",
+      "accent-foreground": "oklch(0.2170 0.0038 106.71)",
+      "destructive": "oklch(0.52 0.17 27)",
+      "border": "oklch(0.8590 0.0068 160.05)",
+      "input": "oklch(0.5735 0.0085 164.75)",
+      "ring": "oklch(0.4935 0.0683 185.83)",
+      "success": "oklch(0.52 0.1 150)",
+      "success-foreground": "oklch(0.985 0.005 150)",
+      "warning": "oklch(0.54 0.12 60)",
+      "warning-foreground": "oklch(0.985 0.005 60)",
+      "info": "oklch(0.5 0.1 245)",
+      "info-foreground": "oklch(0.985 0.004 245)",
+      "field-1": "oklch(0.8601 0.0727 187.17)",
+      "field-1-foreground": "oklch(0.2170 0.0038 106.71)"
+    },
+    "dark": {
+      "background": "oklch(0.1920 0.0051 173.79)",
+      "foreground": "oklch(0.9498 0.0045 134.85)",
+      "card": "oklch(0.2305 0.0063 179.07)",
+      "card-foreground": "oklch(0.9498 0.0045 134.85)",
+      "popover": "oklch(0.2305 0.0063 179.07)",
+      "popover-foreground": "oklch(0.9498 0.0045 134.85)",
+      "primary": "oklch(0.9255 0.0242 180.61)",
+      "primary-foreground": "oklch(0.1920 0.0051 173.79)",
+      "secondary": "oklch(0.2338 0.0076 182.27)",
+      "secondary-foreground": "oklch(0.9498 0.0045 134.85)",
+      "muted": "oklch(0.2338 0.0076 182.27)",
+      "muted-foreground": "oklch(0.7849 0.0098 171.72)",
+      "accent": "oklch(0.2739 0.0157 182.80)",
+      "accent-foreground": "oklch(0.9408 0.0154 181.77)",
+      "destructive": "oklch(0.7 0.14 25)",
+      "border": "oklch(0.3246 0.0114 178.83)",
+      "input": "oklch(0.5906 0.0127 176.02)",
+      "ring": "oklch(0.8106 0.0834 185.99)",
+      "success": "oklch(0.74 0.11 150)",
+      "success-foreground": "oklch(0.19 0.02 150)",
+      "warning": "oklch(0.8 0.12 75)",
+      "warning-foreground": "oklch(0.2 0.03 75)",
+      "info": "oklch(0.74 0.1 245)",
+      "info-foreground": "oklch(0.19 0.015 245)",
+      "field-1": "oklch(0.4200 0.0828 185.92)",
+      "field-1-foreground": "oklch(0.9808 0.0098 181.42)"
+    }
+  },
+  "dashboardOnly": false,
+  "fonts": {
+    "display": {
+      "family": "Bodoni Moda",
+      "item": "font-bodoni-moda",
+      "weight": 400,
+      "weightKo": null
+    },
+    "displayKo": {
+      "family": "Diphylleia",
+      "item": "font-diphylleia",
+      "weight": null,
+      "weightKo": null
+    },
+    "body": {
+      "family": "Pretendard",
+      "item": "font-pretendard",
+      "weight": null,
+      "weightKo": null
+    },
+    "mono": null
+  },
   "fontItems": [
     "font-bodoni-moda",
     "font-diphylleia",

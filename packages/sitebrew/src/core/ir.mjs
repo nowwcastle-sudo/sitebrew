@@ -190,9 +190,15 @@ export function mergeBrand(base, patch) {
       ['colors', 'fonts'].some((key) => Object.hasOwn(patch, key) && !isRecord(patch[key])))) {
     throw Object.assign(new Error('Use objects for brand, brand colors and brand fonts.'), { code: 'INVALID_INPUT' })
   }
+  const colors = { ...base.colors, ...patch?.colors }
+  for (const mode of ['light', 'dark']) {
+    if (isRecord(base.colors?.[mode]) && isRecord(patch?.colors?.[mode])) {
+      colors[mode] = { ...base.colors[mode], ...patch.colors[mode] }
+    }
+  }
   return {
     ...base, ...patch,
-    colors: { ...base.colors, ...patch?.colors },
+    colors,
     fonts: { ...base.fonts, ...patch?.fonts },
   }
 }

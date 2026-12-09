@@ -34,6 +34,92 @@
     "hero-display",
     "bento"
   ],
+  "defaultTheme": "light",
+  "color": {
+    "light": {
+      "background": "oklch(0.9913 0.0013 286.38)",
+      "foreground": "oklch(0.1638 0.0000 0.00)",
+      "card": "oklch(1.0000 0.0000 0.00)",
+      "card-foreground": "oklch(0.1638 0.0000 0.00)",
+      "popover": "oklch(1.0000 0.0000 0.00)",
+      "popover-foreground": "oklch(0.1638 0.0000 0.00)",
+      "primary": "oklch(0.4414 0.2923 266.56)",
+      "primary-foreground": "oklch(1.0000 0.0000 0.00)",
+      "secondary": "oklch(0.9644 0.0045 214.33)",
+      "secondary-foreground": "oklch(0.1638 0.0000 0.00)",
+      "muted": "oklch(0.9644 0.0045 214.33)",
+      "muted-foreground": "oklch(0.3679 0.0143 269.30)",
+      "accent": "oklch(0.9389 0.0121 281.08)",
+      "accent-foreground": "oklch(0.1638 0.0000 0.00)",
+      "destructive": "oklch(0.47 0.16 18)",
+      "border": "oklch(0.6275 0.0154 272.57)",
+      "input": "oklch(0.5422 0.0144 271.14)",
+      "ring": "oklch(0.5303 0.2152 25.45)",
+      "success": "oklch(0.5 0.1 150)",
+      "success-foreground": "oklch(0.985 0.005 150)",
+      "warning": "oklch(0.56 0.12 65)",
+      "warning-foreground": "oklch(0.985 0.005 65)",
+      "info": "oklch(0.48 0.12 245)",
+      "info-foreground": "oklch(0.985 0.004 245)",
+      "field-1": "oklch(0.4500 0.2152 25.45)",
+      "field-1-foreground": "oklch(1.0000 0.0000 0.00)"
+    },
+    "dark": {
+      "background": "oklch(0.1510 0.0064 285.61)",
+      "foreground": "oklch(0.9640 0.0029 264.54)",
+      "card": "oklch(0.1931 0.0080 285.63)",
+      "card-foreground": "oklch(0.9640 0.0029 264.54)",
+      "popover": "oklch(0.1931 0.0080 285.63)",
+      "popover-foreground": "oklch(0.9640 0.0029 264.54)",
+      "primary": "oklch(0.7387 0.1695 283.30)",
+      "primary-foreground": "oklch(0.1510 0.0064 285.61)",
+      "secondary": "oklch(0.2146 0.0099 276.58)",
+      "secondary-foreground": "oklch(0.9640 0.0029 264.54)",
+      "muted": "oklch(0.2146 0.0099 276.58)",
+      "muted-foreground": "oklch(0.7959 0.0144 272.65)",
+      "accent": "oklch(0.2396 0.0230 280.79)",
+      "accent-foreground": "oklch(0.9640 0.0029 264.54)",
+      "destructive": "oklch(0.7 0.13 20)",
+      "border": "oklch(0.4935 0.0163 272.47)",
+      "input": "oklch(0.5780 0.0202 275.41)",
+      "ring": "oklch(0.6946 0.1975 16.76)",
+      "success": "oklch(0.74 0.11 150)",
+      "success-foreground": "oklch(0.19 0.02 150)",
+      "warning": "oklch(0.8 0.12 75)",
+      "warning-foreground": "oklch(0.2 0.03 75)",
+      "info": "oklch(0.74 0.1 245)",
+      "info-foreground": "oklch(0.19 0.015 245)",
+      "field-1": "oklch(0.4770 0.1934 25.11)",
+      "field-1-foreground": "oklch(1.0000 0.0000 0.00)"
+    }
+  },
+  "dashboardOnly": false,
+  "fonts": {
+    "display": {
+      "family": "Bricolage Grotesque",
+      "item": "font-bricolage-grotesque",
+      "weight": 500,
+      "weightKo": null
+    },
+    "displayKo": {
+      "family": "Do Hyeon",
+      "item": "font-do-hyeon",
+      "weight": null,
+      "weightKo": null
+    },
+    "body": {
+      "family": "Gothic A1",
+      "item": "font-gothic-a1",
+      "weight": null,
+      "weightKo": null
+    },
+    "mono": {
+      "family": "IBM Plex Mono",
+      "item": "font-ibm-plex-mono",
+      "weight": null,
+      "weightKo": null
+    }
+  },
   "fontItems": [
     "font-bricolage-grotesque",
     "font-dela-gothic-one",

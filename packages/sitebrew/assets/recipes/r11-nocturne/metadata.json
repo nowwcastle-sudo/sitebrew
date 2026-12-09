@@ -1,0 +1,113 @@
+{
+  "id": "r11-nocturne",
+  "name": "다크 모드 우선(테크) 초안(생성)",
+  "mood": [
+    "어두운",
+    "밤",
+    "깊은"
+  ],
+  "axes": {
+    "radius": "R1",
+    "button": "B3",
+    "input": "I1",
+    "surface": "C1",
+    "table": "T2",
+    "header": "H1",
+    "shadow": "S0"
+  },
+  "archetypes": [
+    "dashboard"
+  ],
+  "hero": "narrow-title-wide-window",
+  "alternateHero": null,
+  "motion": "M2",
+  "colorLogic": "K1",
+  "dynamics": [
+    "clip-reveal"
+  ],
+  "signature": [
+    "hero"
+  ],
+  "defaultTheme": "dark",
+  "color": {
+    "light": {
+      "background": "oklch(0.975 0.008 119.1)",
+      "foreground": "oklch(0.22 0.01 0)",
+      "card": "oklch(0.975 0.008 119.1)",
+      "popover": "oklch(0.975 0.008 119.1)",
+      "card-foreground": "oklch(0.22 0.01 0)",
+      "popover-foreground": "oklch(0.22 0.01 0)",
+      "primary": "oklch(0.5581 0.1748 45.03)",
+      "primary-foreground": "oklch(0.975 0.008 119.1)",
+      "secondary": "oklch(0.9297 0.0081 111.95)",
+      "secondary-foreground": "oklch(0.22 0.01 0)",
+      "muted": "oklch(0.9372 0.0081 113.14)",
+      "muted-foreground": "oklch(0.4314 0.0094 33.35)",
+      "accent": "oklch(0.925 0.028 110.21)",
+      "accent-foreground": "oklch(0.22 0.01 0)",
+      "destructive": "oklch(0.55 0.19 27)",
+      "border": "oklch(0.8542 0.0083 100.04)",
+      "input": "oklch(0.6277 0.0089 64.31)",
+      "ring": "oklch(0.5581 0.1748 45.03)",
+      "success": "oklch(0.52 0.14 150)",
+      "success-foreground": "oklch(0.99 0.005 150)",
+      "warning": "oklch(0.52 0.15 65)",
+      "warning-foreground": "oklch(0.99 0.005 65)",
+      "info": "oklch(0.52 0.13 245)",
+      "info-foreground": "oklch(0.99 0.005 245)"
+    },
+    "dark": {
+      "background": "oklch(0.2134 0 0)",
+      "foreground": "oklch(0.8352 0.1578 119.1)",
+      "card": "oklch(0.2134 0 0)",
+      "popover": "oklch(0.2134 0 0)",
+      "card-foreground": "oklch(0.8352 0.1578 119.1)",
+      "popover-foreground": "oklch(0.8352 0.1578 119.1)",
+      "primary": "oklch(0.6531 0.1748 45.03)",
+      "primary-foreground": "oklch(0.2134 0 0)",
+      "secondary": "oklch(0.2507 0.0095 7.15)",
+      "secondary-foreground": "oklch(0.8352 0.1578 119.1)",
+      "muted": "oklch(0.2445 0.0079 5.95)",
+      "muted-foreground": "oklch(0.7233 0.1294 97.66)",
+      "accent": "oklch(0.2662 0.021 5.4)",
+      "accent-foreground": "oklch(0.8352 0.1578 119.1)",
+      "destructive": "oklch(0.7 0.19 27)",
+      "border": "oklch(0.3129 0.0252 19.06)",
+      "input": "oklch(0.5243 0.0789 59.55)",
+      "ring": "oklch(0.6531 0.1748 45.03)",
+      "success": "oklch(0.74 0.14 150)",
+      "success-foreground": "oklch(0.19 0.02 150)",
+      "warning": "oklch(0.74 0.15 65)",
+      "warning-foreground": "oklch(0.19 0.02 65)",
+      "info": "oklch(0.74 0.13 245)",
+      "info-foreground": "oklch(0.19 0.02 245)"
+    }
+  },
+  "dashboardOnly": true,
+  "fonts": {
+    "display": {
+      "family": "Tenor Sans",
+      "item": "font-tenor-sans",
+      "weight": null,
+      "weightKo": null
+    },
+    "body": {
+      "family": "Pretendard",
+      "item": "font-pretendard",
+      "weight": null,
+      "weightKo": null
+    },
+    "mono": {
+      "family": "IBM Plex Mono",
+      "item": "font-ibm-plex-mono",
+      "weight": null,
+      "weightKo": null
+    }
+  },
+  "fontItems": [
+    "font-ibm-plex-mono",
+    "font-pretendard",
+    "font-tenor-sans"
+  ],
+  "designPath": "recipes/r11-nocturne/DESIGN.md"
+}
