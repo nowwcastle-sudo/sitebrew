@@ -3,9 +3,11 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { escapeHtml } from '../studio/shell.mjs'
 
 const widths = [1440, 768, 375]
+const viewportHeight = (width) => width === 375 ? 812 : 900
+const escapeAttribute = (value) => value.replace(/[&<>"']/g, (char) =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 const unmeasured = (reason) => ({
   status: 'unmeasured', reason, viewports: Object.fromEntries(widths.map((width) => [width, 'unmeasured'])),
 })
@@ -20,22 +22,77 @@ function collectMeasurements() {
     if (!root || !doc.querySelector('meta[data-sb-smoke]')) continue
     const width = Number(frame.dataset.width)
     const clientWidth = root.clientWidth
-    const boxes = [...doc.body.querySelectorAll('*')].filter((node) => node.getClientRects().length)
-      .map((node) => node.getBoundingClientRect())
-    const scrollWidth = Math.ceil(Math.max(root.scrollWidth, doc.body.scrollWidth, ...boxes.map((box) => box.right)))
+    const visible = (node) => node?.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    const scrollsInside = (node) => {
+      for (let parent = node.parentElement; parent && parent !== doc.body; parent = parent.parentElement) {
+        if (['auto', 'scroll'].includes(doc.defaultView.getComputedStyle(parent).overflowX)) return true
+      }
+      return false
+    }
+    let scrollWidth = Math.max(root.scrollWidth, doc.body.scrollWidth)
+    for (const node of doc.body.querySelectorAll('*')) {
+      const { right } = node.getBoundingClientRect()
+      if (right > clientWidth + 1 && visible(node) && !scrollsInside(node)) {
+        scrollWidth = Math.max(scrollWidth, Math.ceil(right))
+      }
+    }
     const controls = [...doc.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select, summary, [role=button]')]
       .filter((element) => element.getClientRects().length && !element.disabled)
     const minHitTarget = Math.floor(Math.min(10000, ...controls.map((element) => {
       const { width, height } = element.getBoundingClientRect()
       return Math.min(width, height)
     })))
-    const row = report[width] ??= { scrollWidth, clientWidth, minHitTarget }
+    const reasons = []
+    if (scrollWidth > clientWidth) reasons.push('HORIZONTAL_OVERFLOW')
+    if (minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
+    const hero = doc.querySelector('.sb-hero')
+    const h1 = (hero ?? doc).querySelector('h1')
+    let heroFold, h1Lines
+    if (width === 1440 || width === 375) {
+      const foldHeight = frame.clientHeight
+      const inFold = (node) => {
+        if (!visible(node)) return false
+        const rect = node.getBoundingClientRect()
+        return rect.height > 0 && rect.width > 0 && rect.top >= 0 && rect.top < foldHeight &&
+          rect.right > 0 && rect.left < clientWidth
+      }
+      const cta = hero?.querySelector('.sb-cta') ?? doc.querySelector('main .sb-cta') ??
+        doc.querySelector('main a[href], main button')
+      const requiresCta = Boolean(hero) || !doc.querySelector('main > .sb-section')
+      heroFold = { h1: inFold(h1), cta: requiresCta ? inFold(cta) : null }
+      if (!heroFold.h1) reasons.push('H1_BELOW_FOLD')
+      if (heroFold.cta === false) reasons.push('CTA_BELOW_FOLD')
+    }
+    if (width === 375 && h1 && (/^ko/i.test(root.lang) || /[\uac00-\ud7af]/.test(h1.textContent))) {
+      const bands = []
+      const range = doc.createRange()
+      const walker = doc.createTreeWalker(h1, doc.defaultView.NodeFilter.SHOW_TEXT)
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        range.selectNodeContents(text)
+        for (const rect of range.getClientRects()) {
+          if (rect.width > 0 && !bands.some((top) => Math.abs(top - rect.top) < 2)) bands.push(rect.top)
+        }
+      }
+      h1Lines = bands.length
+      if (h1Lines > 4) reasons.push('H1_TOO_MANY_LINES')
+    }
+    const fonts = { status: doc.fonts?.status ?? 'unavailable', count: doc.fonts?.size ?? 0 }
+    const row = report[width] ??= { scrollWidth, clientWidth, minHitTarget, fonts, reasons: [] }
     // Keep both widths from the same page so different scrollbar states cannot look like overflow.
     if (scrollWidth - clientWidth >= row.scrollWidth - row.clientWidth) {
       row.scrollWidth = scrollWidth
       row.clientWidth = clientWidth
     }
     row.minHitTarget = Math.min(row.minHitTarget, minHitTarget)
+    row.reasons = [...new Set([...row.reasons, ...reasons])]
+    if (heroFold) {
+      row.heroFold ??= heroFold
+      row.heroFold.h1 &&= heroFold.h1
+      if (heroFold.cta !== null) row.heroFold.cta = (row.heroFold.cta ?? true) && heroFold.cta
+    }
+    if (h1Lines !== undefined) row.h1Lines = Math.max(row.h1Lines ?? 0, h1Lines)
+    if (fonts.status === 'loading') row.fonts.status = 'loading'
+    row.fonts.count = Math.max(row.fonts.count, fonts.count)
   }
   document.getElementById('sitebrew-smoke').textContent = JSON.stringify(report)
 }
@@ -47,8 +104,8 @@ function documentFor(htmlByViewport) {
       .map((html) => {
         const csp = '<meta data-sb-smoke http-equiv="Content-Security-Policy" content="' + policy + '">'
         const src = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, '$&' + csp) : csp + html
-        return '<iframe sandbox="allow-same-origin" style="border:0;width:' + width + 'px;height:900px" data-width="' +
-          width + '" srcdoc="' + escapeHtml(src) + '"></iframe>'
+        return '<iframe sandbox="allow-same-origin" style="border:0;width:' + width + 'px;height:' +
+          viewportHeight(width) + 'px" data-width="' + width + '" srcdoc="' + escapeAttribute(src) + '"></iframe>'
       })
   })
   return '<!doctype html><meta charset="utf-8"><pre id="sitebrew-smoke"></pre>' +
@@ -86,7 +143,8 @@ export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 
     })
     closed = new Promise((resolve) => {
       child.once('error', () => resolve(-1))
-      child.once('close', (code) => { exited = true; resolve(code) })
+      child.once('exit', () => { exited = true })
+      child.once('close', resolve)
     })
     let measured, tail = ''
     const deadline = new Promise((resolve) => {
@@ -111,7 +169,7 @@ export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 
       const row = measured[width]
       if (!row || ![row.scrollWidth, row.clientWidth, row.minHitTarget].every(Number.isFinite) ||
           row.clientWidth <= 0 || row.clientWidth > width) return [width, 'unmeasured']
-      return [width, { ...row, status: row.scrollWidth <= row.clientWidth && row.minHitTarget >= 44 ? 'pass' : 'fail' }]
+      return [width, { ...row, status: row.reasons.length ? 'fail' : 'pass' }]
     }))
     const rows = Object.values(viewports)
     return { status: rows.some((row) => row.status === 'fail') ? 'fail'

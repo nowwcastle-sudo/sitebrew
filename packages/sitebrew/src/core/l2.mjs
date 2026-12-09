@@ -166,13 +166,16 @@ async function checkPreview(ir, entryId, pages, origin, child = false) {
     ;(renderedByCandidate[id] ??= []).push({ route, html })
   }
   if (!found) throw unsafeCode()
-  const gates = evaluateHardGates({ ir, renderedByCandidate, env: {}, requireBrowser: false })
-  if (Object.values(gates.truthGate.byCandidate).some((gate) =>
-    gate.blockers.some(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT'))) {
+  // L2 promotes a module against each preview, including modules that replace a generated hero.
+  const reports = Object.keys(renderedByCandidate).map((id) =>
+    evaluateHardGates({ ir, renderedByCandidate, candidateIds: [id], env: {}, requireBrowser: false }))
+  if (reports.some(({ truthGate }) => Object.values(truthGate.byCandidate).some((gate) =>
+    gate.blockers.some(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT')))) {
     throw errorWithCode('TRUTH_PLACEHOLDER_TEXT', 'Remove placeholder text before promotion.')
   }
-  if (Object.values(gates).some((gate) => gate.status === 'fail')) {
-    throw errorWithCode('L2_VERIFICATION_FAILED', 'The isolated preview did not pass the hard gates.', { hardGates: gates })
+  const failed = reports.find((gates) => Object.values(gates).some((gate) => gate.status === 'fail'))
+  if (failed) {
+    throw errorWithCode('L2_VERIFICATION_FAILED', 'The isolated preview did not pass the hard gates.', { hardGates: failed })
   }
 }
 

@@ -1,11 +1,13 @@
-import { candidateDistances } from '../core/grammar.mjs'
+import { readFileSync } from 'node:fs'
 import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { resolveDesignTokens } from '../core/tokens.mjs'
+import { inspectAiSlop } from './ai-slop.mjs'
+import { attribute, hasClass, htmlBody, htmlCss, htmlText, openingTags, pageSections } from './markup.mjs'
 
 import { contrastRatio } from '../core/contrast.mjs'
 
-export { contrastRatio }
+export { contrastRatio, htmlBody, htmlCss, htmlText }
 
 const colorPairs = [
   ['fg', 'bg', 4.5], ['card-fg', 'card', 4.5], ['buttonFg', 'buttonBg', 4.5], ['largeFg', 'largeBg', 3],
@@ -23,20 +25,6 @@ export function themeContrast(tokens) {
   })
 }
 
-export const htmlBody = (html) => (/<body\b[^>]*>([^]*?)<\/body\s*>/i.exec(html)?.[1] ?? html)
-  .replace(/<!--[^]*?-->|<(script|style)\b[^>]*>[^]*?<\/\1\s*>/gi, '')
-const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
-function decodeEntity(match, named, number, hex) {
-  if (named) {
-    const key = named.toLowerCase()
-    return Object.hasOwn(entities, key) ? entities[key] : match
-  }
-  const code = number ? Number(number) : parseInt(hex, 16)
-  return code > 0 && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff) ? String.fromCodePoint(code) : match
-}
-export const htmlText = (html) => htmlBody(html).replace(/<[^>]*>/g, ' ')
-  .replace(/&(?:([a-z]+)|#(\d{1,7})|#x([\da-f]{1,6}));/gi, decodeEntity).replace(/\s+/g, ' ').trim()
-export const htmlCss = (html) => [...html.matchAll(/<style\b[^>]*>([^]*?)<\/style\s*>/gi)].map((match) => match[1]).join('\n')
 export function renderedPages(rendered) {
   if (Array.isArray(rendered)) return rendered.flatMap(renderedPages)
   if (typeof rendered === 'string') return [{ html: rendered, css: htmlCss(rendered) }]
@@ -47,11 +35,55 @@ export function renderedPages(rendered) {
 const status = (pass) => pass ? 'pass' : 'fail'
 const hasStaticRoom = (css) => /\boverflow-x\s*:\s*clip\b/i.test(css) && /\bmax-width\s*:\s*100%\s*[;}]/i.test(css)
 const issue = (code, details = {}) => ({ code, ...details })
+const heroFamilies = new Map(Object.entries({
+  'hero/banded-full-bleed': 'band', 'hero/layered-landscape-logotype': 'band',
+  'hero/editorial-statement': 'editorial', 'hero/centered-proof-panel': 'centered',
+  'hero/twin-panels': 'split', 'hero/narrow-title-wide-window': 'split',
+  'hero/crop-marks-typed-title': 'architectural', 'hero/screenshot-window': 'architectural',
+  'hero/illustration-scene': 'scene',
+  band: 'band', editorial: 'editorial', framed: 'centered', centered: 'centered', split: 'split',
+  bento: 'architectural', architectural: 'architectural', scene: 'scene',
+}))
+const axisGroups = ['button', 'display', 'header', 'input', 'radius', 'shadow', 'surface', 'table', 'texture']
+const recipeAxes = new Map()
+
+function candidatePairs(candidates) {
+  const axes = (id) => {
+    const { recipeId, axes } = candidates[id] ?? {}
+    if (typeof recipeId !== 'string' || !/^r\d+-[a-z0-9-]+$/.test(recipeId)) return null
+    if (!recipeAxes.has(recipeId)) {
+      const file = new URL('../../assets/recipes/' + recipeId + '/metadata.json', import.meta.url)
+      try {
+        recipeAxes.set(recipeId, JSON.parse(readFileSync(file, 'utf8')).axes)
+      } catch (error) {
+        if (error.code === 'ENOENT') return null
+        throw error
+      }
+    }
+    return { ...recipeAxes.get(recipeId), ...axes }
+  }
+  return Object.fromEntries([['a', 'b'], ['a', 'c'], ['b', 'c']].map(([a, b]) => {
+    const left = axes(a)
+    const right = axes(b)
+    const diffAxes = left && right ? axisGroups.filter((key) => left[key]?.toLowerCase() !== right[key]?.toLowerCase()) : []
+    return [a + b, { diffAxes, minAxesMet: diffAxes.length >= 2,
+      materialBonus: diffAxes.includes('surface') || diffAxes.includes('texture') }]
+  }))
+}
+
+function distinctHeroes(topologies) {
+  const families = topologies.map((topology) => heroFamilies.get(topology))
+  return families.every(Boolean) && new Set(topologies).size === 3 && new Set(families).size >= 2
+}
 
 export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult, env = process.env, candidateIds,
-  requireBrowser = true }) {
+  requireBrowser = true, outputTarget, strictExport }) {
   const ids = candidateIds ?? (ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a'])
+  const compare = Boolean(ir.candidates && CANDIDATE_IDS.every((id) => ids.includes(id)))
   const truth = {}, a11yIssues = [], staticIssues = []
+  const slopIssues = [], themeIssues = [], sectionIssues = [], heroIssues = []
+  const heroes = {}, sequences = {}
+  let exposesDark = false
   let hasMarkup = true
   for (const id of ids) {
     const pages = renderedPages(renderedByCandidate[id])
@@ -62,9 +94,35 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
     for (const check of contrast) {
       if (check.ratio === null || check.ratio < check.minimum) a11yIssues.push(issue('CONTRAST', { candidateId: id, ...check }))
     }
-    for (const { html, css, route } of pages) {
+    const signatures = []
+    let cardGrids = 0, sectionCount = 0
+    for (const [index, { html, css, route }] of pages.entries()) {
       const info = { candidateId: id, route }
       const body = htmlBody(html)
+      const sections = pageSections(html)
+      const page = view.pages.find((page) => page.route === route) ?? view.pages[index]
+      const hero = openingTags(body).find((tag) => hasClass(tag, 'sb-hero'))
+      const content = sections.filter(({ tag }) => !hasClass(tag, 'sb-hero'))
+      signatures.push([route ?? page?.route ?? index, content.map(({ tag }) =>
+        attribute(tag, 'data-sb-topology') ?? attribute(tag, 'data-sb-layout') ?? attribute(tag, 'data-sb-component') ?? 'section')])
+      if (hero && (!heroes[id] || page?.route === '/')) {
+        const topology = attribute(hero, 'data-sb-topology')
+        heroes[id] = { topology: topology ?? attribute(hero, 'data-sb-layout'), configured: view.heroTopology }
+        if (compare && topology && view.heroTopology && topology !== view.heroTopology) {
+          heroIssues.push(issue('HERO_TOPOLOGY_MISMATCH', { ...info, ...heroes[id] }))
+        }
+      }
+      exposesDark ||= attribute(/<html\b[^>]*>/i.exec(html)?.[0] ?? '', 'data-sb-theme') === 'dark' ||
+        /<button\b[^>]*\sdata-sb-theme-toggle(?:\s|=|>)/i.test(body)
+      const { violations, numberedCardGrids, contentSections } = inspectAiSlop({
+        html, css, locale: ir.locale, outputTarget, strictExport, assets: view.assets,
+        sections: (page?.sectionIds ?? []).map((key) => view.sections[key]).filter((section) => !section.hidden),
+      })
+      // The grid limit applies to the candidate across all of its pages.
+      slopIssues.push(...violations.filter(({ code }) => code !== 'NUMBERED_CARD_GRIDS').map((item) => ({ ...item, ...info })))
+      themeIssues.push(...violations.filter(({ code }) => code === 'DUAL_MODE_CSS').map((item) => ({ ...item, ...info })))
+      cardGrids += numberedCardGrids
+      sectionCount += contentSections
       if ((body.match(/<h1(?=\s|>)/gi) ?? []).length !== 1) a11yIssues.push(issue('H1_COUNT', info))
       if (!/<html\b[^>]*\slang\s*=\s*(?:"[\w-]+"|'[\w-]+'|[\w-]+(?=\s|>))/i.test(html)) {
         a11yIssues.push(issue('HTML_LANG', info))
@@ -79,19 +137,48 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
       if (/<form\b[^>]*\saction\s*=\s*["']?\s*mailto:/i.test(body)) a11yIssues.push(issue('MAILTO_FORM', info))
       if (!hasStaticRoom(css)) staticIssues.push(issue('MOBILE_STATIC', info))
     }
+    if (cardGrids / sectionCount > 0.30) {
+      const gridIssue = issue('NUMBERED_CARD_GRIDS', { candidateId: id, cardGrids, sectionCount, cardsShare: cardGrids / sectionCount })
+      sectionIssues.push(gridIssue)
+      slopIssues.push(gridIssue)
+    }
+    sequences[id] = signatures.sort(([a], [b]) => String(a).localeCompare(String(b)))
   }
+  if (compare && hasMarkup) {
+    const rendered = ids.map((id) => heroes[id]?.topology)
+    const configured = ids.map((id) => ir.candidates[id]?.heroTopology)
+    if (rendered.some((topology) => !topology) || configured.some((topology) => !topology)) {
+      heroIssues.push(issue('HERO_TOPOLOGY_MISSING', { rendered, configured }))
+    }
+    if (!distinctHeroes(rendered) || !distinctHeroes(configured)) {
+      const observed = rendered.filter(Boolean)
+      heroIssues.push(issue(new Set(observed).size < observed.length ? 'CLONED_HERO_TOPOLOGY' : 'HERO_DIVERSITY',
+        { rendered, configured }))
+    }
+  }
+  if (compare && Object.values(sequences).some((pages) => pages.some(([, topology]) => topology.length)) &&
+      new Set(Object.values(sequences).map((pages) => JSON.stringify(pages))).size === 1) {
+    sectionIssues.push(issue('CLONED_SECTION_TOPOLOGIES', { sequence: sequences[ids[0]] }))
+  }
+  if (compare && hasMarkup && !exposesDark) themeIssues.push(issue('DARK_MODE_NOT_EXPOSED'))
   const widths = [1440, 768, 375]
   const measuredStatus = (entry) => {
     if (entry === 'fail' || entry?.status === 'fail') return 'fail'
     if (![entry?.scrollWidth, entry?.clientWidth, entry?.minHitTarget].every(Number.isFinite) ||
         entry?.status === 'unmeasured') return 'unmeasured'
-    return status(entry.scrollWidth <= entry.clientWidth && entry.minHitTarget >= 44)
+    return status(entry.scrollWidth <= entry.clientWidth && entry.minHitTarget >= 44 &&
+      entry.heroFold?.h1 !== false && entry.heroFold?.cta !== false && !(entry.h1Lines > 4) && !entry.reasons?.length)
   }
   const dom = widths.map((width) => measuredStatus(browserResult?.viewports?.[width]))
+  const browserIssues = widths.flatMap((width, index) => {
+    if (dom[index] !== 'fail') return []
+    const reasons = browserResult.viewports[width]?.reasons
+    return (reasons?.length ? reasons : ['MOBILE_DOM']).map((code) => issue(code, { width }))
+  })
   const browserMeasurement = dom.includes('fail') ? 'fail' : dom.every((item) => item === 'pass') ? 'pass' : 'unmeasured'
   const media = Object.values(ir.assets).filter((asset) => asset.slotType === 'real-required' &&
     (asset.previewOnly || asset.source !== 'user-file')).map(({ id }) => id)
-  const pairs = candidateDistances(ir.candidates, ir.brand.mode)
+  const pairs = ir.candidates ? candidatePairs(ir.candidates) : {}
   const allowPreview = Object.values(truth).every((value) => value.allowPreview)
   const allowExternalPublish = Object.values(truth).every((value) => value.allowExternalPublish)
   return {
@@ -99,8 +186,14 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
     a11y: { status: a11yIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', issues: a11yIssues },
     mobileOverflow: { status: staticIssues.length || browserMeasurement === 'fail' ? 'fail'
       : hasMarkup && (!requireBrowser || browserMeasurement === 'pass') ? 'pass' : 'unmeasured',
-    staticCheck: staticIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', browserMeasurement, issues: staticIssues },
+    staticCheck: staticIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', browserMeasurement,
+    issues: [...staticIssues, ...browserIssues] },
     realRequiredMedia: { status: status(!media.length), assetIds: media },
     candidateDistance: { status: ir.candidates ? status(Object.values(pairs).every((pair) => pair.minAxesMet)) : 'unmeasured', pairs },
+    heroDiversity: { status: heroIssues.length ? 'fail' : hasMarkup && compare ? 'pass' : 'unmeasured',
+      byCandidate: heroes, issues: heroIssues },
+    sectionDiversity: { status: sectionIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', issues: sectionIssues },
+    themeDiversity: { status: themeIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', issues: themeIssues },
+    antiSlop: { status: slopIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', issues: slopIssues },
   }
 }

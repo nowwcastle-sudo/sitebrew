@@ -160,8 +160,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
           finalReport = { ...healed, ...scoreDraft({ ir: healed.ir, renderedByCandidate: healed.renderedByCandidate, browserResult, env }),
             browserResult }
         }
-        const { status, score, axes, hardGates, passesRun, fixesApplied } = finalReport
-        const qaReport = { status, score, axes, hardGates, passesRun, fixesApplied,
+        const { status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied } = finalReport
+        const qaReport = { status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied,
           ...(finalReport.browserResult ? { browserResult: finalReport.browserResult } : {}) }
         const state = registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR: healed.ir,
           filesToWrite, summary: 'Compose candidates' })
