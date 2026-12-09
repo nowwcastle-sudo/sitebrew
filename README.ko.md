@@ -75,14 +75,14 @@ npx create-sitebrew@2.0.0 sitebrew
 #### 3. PowerShell
 
 ```powershell
-$env:SITEBREW_COMMIT = '776901a1bfc2c7880586306aa204b945f37d4b1e'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/776901a1bfc2c7880586306aa204b945f37d4b1e/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 아무것도 설치하지 않고 할 일만 보려면:
 
 ```powershell
 $env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '776901a1bfc2c7880586306aa204b945f37d4b1e'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/776901a1bfc2c7880586306aa204b945f37d4b1e/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 Remove-Item Env:SITEBREW_WHATIF
 ```
 

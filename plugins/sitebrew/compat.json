@@ -4,13 +4,13 @@
   "kitIntegrity": {
     "algorithm": "sha256-tree-v1",
     "factory": "8a41e39122fafefe8c47398ba2250f4d3e2de5ce8729073bff326cfd15aa0372",
-    "packageJson": "9cbc099cdee93edf8f6d9e5d65a97f4dee33cb00ad6013835a8fc04cf557d50c",
-    "packageLock": "b9b421c13b02b8b19244e1d84840445a4a53f5c049607ad31196eb267b824643"
+    "packageJson": "57ba1660d34ae7d086cf7ffcfd056156df0816bcc2447bbf1d974c827a2001f0",
+    "packageLock": "f86ed683140d132b67c61d4a1cdf705a2c68e0d5cc4af498dcf095418b5f0774"
   },
   "engines": { "node": ">=24.13.0", "npm": ">=11.6.2" },
   "guides": {
     "2.0.0": {
-      "sitebrew": { "tag": "v2.0.0", "commit": "776901a1bfc2c7880586306aa204b945f37d4b1e", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }
+      "sitebrew": { "tag": "v2.0.0", "commit": "91085a3347ea05e5144e1ab898bfdb00863f1b5d", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }
     },
     "1.0.0": {
       "sitebrew": { "tag": "v1.0.0", "commit": "776901a1bfc2c7880586306aa204b945f37d4b1e", "status": "released", "range": ">=1.0.0 <2.0.0" }
