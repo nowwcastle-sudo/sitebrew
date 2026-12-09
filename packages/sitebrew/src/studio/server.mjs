@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { CANDIDATE_IDS, isRecord, isRevision, mergeBrand, nonempty, resolveCandidate, validateSiteIR } from '../core/ir.mjs'
 import { l1Patch } from '../core/l1.mjs'
@@ -292,7 +293,14 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': 'frame-ancestors ' + controlOrigin + "; default-src 'self' 'unsafe-inline' data:; " +
             "script-src 'nonce-" + pinNonce + "'; object-src 'none'; frame-src 'none'; base-uri 'none'; " +
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
+            "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
             "form-action 'none'; connect-src 'none'",
+        })
+      }
+      if (/^\/textures\/glass-grain-(light|dark)\.webp$/.test(path)) {
+        return respond(res, 200, readFileSync(new URL('../../assets' + path, import.meta.url)), {
+          'Content-Type': 'image/webp',
         })
       }
       if (path.startsWith('/media/')) {
@@ -300,7 +308,8 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         const type = mediaType(relative)
         if (!type) return notFound(res)
         const pathKey = relative.replaceAll('\\', '/')
-        const asset = Object.values(previewIR.assets).find((item) => item.path.replaceAll('\\', '/') === pathKey)
+        const asset = Object.values(previewIR.assets).find((item) =>
+          item.source !== 'empty' && item.path.replaceAll('\\', '/') === pathKey)
         if (!asset) return notFound(res)
         return respond(res, 200, readMediaAsset(asset, projectRoot, project.mediaRoot), {
           'Content-Type': type, 'Content-Security-Policy': "sandbox; default-src 'none'; frame-ancestors 'none'",

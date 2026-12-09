@@ -6,6 +6,7 @@ import test from 'node:test'
 import { compileSiteToNextjs } from '../src/compiler/nextjs.mjs'
 import { buildRenderDocument, computeDeltaMetrics } from '../src/compiler/render-model.mjs'
 import { buildRenderTree, designAttributes } from '../src/compiler/render-tree.mjs'
+import { HERO_TOPOLOGIES, SECTION_TOPOLOGIES, TOPOLOGY_FAMILIES } from '../src/compiler/topologies/index.mjs'
 import { generateCandidateDeltas, listActiveRecipes } from '../src/core/grammar.mjs'
 import { CANDIDATE_IDS, composeSiteIRFromBrief, resolveCandidate } from '../src/core/ir.mjs'
 import { runPreflight } from '../src/core/preflight.mjs'
@@ -196,8 +197,52 @@ function richIR(projectId, selectedCandidate = 'a') {
 
 const allAttributes = (node) => typeof node === 'string' ? [] : [node.attributes, ...node.children.flatMap(allAttributes)]
 
+test('all 22 topologies keep text in VDOM nodes and preserve component identities', () => {
+  const base = richIR('topology-audit')
+  const input = '<script data-topology-probe>ignored()</script>'
+  const theme = buildThemeCss(resolveDesignTokens(resolveCandidate(base)))
+  const check = (node, region, topology) => {
+    if (typeof node === 'string') return
+    assert.deepEqual(Object.keys(node).sort(), ['attributes', 'children', 'tag'])
+    assert.notEqual(node.tag, 'script')
+    assert.equal(node.attributes['data-sb-section'], region.id)
+    assert.equal(node.attributes['data-sb-component'], region.componentId)
+    assert.equal(node.attributes['data-sb-topology'], topology)
+    assert.equal(typeof node.attributes['data-sb-element'], 'string')
+    assert.ok(!Object.keys(node.attributes).some((key) => /innerhtml|^on/i.test(key)))
+    node.children.forEach((child) => check(child, region, topology))
+  }
+  assert.equal(Object.keys(HERO_TOPOLOGIES).length, 9)
+  assert.equal(Object.keys(SECTION_TOPOLOGIES).length, 13)
+  assert.equal(new Set(Object.values(TOPOLOGY_FAMILIES)).size, 6)
+  for (const topology of [...Object.keys(HERO_TOPOLOGIES), ...Object.keys(SECTION_TOPOLOGIES)]) {
+    const ir = structuredClone(base)
+    const hero = topology.startsWith('hero/')
+    const region = ir.sections[hero ? 'hero' : 'features']
+    region.props.headline = input
+    if (hero) ir.candidates.a.heroTopology = topology
+    else ir.candidates.a.sectionOverrides[region.id] = { topologyId: topology }
+    const doc = buildRenderDocument(resolveCandidate(ir))
+    const { children } = buildRenderTree(doc).find(({ tag }) => tag === 'main')
+    const node = children.find(({ attributes }) => attributes['data-sb-section'] === region.id)
+    check(node, region, topology)
+    assert.ok(JSON.stringify(node).includes(input))
+    assert.ok(theme.includes('[data-sb-topology="' + topology + '"]'))
+    const html = renderPreviewHtml(ir)
+    assert.doesNotMatch(html, /<script data-topology-probe>/)
+    assert.ok(html.includes('&lt;script data-topology-probe&gt;'))
+    if (topology === 'hero/editorial-statement') {
+      assert.doesNotMatch(html, /<img\b/)
+      assert.match(html, /<hr\b[^>]*sb-editorial-rule/)
+    }
+  }
+  base.candidates.a.sectionOverrides.features = { hidden: true }
+  base.sections.header.hidden = true
+  assert.doesNotMatch(renderPreviewHtml(base), /data-sb-section="(?:features|header)"/)
+})
+
 test('the three rich candidates share markup identities, generated models and CSS with Next.js', async (t) => {
-  const layouts = new Set(), recipes = new Set(), axes = new Set()
+  const layouts = new Set(), recipes = new Set(), axes = new Set(), heroTopologies = new Set()
   const started = performance.now()
   const previews = CANDIDATE_IDS.map((candidateId) => renderPreviewHtml(richIR('visual'), { candidateId }))
   assert.ok(performance.now() - started <= 15000)
@@ -235,9 +280,10 @@ test('the three rich candidates share markup identities, generated models and CS
         assert.match(body, /mailto:studio@example.test/)
         assert.match(body, /서울 종로구/)
         if (doc.page.route === '/') {
-          for (const hook of ['sb-grid', 'sb-hero-aside', 'sb-facts-strip', 'sb-cta-secondary', 'sb-metrics-strip', 'sb-pricing-grid',
+          for (const hook of ['sb-grid', 'sb-hero-copy', 'sb-facts-strip', 'sb-cta-secondary', 'sb-metrics-strip', 'sb-pricing-grid',
             'sb-tier-featured', 'sb-quotes-grid', 'sb-faq-list', 'sb-slot-grid']) assert.ok(body.includes(hook), hook)
           assert.match(body, /data-sb-section="hero" data-sb-component="hero\/band" data-sb-element="headline"/)
+          assert.ok(body.includes('data-sb-topology="' + doc.heroTopology + '"'))
           assert.match(body, /data-sb-choice="slot-0" aria-pressed="false"/)
         } else {
           assert.match(body, /class="sb-contact-panel sb-surface"/)
@@ -246,12 +292,13 @@ test('the three rich candidates share markup identities, generated models and CS
         }
       }
       layouts.add(docs[0].layoutSkeleton)
+      heroTopologies.add(docs[0].heroTopology)
       recipes.add(docs[0].recipeId)
       axes.add(JSON.stringify(docs[0].axes))
       t.diagnostic(candidateId.toUpperCase() + ' ' + docs[0].recipeId + ' ' + docs[0].layoutSkeleton + ' delta=' + ratio.toFixed(3))
     })
   }
-  for (const values of [layouts, recipes, axes]) assert.equal(values.size, 3)
+  for (const values of [layouts, recipes, axes, heroTopologies]) assert.equal(values.size, 3)
 })
 
 test('Chrome measures all three rich candidates with no overflow and 44px targets', { timeout: 120000 }, async (t) => {

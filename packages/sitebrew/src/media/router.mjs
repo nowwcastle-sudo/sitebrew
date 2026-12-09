@@ -55,6 +55,7 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
   const routed = structuredClone(ir)
   const custom = customMediaDir ?? resolveCustomMedia(env).dir ?? mediaRoot
   for (const [id, slot] of Object.entries(routed.assets)) {
+    if (slot.source === 'empty') continue
     if (!mediaType(slot.path)) throw errorWithCode('INVALID_INPUT', 'Use a supported media path.', { assetId: id })
     let source, path, bytes, attribution, license
     if (slot.source === 'user-file') {

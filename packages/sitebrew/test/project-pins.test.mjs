@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
+import { composeSiteIRFromBrief, SCHEMA_VERSION } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { safeRemoveFile } from '../src/core/safe-path.mjs'
 import { withTemp } from './helpers.mjs'
@@ -24,7 +24,8 @@ test('project persists its manifest and rejects stale revisions and unregistered
     filesToWrite: { 'src/page.txt': 'First' } })
   const manifest = JSON.parse(readFileSync(join(root, '.sitebrew', 'project.json'), 'utf8'))
   assert.deepEqual(manifest, initial.manifest)
-  assert.equal(manifest.schemaVersion, '1.0.0')
+  assert.equal(SCHEMA_VERSION, '2.0.0')
+  assert.equal(manifest.schemaVersion, SCHEMA_VERSION)
   assert.equal(manifest.compilerVersion, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
   assert.equal(manifest.outputMode, 'static')
   assert.equal(manifest.irPath, '.sitebrew/site.ir.json')

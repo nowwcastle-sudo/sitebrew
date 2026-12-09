@@ -1,8 +1,9 @@
 import { resolveCandidate } from '../core/ir.mjs'
-import { buildThemeCss, resolveDesignTokens } from '../core/tokens.mjs'
+import { buildThemeCss, resolveDesignTokens, resolveFontLinks } from '../core/tokens.mjs'
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree, designAttributes, mediaUrl } from '../compiler/render-tree.mjs'
 import { handleWidgetEvent } from '../compiler/widgets.mjs'
+import { BEFORE_PAINT_THEME_SCRIPT, THEME_TOGGLE_RUNTIME_SCRIPT } from '../compiler/theme-script.mjs'
 
 export function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -55,18 +56,26 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
   const view = resolveCandidate(ir, candidateId)
   const tokens = resolveDesignTokens(view)
   const document = buildRenderDocument(view, route)
+  const nonce = pinNonce ? ' nonce="' + escapeHtml(pinNonce) + '"' : ''
+  const theme = tokens.mode === 'system' ? '' : ' data-sb-theme="' + tokens.mode + '"'
+  const fonts = resolveFontLinks(tokens).map((href) => '<link rel="stylesheet" href="' + escapeHtml(href) + '">').join('\n')
+  const textureBase = '/textures/'
   const design = Object.entries(designAttributes(document)).map(([key, value]) => ' ' + key + '="' + escapeHtml(value) + '"').join('')
   const tree = buildRenderTree(document, {
     routeUrl: (path) => '/preview/' + view.candidateId + path.split('/').map(encodeURIComponent).join('/'),
     assetUrl: (path) => previewOrigin + mediaUrl(path),
   })
   return `<!doctype html>
-<html lang="${escapeHtml(view.locale)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="${escapeHtml(view.locale)}"${theme}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script${nonce}>${BEFORE_PAINT_THEME_SCRIPT}</script>
 <title>${escapeHtml(document.page.title)}</title><meta name="description" content="${escapeHtml(document.page.description ?? '')}">
-<style>${buildThemeCss(tokens)}</style></head>
+${fonts}
+<style>${buildThemeCss(tokens)}</style>
+<style>:root { --sb-grain-light: url(${escapeHtml(textureBase + 'glass-grain-light.webp')}); --sb-grain-dark: url(${escapeHtml(textureBase + 'glass-grain-dark.webp')}); }</style></head>
 <body class="sb-body" data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(html).join('\n')}
+<script${nonce}>${THEME_TOGGLE_RUNTIME_SCRIPT}</script>
 ${enablePinScript && controlOrigin && pinNonce ? pinScript({ controlOrigin, pinNonce,
     candidateId: view.candidateId, pageId: document.page.id, revision: ir.revision }) : ''}
-${[document.header, ...document.sections, document.footer].some(({ widget }) => widget) ? widgetScript(pinNonce) : ''}
+${[document.header, ...document.sections, document.footer].some(({ widget, hidden }) => widget && !hidden) ? widgetScript(pinNonce) : ''}
 </body></html>`
 }

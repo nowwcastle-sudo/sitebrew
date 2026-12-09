@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { CANDIDATE_IDS, isRecord, mergeBrand } from './ir.mjs'
 import { errorWithCode } from './project.mjs'
+import { HERO_TOPOLOGIES, TOPOLOGY_FAMILIES } from '../compiler/topologies/index.mjs'
 
 export const WIDGET_REGISTRY = Object.freeze(Object.fromEntries([
   ['widget-pricing-calculator', { items: 'plans', controls: 'billing-cycle', archetypes: ['saas', 'pricing', 'commerce'] }],
@@ -24,9 +25,13 @@ function recipes(includeDashboardOnly = false) {
 }
 
 export const listActiveRecipes = ({ includeDashboardOnly = false } = {}) => structuredClone(recipes(includeDashboardOnly))
-const recipeMap = () => new Map(recipes().map((recipe) => [recipe.id, recipe]))
+const recipeMap = () => new Map(recipes(true).map((recipe) => [recipe.id, recipe]))
 const pairs = [['a', 'b'], ['a', 'c'], ['b', 'c']]
 const axisGroups = new Set(['button', 'display', 'header', 'input', 'radius', 'shadow', 'surface', 'table', 'texture'])
+const generalHeroes = ['hero/banded-full-bleed', 'hero/editorial-statement', 'hero/centered-proof-panel']
+const productHeroes = ['hero/screenshot-window', 'hero/twin-panels', 'hero/illustration-scene']
+const technicalHeroes = ['hero/narrow-title-wide-window', 'hero/crop-marks-typed-title', 'hero/layered-landscape-logotype']
+const featureTopologies = ['features/zigzag-split', 'features/spec-ledger', 'features/bento-asymmetric']
 
 export function computeCandidateDistance(c1, c2, { recipesMap = recipeMap() } = {}) {
   const axesFor = (candidate) => {
@@ -68,35 +73,71 @@ function referenceOverrides(dna) {
 }
 
 export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenceDna = null, deltas = {} } = {}) {
-  const map = recipeMap()
   const archetype = String(contentCore.archetypePreset ?? brief.archetypePreset ?? 'general').toLowerCase()
+  const active = listActiveRecipes({ includeDashboardOnly: archetype === 'dashboard' })
+  const map = new Map(active.map((recipe) => [recipe.id, recipe]))
   const mode = contentCore.brand?.mode ?? brief.brand?.mode ?? 'light'
   const frontierDisplay = ['dashboard', 'public'].includes(archetype) ? 'D1' : 'D2'
-  const ranked = [...map.values()].sort((x, y) => Number(y.archetypes.includes(archetype)) - Number(x.archetypes.includes(archetype)))
+  const ranked = active.sort((x, y) => Number(Boolean(y.dashboardOnly)) - Number(Boolean(x.dashboardOnly)) ||
+    Number(y.archetypes.includes(archetype)) - Number(x.archetypes.includes(archetype)))
   const componentId = Object.keys(WIDGET_REGISTRY).find((id) => WIDGET_REGISTRY[id].archetypes.includes(archetype))
     ?? 'widget-faq-search'
   const supplied = { ...brief.candidates, ...contentCore.candidates, ...deltas }
   for (const id of Object.keys(supplied)) {
     const patch = supplied[id]
     if (!CANDIDATE_IDS.includes(id) || !isRecord(patch) ||
+        (patch.brandOverrides !== undefined && !isRecord(patch.brandOverrides)) ||
         (patch.recipeId !== undefined && !map.has(patch.recipeId)) ||
         (patch.axes !== undefined && (!isRecord(patch.axes) || Object.entries(patch.axes).some(([key, value]) =>
           !axisGroups.has(key) || typeof value !== 'string' || !/^[a-z]\d+$/i.test(value))))) {
       throw errorWithCode('INVALID_INPUT', 'Use active recipes and supported style axes.')
     }
   }
+  const heroes = ['dashboard', 'docs', 'public'].includes(archetype) ? technicalHeroes
+    : ['saas', 'pricing', 'commerce', 'store', 'portfolio', 'studio'].includes(archetype) ? productHeroes : generalHeroes
+  const pinnedHeroes = new Map()
+  const usedHeroes = new Set()
+  for (const id of CANDIDATE_IDS) {
+    const hero = supplied[id]?.heroTopology
+    if (hero === undefined || usedHeroes.has(hero)) continue
+    if (typeof hero !== 'string' || !Object.hasOwn(HERO_TOPOLOGIES, hero)) {
+      throw errorWithCode('INVALID_INPUT', 'Use registered hero topologies for the candidates.')
+    }
+    pinnedHeroes.set(id, hero)
+    usedHeroes.add(hero)
+  }
+  const heroByCandidate = Object.fromEntries(CANDIDATE_IDS.map((id, index) => {
+    const needsNewFamily = usedHeroes.size === 2 && new Set([...usedHeroes].map((key) => TOPOLOGY_FAMILIES[key])).size === 1
+    const hero = pinnedHeroes.get(id) ?? [heroes[index], ...heroes, ...Object.keys(HERO_TOPOLOGIES)]
+      .find((key) => !usedHeroes.has(key) && (!needsNewFamily ||
+        ![...usedHeroes].some((used) => TOPOLOGY_FAMILIES[used] === TOPOLOGY_FAMILIES[key])))
+    usedHeroes.add(hero)
+    return [id, hero]
+  }))
+  const referenceBrand = referenceOverrides(referenceDna)
+  const modeFor = (id) => supplied[id]?.brandOverrides?.mode ?? (id === 'b' ? referenceBrand.mode : undefined) ?? mode
+  const darkCandidate = supplied.c?.brandOverrides?.mode === undefined ? 'c'
+    : CANDIDATE_IDS.some((id) => modeFor(id) === 'dark') ? undefined
+      : ['b', 'a'].find((id) => supplied[id]?.brandOverrides?.mode === undefined)
+  const feature = Object.values({ ...brief.sections, ...contentCore.sections }).find((section) =>
+    section?.kind === 'block' && !section.hidden && !section.topologyId && !section.props?.topology &&
+    /^(?:features\/|content\/cards$)/i.test(section.componentId))
   const build = (id, recipe) => {
     const patch = supplied[id] ?? {}
-    const brand = id === 'b' ? referenceOverrides(referenceDna) : {}
+    const brand = id === 'b' ? referenceBrand : {}
     const brandOverrides = Object.keys(brand).length && patch.brandOverrides !== undefined
       ? mergeBrand(brand, patch.brandOverrides) : patch.brandOverrides ?? brand
     return {
       label: { a: 'Proven Craft', b: 'Reference-Synthesized', c: 'Bespoke Frontier' }[id],
       ...(id === 'c' ? { widget: { kind: 'widget', componentId, props: contentCore.widgetProps ?? {} } } : {}),
+      ...(feature && patch.sectionOverrides === undefined
+        ? { sectionOverrides: { [feature.id]: { topologyId: featureTopologies[CANDIDATE_IDS.indexOf(id)] } } } : {}),
       ...patch, recipeId: recipe.id,
+      heroTopology: heroByCandidate[id],
       axes: { ...(id === 'c' ? { surface: recipe.axes.surface === 'C3' ? 'C2' : 'C3', display: frontierDisplay } : {}), ...patch.axes },
       copyDelta: patch.copyDelta === undefined ? {} : patch.copyDelta,
-      ...(Object.keys(brandOverrides).length ? { brandOverrides } : {}),
+      ...(id === darkCandidate ? { brandOverrides: { ...brandOverrides, mode: 'dark' } }
+        : Object.keys(brandOverrides).length ? { brandOverrides } : {}),
     }
   }
   const options = Object.fromEntries(CANDIDATE_IDS.map((id) => [id,
@@ -106,7 +147,7 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
     { ...y, brandOverrides: { mode, ...y.brandOverrides } }, { recipesMap: map })
   const diverse = (id, options, previous) => options.map((candidate) => ({
     candidate, distances: previous.map((other) => distance(candidate, other)),
-  })).filter(({ candidate, distances }) => distances.every((metric) => metric.minAxesMet) &&
+  })).filter(({ candidate, distances }) => distances.every(({ diffAxes }) => diffAxes.filter((axis) => axis !== 'mode').length >= 2) &&
     previous.every((other, index) => other.recipeId !== candidate.recipeId ||
       // Older callers can explicitly pin a recipe for multiple dedicated variants.
       (supplied[id]?.recipeId === candidate.recipeId && supplied[CANDIDATE_IDS[index]]?.recipeId === candidate.recipeId)))

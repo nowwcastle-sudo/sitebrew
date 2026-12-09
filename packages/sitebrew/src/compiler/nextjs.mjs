@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { validateSiteIR, resolveCandidate } from '../core/ir.mjs'
 import { mediaType, readMediaAsset } from '../core/media.mjs'
 import { isSafeRelativePath, readLocalInputFile } from '../core/safe-path.mjs'
 import { checkL2Source, isCustomComponentPath, resolveL2Assets } from '../core/l2-source.mjs'
 import { errorWithCode, projectRegistry } from '../core/project.mjs'
-import { buildThemeCss, resolveDesignTokens } from '../core/tokens.mjs'
+import { buildThemeCss, resolveDesignTokens, resolveFontLinks } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { analyzeOwnershipConflicts } from './ownership.mjs'
 import { buildRenderDocument } from './render-model.mjs'
@@ -12,17 +12,45 @@ import { designAttributes } from './render-tree.mjs'
 import { canonicalSiteUrl, ogAndCrawlFiles, optbrewHandoff, routeHref } from './og-i18n.mjs'
 import { formFiles } from './forms.mjs'
 import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addon.mjs'
+import { BEFORE_PAINT_THEME_SCRIPT } from './theme-script.mjs'
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
 
-const renderer = (hasForm, hasCustom) => `'use client'
+const themeToggle = `'use client'
 
+import { useEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
+import { bindThemeToggle } from './theme-script.mjs'
+
+export default function ThemeToggle({ attributes, children }: {
+  attributes: Record<string, string | boolean | number>; children: ReactNode
+}) {
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => bindThemeToggle(button.current), [])
+  return <button ref={button} {...attributes}>{children}</button>
+}
+`
+
+const widgetBoundary = `'use client'
+
+import type { ReactNode } from 'react'
+import { handleWidgetEvent } from './widgets.mjs'
+
+export default function WidgetBoundary({ attributes, children }: {
+  attributes: Record<string, string | boolean | number>; children: ReactNode
+}) {
+  return <div {...attributes} onClick={handleWidgetEvent} onInput={handleWidgetEvent}>{children}</div>
+}
+`
+
+const renderer = (hasForm, hasCustom) => `
 import { createElement } from 'react'
 import type { ReactNode } from 'react'
 import { buildRenderTree, mediaUrl } from './render-tree.mjs'
-import { handleWidgetEvent } from './widgets.mjs'
+import ThemeToggle from './ThemeToggle'
+import WidgetBoundary from './WidgetBoundary'
 import type siteModel from '@/lib/site-model.json'
-${hasCustom ? "import { customModules } from './custom-registry'\n" : ''}
+${hasCustom ? "import CustomModule from './custom-registry'\n" : ''}
 ${hasForm ? "import ContactForm, { type SubmitConfig } from './ContactForm'\n" : ''}
 type Document = ${hasForm ? "Omit<(typeof siteModel)[number], 'submitForm'> & { submitForm: SubmitConfig | null }" : '(typeof siteModel)[number]'}
 
@@ -33,16 +61,18 @@ export default function SiteRenderer({ document, basePath }: { document: Documen
   function render(node: Node, key: number): ReactNode {
     if (typeof node === 'string') return node
     ${hasCustom ? "const id = node.attributes['data-sb-l2-module']\n" +
-      "    const CustomModule = typeof id === 'string' && Object.hasOwn(customModules, id) ? customModules[id] : undefined\n" +
-      "    if (CustomModule) return <div key={key} {...node.attributes}><CustomModule /></div>\n    " : ''}
+      "    if (typeof id === 'string') return <div key={key} {...node.attributes}><CustomModule id={id}>{node.children.map(render)}</CustomModule></div>\n    " : ''}
     ${hasForm ? "if (node.tag === 'form' && node.attributes['data-sb-provider'] && document.submitForm) {\n" +
       "      const status = node.children.at(-1) as ElementNode\n" +
-      "      return <ContactForm key={key} config={document.submitForm} attributes={node.attributes} statusAttributes={status.attributes}>\n" +
-      "        {(pending) => node.children.slice(0, -1).map((child, i) => render(\n" +
-      "          pending && typeof child !== 'string' && child.tag === 'button' ? { ...child, attributes: { ...child.attributes, disabled: true } } : child, i))}\n" +
-      "      </ContactForm>\n    }\n    " : ''}const props = { ...node.attributes, key,
-      ...('data-sb-widget' in node.attributes ? { onClick: handleWidgetEvent, onInput: handleWidgetEvent } : {}) }
-    return createElement(node.tag, props, ...node.children.map(render))
+      "      const submit = node.children.at(-2) as ElementNode\n" +
+      "      return <ContactForm key={key} config={document.submitForm} attributes={node.attributes}\n" +
+      "        submitAttributes={submit.attributes} statusAttributes={status.attributes}>\n" +
+      "        {node.children.slice(0, -2).map(render)}\n" +
+      "      </ContactForm>\n    }\n    " : ''}const props = { ...node.attributes, key }
+    const children = node.children.map(render)
+    if ('data-sb-theme-toggle' in node.attributes) return <ThemeToggle key={key} attributes={node.attributes}>{children}</ThemeToggle>
+    if ('data-sb-widget' in node.attributes) return <WidgetBoundary key={key} attributes={node.attributes}>{children}</WidgetBoundary>
+    return createElement(node.tag, props, ...children)
   }
 
   return <>{(buildRenderTree(document, {
@@ -60,10 +90,15 @@ function pageFile(route) {
   return ['app', ...segments, 'page.tsx'].join('/')
 }
 
-function sourceFiles(view, documents, css, outputMode, siteUrl, custom) {
+function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens) {
   const isStatic = outputMode === 'static'
   const basePath = siteUrl ? new URL(siteUrl).pathname.replace(/\/$/, '') : ''
   const main = documents.find(({ page }) => page.route === '/')?.page ?? documents[0].page
+  const fonts = resolveFontLinks(tokens)
+  const textures = ['light', 'dark'].map((mode) => 'glass-grain-' + mode + '.webp')
+  const grainCss = ':root {' + ['light', 'dark'].map((mode, index) =>
+    '--sb-grain-' + mode + ': url(' + JSON.stringify(basePath + '/textures/' + textures[index]) + ');').join(' ') + '}'
+  const topologies = new URL('./topologies/', import.meta.url)
   const files = {
     'package.json': json({
       name: 'sitebrew-site', version: '1.0.0', private: true,
@@ -93,15 +128,31 @@ import './utilities.css'
 import './globals.css'
 
 export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '' })}
+const initialThemeAttr = ${JSON.stringify(tokens.mode === 'system' ? {} : { 'data-sb-theme': tokens.mode })}
+const fontLinks: string[] = ${JSON.stringify(fonts)}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang={${JSON.stringify(view.locale)}}><body className="sb-body" {...${JSON.stringify(designAttributes(documents[0]))}}>{children}</body></html>
+  return <html lang={${JSON.stringify(view.locale)}} {...initialThemeAttr} suppressHydrationWarning>
+    <head>
+      <script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(BEFORE_PAINT_THEME_SCRIPT)} }} />
+      {fontLinks.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+      <style>{${JSON.stringify(grainCss)}}</style>
+    </head>
+    <body className="sb-body" {...${JSON.stringify(designAttributes(documents[0]))}}>{children}</body>
+  </html>
 }
 `,
     'lib/site-model.json': json(documents),
     'components/sitebrew/SiteRenderer.tsx': renderer(documents.some(({ submitForm }) => submitForm), Boolean(custom.registry)),
+    'components/sitebrew/ThemeToggle.tsx': themeToggle,
+    'components/sitebrew/WidgetBoundary.tsx': widgetBoundary,
+    'components/sitebrew/theme-script.mjs': readFileSync(new URL('./theme-script.mjs', import.meta.url)),
     'components/sitebrew/render-tree.mjs': readFileSync(new URL('./render-tree.mjs', import.meta.url)),
     'components/sitebrew/widgets.mjs': readFileSync(new URL('./widgets.mjs', import.meta.url)),
+    ...Object.fromEntries(readdirSync(topologies).filter((path) => path.endsWith('.mjs'))
+      .map((path) => ['components/sitebrew/topologies/' + path, readFileSync(new URL(path, topologies))])),
+    ...Object.fromEntries(textures.map((path) => ['public/textures/' + path,
+      readFileSync(new URL('../../assets/textures/' + path, import.meta.url))])),
     ...(custom.registry ? { 'components/sitebrew/custom-registry.tsx': custom.registry } : {}),
     ...custom.files,
   }
@@ -141,7 +192,7 @@ export default function Page() {
 
 function customOutput(projectRoot, view, documents) {
   const used = new Set(documents.flatMap(({ header, sections, footer }) => [header, ...sections, footer])
-    .filter(({ kind }) => kind === 'l2-custom').map(({ componentId }) => componentId))
+    .filter(({ kind, hidden }) => kind === 'l2-custom' && !hidden).map(({ componentId }) => componentId))
   const modules = view.customModules.filter(({ id, mode }) => used.has(id) && mode === 'react-client')
   const imports = []
   const entries = []
@@ -157,8 +208,12 @@ function customOutput(projectRoot, view, documents) {
     imports.push('import Module' + index + ' from ' + JSON.stringify('@/' + path.replace(/\.[jt]sx$/, '')))
     entries.push('  ' + JSON.stringify(id) + ': Module' + index + ',')
   })
-  const registry = imports.length && ['import type { ComponentType } from "react"', ...imports, '',
-    'export const customModules: Record<string, ComponentType> = {', ...entries, '}', ''].join('\n')
+  const registry = imports.length && ["'use client'", '', 'import type { ComponentType, ReactNode } from "react"', ...imports, '',
+    'const customModules: Record<string, ComponentType> = {', ...entries, '}', '',
+    'export default function CustomModule({ id, children }: { id: string; children: ReactNode }) {',
+    '  const Module = Object.hasOwn(customModules, id) ? customModules[id] : undefined',
+    '  return Module ? <Module /> : <>{children}</>',
+    '}', ''].join('\n')
   return { ...resolveL2Assets(sources), registry }
 }
 
@@ -203,9 +258,9 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   const css = buildThemeCss(tokens)
   const crawlFiles = ogAndCrawlFiles({ documents, tokens, siteUrl })
   const custom = customOutput(projectRoot, view, documents)
-  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom), ...crawlFiles, ...formFiles(documents) }
+  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens), ...crawlFiles, ...formFiles(documents) }
   for (const { header, sections, footer } of documents) {
-    for (const asset of [header, ...sections, footer].flatMap((section) => section.assets)) {
+    for (const asset of [header, ...sections, footer].flatMap((section) => section.hidden ? [] : section.assets)) {
       if (!mediaType(asset.path)) throw errorWithCode('INVALID_INPUT', 'Unsupported media path.', { assetId: asset.id })
       const path = 'public/media/' + asset.path.replaceAll('\\', '/')
       if (!Object.hasOwn(files, path)) {

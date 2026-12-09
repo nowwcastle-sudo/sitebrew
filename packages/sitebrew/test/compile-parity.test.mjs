@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { runInNewContext } from 'node:vm'
 import { callTool } from '../src/cli/facade.mjs'
 import { compileSiteToNextjs } from '../src/compiler/nextjs.mjs'
 import { buildRenderDocument } from '../src/compiler/render-model.mjs'
 import { analyzeOwnershipConflicts } from '../src/compiler/ownership.mjs'
+import { BEFORE_PAINT_THEME_SCRIPT, THEME_TOGGLE_RUNTIME_SCRIPT } from '../src/compiler/theme-script.mjs'
 import { resolveCandidate } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
-import { resolveDesignTokens } from '../src/core/tokens.mjs'
+import { resolveDesignTokens, resolveFontLinks } from '../src/core/tokens.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { composeArgs, multiPageArgs, withTemp } from './helpers.mjs'
 
@@ -57,6 +59,28 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
       assert.match(read(routeFile), /export const metadata/)
     }
     const home = renderPreviewHtml(ir, { route: '/' })
+    const layout = read('app/layout.tsx')
+    assert.match(home, /<html[^>]+data-sb-theme="light"/)
+    assert.match(home, /type="button" data-sb-theme-toggle="true"/)
+    assert.match(layout, /\.\.\.initialThemeAttr\} suppressHydrationWarning/)
+    assert.match(layout, /<head>[\s\S]*<script dangerouslySetInnerHTML/)
+    assert.match(read('components/sitebrew/ThemeToggle.tsx'), /^'use client'/)
+    assert.doesNotMatch(read('components/sitebrew/SiteRenderer.tsx'), /['"]use client/)
+    const fonts = resolveFontLinks(resolveDesignTokens(resolveCandidate(ir)))
+    assert.ok(fonts.length)
+    for (const href of fonts) {
+      assert.ok(home.includes('<link rel="stylesheet" href="' + href.replaceAll('&', '&amp;') + '">'))
+      assert.ok(layout.includes(href))
+    }
+    assert.doesNotMatch(read('app/globals.css'), /@import|url\(\s*['"]?https?:/i)
+    for (const path of ['heroes', 'sections', 'chrome', 'index']) {
+      assert.equal(read('components/sitebrew/topologies/' + path + '.mjs'),
+        readFileSync(new URL('../src/compiler/topologies/' + path + '.mjs', import.meta.url), 'utf8'))
+    }
+    for (const mode of ['light', 'dark']) {
+      const texture = 'textures/glass-grain-' + mode + '.webp'
+      assert.deepEqual(readFileSync(join(root, 'public', texture)), readFileSync(new URL('../assets/' + texture, import.meta.url)))
+    }
     assert.match(home, /PREVIEW ONLY/)
     assert.match(home, /src="\/media\/photos\/workshop.svg"/)
     assert.match(home, /10:00–18:00/)
@@ -84,6 +108,37 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
     assert.throws(() => resolveDesignTokens({ ...resolveCandidate(ir), brand: { colors: { primary: 'red; color: blue' } } }),
       { code: 'INVALID_INPUT' })
   }))
+
+test('theme boots before paint and the keyboard shortcut skips editable fields', () => {
+  const target = () => {
+    const listeners = new Map()
+    return { addEventListener: (type, listener) => listeners.set(type, listener),
+      emit: (type, event = {}) => listeners.get(type)(event) }
+  }
+  const button = target()
+  let pressed
+  button.setAttribute = (attribute, value) => { if (attribute === 'aria-pressed') pressed = value }
+  const dataset = { sbTheme: 'light' }
+  const document = { ...target(), documentElement: { dataset }, querySelector: () => button }
+  const items = new Map([['sb-theme', 'dark']])
+  const localStorage = { getItem: (key) => items.get(key), setItem: (key, value) => items.set(key, value) }
+  const ctx = { document, localStorage, matchMedia: () => ({ ...target(), matches: false }), AbortController }
+  assert.ok(BEFORE_PAINT_THEME_SCRIPT.split('\n').length <= 12)
+  assert.ok(THEME_TOGGLE_RUNTIME_SCRIPT.split('\n').length <= 25)
+  assert.doesNotThrow(() => runInNewContext(BEFORE_PAINT_THEME_SCRIPT, { document, get localStorage() { throw new Error() } }))
+  assert.equal(dataset.sbTheme, 'light')
+  runInNewContext(BEFORE_PAINT_THEME_SCRIPT, ctx)
+  assert.equal(dataset.sbTheme, 'dark')
+  runInNewContext(THEME_TOGGLE_RUNTIME_SCRIPT, ctx)
+  assert.equal(pressed, 'true')
+  document.emit('keydown', { key: 'd', target: { closest: () => ({}) } })
+  assert.equal(dataset.sbTheme, 'dark')
+  document.emit('keydown', { key: 'D', target: { closest: () => null } })
+  assert.deepEqual([dataset.sbTheme, items.get('sb-theme'), pressed], ['light', 'light', 'false'])
+  localStorage.setItem = () => { throw new Error() }
+  assert.doesNotThrow(() => button.emit('click'))
+  assert.deepEqual([dataset.sbTheme, pressed], ['dark', 'true'])
+})
 
 test('compile checks Node and detects all output collisions before writing; intact output can be recompiled and undone',
   async (t) => withTemp(async (root) => {

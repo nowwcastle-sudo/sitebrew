@@ -29,9 +29,12 @@ function collectMeasurements() {
       const { width, height } = element.getBoundingClientRect()
       return Math.min(width, height)
     })))
-    const row = report[width] ??= { scrollWidth: 0, clientWidth: width, minHitTarget: 10000 }
-    row.scrollWidth = Math.max(row.scrollWidth, scrollWidth)
-    row.clientWidth = Math.min(row.clientWidth, clientWidth)
+    const row = report[width] ??= { scrollWidth, clientWidth, minHitTarget }
+    // Keep both widths from the same page so different scrollbar states cannot look like overflow.
+    if (scrollWidth - clientWidth >= row.scrollWidth - row.clientWidth) {
+      row.scrollWidth = scrollWidth
+      row.clientWidth = clientWidth
+    }
     row.minHitTarget = Math.min(row.minHitTarget, minHitTarget)
   }
   document.getElementById('sitebrew-smoke').textContent = JSON.stringify(report)

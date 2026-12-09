@@ -1,4 +1,5 @@
 import { errorWithCode } from '../core/project.mjs'
+import { isHeroRegion } from './topologies/index.mjs'
 
 const xmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }
 const xml = (value) => String(value).replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '')
@@ -26,7 +27,8 @@ export const routeAlternates = (route, view) => Object.fromEntries(view.locales.
 
 export function ogAndCrawlFiles({ documents, tokens, siteUrl }) {
   const main = documents.find(({ page }) => page.route === '/') ?? documents[0]
-  const hero = main.sections.find(({ componentId }) => /(?:^|[/:_-])hero(?:$|[/:_-])/i.test(componentId)) ?? main.sections[0]
+  const visibleSections = main.sections.filter(({ hidden }) => !hidden)
+  const hero = visibleSections.find(isHeroRegion) ?? visibleSections[0]
   const { primary, surface, ink } = tokens[tokens.mode === 'dark' ? 'dark' : 'light']
   const brand = cardText(main.brandName, 38)
   const headline = cardText(hero?.props.headline ?? main.page.title, 52)

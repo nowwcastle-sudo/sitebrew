@@ -17,6 +17,7 @@ export function analyzeOwnershipConflicts({ projectRoot, manifest, files, allowC
     }
     const stat = lstatIfPresent(resolveSafeWritePath(projectRoot, path))
     if (!entry && stat) conflicts.push({ path, reason: 'unowned' })
+    if (entry?.owner === 'generated' && path === 'tsconfig.json' && stat?.isFile()) continue
     if (entry && (!stat?.isFile() ||
         createHash('sha256').update(readLocalInputFile(path, { root: projectRoot })).digest('hex') !== entry.sha256)) {
       conflicts.push({ path, reason: stat ? 'hash_drift' : 'missing' })

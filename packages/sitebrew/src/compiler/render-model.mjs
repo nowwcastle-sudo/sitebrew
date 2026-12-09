@@ -11,7 +11,7 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
   const localize = (path) => localizedRoute(path, locale, view.locale)
   const tokens = resolveDesignTokens(view)
   const section = (id) => {
-    const { componentId, kind, props, assetIds, factRefs } = view.sections[id]
+    const { componentId, kind, props, assetIds, factRefs, hidden, topologyId } = view.sections[id]
     const facts = Object.fromEntries(factRefs
       .filter((key) => Object.hasOwn(view.verifiedFacts, key) && view.verifiedFacts[key] != null)
       .map((key) => [key, view.verifiedFacts[key]]))
@@ -19,7 +19,9 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
     const linkFields = ['ctaHref', 'secondaryCtaHref'].filter((key) =>
       locale !== view.locale && view.pages.some(({ route }) => route === props[key]))
     const copy = linkFields.length ? { ...props, ...Object.fromEntries(linkFields.map((key) => [key, localize(props[key])])) } : props
-    return { id, componentId, kind, props: copy, facts, assets: assetIds.map((key) => view.assets[key]),
+    return { id, componentId, kind, props: copy, facts,
+      ...(hidden === undefined ? {} : { hidden }), ...(topologyId ? { topologyId } : {}),
+      assets: assetIds.map((key) => view.assets[key]).filter(({ source }) => source !== 'empty'),
       ...(custom?.tree ? { custom: normalizeL2Tree(custom.tree) } : {}),
       ...(kind === 'widget' && Object.hasOwn(WIDGET_REGISTRY, componentId) ? { widget: componentId } : {}) }
   }
@@ -33,6 +35,7 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
   return {
     candidateId: view.candidateId, locale, brandName: view.brand.name,
     recipeId: tokens.recipeId, layoutSkeleton: resolveLayoutSkeleton(view, tokens), axes: tokens.axes,
+    ...(view.heroTopology ? { heroTopology: view.heroTopology } : {}), mode: tokens.mode,
     designMeta: { recipeName: tokens.recipeName, mood: tokens.mood, colorLogic: tokens.colorLogic, motion: tokens.motion },
     page: locale === view.locale ? page : { ...page, route: localize(route) },
     ...(includeAlternates ? { alternates: routeAlternates(route, view) } : {}),

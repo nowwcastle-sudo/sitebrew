@@ -1,7 +1,7 @@
 
 import { isSafeRelativePath } from './safe-path.mjs'
 
-export const SCHEMA_VERSION = '1.0.0'
+export const SCHEMA_VERSION = '2.0.0'
 export const CANDIDATE_IDS = ['a', 'b', 'c']
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 export const nonempty = (value) => typeof value === 'string' && value.trim() !== ''
@@ -66,6 +66,8 @@ function validateSections(sections, assets, at, field, errors) {
     field(section, 'id', (value) => nonempty(value) && value === id, location)
     field(section, 'kind', oneOf('block', 'widget', 'l2-custom'), location)
     field(section, 'componentId', nonempty, location)
+    field(section, 'hidden', boolean, location, true)
+    field(section, 'topologyId', nonempty, location, true)
     field(section, 'props', isRecord, location)
     field(section, 'assetIds', (ids) => strings(ids) && ids.every((assetId) => Object.hasOwn(assets, assetId)), location)
     field(section, 'factRefs', strings, location)
@@ -106,8 +108,8 @@ export function validateSiteIR(ir) {
     }
     field(asset, 'id', (value) => nonempty(value) && value === id, at)
     field(asset, 'slotType', oneOf('decorative', 'real-required'), at)
-    field(asset, 'source', oneOf('user-file', 'custom-media', 'ai-gen', 'pexels', 'brand-svg', 'cc0'), at)
-    field(asset, 'path', isSafeRelativePath, at)
+    field(asset, 'source', oneOf('user-file', 'custom-media', 'ai-gen', 'pexels', 'brand-svg', 'cc0', 'agent-gen', 'empty'), at)
+    if (asset.source !== 'empty') field(asset, 'path', isSafeRelativePath, at)
     field(asset, 'alt', string, at)
     field(asset, 'previewOnly', (value) => boolean(value) && (
       value || asset.slotType !== 'real-required' || asset.source === 'user-file'
@@ -165,6 +167,7 @@ export function validateSiteIR(ir) {
         continue
       }
       field(delta, 'recipeId', nonempty, at)
+      field(delta, 'heroTopology', nonempty, at, true)
       field(delta, 'axes', (value) => isRecord(value) && Object.values(value).every(nonempty), at)
       field(delta, 'copyDelta', (value) => isRecord(value) && Object.values(value).every(string), at)
       field(delta, 'brandOverrides', isRecord, at, true)
@@ -242,6 +245,7 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   }
   return structuredClone({
     candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
+    ...(delta?.heroTopology ? { heroTopology: delta.heroTopology } : {}),
     locale: ir.locale, ...(ir.locales === undefined ? {} : { locales: ir.locales }), verifiedFacts: ir.verifiedFacts,
     brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages,
     sections,
