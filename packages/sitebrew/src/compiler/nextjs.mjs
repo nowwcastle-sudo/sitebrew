@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { validateSiteIR, resolveCandidate } from '../core/ir.mjs'
 import { mediaType, readMediaAsset } from '../core/media.mjs'
-import { isSafeRelativePath } from '../core/safe-path.mjs'
+import { isSafeRelativePath, readLocalInputFile } from '../core/safe-path.mjs'
+import { checkL2Source, isCustomComponentPath, resolveL2Assets } from '../core/l2-source.mjs'
 import { errorWithCode, projectRegistry } from '../core/project.mjs'
 import { buildThemeCss, resolveDesignTokens } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
@@ -14,13 +15,14 @@ import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addo
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
 
-const renderer = (hasForm) => `'use client'
+const renderer = (hasForm, hasCustom) => `'use client'
 
 import { createElement } from 'react'
 import type { ReactNode } from 'react'
 import { buildRenderTree, mediaUrl } from './render-tree.mjs'
 import { handleWidgetEvent } from './widgets.mjs'
 import type siteModel from '@/lib/site-model.json'
+${hasCustom ? "import { customModules } from './custom-registry'\n" : ''}
 ${hasForm ? "import ContactForm, { type SubmitConfig } from './ContactForm'\n" : ''}
 type Document = ${hasForm ? "Omit<(typeof siteModel)[number], 'submitForm'> & { submitForm: SubmitConfig | null }" : '(typeof siteModel)[number]'}
 
@@ -30,6 +32,9 @@ type Node = string | ElementNode
 export default function SiteRenderer({ document, basePath }: { document: Document; basePath: string }) {
   function render(node: Node, key: number): ReactNode {
     if (typeof node === 'string') return node
+    ${hasCustom ? "const id = node.attributes['data-sb-l2-module']\n" +
+      "    const CustomModule = typeof id === 'string' && Object.hasOwn(customModules, id) ? customModules[id] : undefined\n" +
+      "    if (CustomModule) return <div key={key} {...node.attributes}><CustomModule /></div>\n    " : ''}
     ${hasForm ? "if (node.tag === 'form' && node.attributes['data-sb-provider'] && document.submitForm) {\n" +
       "      const status = node.children.at(-1) as ElementNode\n" +
       "      return <ContactForm key={key} config={document.submitForm} attributes={node.attributes} statusAttributes={status.attributes}>\n" +
@@ -55,7 +60,7 @@ function pageFile(route) {
   return ['app', ...segments, 'page.tsx'].join('/')
 }
 
-function sourceFiles(view, documents, css, outputMode, siteUrl) {
+function sourceFiles(view, documents, css, outputMode, siteUrl, custom) {
   const isStatic = outputMode === 'static'
   const basePath = siteUrl ? new URL(siteUrl).pathname.replace(/\/$/, '') : ''
   const main = documents.find(({ page }) => page.route === '/')?.page ?? documents[0].page
@@ -64,7 +69,7 @@ function sourceFiles(view, documents, css, outputMode, siteUrl) {
       name: 'sitebrew-site', version: '1.0.0', private: true,
       engines: { node: isStatic ? '>=22.12.0' : '>=24.13.0' },
       scripts: { dev: 'next dev', build: 'next build', start: 'next start' },
-      dependencies: { next: '16.4.6', react: '19.3.1', 'react-dom': '19.3.1' },
+      dependencies: { next: '16.4.6', react: '19.3.1', 'react-dom': '19.3.1', ...custom.dependencies },
       devDependencies: { typescript: '^5', '@types/node': '^22', '@types/react': '^19', '@types/react-dom': '^19',
         tailwindcss: '^4', '@tailwindcss/postcss': '^4', postcss: '^8' },
     }),
@@ -77,6 +82,7 @@ function sourceFiles(view, documents, css, outputMode, siteUrl) {
       compilerOptions: { target: 'ES2017', lib: ['dom', 'dom.iterable', 'esnext'], allowJs: true, skipLibCheck: true,
         strict: true, noEmit: true, esModuleInterop: true, module: 'esnext', moduleResolution: 'bundler',
         resolveJsonModule: true, isolatedModules: true, jsx: 'react-jsx', incremental: true,
+        ...(custom.registry ? { allowImportingTsExtensions: true } : {}),
         plugins: [{ name: 'next' }], paths: { '@/*': ['./*'] } },
       include: ['next-env.d.ts', '**/*.ts', '**/*.tsx', '.next/types/**/*.ts', '.next/dev/types/**/*.ts'],
       exclude: ['node_modules'],
@@ -93,9 +99,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 }
 `,
     'lib/site-model.json': json(documents),
-    'components/sitebrew/SiteRenderer.tsx': renderer(documents.some(({ submitForm }) => submitForm)),
+    'components/sitebrew/SiteRenderer.tsx': renderer(documents.some(({ submitForm }) => submitForm), Boolean(custom.registry)),
     'components/sitebrew/render-tree.mjs': readFileSync(new URL('./render-tree.mjs', import.meta.url)),
     'components/sitebrew/widgets.mjs': readFileSync(new URL('./widgets.mjs', import.meta.url)),
+    ...(custom.registry ? { 'components/sitebrew/custom-registry.tsx': custom.registry } : {}),
+    ...custom.files,
   }
   const routes = new Set()
   documents.forEach(({ page, locale, alternates }, index) => {
@@ -131,6 +139,29 @@ export default function Page() {
   return files
 }
 
+function customOutput(projectRoot, view, documents) {
+  const used = new Set(documents.flatMap(({ header, sections, footer }) => [header, ...sections, footer])
+    .filter(({ kind }) => kind === 'l2-custom').map(({ componentId }) => componentId))
+  const modules = view.customModules.filter(({ id, mode }) => used.has(id) && mode === 'react-client')
+  const imports = []
+  const entries = []
+  const sources = []
+  const paths = new Set(modules.flatMap((module) => module.files ?? [module.path]))
+  for (const path of paths) {
+    if (!isCustomComponentPath(path)) throw errorWithCode('L2_UNSAFE_CODE', 'Invalid promoted React module path.')
+    const source = readLocalInputFile(path, { root: projectRoot, maxBytes: 256 * 1024 }).toString('utf8')
+    checkL2Source(source, path, paths, { client: true, entry: modules.some((module) => module.path === path) })
+    sources.push(source)
+  }
+  modules.forEach(({ id, path }, index) => {
+    imports.push('import Module' + index + ' from ' + JSON.stringify('@/' + path.replace(/\.[jt]sx$/, '')))
+    entries.push('  ' + JSON.stringify(id) + ': Module' + index + ',')
+  })
+  const registry = imports.length && ['import type { ComponentType } from "react"', ...imports, '',
+    'export const customModules: Record<string, ComponentType> = {', ...entries, '}', ''].join('\n')
+  return { ...resolveL2Assets(sources), registry }
+}
+
 export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, outputMode, launchAddons = [], siteUrl,
   target, allowMissingDbPlan = false, registry = projectRegistry, nodeVersion = process.versions.node, env = process.env }) {
   if (!['static', 'server'].includes(outputMode)) throw errorWithCode('INVALID_INPUT', 'Choose static or server output.')
@@ -144,6 +175,22 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
     throw errorWithCode('INVALID_INPUT', 'Provide the expected project revision.')
   }
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
+  const { files, documents, css, truthGate, handoff } = buildNextjsOutput({
+    projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env,
+  })
+  analyzeOwnershipConflicts({ projectRoot, manifest, files })
+  const launchAddon = outputMode === 'server' ? launchAddonManifest({ projectRoot, launchAddons, manifest, files }) : undefined
+  const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: ir,
+    outputMode, filesToWrite: files, compilation: { handoff, launchAddon }, summary: 'Compile Next.js source' })
+  return {
+    ok: true, summary: 'Next.js source written.', nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
+    data: { projectId, revision: state.ir.revision, outputMode, routes: handoff.routes,
+      writtenFiles: Object.keys(files), truthGate, parityModel: { documents, css } },
+    blockers: truthGate.blockers,
+  }
+}
+
+export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env }) {
   const { valid, errors } = validateSiteIR(ir)
   if (!valid) throw errorWithCode('INVALID_SITE_IR', 'Invalid Site IR.', { errors })
   if (projectId !== ir.projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Site IR belongs to another project.')
@@ -155,7 +202,8 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
     buildRenderDocument(view, route, { locale, includeAlternates: locales.length > 1 })))
   const css = buildThemeCss(tokens)
   const crawlFiles = ogAndCrawlFiles({ documents, tokens, siteUrl })
-  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl), ...crawlFiles, ...formFiles(documents) }
+  const custom = customOutput(projectRoot, view, documents)
+  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom), ...crawlFiles, ...formFiles(documents) }
   for (const { header, sections, footer } of documents) {
     for (const asset of [header, ...sections, footer].flatMap((section) => section.assets)) {
       if (!mediaType(asset.path)) throw errorWithCode('INVALID_INPUT', 'Unsupported media path.', { assetId: asset.id })
@@ -165,16 +213,7 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
       }
     }
   }
-  analyzeOwnershipConflicts({ projectRoot, manifest, files })
   const truthGate = runTruthGate(ir, [documents, crawlFiles], { env })
   const handoff = optbrewHandoff({ projectRoot, view, documents, siteUrl, truthGate, archetypePreset: ir.archetypePreset })
-  const launchAddon = outputMode === 'server' ? launchAddonManifest({ projectRoot, launchAddons, manifest, files }) : undefined
-  const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: ir,
-    outputMode, filesToWrite: files, compilation: { handoff, launchAddon }, summary: 'Compile Next.js source' })
-  return {
-    ok: true, summary: 'Next.js source written.', nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
-    data: { projectId, revision: state.ir.revision, outputMode, routes: handoff.routes,
-      writtenFiles: Object.keys(files), truthGate, parityModel: { documents, css } },
-    blockers: truthGate.blockers,
-  }
+  return { files, documents, css, truthGate, handoff }
 }

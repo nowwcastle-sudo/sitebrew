@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, extname, join, posix } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { atomicWriteFileSafe, ensureSafeDirectory, localDirectory, safeRemoveFile } from '../src/core/safe-path.mjs'
+import { CC0_WEBP_PACK, readCc0PackAsset } from '../src/media/cc0-pack.mjs'
 
 const packageDir = localDirectory(fileURLToPath(new URL('..', import.meta.url)))
 const repo = join(packageDir, '..', '..')
@@ -128,14 +129,23 @@ for (const recipe of recipes) {
 }
 assets.set('recipes/heroes.json', json(heroes))
 
+const cc0Pack = Object.fromEntries(Object.keys(CC0_WEBP_PACK).sort().map((id) => {
+  const { path, bytes, license } = readCc0PackAsset(id)
+  assets.set(path, bytes)
+  return [path, { sha256: createHash('sha256').update(bytes).digest('hex'), bytes: bytes.length, license }]
+}))
 const fileHashes = Object.fromEntries([...assets.keys()].sort().map((path) => [
-  path, createHash('sha256').update(assets.get(path)).digest('hex'),
+  path, cc0Pack[path]?.sha256 ?? createHash('sha256').update(assets.get(path)).digest('hex'),
 ]))
+const locked = JSON.parse(read(join(repo, 'package-lock.json'))).packages
+const externalPackages = [...new Set([...externalImports].map((specifier) =>
+  specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')))].sort()
+const externalVersions = Object.fromEntries(externalPackages.map((name) => [name, locked['node_modules/' + name]?.version]))
 const manifest = {
   schemaVersion: '1.0.0',
   uiComponents: ui.map((path) => 'ui/' + path), recipes, excludedRecipes, files: fileHashes,
   localImports: Object.fromEntries([...sources.keys()].sort().map((path) => [outputPath(path), [...sources.get(path)].sort()])),
-  externalImports: [...externalImports].sort(),
+  externalImports: [...externalImports].sort(), externalVersions, cc0Pack,
 }
 assets.set('manifest.json', json(manifest))
 
@@ -143,7 +153,7 @@ const current = filesUnder(assetDir)
 const stale = current.filter((path) => !assets.has(path))
 for (const [path, contents] of assets) {
   const target = join(assetDir, path)
-  if (!existsSync(target) || read(target) !== contents) stale.push(path)
+  if (!existsSync(target) || (Buffer.isBuffer(contents) ? !readFileSync(target).equals(contents) : read(target) !== contents)) stale.push(path)
 }
 if (process.argv.includes('--check')) {
   if (stale.length) {

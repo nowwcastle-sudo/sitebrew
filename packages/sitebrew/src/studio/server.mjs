@@ -132,7 +132,8 @@ function stop(server) {
   })
 }
 
-export async function startStudioServer({ projectId, projectRoot, mode = 'compare', registry = projectRegistry }) {
+export async function startStudioServer({ projectId, projectRoot, mode = 'compare', registry = projectRegistry,
+  l2PreviewOrigin: initialL2Origin }) {
   if (!['compare', 'revise'].includes(mode)) throw invalid('Choose compare or revise mode.')
   const project = projectId === undefined ? registry.projectByDirectory(projectRoot) : registry.resolveProject(projectId)
   projectId = project.projectId
@@ -145,6 +146,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   if (!previewIR) throw invalid('Compose candidates before opening Studio.')
 
   let controlPort, previewPort, controlOrigin, previewOrigin, sessionCookieName, closing, closed = false
+  let l2PreviewOrigin, l2CandidateId
   const emit = (event, data) => {
     const chunk = 'event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n'
     for (const client of clients) {
@@ -155,6 +157,14 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     if (closed) return
     if (event === 'revision') previewIR = ir ?? registry.readProject(projectRoot).ir
     emit(event, data)
+  }
+  const setL2PreviewOrigin = (origin) => {
+    const match = typeof origin === 'string' && /^http:\/\/127\.0\.0\.1:([1-9]\d{0,4})$/.exec(origin)
+    if (closed || (origin != null && (!match || Number(match[1]) > 65535 ||
+        origin === controlOrigin || origin === previewOrigin))) throw invalid('Choose a separate loopback L2 preview origin.')
+    l2PreviewOrigin = origin ?? undefined
+    l2CandidateId = l2PreviewOrigin ? previewIR.selectedCandidate ?? 'a' : undefined
+    refresh('l2-preview', {})
   }
   const onRevision = (state) => {
     const { revision } = state.ir
@@ -178,14 +188,15 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         const candidateId = previewIR.selectedCandidate ?? 'a'
         const route = previewIR.pages.find((page) => page.route === '/')?.route ?? previewIR.pages[0].route
         const framePath = '/preview/' + candidateId + route.split('/').map(encodeURIComponent).join('/')
-        const initial = { candidateId, route, revision: previewIR.revision }
+        const frameOrigin = candidateId === l2CandidateId ? l2PreviewOrigin : previewOrigin
+        const initial = { candidateId, route, revision: previewIR.revision, frameOrigin }
         const designs = Object.fromEntries(CANDIDATE_IDS.map((id) => [id, describeCandidateDesign(resolveCandidate(previewIR, id))]))
-        return respond(res, 200, renderControlHtml({ previewOrigin, csrfNonce, pinNonce, initial, designs,
-          frameUrl: previewOrigin + framePath + '?revision=' + initial.revision }), {
+        return respond(res, 200, renderControlHtml({ previewOrigin, l2PreviewOrigin, csrfNonce, pinNonce, initial, designs,
+          frameUrl: frameOrigin + framePath + '?revision=' + initial.revision }), {
           'Content-Type': 'text/html; charset=utf-8',
           'Set-Cookie': cookiePrefix + sessionToken + '; HttpOnly; SameSite=Strict; Path=/',
           'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-" + csrfNonce +
-            "'; frame-src " + previewOrigin + "; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+            "'; frame-src http://127.0.0.1:*; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         })
       }
       if (!path.startsWith('/api/')) return notFound(res)
@@ -215,12 +226,13 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       if (method === 'GET' && path === '/api/deploy/approvals') {
         return respond(res, 200, { ok: true, approvals: listDeployApprovals(projectRoot, registry) })
       }
-      if (method === 'GET' && path === '/api/ir') {
+      if (method === 'GET' && ['/api/ir', '/api/state'].includes(path)) {
         const { ir, manifest } = registry.readProject(projectRoot)
         previewIR = ir
         const candidates = Object.fromEntries(CANDIDATE_IDS.map((id) => [id, resolveCandidate(ir, id)]))
         const designs = Object.fromEntries(Object.entries(candidates).map(([id, view]) => [id, describeCandidateDesign(view)]))
-        return respond(res, 200, { ok: true, projectId, revision: ir.revision, ir, manifest, candidates, designs, truthGate: runTruthGate(ir) })
+        return respond(res, 200, { ok: true, projectId, revision: ir.revision, ir, manifest, candidates, designs,
+          previewOrigin, l2PreviewOrigin: l2PreviewOrigin ?? null, l2CandidateId, truthGate: runTruthGate(ir) })
       }
       const action = {
         'PATCH /api/ir/dial': 'dial', 'POST /api/pick': 'pick', 'POST /api/undo': 'undo',
@@ -305,6 +317,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   const close = () => {
     if (closing) return closing
     closed = true
+    l2PreviewOrigin = l2CandidateId = undefined
     const stops = [stop(control), stop(preview)]
     for (const client of clients) client.destroy()
     clients.clear()
@@ -318,7 +331,9 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     controlPort = await listen(control)
     sessionCookieName = 'sb_session_' + controlPort
     controlOrigin = 'http://' + HOST + ':' + controlPort
+    if (initialL2Origin !== undefined) setL2PreviewOrigin(initialL2Origin)
     return { projectId, mode, controlOrigin, controlUrl: controlOrigin, previewOrigin,
+      get l2PreviewOrigin() { return l2PreviewOrigin }, setL2PreviewOrigin,
       launchUrl: controlOrigin + '/?token=' + sessionToken, ports: { control: controlPort, preview: previewPort },
       get revision() { return previewIR.revision },
       sessionToken, csrfNonce, pinNonce, refresh, close, get closed() { return closed } }

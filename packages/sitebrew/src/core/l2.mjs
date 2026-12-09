@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { readdirSync, rmSync } from 'node:fs'
+import { readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer, get } from 'node:http'
 import { CANDIDATE_IDS, isRecord, isRevision } from './ir.mjs'
 import { parseL2Markup } from './l2-markup.mjs'
+import { checkL2Source, resolveL2Assets } from './l2-source.mjs'
 import { errorWithCode, projectRegistry } from './project.mjs'
 import { atomicWriteFileSafe, ensureSafeDirectory, isSafeRelativePath, lstatIfPresent, readLocalInputFile,
   resolveSafeWritePath } from './safe-path.mjs'
@@ -134,24 +135,50 @@ function stagedContent(root, workspace, allowedPaths, stagedFiles) {
   }))
 }
 
-const forbidden = /\b(?:node:)?child_process\b|\bprocess\s*\.\s*env\b|\bfs\s*\.|\beval\s*\(|\bnew\s+Function\b|<form\b[^>]*\baction\s*=\s*['"]?mailto:/i
-
-function fetchPreview(url) {
+function fetchPreview(url, { headers, status = 200, child = false } = {}) {
   return new Promise((resolve, reject) => {
-    const req = get(url, { agent: false, signal: AbortSignal.timeout(4000) }, (res) => {
+    const req = get(url, { agent: false, signal: AbortSignal.timeout(4000), headers }, (res) => {
       res.setEncoding('utf8')
       let html = ''
       res.on('data', (chunk) => { html += chunk })
       res.on('error', reject)
-      res.on('end', () => res.statusCode === 200 ? resolve(html) : reject(unsafeCode()))
+      res.on('end', () => res.statusCode === status &&
+        (!child || res.headers['x-sitebrew-l2-runtime'] === 'isolated-child') ? resolve(html) : reject(unsafeCode()))
     })
     req.on('error', reject)
   })
 }
 
-async function verifyPreview(ir, entryId) {
-  const docs = new Map()
+function candidatePages(ir) {
   const ids = ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a']
+  return ids.flatMap((id) => ir.pages.map(({ route }) => ({
+    id, route, path: '/preview/' + id + route.split('/').map(encodeURIComponent).join('/'),
+    html: renderPreviewHtml(ir, { candidateId: id, route }),
+  })))
+}
+
+async function checkPreview(ir, entryId, pages, origin, child = false) {
+  const renderedByCandidate = {}
+  let found = false
+  for (const { id, route, path } of pages) {
+    const html = await fetchPreview(origin + path, { child })
+    found ||= html.includes('data-sb-l2-module="' + entryId + '"')
+    ;(renderedByCandidate[id] ??= []).push({ route, html })
+  }
+  if (!found) throw unsafeCode()
+  const gates = evaluateHardGates({ ir, renderedByCandidate, env: {}, requireBrowser: false })
+  if (Object.values(gates.truthGate.byCandidate).some((gate) =>
+    gate.blockers.some(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT'))) {
+    throw errorWithCode('TRUTH_PLACEHOLDER_TEXT', 'Remove placeholder text before promotion.')
+  }
+  if (Object.values(gates).some((gate) => gate.status === 'fail')) {
+    throw errorWithCode('L2_VERIFICATION_FAILED', 'The isolated preview did not pass the hard gates.', { hardGates: gates })
+  }
+}
+
+async function verifyPreview(ir, entryId) {
+  const pages = candidatePages(ir)
+  const docs = new Map(pages.map(({ path, html }) => [path, html]))
   let authority
   const server = createServer((req, res) => {
     const html = docs.get(req.url)
@@ -169,33 +196,51 @@ async function verifyPreview(ir, entryId) {
     await once(server, 'listening')
     authority = host + ':' + server.address().port
     const verificationOrigin = 'http://' + authority
-    const renderedByCandidate = {}
-    let found = false
-    for (const id of ids) {
-      renderedByCandidate[id] = []
-      for (const [index, { route }] of ir.pages.entries()) {
-        const verificationPath = '/verify/' + id + '/' + index
-        docs.set(verificationPath, renderPreviewHtml(ir, { candidateId: id, route }))
-        const html = await fetchPreview(verificationOrigin + verificationPath)
-        found ||= html.includes('data-sb-l2-module="' + entryId + '"')
-        renderedByCandidate[id].push({ route, html })
-      }
-    }
-    if (!found) throw unsafeCode()
-    const gates = evaluateHardGates({ ir, renderedByCandidate, env: {}, requireBrowser: false })
-    if (Object.values(gates.truthGate.byCandidate).some((gate) =>
-      gate.blockers.some(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT'))) {
-      throw errorWithCode('TRUTH_PLACEHOLDER_TEXT', 'Remove placeholder text before promotion.')
-    }
-    if (Object.values(gates).some((gate) => gate.status === 'fail')) {
-      throw errorWithCode('L2_VERIFICATION_FAILED', 'The isolated preview did not pass the hard gates.', { hardGates: gates })
-    }
+    await checkPreview(ir, entryId, pages, verificationOrigin)
     return verificationOrigin
   } finally {
     await new Promise((resolve) => {
       server.close(resolve)
       server.closeAllConnections()
     })
+  }
+}
+
+async function verifyReactChildOrigin({ projectRoot, directory, ir, entryId, sources }) {
+  const stage = directory + '/runtime'
+  try {
+    const stageDir = ensureSafeDirectory(projectRoot, stage)
+    const { files } = resolveL2Assets(Object.values(sources))
+    for (const [path, code] of Object.entries({ ...files, ...sources })) atomicWriteFileSafe(stageDir, path, code, 'utf8')
+    const pages = candidatePages(ir)
+    const index = Object.fromEntries(pages.map(({ path, html }, i) => {
+      const file = 'page-' + i + '.html'
+      atomicWriteFileSafe(stageDir, file, html, 'utf8')
+      return [path, file]
+    }))
+    atomicWriteFileSafe(stageDir, 'index.json', JSON.stringify(index), 'utf8')
+    atomicWriteFileSafe(stageDir, 'server.mjs', readFileSync(new URL('./l2-child.mjs', import.meta.url)))
+    const env = { NODE_ENV: 'production', PATH: process.env.PATH ?? '',
+      SITEBREW_L2_STAGE: stageDir, SITEBREW_L2_CANDIDATE_HTML: 'index.json' }
+    const child = spawn(process.execPath, ['server.mjs'], { cwd: stageDir, env, windowsHide: true,
+      stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+    const closed = new Promise((resolve) => child.once('close', resolve))
+    try {
+      const ready = once(child, 'message', { signal: AbortSignal.timeout(5000) })
+      const [message] = await Promise.race([ready, closed.then(() => { throw unsafeCode() })])
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(message?.origin) ||
+          JSON.stringify(message.environmentKeys) !== JSON.stringify(Object.keys(env).sort())) throw unsafeCode()
+      await checkPreview(ir, entryId, pages, message.origin, true)
+      for (const header of ['Cookie', 'Authorization', 'X-Sitebrew-Nonce', 'Host']) {
+        await fetchPreview(message.origin + pages[0].path, { headers: { [header]: 'blocked.local' }, status: 403 })
+      }
+      return { verificationOrigin: message.origin, verificationEnvironmentKeys: message.environmentKeys }
+    } finally {
+      child.kill()
+      await closed
+    }
+  } finally {
+    rmSync(resolveSafeWritePath(projectRoot, stage), { recursive: true, force: true, maxRetries: 3 })
   }
 }
 
@@ -220,12 +265,18 @@ export async function verifyL2Revision({ projectRoot, projectId, expectedRevisio
   const allowedPaths = targetPaths(projectRoot, meta.allowedPaths)
   verifyProjectTargets({ projectRoot, ir, manifest, paths: allowedPaths, sectionId })
   const filesToWrite = stagedContent(projectRoot, directory + '/workspace', allowedPaths, payload.stagedFiles)
-  const trees = Object.entries(filesToWrite).map(([path, code]) => {
+  const paths = new Set(Object.keys(filesToWrite))
+  const path = allowedPaths[0]
+  const mode = checkL2Source(filesToWrite[path], path, paths)
+  let tree
+  for (const [file, code] of Object.entries(filesToWrite)) {
     if (containsPlaceholder(code)) throw errorWithCode('TRUTH_PLACEHOLDER_TEXT', 'Remove placeholder text before promotion.')
-    if (forbidden.test(code)) throw unsafeCode()
-    return [path, parseL2Markup(code)]
-  })
-  const [path, tree] = trees[0]
+    if (file !== path) checkL2Source(code, file, paths, { entry: false, client: mode === 'react-client' })
+    if (mode === 'static-jsx') {
+      const markup = parseL2Markup(code)
+      if (file === path) tree = markup
+    }
+  }
   const componentId = 'l2-' + id
   const nextIR = structuredClone(ir)
   delete nextIR.restoredFromRevision
@@ -239,10 +290,13 @@ export async function verifyL2Revision({ projectRoot, projectId, expectedRevisio
   }
   const promotedFiles = Object.keys(filesToWrite)
   nextIR.customModules = [...nextIR.customModules.filter((module) => module.sectionId !== sectionId),
-    { id: componentId, pageId, sectionId, path, files: promotedFiles, tree }]
-  const verificationOrigin = await verifyPreview(nextIR, componentId)
+    { id: componentId, pageId, sectionId, path, files: promotedFiles, mode, ...(tree ? { tree } : { runtime: 'isolated-child' }) }]
+  const verified = mode === 'react-client'
+    ? await verifyReactChildOrigin({ projectRoot, directory, ir: nextIR, entryId: componentId, sources: filesToWrite })
+    : { verificationOrigin: await verifyPreview(nextIR, componentId) }
   const ownerByPath = Object.fromEntries(promotedFiles.map((file) => [file, 'custom']))
   const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR, filesToWrite, ownerByPath, summary: 'Promote L2 revision' })
   rmSync(resolveSafeWritePath(projectRoot, directory), { recursive: true, force: true, maxRetries: 3 })
-  return { ok: true, revision: state.ir.revision, promotedFiles, verificationOrigin, undoAvailable: true }
+  return { ok: true, revision: state.ir.revision, promotedFiles, mode, ...verified, undoAvailable: true }
 }
+import { spawn } from 'node:child_process'

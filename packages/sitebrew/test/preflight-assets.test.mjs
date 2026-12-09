@@ -62,7 +62,8 @@ test('sync-assets --check verifies the exact inventory, dependency closure and S
     assert.ok(manifest.files['recipes/' + id + '/metadata.json'])
   }
   for (const [path, digest] of Object.entries(manifest.files)) {
-    const content = readFileSync(join(dir, path), 'utf8').replace(/\r\n?/g, '\n')
+    const bytes = readFileSync(join(dir, path))
+    const content = Object.hasOwn(manifest.cc0Pack, path) ? bytes : bytes.toString('utf8').replace(/\r\n?/g, '\n')
     assert.equal(createHash('sha256').update(content).digest('hex'), digest, path)
   }
   for (const dependencies of Object.values(manifest.localImports)) {

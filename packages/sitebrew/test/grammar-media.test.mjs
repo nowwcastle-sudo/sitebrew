@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { EventEmitter } from 'node:events'
+import { Readable } from 'node:stream'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -11,7 +14,7 @@ import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { handleWidgetEvent } from '../src/compiler/widgets.mjs'
 import { generateBrandSvg } from '../src/media/brand-svg.mjs'
-import { CC0_PACK } from '../src/media/cc0-pack.mjs'
+import { CC0_PACK, CC0_WEBP_PACK, readCc0PackAsset } from '../src/media/cc0-pack.mjs'
 import { routeMediaSlots } from '../src/media/router.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { withTemp } from './helpers.mjs'
@@ -125,9 +128,114 @@ test('media priority preserves the real-required boundary for every fallback and
     'ai:cc0-studio-calm', 'stock:cc0-studio-calm'])
   assert.equal(assets.fallback.source, 'user-file')
   assert.equal(Object.keys(CC0_PACK).length, 3)
+  assert.equal(routed['cc0-studio-calm'].mimeType, 'image/webp')
+  assert.equal(routed['cc0-studio-calm'].license, 'CC0-1.0')
   const svg = generateBrandSvg({ motif: 'editorial-grid', label: '<script> & "work" <foreignObject>',
     brand: { colors: { primary: 'url(https://art.test/shape)' } } })
   assert.match(svg, /&lt;script&gt;/)
   assert.doesNotMatch(svg, /<script|<foreignObject|https:|\bhref=/i)
   assert.equal(svg, generateBrandSvg({ motif: 'editorial-grid', label: '<script> & "work" <foreignObject>' }))
+}))
+
+test('all six CC0 artworks are lossless WebP and match the asset manifest', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../assets/manifest.json', import.meta.url), 'utf8'))
+  assert.equal(Object.keys(CC0_WEBP_PACK).length, 6)
+  for (const id of Object.keys(CC0_WEBP_PACK)) {
+    const { path, bytes, mimeType, license } = readCc0PackAsset(id)
+    assert.equal(mimeType, 'image/webp')
+    assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
+    assert.equal(bytes.toString('ascii', 8, 16), 'WEBPVP8L')
+    const sha256 = createHash('sha256').update(bytes).digest('hex')
+    assert.equal(manifest.files[path], sha256)
+    assert.deepEqual(manifest.cc0Pack[path], { sha256, bytes: bytes.length, license })
+    assert.equal(license, 'CC0-1.0')
+  }
+})
+
+function mockProvider(handler) {
+  return {
+    lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }],
+    requestImpl(options, callback) {
+      const request = new EventEmitter()
+      request.destroy = () => {}
+      request.end = (body) => {
+        options.lookup(options.hostname, {}, (error, ip, family) => {
+          assert.ifError(error)
+          assert.equal(ip, '93.184.216.34')
+          assert.equal(family, 4)
+        })
+        assert.equal(options.headers['Accept-Encoding'], 'identity')
+        const [statusCode, payload] = handler(options, body)
+        const bytes = Buffer.isBuffer(payload) ? payload : Buffer.from(JSON.stringify(payload))
+        callback(Object.assign(Readable.from([bytes]), { statusCode, headers: {} }))
+      }
+      return request
+    },
+  }
+}
+
+const providerIR = () => composeSiteIRFromBrief({ projectId: 'media', brief: { assets: {
+  picture: { id: 'picture', path: 'picture.jpg', slotType: 'real-required', source: 'user-file',
+    previewOnly: false, alt: 'Color workshop' },
+} } })
+
+test('built-in OpenAI routes a pinned image with Truth Gate protection and redacts provider failures', () => withTemp(async (projectRoot) => {
+  const secret = 'test-openai-private'
+  const image = readCc0PackAsset('cc0-studio-calm').bytes
+  let reply = [200, { data: [{ b64_json: image.toString('base64') }] }]
+  const config = { ir: providerIR(), projectRoot, env: { OPENAI_API_KEY: secret, SITEBREW_AI_IMAGES: '1' },
+    ...mockProvider((options, body) => {
+      assert.equal(options.hostname, 'api.openai.com')
+      assert.equal(options.path, '/v1/images/generations')
+      assert.equal(options.method, 'POST')
+      assert.equal(options.headers.Authorization, 'Bearer ' + secret)
+      assert.equal(options.headers.Host, 'api.openai.com')
+      assert.equal(JSON.parse(body).model, 'gpt-image-1')
+      return reply
+    }) }
+  const result = await routeMediaSlots(config)
+  const asset = result.ir.assets.picture
+  assert.equal(asset.source, 'ai-gen')
+  assert.equal(asset.previewOnly, true)
+  assert.deepEqual(result.filesToWrite[asset.path], image)
+  for (const bad of [[500, { error: secret }], [200, { data: [{ b64_json: Buffer.from(secret).toString('base64') }] }]]) {
+    reply = bad
+    const fallback = await routeMediaSlots(config)
+    assert.equal(fallback.ir.assets.picture.source, 'brand-svg')
+    assert.equal(fallback.providerWarnings.length, 1)
+    assert.ok(!JSON.stringify(fallback).includes(secret))
+  }
+}))
+
+test('built-in Pexels pins both requests, preserves credit, and rejects an unlisted image origin', () => withTemp(async (projectRoot) => {
+  const image = readCc0PackAsset('cc0-clinic-care').bytes
+  const photoUrl = 'https://www.pexels.com/photo/123/'
+  let downloadUrl = 'https://images.pexels.com/photos/123/plate.webp'
+  const hosts = []
+  const config = { ir: providerIR(), projectRoot, env: { PEXELS_API_KEY: 'test-pexels-private' },
+    ...mockProvider((options) => {
+      hosts.push(options.hostname)
+      if (options.hostname === 'images.pexels.com') {
+        assert.equal(options.headers.Authorization, undefined)
+        return [200, image]
+      }
+      assert.equal(options.headers.Authorization, 'test-pexels-private')
+      assert.match(options.path, /query=Color\+workshop&per_page=1$/)
+      return [200, { photos: [{ photographer: 'Studio Artist', url: photoUrl, src: { large: downloadUrl } }] }]
+    }) }
+  const result = await routeMediaSlots(config)
+  assert.deepEqual(hosts, ['api.pexels.com', 'images.pexels.com'])
+  assert.equal(result.ir.assets.picture.source, 'pexels')
+  assert.equal(result.ir.assets.picture.previewOnly, true)
+  assert.deepEqual(result.ir.assets.picture.attribution, { provider: 'pexels', photographer: 'Studio Artist', photoUrl,
+    license: 'Pexels License', licenseUrl: 'https://www.pexels.com/license/' })
+  for (const url of ['https://evil.example/x.jpg', 'https://127.0.0.1/x.jpg']) {
+    downloadUrl = url
+    hosts.length = 0
+    const blocked = await routeMediaSlots(config)
+    assert.deepEqual(hosts, ['api.pexels.com'])
+    assert.equal(blocked.providerWarnings[0].code, 'SSRF_BLOCKED')
+    assert.equal(blocked.ir.assets.picture.source, 'brand-svg')
+    assert.equal(blocked.ir.assets.picture.previewOnly, true)
+  }
 }))
