@@ -47,8 +47,12 @@ test('real Launch Factory compose preserves pages and L2, then undo removes addo
   const before = Object.fromEntries(preserved.map((path) => [path, readFileSync(join(root, path))]))
   const previousPackage = readFileSync(join(root, 'package.json'))
   const launchFactoryDir = fileURLToPath(new URL('../../../launch-factory/', import.meta.url))
+  const blocked = await callTool('sitebrew_compile', { projectId, expectedRevision: 3, outputMode: 'server',
+    launchAddons: ['auth'], launchFactoryDir }, registry, { env, nodeVersion: '22.12.0' })
+  assert.equal(blocked.ok, false, JSON.stringify(blocked))
+  assert.equal(blocked.blockers[0].code, 'SERVER_REQUIRES_NODE_24_13')
   const result = await callTool('sitebrew_compile', { projectId, expectedRevision: 3, outputMode: 'server',
-    launchAddons: ['auth', 'billing'], launchFactoryDir }, registry, { env: { ...process.env, ...env } })
+    launchAddons: ['auth', 'billing'], launchFactoryDir }, registry, { env: { ...process.env, ...env }, nodeVersion: '24.13.0' })
   assert.equal(result.ok, true, JSON.stringify(result))
   assert.equal(result.data.launchAddon.applied, true)
   assert.equal(result.data.launchAddon.smokePassed, true)
@@ -94,6 +98,7 @@ test('remote bundle is pinned, verified, staged once, cached and barred from uns
   let downloads = 0
   const context = {
     env,
+    nodeVersion: '24.13.0',
     lookupImpl: async () => [{ address: '93.184.216.34', family: 4 }],
     requestImpl: (options, callback) => {
       assert.equal(options.hostname, 'bundle.sitebrew.test')
