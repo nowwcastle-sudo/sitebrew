@@ -4,7 +4,7 @@
 
 web-factory(화면 블록 저장소)와 짝을 이루는 출시 키트로, 뒷단인 인증·데이터·결제·메일·계측·작업을 이 저장소가 맡는다. 제품은 `template/` 을 복제해 시작하고 `@launch-factory/*` 패키지 판만 올려서 보안 패치를 받는다.
 
-현재 버전 `v1.0.0` · web-factory 고정 `v0.2.8` · 블록 `bc19ef84` · contract `bc19ef84` (블록과 contract는 1부 보안 백포트 커밋에 고정)
+현재 버전 `v2.0.0` · web-factory 고정 `v0.2.8` · 블록 `bc19ef84` · contract `bc19ef84` (블록과 contract는 1부 보안 백포트 커밋에 고정)
 
 - 블록은 공급자를 모르고 어댑터가 web-factory 포트를 구현한다. 같은 적합성 묶음으로 어댑터가 mock 과 같은 시나리오를 재현하는지 검사한다.
 - 기능 번들(어댑터·서버 액션·웹훅 경로·스키마·마이그레이션)은 `registry.json` 의 항목 하나로 묶인다. 판을 고정한 내역은 [`docs/versions.md`](docs/versions.md)에 있다.
@@ -123,10 +123,9 @@ git diff template/package.json
 
 ## 릴리스 기록
 
-미출시 `v0.2.10` · Sitebrew 보안판과 출시 키트 버전 동기화.
-
 | 태그 | 날짜 | 내용 | 기록 |
 |---|---|---|---|
+| `v2.0.0` | 2026-12-09 | Sitebrew 2.0.0과 함께 Launch Add-on을 출시합니다. 템플릿 블록과 계약은 기존 고정 버전을 유지합니다. | — |
 | `v1.0.0` | 2026-12-08 | Sitebrew 1.0.0과 함께 Launch Add-on 출시. | — |
 | `v0.2.9` | 2026-11-27 | 토스페이먼츠 시험 전용 구독 조립과 모의 결제 흐름 추가; 운영 결제 및 공식 테스트 상점 검증은 아직 지원하지 않음. | — |
 | `v0.2.8` | 2026-11-24 | 유지보수 릴리스: next 16.4.6(보안 수정판)과 playwright·tailwindcss 같은 판 · 템플릿 블록·계약이 web-factory 를 따름(상품 목록 가격이 페이지 로캘을 따름) · e2e-admin 시드 preload 가 Windows 에서 동작 · gitleaks 트리 검사가 LF 를 그대로 유지 · web-factory 고정은 릴리스 때 따라감 | — |

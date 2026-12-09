@@ -15,10 +15,10 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0",
-        "nowwcastle-sudo/sitebrew/events#v1.0.0",
-        "nowwcastle-sudo/sitebrew/ports#v1.0.0",
-        "nowwcastle-sudo/sitebrew/retention-offer#v1.0.0"
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0",
+        "nowwcastle-sudo/sitebrew/events#v2.0.0",
+        "nowwcastle-sudo/sitebrew/ports#v2.0.0",
+        "nowwcastle-sudo/sitebrew/retention-offer#v2.0.0"
       ]
     },
     {
@@ -35,9 +35,9 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/adapter-mock#v1.0.0",
-        "nowwcastle-sudo/sitebrew/admin#v1.0.0",
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0"
+        "nowwcastle-sudo/sitebrew/adapter-mock#v2.0.0",
+        "nowwcastle-sudo/sitebrew/admin#v2.0.0",
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0"
       ]
     },
     {
@@ -54,10 +54,10 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/adapter-mock#v1.0.0",
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0",
-        "nowwcastle-sudo/sitebrew/commerce#v1.0.0",
-        "nowwcastle-sudo/sitebrew/ports#v1.0.0"
+        "nowwcastle-sudo/sitebrew/adapter-mock#v2.0.0",
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0",
+        "nowwcastle-sudo/sitebrew/commerce#v2.0.0",
+        "nowwcastle-sudo/sitebrew/ports#v2.0.0"
       ]
     },
     {
@@ -74,9 +74,9 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0",
-        "nowwcastle-sudo/sitebrew/phone#v1.0.0",
-        "nowwcastle-sudo/sitebrew/ports#v1.0.0"
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0",
+        "nowwcastle-sudo/sitebrew/phone#v2.0.0",
+        "nowwcastle-sudo/sitebrew/ports#v2.0.0"
       ]
     },
     {
@@ -93,7 +93,7 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0"
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0"
       ]
     },
     {
@@ -110,7 +110,7 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/ports#v1.0.0"
+        "nowwcastle-sudo/sitebrew/ports#v2.0.0"
       ]
     },
     {
@@ -142,8 +142,8 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0",
-        "nowwcastle-sudo/sitebrew/ports#v1.0.0"
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0",
+        "nowwcastle-sudo/sitebrew/ports#v2.0.0"
       ]
     },
     {
@@ -195,12 +195,12 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/admin#v1.0.0",
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0",
-        "nowwcastle-sudo/sitebrew/commerce#v1.0.0",
-        "nowwcastle-sudo/sitebrew/events#v1.0.0",
-        "nowwcastle-sudo/sitebrew/ports#v1.0.0",
-        "nowwcastle-sudo/sitebrew/retention-offer#v1.0.0"
+        "nowwcastle-sudo/sitebrew/admin#v2.0.0",
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0",
+        "nowwcastle-sudo/sitebrew/commerce#v2.0.0",
+        "nowwcastle-sudo/sitebrew/events#v2.0.0",
+        "nowwcastle-sudo/sitebrew/ports#v2.0.0",
+        "nowwcastle-sudo/sitebrew/retention-offer#v2.0.0"
       ]
     },
     {
@@ -247,8 +247,8 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0",
-        "nowwcastle-sudo/sitebrew/events#v1.0.0"
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0",
+        "nowwcastle-sudo/sitebrew/events#v2.0.0"
       ]
     }
   ]

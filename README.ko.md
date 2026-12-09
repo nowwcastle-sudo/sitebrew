@@ -6,7 +6,7 @@
 
 Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코딩을 몰라도 되고, 처음 시작할 때 API 키도 필요 없습니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
 
-현재 버전 `v1.0.0` · MIT 라이선스 · Windows, macOS, Linux
+현재 버전 `v2.0.0` · MIT 라이선스 · Windows, macOS, Linux
 
 ## 레시피 쇼케이스
 
@@ -44,7 +44,7 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 | Git | 최신 | 예 | `winget install Git.Git` |
 | Chrome | 최신 | 아니오 | `winget install Google.Chrome` |
 
-플러그인은 저장소를 복제하지 않고 `sitebrew@1.0.0` MCP 런타임을 실행합니다. 런타임에는 Node >=22.12.0이 필요합니다. 표는 전체 키트와 Windows 설치 프로그램 기준입니다. Launch Add-on 서버 출력에는 Node >=24.13.0이 필요합니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
+플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. 런타임에는 Node >=22.12.0이 필요합니다. 표는 전체 키트와 Windows 설치 프로그램 기준입니다. Launch Add-on 서버 출력에는 Node >=24.13.0이 필요합니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
 
 ### 다섯 가지 중 하나를 고르세요
 
@@ -61,13 +61,13 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 #### 1. npm
 
 ```powershell
-npm create sitebrew@1.0.0 sitebrew
+npm create sitebrew@2.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@1.0.0 sitebrew
+npx create-sitebrew@2.0.0 sitebrew
 ```
 
 두 방식은 옵션이 같습니다. `--dry-run` 은 아무것도 바꾸지 않고 할 일만 보여 줍니다. `--yes` 는 모든 질문에 「예」로 답합니다. `--tool` 은 `claude`, `codex`, `both` 중에서 고릅니다.
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 Claude Code에서:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex에서:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -138,8 +138,8 @@ npm run dev
 부품만 다른 Next.js 프로젝트에 넣을 수도 있습니다. 주소에는 늘 태그를 붙이세요.
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
 ```
 
 ## 기여하기
@@ -154,6 +154,7 @@ MIT. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 �
 
 | 태그 | 날짜 | 바뀐 것 | 기록 |
 |---|---|---|---|
+| `v2.0.0` | 2026-12-09 | 6개 히어로 계열의 순수 AST 레이아웃 22종을 제공합니다. 레시피별 라이트·다크 팔레트는 WCAG AA를 충족하며 즉시 전환할 수 있습니다. Studio는 조작부 5개와 선택한 요소에 붙는 편집창을 제공합니다. 이미지가 없으면 빈칸으로 표시하고, 키 설정 안내창은 키를 채팅에 노출하지 않습니다. 실제 브라우저의 DOM과 한글 타이포그래피 검사를 확대하고, 간결한 스킬을 갱신했으며 Gemini·OpenAI·xAI 키를 지원합니다. | — |
 | `v1.0.0` | 2026-12-08 | Windows, macOS, Linux에서 저장소 복제 없이 쓰는 `sitebrew` MCP 런타임, Sitebrew Studio, 배포 대상 7종, 스킬 3개, `optbrew` 인계. 설치 커밋을 고정하고 키트 해시를 검증합니다. 자격 증명 전달 범위를 제한하고 레시피 화면 3종을 추가했습니다. | — |
 | `v0.2.9` | 2026-11-27 | 토스페이먼츠 시험 전용 구독 조립과 모의 결제 흐름 추가; 운영 결제 및 공식 테스트 상점 검증은 아직 지원하지 않음. | — |
 | `v0.2.8` | 2026-11-24 | 유지보수 릴리스. 의존성: 저장소 루트·출시 키트·템플릿·생성물의 next 16.4.6(보안 수정판)과 npm 마이너·패치 7건 · web-factory: 상품 목록(그리드 카드·순위 목록)의 가격이 페이지의 로캘을 따름 · palette-lib 함수 시험 추가 · CI 수정: e2e-admin 시드 preload 가 Windows 에서 동작하고 gitleaks 트리 검사가 LF 를 그대로 유지 · v0.2.7 동작 변경 문구를 실제 조건으로 고침 | — |

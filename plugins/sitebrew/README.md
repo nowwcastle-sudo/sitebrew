@@ -7,5 +7,5 @@ Use **new** to compare candidates in Studio, **revise** to apply pins or restore
 To run the MCP server directly:
 
 ```sh
-npx -y sitebrew@1.0.0 mcp
+npx -y sitebrew@2.0.0 mcp
 ```

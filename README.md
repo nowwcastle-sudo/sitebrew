@@ -6,7 +6,7 @@
 
 Sitebrew is a plugin for Claude Code and Codex. You describe your site in plain words. It builds three different candidates, you pick one, you adjust it in the conversation, and you take the code into your own folder. You do not need to know how to code, and you do not need an API key to start. Open Sitebrew Studio to compare the three designs in your browser. Choose from seven deployment targets and hand the site off to `optbrew` for search and AI discovery audits.
 
-Current version `v1.0.0` · MIT license · Windows, macOS, and Linux
+Current version `v2.0.0` · MIT license · Windows, macOS, and Linux
 
 ## Recipe showcase
 
@@ -44,7 +44,7 @@ Current version `v1.0.0` · MIT license · Windows, macOS, and Linux
 | Git | Latest | Yes | `winget install Git.Git` |
 | Chrome | Latest | No | `winget install Google.Chrome` |
 
-The plugin starts the `sitebrew@1.0.0` MCP runtime without cloning this repository. The runtime needs Node >=22.12.0. The table lists requirements for the full kit and Windows installers. Launch Add-on server output requires Node >=24.13.0. Run the PowerShell installer as a regular user.
+The plugin starts the `sitebrew@2.0.0` MCP runtime without cloning this repository. The runtime needs Node >=22.12.0. The table lists requirements for the full kit and Windows installers. Launch Add-on server output requires Node >=24.13.0. Run the PowerShell installer as a regular user.
 
 ### Pick one of five ways
 
@@ -61,13 +61,13 @@ The plugin option starts the runtime from npm. The npm, npx, and PowerShell inst
 #### 1. npm
 
 ```powershell
-npm create sitebrew@1.0.0 sitebrew
+npm create sitebrew@2.0.0 sitebrew
 ```
 
 #### 2. npx
 
 ```powershell
-npx create-sitebrew@1.0.0 sitebrew
+npx create-sitebrew@2.0.0 sitebrew
 ```
 
 Both take the same options: `--dry-run` shows the plan and changes nothing, `--yes` answers yes to every question, and `--tool` chooses `claude`, `codex` or `both`.
@@ -91,14 +91,14 @@ Remove-Item Env:SITEBREW_WHATIF
 In Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 In Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -138,8 +138,8 @@ The check before a merge is `npm run ci:verify`. The guide for agents is [docs/a
 You can also add the parts to another Next.js project. Always pin the tag:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v1.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v1.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
 ```
 
 ## Contributing
@@ -154,6 +154,7 @@ MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 
 | Tag | Date | Changes | Record |
 |---|---|---|---|
+| `v2.0.0` | 2026-12-09 | 22 layouts built as pure ASTs across six hero families. Each recipe has WCAG AA light and dark palettes with instant switching. Studio has five controls and editing popovers anchored to the selected element. Missing images stay visibly empty, and the key setup dialog keeps secrets out of chat. Expanded QA checks the DOM in a real browser and tests Korean typography. Updated compact skills and support for Gemini, OpenAI, and xAI keys. | — |
 | `v1.0.0` | 2026-12-08 | Zero-clone `sitebrew` MCP runtime for Windows, macOS, and Linux, Sitebrew Studio, seven deployment targets, three skills, and `optbrew` handoff. Installers use an immutable commit and verify kit digests. Credentials stay scoped. Three recipe screenshots added. | — |
 | `v0.2.9` | 2026-11-27 | Test-only Toss Payments subscription assembly and mock billing flows; production payments and official test-store verification are not supported yet. | — |
 | `v0.2.8` | 2026-11-24 | Maintenance release. Dependencies: next 16.4.6 (security fix) in the repository root, the launch kit, the template and generated sites, plus seven npm minor and patch updates · web-factory: price lists (grid cards, ranked list) follow the locale of the page · palette-lib function tests added · CI fixes: the e2e-admin seed preload works on Windows and the gitleaks tree check keeps LF · the v0.2.7 behaviour-change wording now states the real condition | — |

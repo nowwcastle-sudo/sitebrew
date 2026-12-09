@@ -15,7 +15,7 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/block-contract#v1.0.0"
+        "nowwcastle-sudo/sitebrew/block-contract#v2.0.0"
       ]
     },
     {
@@ -47,8 +47,8 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/brand-color#v1.0.0",
-        "nowwcastle-sudo/sitebrew/svg-allowlist#v1.0.0"
+        "nowwcastle-sudo/sitebrew/brand-color#v2.0.0",
+        "nowwcastle-sudo/sitebrew/svg-allowlist#v2.0.0"
       ]
     },
     {
@@ -80,17 +80,17 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-brand#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-commerce#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-core#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-detail#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-landing#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-local#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-public#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-saas#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-to-jsonld#v1.0.0",
-        "nowwcastle-sudo/sitebrew/freshness#v1.0.0",
-        "nowwcastle-sudo/sitebrew/seo-meta#v1.0.0"
+        "nowwcastle-sudo/sitebrew/content-brand#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-commerce#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-core#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-detail#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-landing#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-local#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-public#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-saas#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-to-jsonld#v2.0.0",
+        "nowwcastle-sudo/sitebrew/freshness#v2.0.0",
+        "nowwcastle-sudo/sitebrew/seo-meta#v2.0.0"
       ]
     },
     {
@@ -122,9 +122,9 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/brand-color#v1.0.0",
-        "nowwcastle-sudo/sitebrew/content-core#v1.0.0",
-        "nowwcastle-sudo/sitebrew/seo-meta#v1.0.0"
+        "nowwcastle-sudo/sitebrew/brand-color#v2.0.0",
+        "nowwcastle-sudo/sitebrew/content-core#v2.0.0",
+        "nowwcastle-sudo/sitebrew/seo-meta#v2.0.0"
       ]
     },
     {
@@ -156,7 +156,7 @@
       ],
       "dependencies": [],
       "registryDependencies": [
-        "nowwcastle-sudo/sitebrew/content-core#v1.0.0"
+        "nowwcastle-sudo/sitebrew/content-core#v2.0.0"
       ]
     },
     {

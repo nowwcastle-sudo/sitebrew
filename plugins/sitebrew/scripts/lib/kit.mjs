@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs'
 import { join, relative, resolve, isAbsolute, sep } from 'node:path'
 
-export const KEY_NAMES = ['PEXELS_API_KEY', 'LAW_API_OC', 'VERCEL_TOKEN']
+export const KEY_NAMES = ['PEXELS_API_KEY', 'LAW_API_OC', 'VERCEL_TOKEN', 'GEMINI_API_KEY', 'OPENAI_API_KEY', 'XAI_API_KEY']
 /** Non-secret plugin options that the env-bridge hook may copy into the shell. Provider credentials are deliberately excluded. */
 export const OPTION_NAMES = ['CUSTOM_MEDIA_DIR']
 export const PLUGIN_OPTION_PREFIX = 'CLAUDE_PLUGIN_OPTION_'

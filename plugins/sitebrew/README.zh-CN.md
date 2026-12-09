@@ -7,5 +7,5 @@
 可用 以下 命令 直接 启动 MCP 服务。
 
 ```sh
-npx -y sitebrew@1.0.0 mcp
+npx -y sitebrew@2.0.0 mcp
 ```
