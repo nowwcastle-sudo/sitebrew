@@ -2,8 +2,7 @@ import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
 import { resolveDesignTokens } from '../core/tokens.mjs'
 import { renderPreviewHtml } from '../studio/shell.mjs'
-import { inspectAiSlop } from './ai-slop.mjs'
-import { evaluateHardGates, htmlBody, htmlText, renderedPages, themeContrast } from './gates.mjs'
+import { evaluateHardGates, themeContrast } from './gates.mjs'
 
 export function renderCandidates(ir) {
   const ids = ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a']
@@ -13,32 +12,6 @@ export function renderCandidates(ir) {
       route, sections: sectionIds.map((key) => sections[key]), html: renderPreviewHtml(ir, { candidateId: id, route }),
     }))]
   }))
-}
-
-function scoreCandidate(ir, id, rendered, hardGates) {
-  const pages = renderedPages(rendered)
-  const view = resolveCandidate(ir, id)
-  const slop = pages.map((page, i) => inspectAiSlop({ ...page, locale: ir.locale,
-    sections: page.sections ?? (view.pages[i]?.sectionIds ?? []).map((key) => view.sections[key]) }))
-  const all = (predicate) => pages.length > 0 && pages.every(predicate)
-  const clarity = all(({ html }) => {
-    const title = /<h1\b[^>]*>([^]*?)<\/h1\s*>/i.exec(htmlBody(html))?.[1]
-    return title && htmlText(title).length > 0 && htmlText(title).length <= 90
-  })
-  const rhythm = slop.every(({ consecutiveCardGrids }) => !consecutiveCardGrids) &&
-    pages.every(({ sections }) => !sections || sections.length <= 2 ||
-      new Set(sections.map(({ componentId }) => componentId)).size / sections.length >= 0.5)
-  const contrast = themeContrast(resolveDesignTokens(view)).every(({ ratio, minimum }) => ratio !== null && ratio >= minimum)
-  const axes = {
-    clarity5s: clarity ? 15 : 0,
-    visualRhythm: pages.length && rhythm ? 15 : 0,
-    contrast: contrast ? 15 : 0,
-    koreanTypography: pages.length && slop.every(({ keepAllMissing }) => !keepAllMissing) ? 15 : 0,
-    mobileRoom: hardGates.mobileOverflow.status === 'pass' ? 15 : 0,
-    brandConsistency: all(({ html }) => htmlText(html).includes(view.brand.name)) ? 15 : 0,
-    aiSlopZero: pages.length && slop.every(({ clean }) => clean) ? 10 : 0,
-  }
-  return { axes, slop }
 }
 
 function normalizeHeadings(ir) {
@@ -58,26 +31,29 @@ function normalizeHeadings(ir) {
   }
 }
 
-export function scoreDraft({ ir, renderedByCandidate, browserResult, env,
-  hardGates = evaluateHardGates({ ir, renderedByCandidate, browserResult, env }) }) {
-  const ids = ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a']
-  const byCandidate = Object.fromEntries(ids.map((id) => [id, scoreCandidate(ir, id, renderedByCandidate[id], hardGates)]))
-  const axes = Object.fromEntries(Object.keys(byCandidate[ids[0]].axes).map((key) => [key,
-    Math.min(...ids.map((id) => byCandidate[id].axes[key]))]))
-  const score = Object.values(axes).reduce((sum, value) => sum + value, 0)
-  const gates = Object.values(hardGates)
-  const status = gates.some((gate) => gate.status === 'fail') ? 'blocked'
-    : gates.some((gate) => gate.status === 'unmeasured') ? 'unchecked' : score >= 90 ? 'pass' : 'blocked'
-  return { status, score, axes, hardGates, byCandidate }
+export function scoreDraft({ hardGates, ...options }) {
+  hardGates ??= evaluateHardGates(options)
+  const gates = Object.entries(hardGates)
+  const gatesTotal = gates.length
+  const gatesPassed = gates.filter(([, gate]) => gate.status === 'pass').length
+  const blockingReasons = gates.flatMap(([gate, result]) => {
+    if (result.status !== 'fail') return []
+    const issues = gate === 'truthGate' ? Object.entries(result.byCandidate).flatMap(([candidateId, truth]) =>
+      truth.blockers.map((blocker) => ({ candidateId, ...blocker }))) : result.issues
+    return issues?.length ? issues.map((item) => ({ gate, ...item })) :
+      [{ gate, ...(result.assetIds ? { assetIds: result.assetIds } : {}), ...(result.pairs ? { pairs: result.pairs } : {}) }]
+  })
+  const status = blockingReasons.length ? 'blocked' : gatesPassed === gatesTotal ? 'pass' : 'unchecked'
+  return { status, gatesPassed, gatesTotal, blockingReasons, score: 100 * gatesPassed / gatesTotal, hardGates }
 }
 
-export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, env }) {
+export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, env, outputTarget, strictExport }) {
   const ir = structuredClone(original)
   let rendered = renderedByCandidate ?? renderCandidates(ir)
   let browser = browserResult
   const fixesApplied = []
   let passesRun = 0
-  const evaluate = () => evaluateHardGates({ ir, renderedByCandidate: rendered, browserResult: browser, env })
+  const evaluate = () => evaluateHardGates({ ir, renderedByCandidate: rendered, browserResult: browser, env, outputTarget, strictExport })
   let hardGates = evaluate()
   const ids = ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a']
   for (let pass = 0; pass < 2; pass++) {
@@ -97,8 +73,10 @@ export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, 
           if (error.code !== 'CANDIDATE_DISTANCE' && error.code !== 'INVALID_INPUT') throw error
         }
       }
-      if (candidates) ir.candidates = candidates
-      fixes.push({ code: 'CANDIDATE_GRAMMAR' })
+      if (candidates) {
+        ir.candidates = candidates
+        fixes.push({ code: 'CANDIDATE_GRAMMAR' })
+      }
     }
     for (const id of ids) {
       const view = resolveCandidate(ir, id)
@@ -120,7 +98,7 @@ export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, 
         } else ir.brand.colors = colors
         fixes.push({ code: 'CONTRAST', candidateId: id })
       }
-      if (renderedPages(rendered[id]).some(({ css }) => inspectAiSlop({ css, locale: ir.locale }).keepAllMissing)) {
+      if (hardGates.antiSlop.issues.some((item) => item.code === 'KOREAN_KEEP_ALL' && item.candidateId === id)) {
         fixes.push({ code: 'KOREAN_KEEP_ALL', candidateId: id })
       }
       if (hardGates.a11y.issues.some((item) => item.code === 'H1_COUNT' && item.candidateId === id)) {
@@ -135,6 +113,6 @@ export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, 
     browser = undefined
     hardGates = evaluate()
   }
-  return { ir, renderedByCandidate: rendered, ...scoreDraft({ ir, renderedByCandidate: rendered, hardGates }),
+  return { ir, renderedByCandidate: rendered, ...scoreDraft({ hardGates }),
     passesRun, fixesApplied }
 }
