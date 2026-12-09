@@ -102,12 +102,22 @@ export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, 
     }
     for (const id of ids) {
       const view = resolveCandidate(ir, id)
-      if (themeContrast(resolveDesignTokens(view)).some(({ ratio, minimum }) => ratio === null || ratio < minimum)) {
-        const colors = view.brand.mode === 'dark' ? { ink: '#fafafa', surface: '#161e2a' } : { ink: '#172235', surface: '#fafcff' }
+      const failures = themeContrast(resolveDesignTokens(view)).filter(({ ratio, minimum }) => ratio === null || ratio < minimum)
+      if (failures.length) {
+        const defaults = resolveDesignTokens({ ...view, brand: { ...view.brand, colors: {} } })
+        const aliases = { fg: 'ink', bg: 'surface', 'card-fg': 'card-foreground',
+          buttonFg: 'primary-foreground', buttonBg: 'primary', largeFg: 'ink', largeBg: 'surface' }
+        const colors = { ...view.brand.colors }
+        for (const { mode, fg, bg } of failures) {
+          const ink = aliases[fg] ?? fg
+          const surface = aliases[bg] ?? bg
+          // Keep the other mode and every passing pair. Replace the failed pair with proven recipe colors.
+          colors[mode] = { ...colors[mode], [ink]: defaults[mode][ink], [surface]: defaults[mode][surface] }
+        }
         if (ir.candidates) {
           const patch = ir.candidates[id].brandOverrides ?? {}
-          ir.candidates[id].brandOverrides = { ...patch, colors: { ...patch.colors, ...colors } }
-        } else Object.assign(ir.brand.colors, colors)
+          ir.candidates[id].brandOverrides = { ...patch, colors }
+        } else ir.brand.colors = colors
         fixes.push({ code: 'CONTRAST', candidateId: id })
       }
       if (renderedPages(rendered[id]).some(({ css }) => inspectAiSlop({ css, locale: ir.locale }).keepAllMissing)) {

@@ -31,6 +31,92 @@
     "hero",
     "doc-page"
   ],
+  "defaultTheme": "light",
+  "color": {
+    "light": {
+      "background": "oklch(0.9771 0.0034 145.55)",
+      "foreground": "oklch(0.2199 0.0317 198.63)",
+      "card": "oklch(1.0000 0.0000 0.00)",
+      "card-foreground": "oklch(0.2199 0.0317 198.63)",
+      "popover": "oklch(1.0000 0.0000 0.00)",
+      "popover-foreground": "oklch(0.2199 0.0317 198.63)",
+      "primary": "oklch(0.4050 0.0564 174.64)",
+      "primary-foreground": "oklch(0.9771 0.0034 145.55)",
+      "secondary": "oklch(0.9513 0.0058 153.77)",
+      "secondary-foreground": "oklch(0.2199 0.0317 198.63)",
+      "muted": "oklch(0.9513 0.0058 153.77)",
+      "muted-foreground": "oklch(0.3894 0.0226 179.08)",
+      "accent": "oklch(0.9361 0.0351 150.54)",
+      "accent-foreground": "oklch(0.2199 0.0317 198.63)",
+      "destructive": "oklch(0.53 0.17 27)",
+      "border": "oklch(0.8657 0.0102 164.83)",
+      "input": "oklch(0.5690 0.0193 173.56)",
+      "ring": "oklch(0.5189 0.0962 168.14)",
+      "success": "oklch(0.52 0.1 150)",
+      "success-foreground": "oklch(0.99 0.004 150)",
+      "warning": "oklch(0.55 0.12 60)",
+      "warning-foreground": "oklch(0.99 0.004 60)",
+      "info": "oklch(0.5 0.1 240)",
+      "info-foreground": "oklch(0.99 0.004 240)",
+      "field-1": "oklch(0.9000 0.0750 152.00)",
+      "field-1-foreground": "oklch(0.2199 0.0317 198.63)"
+    },
+    "dark": {
+      "background": "oklch(0.1599 0.0053 173.58)",
+      "foreground": "oklch(0.9434 0.0083 157.09)",
+      "card": "oklch(0.1989 0.0079 182.06)",
+      "card-foreground": "oklch(0.9434 0.0083 157.09)",
+      "popover": "oklch(0.1989 0.0079 182.06)",
+      "popover-foreground": "oklch(0.9434 0.0083 157.09)",
+      "primary": "oklch(0.7395 0.0580 155.23)",
+      "primary-foreground": "oklch(0.1599 0.0053 173.58)",
+      "secondary": "oklch(0.2108 0.0098 173.15)",
+      "secondary-foreground": "oklch(0.9434 0.0083 157.09)",
+      "muted": "oklch(0.2108 0.0098 173.15)",
+      "muted-foreground": "oklch(0.7855 0.0183 164.52)",
+      "accent": "oklch(0.2426 0.0197 173.53)",
+      "accent-foreground": "oklch(0.9361 0.0351 150.54)",
+      "destructive": "oklch(0.7 0.14 25)",
+      "border": "oklch(0.2983 0.0155 169.05)",
+      "input": "oklch(0.5857 0.0198 169.62)",
+      "ring": "oklch(0.7906 0.1408 159.32)",
+      "success": "oklch(0.74 0.1 150)",
+      "success-foreground": "oklch(0.2 0.02 150)",
+      "warning": "oklch(0.8 0.12 72)",
+      "warning-foreground": "oklch(0.2 0.03 72)",
+      "info": "oklch(0.74 0.09 240)",
+      "info-foreground": "oklch(0.2 0.02 240)",
+      "field-1": "oklch(0.4215 0.0857 167.62)",
+      "field-1-foreground": "oklch(0.9625 0.0198 159.76)"
+    }
+  },
+  "dashboardOnly": false,
+  "fonts": {
+    "display": {
+      "family": "Besley",
+      "item": "font-besley",
+      "weight": 400,
+      "weightKo": null
+    },
+    "displayKo": {
+      "family": "NanumSquareRound",
+      "item": "font-nanum-square-round",
+      "weight": null,
+      "weightKo": null
+    },
+    "body": {
+      "family": "Pretendard",
+      "item": "font-pretendard",
+      "weight": null,
+      "weightKo": null
+    },
+    "mono": {
+      "family": "IBM Plex Mono",
+      "item": "font-ibm-plex-mono",
+      "weight": null,
+      "weightKo": null
+    }
+  },
   "fontItems": [
     "font-besley",
     "font-ibm-plex-mono",

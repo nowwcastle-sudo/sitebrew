@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { generateCandidateDeltas } from '../src/core/grammar.mjs'
-import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
+import { composeSiteIRFromBrief, resolveCandidate } from '../src/core/ir.mjs'
+import { resolveDesignTokens } from '../src/core/tokens.mjs'
 import { runPreflight } from '../src/core/preflight.mjs'
 import { inspectAiSlop } from '../src/qa/ai-slop.mjs'
-import { contrastRatio } from '../src/qa/gates.mjs'
+import { contrastRatio, themeContrast } from '../src/qa/gates.mjs'
 import { renderCandidates, runSelfHeal } from '../src/qa/self-heal.mjs'
 import { runBrowserSmoke } from '../src/qa/smoke.mjs'
 
@@ -44,6 +45,27 @@ test('repairs cloned grammar, typography, heading structure and theme with bound
   assert.equal(report.hardGates.candidateDistance.status, 'pass')
   assert.equal(report.hardGates.mobileOverflow.browserMeasurement, 'unmeasured')
   assert.equal(report.status, 'unchecked')
+})
+
+test('contrast repair handles either inactive theme or both while preserving passing tokens', () => {
+  for (const failing of [['dark'], ['light'], ['light', 'dark']]) {
+    const mode = failing.includes('light') ? 'dark' : 'light'
+    const ir = makeIR({ brand: { mode, colors: {
+      light: { accent: '#eeeedd' }, dark: { accent: '#242424' },
+    } } })
+    for (const theme of failing) {
+      Object.assign(ir.brand.colors[theme], { ink: '#ccc', surface: '#ccc', 'success-foreground': '#999' })
+    }
+    const before = resolveDesignTokens(resolveCandidate(ir, 'a'))
+    const report = runSelfHeal({ ir, browserResult: dom(), env: {} })
+    assert.equal(report.hardGates.a11y.status, 'pass', JSON.stringify(report.hardGates.a11y))
+    const after = resolveDesignTokens(resolveCandidate(report.ir, 'a'))
+    for (const theme of ['light', 'dark']) {
+      if (!failing.includes(theme)) assert.deepEqual(after[theme], before[theme])
+      assert.equal(after[theme].accent, before[theme].accent)
+    }
+    assert.ok(themeContrast(after).every(({ ratio, minimum }) => ratio >= minimum))
+  }
 })
 
 test('hard gate failure blocks high-scoring drafts and browser evidence is required', async () => {

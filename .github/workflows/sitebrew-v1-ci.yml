@@ -15,6 +15,11 @@ on:
       - 'registry/factory/components/theme-provider.tsx'
       - 'registry/factory/icons/**'
       - 'registry/factory/content/**'
+      - 'registry/factory/motion/**'
+      - 'references/fonts/**'
+      - 'references/palettes/**'
+      - 'references/styles/**'
+      - 'references/textures/**'
       - 'factory/scripts/recipe.mjs'
       - '.github/workflows/sitebrew-v1-ci.yml'
   push:
@@ -31,6 +36,11 @@ on:
       - 'registry/factory/components/theme-provider.tsx'
       - 'registry/factory/icons/**'
       - 'registry/factory/content/**'
+      - 'registry/factory/motion/**'
+      - 'references/fonts/**'
+      - 'references/palettes/**'
+      - 'references/styles/**'
+      - 'references/textures/**'
       - 'factory/scripts/recipe.mjs'
       - '.github/workflows/sitebrew-v1-ci.yml'
   workflow_dispatch:

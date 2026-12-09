@@ -1,0 +1,73 @@
+:root {
+  --ease-standard: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --ease-in-screen: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --duration-press: 120ms;
+  --duration-hover: 200ms;
+  --duration-popover: 160ms;
+  --duration-enter: 500ms;
+  --duration-sheet: 320ms;
+}
+
+@keyframes wf-fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes wf-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes wf-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.02);
+  }
+}
+
+.wf-fade-rise {
+  animation: wf-fade-rise var(--duration-enter, 500ms) var(--ease-standard, cubic-bezier(0.23, 1, 0.32, 1)) both;
+}
+
+.wf-sheet-in {
+  animation: wf-sheet-in var(--duration-sheet, 320ms) var(--ease-sheet, cubic-bezier(0.32, 0.72, 0, 1)) both;
+}
+
+.wf-breathe {
+  animation: wf-breathe 4s ease-in-out infinite;
+}
+
+[data-paused] {
+  animation-play-state: paused;
+}
+[data-paused] * {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf-fade-rise {
+    animation: none;
+  }
+  .wf-sheet-in {
+    animation: none;
+  }
+  .wf-breathe {
+    animation: none;
+  }
+}

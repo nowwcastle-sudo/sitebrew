@@ -12,18 +12,18 @@ export const WIDGET_REGISTRY = Object.freeze(Object.fromEntries([
 
 const assets = new URL('../../assets/', import.meta.url)
 let bundledRecipes
-function recipes() {
+function recipes(includeDashboardOnly = false) {
   bundledRecipes ??= JSON.parse(readFileSync(new URL('manifest.json', assets), 'utf8')).recipes
-    .filter(({ id, active, status }) => id !== 'r11-nocturne' && active !== false && status !== 'inactive')
+    .filter(({ active, status }) => active !== false && status !== 'inactive')
     .map(({ id }) => {
-      const { name, mood, axes, archetypes, colorLogic, signature } =
+      const { name, mood, axes, archetypes, colorLogic, signature, dashboardOnly } =
         JSON.parse(readFileSync(new URL('recipes/' + id + '/metadata.json', assets), 'utf8'))
-      return { id, name, mood, axes, archetypes, colorLogic, signature }
+      return { id, name, mood, axes, archetypes, colorLogic, signature, dashboardOnly }
     })
-  return bundledRecipes
+  return includeDashboardOnly ? bundledRecipes : bundledRecipes.filter((recipe) => !recipe.dashboardOnly)
 }
 
-export const listActiveRecipes = () => structuredClone(recipes())
+export const listActiveRecipes = ({ includeDashboardOnly = false } = {}) => structuredClone(recipes(includeDashboardOnly))
 const recipeMap = () => new Map(recipes().map((recipe) => [recipe.id, recipe]))
 const pairs = [['a', 'b'], ['a', 'c'], ['b', 'c']]
 const axisGroups = new Set(['button', 'display', 'header', 'input', 'radius', 'shadow', 'surface', 'table', 'texture'])

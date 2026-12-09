@@ -7,15 +7,18 @@ import { contrastRatio } from '../core/contrast.mjs'
 
 export { contrastRatio }
 
+const colorPairs = [
+  ['fg', 'bg', 4.5], ['card-fg', 'card', 4.5], ['buttonFg', 'buttonBg', 4.5], ['largeFg', 'largeBg', 3],
+  ...['secondary', 'accent', 'destructive', 'success', 'warning', 'info'].map((color) => [color + '-foreground', color, 4.5]),
+]
+
 export function themeContrast(tokens) {
-  const modes = tokens.mode === 'system' ? ['light', 'dark'] : [tokens.mode]
-  return modes.flatMap((mode) => {
+  return ['light', 'dark'].flatMap((mode) => {
     const theme = tokens[mode]
-    return [['fg', 'bg', 4.5], ['card-fg', 'card', 4.5],
-      ['buttonFg', 'buttonBg', 3], ['largeFg', 'largeBg', 3]].map(([fg, bg, minimum]) => ({
+    return colorPairs.map(([fg, bg, minimum]) => ({
       mode, fg, bg, minimum,
-      ratio: contrastRatio(theme[fg] ?? theme[fg === 'buttonFg' ? 'card-fg' : 'fg'],
-        theme[bg] ?? theme[bg === 'buttonBg' ? 'card' : 'bg']),
+      ratio: contrastRatio(fg === 'largeFg' ? theme.largeFg ?? theme.fg : theme[fg],
+        bg === 'largeBg' ? theme.largeBg ?? theme.bg : theme[bg]),
     }))
   })
 }

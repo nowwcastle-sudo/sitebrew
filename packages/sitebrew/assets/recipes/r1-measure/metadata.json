@@ -31,6 +31,88 @@
     "data-strip",
     "ledger"
   ],
+  "defaultTheme": "light",
+  "color": {
+    "light": {
+      "background": "oklch(0.9596 0.0041 121.56)",
+      "foreground": "oklch(0.1985 0.0438 254.97)",
+      "card": "oklch(0.9865 0.0041 121.56)",
+      "card-foreground": "oklch(0.1985 0.0438 254.97)",
+      "popover": "oklch(0.9865 0.0041 121.56)",
+      "popover-foreground": "oklch(0.1985 0.0438 254.97)",
+      "primary": "oklch(0.3254 0.0794 257.02)",
+      "primary-foreground": "oklch(0.9596 0.0041 121.56)",
+      "secondary": "oklch(0.9243 0.0074 132.42)",
+      "secondary-foreground": "oklch(0.1985 0.0438 254.97)",
+      "muted": "oklch(0.9243 0.0074 132.42)",
+      "muted-foreground": "oklch(0.3937 0.0371 256.14)",
+      "accent": "oklch(0.9214 0.0178 253.34)",
+      "accent-foreground": "oklch(0.3254 0.0794 257.02)",
+      "destructive": "oklch(0.5 0.19 27)",
+      "border": "oklch(0.6081 0.0181 245.24)",
+      "input": "oklch(0.5600 0.0235 248.25)",
+      "ring": "oklch(0.4914 0.1858 263.30)",
+      "success": "oklch(0.5 0.1 155)",
+      "success-foreground": "oklch(0.985 0.005 155)",
+      "warning": "oklch(0.55 0.12 60)",
+      "warning-foreground": "oklch(0.985 0.005 60)",
+      "info": "oklch(0.47 0.15 255)",
+      "info-foreground": "oklch(0.985 0.004 255)"
+    },
+    "dark": {
+      "background": "oklch(0.1873 0.0099 234.39)",
+      "foreground": "oklch(0.9490 0.0051 145.54)",
+      "card": "oklch(0.2260 0.0142 239.34)",
+      "card-foreground": "oklch(0.9490 0.0051 145.54)",
+      "popover": "oklch(0.2260 0.0142 239.34)",
+      "popover-foreground": "oklch(0.9490 0.0051 145.54)",
+      "primary": "oklch(0.7700 0.0517 252.17)",
+      "primary-foreground": "oklch(0.1985 0.0438 254.97)",
+      "secondary": "oklch(0.2510 0.0162 240.71)",
+      "secondary-foreground": "oklch(0.9490 0.0051 145.54)",
+      "muted": "oklch(0.2510 0.0162 240.71)",
+      "muted-foreground": "oklch(0.7933 0.0169 245.14)",
+      "accent": "oklch(0.2847 0.0368 253.76)",
+      "accent-foreground": "oklch(0.9005 0.0342 253.72)",
+      "destructive": "oklch(0.7 0.16 25)",
+      "border": "oklch(0.5072 0.0249 246.16)",
+      "input": "oklch(0.5967 0.0239 246.06)",
+      "ring": "oklch(0.7267 0.1165 262.57)",
+      "success": "oklch(0.74 0.11 155)",
+      "success-foreground": "oklch(0.19 0.02 155)",
+      "warning": "oklch(0.8 0.12 75)",
+      "warning-foreground": "oklch(0.2 0.03 75)",
+      "info": "oklch(0.74 0.12 255)",
+      "info-foreground": "oklch(0.19 0.014 255)"
+    }
+  },
+  "dashboardOnly": false,
+  "fonts": {
+    "display": {
+      "family": "Martian Mono",
+      "item": "font-martian-mono",
+      "weight": 600,
+      "weightKo": null
+    },
+    "displayKo": {
+      "family": "Nanum Gothic Coding",
+      "item": "font-nanum-gothic-coding",
+      "weight": null,
+      "weightKo": null
+    },
+    "body": {
+      "family": "IBM Plex Sans KR",
+      "item": "font-ibm-plex-sans-kr",
+      "weight": null,
+      "weightKo": null
+    },
+    "mono": {
+      "family": "IBM Plex Mono",
+      "item": "font-ibm-plex-mono",
+      "weight": null,
+      "weightKo": null
+    }
+  },
   "fontItems": [
     "font-ibm-plex-mono",
     "font-ibm-plex-sans-kr",
