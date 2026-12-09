@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { callTool } from '../src/cli/facade.mjs'
 import { candidateDistances } from '../src/core/grammar.mjs'
+import { SCHEMA_VERSION } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { StudioManager } from '../src/studio/server.mjs'
 import { assertPortClosed, composeArgs, packageDir, withTemp } from './helpers.mjs'
@@ -50,9 +51,10 @@ test('full post-deploy living lifecycle stays within v1.0 SLA budgets', async (t
     const previewStarted = performance.now()
     const { projectId } = await run('preflight', { projectDir: root, checkBrowser: false })
     const { ir, revision, tokenDeltaMetrics: { ratio }, qaReport } = await run('compose_candidates', composeArgs(projectId))
+    assert.equal(ir.schemaVersion, SCHEMA_VERSION)
     assert.ok(ratio <= 0.30, `delta ratio: ${ratio}`)
     for (const [pair, { diffAxes }] of Object.entries(candidateDistances(ir.candidates, ir.brand.mode))) {
-      assert.ok(diffAxes.length >= 2, `${pair} differs on ${diffAxes.length} style axes`)
+      assert.ok(diffAxes.filter((axis) => axis !== 'mode').length >= 2, pair + ' needs two non-mode axes')
     }
     studio = await run('studio_open', { projectId, mode: 'compare' })
     const previews = await Promise.all(['a', 'b', 'c'].map(async (candidate) => {
@@ -64,7 +66,25 @@ test('full post-deploy living lifecycle stays within v1.0 SLA budgets', async (t
     assert.match(previews[0], /오늘의 공예/)
     assert.match(previews[1], /손으로 만드는 하루/)
     assert.match(previews[2], /오늘의 공예/)
+    assert.match(previews[0], /<html[^>]*data-sb-theme="light"/)
+    assert.match(previews[2], /<html[^>]*data-sb-theme="dark"/)
+    for (const [index, id] of ['a', 'b', 'c'].entries()) {
+      assert.ok(previews[index].includes('data-sb-topology="' + ir.candidates[id].heroTopology + '"'))
+    }
     assert.ok(warmPreviewMs <= 15000, `warm preview: ${warmPreviewMs} ms`)
+    const themePreview = await fetch(studio.previewOrigin + '/preview/c/')
+    const csp = themePreview.headers.get('content-security-policy')
+    assert.match(csp, /style-src 'self' 'unsafe-inline' https:\/\/fonts\.googleapis\.com https:\/\/cdn\.jsdelivr\.net/)
+    assert.match(csp, /font-src 'self' data: https:\/\/fonts\.gstatic\.com https:\/\/cdn\.jsdelivr\.net/)
+    const nonce = /script-src 'nonce-([^']+)'/.exec(csp)[1]
+    const scripts = [...(await themePreview.text()).matchAll(/<script[^>]*>/g)]
+    assert.ok(scripts.length >= 3)
+    assert.ok(scripts.every(([tag]) => tag.includes('nonce="' + nonce + '"')))
+    for (const mode of ['light', 'dark']) {
+      const texture = await fetch(studio.previewOrigin + '/textures/glass-grain-' + mode + '.webp')
+      assert.equal(texture.headers.get('content-type'), 'image/webp')
+      assert.equal(Buffer.from(await texture.arrayBuffer()).toString('ascii', 8, 12), 'WEBP')
+    }
 
     assert.notEqual(qaReport.status, 'blocked', JSON.stringify(qaReport.hardGates))
     assert.equal(qaReport.hardGates.candidateDistance.status, 'pass')

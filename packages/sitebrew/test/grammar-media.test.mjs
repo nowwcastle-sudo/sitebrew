@@ -13,6 +13,7 @@ import { candidateDistances, computeCandidateDistance, generateCandidateDeltas, 
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { handleWidgetEvent } from '../src/compiler/widgets.mjs'
+import { TOPOLOGY_FAMILIES } from '../src/compiler/topologies/index.mjs'
 import { generateBrandSvg } from '../src/media/brand-svg.mjs'
 import { CC0_PACK, CC0_WEBP_PACK, readCc0PackAsset } from '../src/media/cc0-pack.mjs'
 import { routeMediaSlots } from '../src/media/router.mjs'
@@ -41,6 +42,24 @@ test('active recipes and effective axes enforce distance while keeping reference
   assert.throws(() => generateCandidateDeltas({ deltas: { a: { axes: { mode: 'dark' } } } }), { code: 'INVALID_INPUT' })
   const metrics = computeCandidateDistance(d.a, { ...d.a, axes: { surface: 'C8' }, brandOverrides: { mode: 'dark' } })
   assert.deepEqual(metrics, { diffAxes: ['surface', 'mode'], minAxesMet: true, materialBonus: true })
+})
+
+test('auto candidates span hero families, keep structural distance and reserve Nocturne for dashboards', () => {
+  for (const archetypePreset of ['general', 'saas', 'dashboard', 'restaurant', 'portfolio', 'public']) {
+    const candidates = generateCandidateDeltas({ brief: { archetypePreset } })
+    const styles = Object.values(candidates)
+    assert.equal(new Set(styles.map(({ heroTopology }) => heroTopology)).size, 3)
+    assert.ok(new Set(styles.map(({ heroTopology }) => TOPOLOGY_FAMILIES[heroTopology])).size >= 2)
+    assert.equal(candidates.c.brandOverrides.mode, 'dark')
+    assert.equal(styles.some(({ recipeId }) => recipeId === 'r11-nocturne'), archetypePreset === 'dashboard')
+    for (const { diffAxes } of Object.values(candidateDistances(candidates))) {
+      assert.ok(diffAxes.filter((axis) => axis !== 'mode').length >= 2)
+    }
+  }
+  const light = { brandOverrides: { mode: 'light' } }
+  assert.equal(generateCandidateDeltas({ deltas: { c: light } }).b.brandOverrides.mode, 'dark')
+  assert.ok(Object.values(generateCandidateDeltas({ deltas: { a: light, b: light, c: light } }))
+    .every(({ brandOverrides }) => brandOverrides.mode === 'light'))
 })
 
 test('the five widgets share semantic markup and identities between preview and generated Next.js', () => withTemp(async (root) => {
@@ -74,7 +93,12 @@ test('the five widgets share semantic markup and identities between preview and 
   const flatten = (node) => typeof node === 'string' ? [] : [node, ...node.children.flatMap(flatten)]
   const rendered = render.flatMap(flatten).filter((node) => node.attributes['data-sb-widget'])
   assert.deepEqual(rendered.map((node) => node.attributes['data-sb-widget']), Object.keys(data))
-  assert.match(readFileSync(join(root, 'components/sitebrew/SiteRenderer.tsx'), 'utf8'), /onInput: handleWidgetEvent/)
+  const renderer = readFileSync(join(root, 'components/sitebrew/SiteRenderer.tsx'), 'utf8')
+  assert.doesNotMatch(renderer, /['"]use client|handleWidgetEvent/)
+  assert.match(renderer, /<WidgetBoundary/)
+  const boundary = readFileSync(join(root, 'components/sitebrew/WidgetBoundary.tsx'), 'utf8')
+  assert.match(boundary, /^'use client'/)
+  assert.match(boundary, /onClick=\{handleWidgetEvent\} onInput=\{handleWidgetEvent\}/)
 }))
 
 test('the shared widget handler changes values and filters without evaluating page data', () => {

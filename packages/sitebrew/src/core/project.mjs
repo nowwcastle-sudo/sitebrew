@@ -8,7 +8,9 @@ import {
   readLocalInputFile, resolveSafeWritePath, safeRemoveFile,
 } from './safe-path.mjs'
 import { CANDIDATE_IDS, isRecord, isRevision, nonempty, resolveCandidate, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
+import { migrateIR, migrateManifest } from './migration.mjs'
 import { runTruthGate } from './truth.mjs'
+import { isHeroRegion, resolveHeroTopology } from '../compiler/topologies/index.mjs'
 
 export const COMPILER_VERSION = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version
 export const PIN_STATUSES = ['open', 'acked', 'stale']
@@ -141,10 +143,15 @@ function pinRecord(pin) {
 }
 
 function pinnedSection(ir, { candidateId, pageId, sectionId }) {
-  const { pages, sections, globals } = resolveCandidate(ir, candidateId)
+  const { pages, sections, globals, heroTopology } = resolveCandidate(ir, candidateId)
   const page = pages.find(({ id }) => id === pageId)
   if (page && (page.sectionIds.includes(sectionId) || sectionId === globals.headerSectionId || sectionId === globals.footerSectionId)) {
-    return sections[sectionId]
+    const section = sections[sectionId]
+    if (section && page.sectionIds.includes(sectionId) && isHeroRegion(section)) {
+      const firstHero = page.sectionIds.find((id) => !sections[id].hidden && isHeroRegion(sections[id]))
+      return { ...section, resolvedTopology: resolveHeroTopology(section, !page.legal && firstHero === sectionId ? heroTopology : undefined) }
+    }
+    return section
   }
 }
 
@@ -181,8 +188,8 @@ function readSnapshot(project, revision) {
   if (!isRecord(meta) || meta.revision !== revision || !Array.isArray(meta.files)) {
     throw errorWithCode('SNAPSHOT_NOT_FOUND', 'Snapshot is missing or invalid.', { revision })
   }
-  const ir = readJSON(root, path + '/ir.json')
-  const manifest = readJSON(root, path + '/manifest.json')
+  const ir = migrateIR(readJSON(root, path + '/ir.json'))
+  const manifest = migrateManifest(readJSON(root, path + '/manifest.json'))
   const pins = readPins(root, path + '/pins.json')
   assertIR(ir)
   assertManifest(manifest, project.projectId)
@@ -230,7 +237,7 @@ function checkOwnership(manifest, path, bytes, allowCustom) {
     throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'An existing file is not managed by Sitebrew.', { path })
   }
   if (ownership && ((ownership.owner !== 'generated' && !(ownership.owner === 'custom' && allowCustom)) ||
-      bytes === null || hash(bytes) !== ownership.sha256)) {
+      bytes === null || (!(ownership.owner === 'generated' && path === 'tsconfig.json') && hash(bytes) !== ownership.sha256))) {
     throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'A managed file has changed outside Sitebrew.', { path })
   }
 }
@@ -287,7 +294,7 @@ export class ProjectRegistry {
     const projectRoot = localDirectory(projectDir, { create })
     const mediaRoot = mediaDir === undefined || mediaDir === null ? null : localDirectory(mediaDir)
     const existing = this.#byRoot.get(projectRoot)
-    const manifest = readJSON(projectRoot, MANIFEST_PATH)
+    const manifest = migrateManifest(readJSON(projectRoot, MANIFEST_PATH))
     const projectId = manifest?.projectId ?? existing?.projectId ?? 'sb-' + hash(projectRoot).slice(0, 20)
     if (!nonempty(projectId)) throw errorWithCode('PROJECT_STATE_INVALID', 'Invalid project ID.')
     if (manifest !== null) assertManifest(manifest, projectId)
@@ -333,8 +340,8 @@ export class ProjectRegistry {
 
   #state(project) {
     const root = project.projectRoot
-    const manifest = readJSON(root, MANIFEST_PATH)
-    const ir = readJSON(root, IR_PATH)
+    const manifest = migrateManifest(readJSON(root, MANIFEST_PATH))
+    const ir = migrateIR(readJSON(root, IR_PATH))
     if (manifest !== null || ir !== null) {
       assertManifest(manifest, project.projectId)
       assertIR(ir)
@@ -383,11 +390,14 @@ export class ProjectRegistry {
       const manifest = manifestFor(project, ir, current.manifest, fileOwnership, outputMode)
       if (compilation) {
         for (const path of current.manifest?.compilation?.files ?? []) {
-          if (fileOwnership[path]?.owner === 'generated' && !changes.has(path)) {
-            changes.set(projectFile(projectRoot, path), null)
-            delete fileOwnership[path]
+          if (Object.hasOwn(current.manifest.fileOwnership, path) && fileOwnership[path]?.owner === 'generated') {
+            const target = projectFile(projectRoot, path)
+            if (changes.has(target)) continue
+            if (lstatIfPresent(resolveSafeWritePath(projectRoot, target))) changes.set(target, null)
+            delete fileOwnership[target]
           }
         }
+        checkDistinct(changes.keys())
         const { siteUrl } = compilation.handoff
         manifest.compilation = { revision: ir.revision,
           files: [...changes].filter(([, bytes]) => bytes !== null).map(([path]) => path).sort(), ...(siteUrl ? { siteUrl } : {}) }

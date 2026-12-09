@@ -52,11 +52,12 @@ export type SubmitConfig = {
   status: { pending: string; success: string; error: string }
 }
 
-export default function ContactForm({ config, attributes, statusAttributes, children }: {
+export default function ContactForm({ config, attributes, submitAttributes, statusAttributes, children }: {
   config: SubmitConfig
   attributes: Record<string, string | boolean | number>
+  submitAttributes: Record<string, string | boolean | number>
   statusAttributes: Record<string, string | boolean | number>
-  children: (pending: boolean) => ReactNode
+  children: ReactNode
 }) {
   const [state, setState] = useState<State>('idle')
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -70,7 +71,8 @@ export default function ContactForm({ config, attributes, statusAttributes, chil
     setState(result.ok ? 'success' : 'error')
   }
   return <form {...attributes} onSubmit={submit}>
-    {children(state === 'pending')}
+    {children}
+    <button {...submitAttributes} disabled={state === 'pending' || !config.endpoint}>{config.submitLabel}</button>
     <output {...statusAttributes} data-state={state} role="status" aria-live="polite">{state === 'idle' ? '' : config.status[state]}</output>
   </form>
 }
