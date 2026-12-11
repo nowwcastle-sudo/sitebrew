@@ -60,3 +60,5 @@ jobs:
       # the automated rules of Anthropic's plugin directory (submit with plugin path plugins/sitebrew): a finding that blocks the portal fails here first
       - name: plugin directory rules
         run: node ci/directory-check.mjs --repo . --plugin plugins/sitebrew
+      - name: plugin directory bundle rules
+        run: node ci/directory-check.mjs --repo . --plugin plugins/sitebrew-directory
