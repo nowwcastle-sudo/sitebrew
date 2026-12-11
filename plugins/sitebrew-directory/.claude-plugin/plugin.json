@@ -1,0 +1,25 @@
+{
+  "name": "sitebrew",
+  "version": "2.0.0",
+  "description": "Make a website from a short conversation: compare three candidates in local Sitebrew Studio, revise with pins, and deliver owned Next.js code.",
+  "author": {
+    "name": "Sitebrew maintainers",
+    "url": "https://github.com/nowwcastle-sudo"
+  },
+  "homepage": "https://github.com/nowwcastle-sudo/sitebrew",
+  "repository": "https://github.com/nowwcastle-sudo/sitebrew",
+  "documentationUrl": "https://github.com/nowwcastle-sudo/sitebrew#readme",
+  "supportUrl": "https://github.com/nowwcastle-sudo/sitebrew/issues",
+  "privacyPolicyUrl": "https://github.com/nowwcastle-sudo/sitebrew/blob/main/PRIVACY.md",
+  "termsOfServiceUrl": "https://github.com/nowwcastle-sudo/sitebrew/blob/main/TERMS.md",
+  "license": "MIT",
+  "keywords": [
+    "sitebrew",
+    "website",
+    "shadcn",
+    "registry",
+    "nextjs",
+    "studio",
+    "web-factory"
+  ]
+}

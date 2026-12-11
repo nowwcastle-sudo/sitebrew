@@ -73,6 +73,7 @@ export const SITES = [
   jsonVersion('launch-factory/package.json', 'launch-factory'),
   lockVersion('launch-factory/package-lock.json', 'launch-factory lock file'),
   jsonVersion('plugins/sitebrew/.claude-plugin/plugin.json', 'plugin (Claude Code)'),
+  jsonVersion('plugins/sitebrew-directory/.claude-plugin/plugin.json', 'plugin (Claude Directory)'),
   jsonVersion('plugins/sitebrew/.codex-plugin/plugin.json', 'plugin (Codex)'),
   jsonVersion('packages/sitebrew/package.json', 'runtime package'),
   mcpPin('plugins/sitebrew/.claude-plugin/plugin.json'),
