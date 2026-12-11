@@ -19,4 +19,4 @@ Use connected `sitebrew_*` tools when available; otherwise run the matching loca
 2. If required real photos are still missing, name the affected sections in plain words, keep them empty, ask for genuine photos, import them, and compile again before any public delivery. Keep the project in private review while photos are missing.
 3. Prepare deployment with the compiled revision, target, and visibility. Present the exact **target**, **visibility**, and **artifact hash** to the user and obtain explicit confirmation of all three in chat or Studio.
 4. Execute deployment only after explicit confirmation, passing the returned `approvalId` (and for chat confirmation, the confirmed `target`, `visibility`, and `artifactHash`). If any of those values change, prepare a fresh approval.
-5. Report the resulting local export paths or URL and any temporary-share expiry. Offer an optional `optbrew` search and AI discovery audit in one line.
+5. Report the resulting local export paths or URL and any temporary-share expiry.
