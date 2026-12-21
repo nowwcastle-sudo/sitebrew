@@ -171,7 +171,7 @@ export function fontLoader(font, items = loadSources()) {
   const weights = kit ? kit.weight ?? null
     : g.weights.includes('variable') ? null : ['300', '400', '700'].filter((w) => g.weights.includes(w))
   const opts = {
-    // subsets 가 0개인 서체(Song Myung)는 비운다 — next/font 가 preload 를 스스로 끈다(gen-fonts 와 같은 규칙).
+    // subsets 가 0개인 서체는 비운다 — next/font 가 preload 를 스스로 끈다(gen-fonts 와 같은 규칙).
     ...(g.subsets.length ? { subsets: kit?.subsets ?? [g.subsets.includes('latin') ? 'latin' : g.subsets[0]] } : {}),
     ...(weights ? { weight: weights.length ? weights : [g.weights[0]] } : {}),
     variable: fontVar(font.item),

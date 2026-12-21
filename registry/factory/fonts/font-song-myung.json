@@ -9,6 +9,7 @@
     "provider": "google",
     "import": "Song_Myung",
     "variable": "--font-song-myung-wf",
+    "subsets": ["latin"],
     "weight": [
       "400"
     ],

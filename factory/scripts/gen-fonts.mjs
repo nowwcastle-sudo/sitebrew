@@ -11,7 +11,7 @@
 //                    shadcn 4.21 css 필드는 @font-face 를 쓰지 못한다(면 하나는 add 가 「Unknown word」로 멈추고, 면 여럿은 @font-face 안의 0·1·2 중첩 규칙이 되어 면에 속성이 없다 — M8). 그래서 생성기가 면을
 //                    registry:file CSS(faces/<slug>.css → 소비자 styles/wf-fonts/<slug>.css)로 싣고, css 필드에는 그 파일의 @import 만 둔다.
 //                    원천 css 에 @font-face 가 있으면 문제(font-face-css)로 멈춘다.
-//                  next/font subsets 가 0개인 Google 서체(Song Myung)는 registry:font 에서 subsets 를 비운다(next/font 가 preload 를 끈다).
+//                  next/font subsets 가 0개인 Google 서체는 registry:font 에서 subsets 를 비운다(next/font 가 preload 를 끈다).
 // 모두 meta.license·meta.licenseUrl(1차 출처, https)·meta.role·meta.korean 이 있어야 한다(DESIGN §14-D 「라이선스 먼저」). 표: docs/qa/font-licenses.md.
 // 한글 서체(meta.korean)는 factory/qa/data/korean-fonts.json 과 맞물린다(T6r1-c3): 목록의 서체는 키트 항목(item)을 가리키거나 external + reason.
 import { readFileSync, writeFileSync, readdirSync, existsSync, rmSync, mkdirSync } from 'node:fs'
@@ -88,7 +88,7 @@ export function fontProblems(items, { knownItems = new Set() } = {}) {
       if (w.length > MAX_WEIGHTS) p.push(`weight: ${at} — 굵기 ${w.length}개 > ${MAX_WEIGHTS}`)
       for (const x of w) if (!g.weights.includes(x)) p.push(`weight: ${at} — ${x} 는 ${family} 에 없다(${g.weights.join(' ')})`)
       if (!variable && !w.length) p.push(`weight: ${at} — 정적 서체는 굵기를 적어야 한다(next/font 요구)`)
-      // subsets 가 0개인 서체(Song Myung): next/font 가 그때만 preload 를 스스로 끈다 — 항목은 비워 둔다(적으면 「Unknown subset」).
+      // subsets 가 0개인 서체: next/font 가 그때만 preload 를 스스로 끈다 — 항목은 비워 둔다(적으면 「Unknown subset」).
       if (!g.subsets.length) { if (f.subsets?.length) p.push(`subsets: ${at} — ${family} 는 next/font subsets 가 없다 — subsets 를 비운다(next/font 가 preload 를 끈다)`) }
       else if (!f.subsets?.length || f.subsets.some((s) => !g.subsets.includes(s))) p.push(`subsets: ${at} — ${JSON.stringify(f.subsets)} ⊄ ${g.subsets.join(' ')}`)
       const dep = `@fontsource${variable ? '-variable' : ''}/${i.name.replace(/^font-/, '')}`
