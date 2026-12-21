@@ -242,14 +242,13 @@ test('M8: each shipped face CSS parses; every @font-face keeps the pinned src, f
   assert.deepEqual(broken, [0])
 })
 
-// Song Myung: next/font 데이터에 subsets 가 0개다 — next/font 가 그때만 preload 를 스스로 끈다(validate-google-font-function-call.js).
-// 그래서 항목은 subsets 를 비운다(shadcn 은 비면 옵션을 쓰지 않는다). 적으면 next/font 가 「Unknown subset」으로 멈춘다.
-test('a Google family with no next/font subsets (Song Myung) leaves subsets out; listing any is a problem', () => {
-  const sm = google({ name: 'font-song-myung' }, { family: "'Song Myung', serif", import: 'Song_Myung', variable: '--font-song-myung-wf', weight: ['400'], subsets: undefined, dependency: '@fontsource/song-myung' }, { korean: true })
+test('Song Myung uses the supported Next.js Latin subset; missing and unsupported subsets fail', () => {
+  const sm = loadSources().find((item) => item.name === 'font-song-myung')
+  assert.deepEqual(sm.font.subsets, ['latin'])
   assert.deepEqual(fontProblems([sm]), [])
-  assert.ok(rules(fontProblems([{ ...sm, font: { ...sm.font, subsets: ['latin'] } }])).includes('subsets'))
-  // 다른 서체는 여전히 subsets 가 있어야 한다.
-  assert.ok(rules(fontProblems([google({}, { subsets: undefined })])).includes('subsets'))
+  for (const subsets of [undefined, ['korean']]) {
+    assert.ok(rules(fontProblems([{ ...sm, font: { ...sm.font, subsets } }])).includes('subsets'))
+  }
 })
 
 // 소비자 빌드 대리 검사(Task 10c): 갤러리는 레시피가 쓰는 서체만 next/font 로 컴파일한다 — 아직 아무 레시피도 안 쓰는 키트 서체는

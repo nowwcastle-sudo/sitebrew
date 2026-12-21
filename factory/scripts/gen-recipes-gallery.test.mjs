@@ -248,25 +248,29 @@ test('first-party CDN kit fonts (@import url · @font-face) go to kit-fonts.css,
   assert.deepEqual(kit.get('font-pretendard').css, [])
 })
 
-test('a Google family without next/font subsets (Song Myung) loads with neither subsets nor a preload key (next/font turns preload off itself)', () => {
+test('Song Myung includes the supported Latin subset and defers preload', () => {
   const l = fontLoader({ family: 'Song Myung', item: 'font-song-myung' })
   const opts = Function(`return (${l.call.slice(l.fn.length)})`)()
-  assert.equal(opts.subsets, undefined)
-  assert.ok(!('preload' in opts), 'preload 키는 생성 타입에 없다(TS2353) — fix 1 I1')
+  assert.deepEqual(opts.subsets, ['latin'])
+  assert.equal(opts.preload, false)
+  const noSubsets = fontLoader({ family: 'Noto Sans Math', item: 'font-noto-sans-math' }, [])
+  const noSubsetsOpts = JSON.parse(noSubsets.call.slice(noSubsets.fn.length + 1, -1).replace(/([a-z]+): /g, '"$1": '))
+  assert.equal(noSubsetsOpts.subsets, undefined)
+  assert.equal(noSubsetsOpts.preload, undefined)
   assert.deepEqual(opts.weight, ['400'])
   // 다른 한글 서체는 여전히 preload: false(쓰는 글자 조각만 받는다).
   assert.equal(Function(`return (${fontLoader({ family: 'Do Hyeon', item: 'font-do-hyeon' }).call.slice('Do_Hyeon'.length)})`)().preload, false)
 })
 
 // Task 10c fix 1(리뷰 I1): 생성한 fonts.ts 를 next/font 의 실제 생성 타입으로 타입 검사한다 — Song Myung 을 displayKo 로 쓰는 레시피.
-// (959725a 의 preload: false 는 런타임 검사는 통과하고 tsc 에서만 TS2353 으로 빌드를 막았다. 아직 그 서체를 쓰는 레시피가 없어 빌드가 못 봤다.)
-test('the generated fonts.ts type-checks against next/font types with Song Myung as displayKo; a preload key on it fails with TS2353 (negative control)', async () => {
+// 설치된 Next.js가 지원하지 않는 subsets는 TypeScript가 잡아야 한다.
+test('the generated fonts.ts type-checks against next/font types with Song Myung as displayKo and rejects unsupported subsets', async () => {
   const ts = (await import('typescript')).default
   const r = structuredClone(good)
   r.fonts.displayKo = { family: 'Song Myung', item: 'font-song-myung' }
   r.alternates = { fonts: { display: { family: 'Tektur', item: 'font-tektur' }, displayKo: { family: 'Do Hyeon', item: 'font-do-hyeon' } }, note: 'x' }
   const mod = fontsModule([r])
-  assert.match(mod, /= Song_Myung\(\{ ?weight: \["400"\], ?variable: "--font-song-myung-wf", ?display: "swap" ?\}\)/)
+  assert.match(mod, /= Song_Myung\(\{[^\n]*subsets: \["latin"\][^\n]*preload: false/)
   const options = { strict: true, noEmit: true, skipLibCheck: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ['lib.es2022.d.ts', 'lib.dom.d.ts'], types: [] }
   const check = (code) => {
     const name = join(root, '.tmp', 'fonts-probe.ts').split('\\').join('/') // 가상 파일 — 쓰지 않는다. 저장소 안 경로라 node_modules/next 를 찾는다
@@ -277,8 +281,10 @@ test('the generated fonts.ts type-checks against next/font types with Song Myung
     return ts.getPreEmitDiagnostics(ts.createProgram([name], options, host)).map((d) => `TS${d.code}: ${ts.flattenDiagnosticMessageText(d.messageText, ' ')}`)
   }
   assert.deepEqual(check(mod), [])
-  const bad = check(mod.replace(/(= Song_Myung\(\{)/, '$1 preload: false,'))
-  assert.ok(bad.some((m) => m.startsWith('TS2353') && m.includes("'preload'")), bad.join('\n'))
+  const invalid = mod.replace(/(Song_Myung\(\{\s*subsets:\s*\[)"latin"/, '$1"korean"')
+  assert.notEqual(invalid, mod, 'negative control must change the actual loader call')
+  const bad = check(invalid)
+  assert.ok(bad.some((m) => m.includes('korean')), bad.join('\n'))
 })
 
 // Task 10c fix 1(리뷰 M4): B안 축과 칸 속성은 한 곳에서 — scenes.tsx 가 다는 속성과 altCss 가 고르는 속성이 같다.
