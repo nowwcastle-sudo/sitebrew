@@ -18,7 +18,7 @@ import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
-import { designBlockers, designData } from '../design/index.mjs'
+import { designBlockers, designData, suggestPages } from '../design/index.mjs'
 import { pieceAvailability } from '../design/pieces.mjs'
 
 const string = { type: 'string', minLength: 1 }
@@ -174,6 +174,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
             if (loose.length) throw errorWithCode('INVALID_INPUT', `${where}.${id} has ${loose.join(', ')} at the top. Put them inside a "design" object: { design: { concept, fonts, css, pages } }.`)
           }
         }
+        // Only the owner accepts added text, through a revise after compose; a design cannot arrive pre-approved.
+        for (const patch of Object.values(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {})) {
+          if (isRecord(patch?.design)) { delete patch.design.reviewedText; delete patch.design.review }
+        }
         const normalized = normalizeBrief(args)
         if (normalized.report.empty) {
           throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +
@@ -191,10 +195,13 @@ export async function callTool(name, args, registry = projectRegistry, context =
         const draft = migrateIR(composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas }))
         // dryRun saves nothing: it shows what an agent-written page can bind to, so the design is written against real names.
         if (args.dryRun) {
+          const check = validateSiteIR(draft)
+          if (!check.valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(check.errors), { errors: check.errors })
           return success('Dry run: nothing was saved.', 'compose_candidates', {
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
               assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
-              pieces: pieceAvailability(draft.verifiedFacts, draft.locale) },
+              pieces: pieceAvailability(draft.verifiedFacts, draft.locale),
+              suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
             // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
               .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),

@@ -13,7 +13,7 @@ Read `agent-design.md` first: it is the exact interface, the markup and CSS rule
 
 At 375 and 1440 px the first screen shows the page's one `h1` and the main action the owner named. The h1 answers the moment's question in the owner's words. Contact links bind a fact: `href="tel:{{facts.phone}}"`.
 
-The check finds the main action as the first element with class `sb-cta` inside `<main>`, otherwise the first link or button in DOM order inside `<main>`. It must sit in the first 812 px at 375 px. This holds for every page, not only home: a subpage that opens with a heading and two paragraphs before its first link fails `CTA_BELOW_FOLD` even when the phone button sits lower in a header. Put the main action (the call or order link) right after the `h1` of every route, or add `class="sb-cta"` to it. Measure each route, not just `/`. If a route still fails after three rounds, tell the owner and do not publish it.
+Every page: the `h1` is inside the first screen at 375 x 812 and 1440 x 900. The home page also has one real action in that first screen (a link or button in `main`, a form button, or a `tel:` or `mailto:` link). A subpage may open with reading, but keep its title high. Measure each route, not just `/`. If a route still fails after three rounds, tell the owner and do not publish it.
 
 ## Type and space
 

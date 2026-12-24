@@ -24,7 +24,7 @@ contentCore.candidates.a.design = {
 }
 ```
 
-`concept`, `fonts`, `css` and `pages` go inside a `design` object; the same fields at the top of the candidate are refused (`INVALID_INPUT`). Send `a`, `b` and `c`. Compose runs once per project folder; if it answers with blockers the drafts are still saved, so fix them with a revise (the answer has `ok: false` only when the draft cannot even be previewed; the revision to use next is `data.revision`). Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
+`concept`, `fonts`, `css` and `pages` go inside a `design` object; the same fields at the top of the candidate are refused (`INVALID_INPUT`). Send `a`, `b` and `c`. `data.inputReport.forms.status` is `mail-app` when a candidate's own contact form only opens the visitor's mail app (nothing is collected on the site), `connected` when a form service is set, `not-connected` when there is no form. Compose runs once per project folder; if it answers with blockers the drafts are still saved, so fix them with a revise (the answer has `ok: false` only when the draft cannot even be previewed; the revision to use next is `data.revision`). Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
 
 ## Facts come from one record
 
@@ -87,7 +87,7 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `NO_VISUAL` (1440 px) | No drawn scene, illustration or image of at least about 160 x 125 px | Draw one substantial SVG scene or device that belongs to this concept |
 | `CONTROL_CLIPPED` | A field or button is cut off by a box that hides overflow (often a form on a phone) | Let the field shrink: `width: 100%; min-width: 0` |
 | `TEXT_OVERLAP` | Two pieces of text are drawn over each other | Separate them or hide pure decoration from readers with `aria-hidden` |
-| `H1_BELOW_FOLD`, `CTA_BELOW_FOLD`, `H1_TOO_MANY_LINES` | First screen loses the title or the main action | Shorten the hero or move the action up |
+| `H1_BELOW_FOLD`, `CTA_BELOW_FOLD`, `H1_TOO_MANY_LINES` | At 1440 x 900 and 375 x 812 the page title (the `h1`) must be inside the first screen on every page; the home page also needs one real action in the first screen (a link or button in `main`, a form button, or a `tel:`/`mailto:` link). A subpage may start with reading. `h1` may use at most 4 lines at 375 | Shorten the hero, move the action up, put long text below |
 | `H1_COUNT`, `IMAGE_ALT`, `FORM_LABEL`, `HTML_LANG` | Page structure and labels | Exactly one `h1`; alt on every image; every field has a label or `aria-label` |
 | `DESIGN_CLONED` | Two candidates share fonts and most of their CSS, or the same markup shape | Make a different design, not a recolour |
 | `DESIGN_*_NOT_IN_BRIEF` | A figure or promise the owner never gave | See "Facts come from one record" |

@@ -1,6 +1,7 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims } from './claims.mjs'
+import { addedSentences, auditDesignClaims, literalTexts } from './claims.mjs'
 import { applyPieces } from './pieces.mjs'
+import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
 import { bindDesignTree, bindingsIn, imageSources, parseDesignHtml } from './html.mjs'
 
@@ -28,8 +29,11 @@ export function checkDesign(design) {
   return issues
 }
 
-const briefOf = (view) => [view.verifiedFacts, view.brand?.name, view.pages.map(({ title, description }) => [title, description]),
+const briefOf = (view) => [Object.values(reviewOf(view.design).edited), view.verifiedFacts, view.brand?.name, view.pages.map(({ title, description }) => [title, description]),
   Object.values(view.sections).map(({ props }) => props), view.forms]
+
+// The page as the owner has settled it: removed sentences gone, edited ones replaced.
+export const designTree = (view, source) => applyReview(parseDesignHtml(source).tree, reviewOf(view.design))
 
 export function designData(view) {
   return {
@@ -39,15 +43,14 @@ export function designData(view) {
 }
 
 // What the renderer needs for one route: safe bound tree, scoped CSS, font links. null when the candidate has no design.
-export function prepareDesign(view, route) {
+export function prepareDesign(view, route, { markProposals: mark = false } = {}) {
   const source = view.design?.pages?.[route]
   if (typeof source !== 'string') return null
   const scope = view.candidateId
-  const { tree } = parseDesignHtml(source)
-  const { tree: bound } = bindDesignTree(tree, designData(view))
+  const { tree: bound } = bindDesignTree(designTree(view, source), designData(view))
   const contact = view.forms?.contactLink
   return { scope, concept: view.design.concept ?? '', css: scopeDesignCss(view.design.css, scope).css,
-    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(bound, view), assets: designAssets(view, route).used,
+    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
       endpoint: view.forms?.submitForm?.endpoint ?? null, locale: view.locale, brandName: view.brand?.name ?? '' } }
 }
@@ -60,7 +63,7 @@ export function designAssets(view, route) {
   const source = view.design?.pages?.[route]
   const found = new Map(Object.values(view.assets ?? {}).filter(({ source: kind }) => kind !== 'empty')
     .map((asset) => [assetPath(asset.path), asset]))
-  const sources = typeof source === 'string' ? imageSources(parseDesignHtml(source).tree) : []
+  const sources = typeof source === 'string' ? imageSources(designTree(view, source)) : []
   return { used: sources.flatMap((src) => found.has(mediaPath(src)) ? [found.get(mediaPath(src))] : []),
     unknown: sources.filter((src) => !found.has(mediaPath(src))) }
 }
@@ -83,12 +86,58 @@ export function fontProblems(design) {
   ].map((item) => JSON.stringify(item)))].map((item) => JSON.parse(item))
 }
 
-// Not blockers: text the designer wrote that the owner never said, for a human to read before publishing.
+const digits = (value) => String(value).replace(/\D/g, '')
+const squash = (value) => String(value).toLowerCase().replace(/[\s·,.\-–—()]/g, '')
+
+// How a visitor reaches the business: if the owner gave a phone, email, address or hours, the site must show each one
+// somewhere on the candidate (as text or a tel:/mailto: link). A site that hides them is not finished.
+export function factsNotShown(view) {
+  const shown = []
+  for (const source of Object.values(view.design?.pages ?? {})) {
+    const { tree } = bindDesignTree(designTree(view, source), designData(view))
+    const walk = (node) => {
+      if (typeof node === 'string') return shown.push(node)
+      if (node.attributes?.href) shown.push(node.attributes.href)
+      if (node.attributes?.['data-sb-piece'] === 'open-now') shown.push(String(view.verifiedFacts?.hours ?? ''))
+      node.children.forEach(walk)
+    }
+    tree.forEach(walk)
+  }
+  const text = shown.join(' ')
+  const flat = squash(text)
+  const numbers = digits(text)
+  const facts = view.verifiedFacts ?? {}
+  return [
+    ...(typeof facts.phone === 'string' && digits(facts.phone).length >= 6 && !numbers.includes(digits(facts.phone).replace(/^0/, '')) ? ['phone'] : []),
+    ...(typeof facts.email === 'string' && facts.email && !flat.includes(squash(facts.email)) ? ['email'] : []),
+    ...(typeof facts.address === 'string' && facts.address && !flat.includes(squash(facts.address).slice(0, 14)) ? ['address'] : []),
+    ...(typeof facts.hours === 'string' && facts.hours && !flat.includes(squash(facts.hours).slice(0, 14)) ? ['hours'] : []),
+  ]
+}
+
+// Sentences the designer wrote that the owner never said and has not settled yet, per route.
+export function addedTextOf(view) {
+  if (!view.design) return []
+  const accepted = new Set(reviewOf(view.design).accepted)
+  return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
+    const sentences = addedSentences(designTree(view, source), briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
+    return sentences.length ? [{ route, sentences }] : []
+  })
+}
+export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
+export const allPendingSentences = (view) => [...new Set(addedTextOf(view).flatMap(({ sentences }) => sentences))]
+
+// Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
-    const sentences = addedSentences(parseDesignHtml(source).tree, briefOf(view))
-    return sentences.length ? [{ code: 'DESIGN_ADDED_TEXT', route, sentences }] : []
+    const seen = new Map()
+    for (const text of literalTexts(bindDesignTree(designTree(view, source), designData(view)).tree)) {
+      const key = text.replace(/\s+/g, ' ').trim()
+      if (key.length >= 40) seen.set(key, (seen.get(key) ?? 0) + 1)
+    }
+    const repeated = [...seen].filter(([, count]) => count > 1).map(([text]) => text.slice(0, 80))
+    return repeated.length ? [{ code: 'DESIGN_REPEATED_TEXT', route, texts: repeated }] : []
   })
 }
 
@@ -105,14 +154,29 @@ export function designBlockers(view) {
   }
   const data = designData(view)
   for (const [route, source] of Object.entries(view.design.pages ?? {})) {
-    const { tree } = parseDesignHtml(source)
+    const tree = designTree(view, source)
     const { missing, unsafe } = bindDesignTree(tree, data)
     for (const path of missing) blockers.push({ code: 'DESIGN_BINDING_MISSING', route, path })
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
   }
+  for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
+  for (const { route, sentences } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences })
   return blockers
 }
 
 export { bindingsIn }
+
+// Pages a site like this one could have, read from the owner's own content. Lets an agent make a real site, not one long page.
+export function suggestPages(view) {
+  const skip = new Set([view.globals?.headerSectionId, view.globals?.footerSectionId, 'hero', 'contact'])
+  const listed = Object.entries(view.sections).filter(([id, { props }]) => !skip.has(id) &&
+    Object.values(props ?? {}).some((value) => Array.isArray(value) && value.length >= 3))
+  const pages = listed.slice(0, 3).map(([id, { props }]) => ({ route: '/' + id, title: props.title ?? id, sectionIds: [id] }))
+  const facts = view.verifiedFacts ?? {}
+  if ((facts.address || facts.hours) && (facts.phone || facts.email)) {
+    pages.push({ route: '/visit', title: view.locale?.startsWith('ko') ? '오시는 길' : 'Visit', sectionIds: view.sections.contact ? ['contact'] : [] })
+  }
+  return pages.filter(({ route }) => !view.pages.some((page) => page.route === route)).slice(0, 4)
+}
