@@ -86,7 +86,7 @@ test('Truth Gate blocks sample facts, rendered placeholders and missing verified
 
 test('unverified real media permits preview and blocks external publication', () => {
   const ir = draft({ assets: {
-    photo: { id: 'photo', slotType: 'real-required', source: 'empty', path: null, alt: 'Facade', previewOnly: true },
+    photo: { id: 'photo', slotType: 'real-required', source: 'pexels', path: 'stock.jpg', alt: 'Facade', previewOnly: true },
     shape: { id: 'shape', slotType: 'decorative', source: 'empty', path: null, alt: '', previewOnly: false },
   } })
   assert.equal(validateSiteIR(ir).valid, true)
@@ -96,20 +96,27 @@ test('unverified real media permits preview and blocks external publication', ()
   assert.deepEqual(codes(result), ['TRUTH_UNVERIFIED_REAL_MEDIA'])
 })
 
+test('an empty real-photo slot does not block publishing because the compiled site leaves it out', () => {
+  const ir = draft({ assets: { photo: { id: 'photo', slotType: 'real-required', source: 'empty', path: null, alt: 'Facade', previewOnly: true } } })
+  assert.equal(runTruthGate(ir).allowExternalPublish, true)
+  assert.deepEqual(runTruthGate(ir).blockers, [])
+})
+
 test('missing LAW_API_OC contributes a warning only for regulated or commercial presets', () => {
   for (const archetypePreset of ['clinic', 'store', 'commerce', 'academy', 'salon', 'restaurant', 'medical']) {
     const result = runTruthGate(draft({ archetypePreset }), [], { env: {} })
     assert.equal(result.ok, true)
     assert.equal(result.allowExternalPublish, true)
     assert.deepEqual(result.blockers, [])
-    assert.deepEqual(result.warnings, [{ code: 'LAW_API_OC_UNSET' }])
+    const medical = ['clinic', 'medical'].includes(archetypePreset)
+    assert.deepEqual(result.warnings.map(({ code }) => code), ['LAW_API_OC_UNSET', ...(medical ? ['MEDICAL_AD_LIMITS'] : [])])
   }
   assert.deepEqual(runTruthGate(draft(), [], { env: {} }).warnings, [])
-  assert.deepEqual(runTruthGate(draft({ archetypePreset: 'clinic' }), [], { env: { LAW_API_OC: 'configured' } }).warnings, [])
+  assert.deepEqual(runTruthGate(draft({ archetypePreset: 'clinic' }), [], { env: { LAW_API_OC: 'configured' } }).warnings.map(({ code }) => code), ['MEDICAL_AD_LIMITS'])
 })
 
 test('required real-image slots accept only supplied originals for external publication', () => {
-  for (const source of ['pexels', 'ai-gen', 'custom-media', 'agent-gen', 'empty']) {
+  for (const source of ['pexels', 'ai-gen', 'custom-media', 'agent-gen']) {
     const asset = { id: 'photo', slotType: 'real-required', source, path: 'photo.jpg', alt: 'Facade' }
     const preview = draft({ assets: { photo: { ...asset, previewOnly: true } } })
     assert.equal(validateSiteIR(preview).valid, true, source)
@@ -122,4 +129,28 @@ test('required real-image slots accept only supplied originals for external publ
     id: 'photo', slotType: 'real-required', source: 'user-file', path: 'photo.jpg', alt: 'Facade', previewOnly: false,
   } } })
   assert.equal(runTruthGate(original).allowExternalPublish, true)
+})
+
+test('a collecting form needs a privacy policy page; a clinic site may not carry banned medical ad claims', () => {
+  const form = { submitForm: { enabled: true, provider: 'formspree', endpoint: 'https://formspree.io/f/abcd' } }
+  const withForm = runTruthGate(draft({ forms: form }), [], { env: {} })
+  assert.deepEqual(codes(withForm), ['TRUTH_PRIVACY_POLICY_MISSING'])
+  const page = { id: 'privacy', route: '/privacy', title: '개인정보처리방침', sectionIds: [], legal: true }
+  assert.equal(runTruthGate(draft({ forms: form, pages: [...draft().pages, page] }), [], { env: {} }).ok, true)
+  assert.equal(runTruthGate(draft(), [], { env: {} }).ok, true)
+  const clinic = draft({ archetypePreset: 'clinic' })
+  clinic.sections.hero.props.headline = '부산 최고의 임플란트'
+  const risky = runTruthGate(clinic, [], { env: {} })
+  assert.deepEqual(risky.blockers.map(({ code, law }) => [code, law]), [['TRUTH_MEDICAL_AD_RISK', '의료법 제56조 제2항 제3호·제8호']])
+  clinic.sections.hero.props.headline = '해운대에서 임플란트를 진료합니다'
+  assert.equal(runTruthGate(clinic, [], { env: {} }).ok, true)
+  // Harmless uses must not block. Words that are only sometimes a claim warn with the law item instead.
+  for (const harmless of ['100% 예약제로 운영합니다', '오늘 최고 기온 33도, 대기실이 시원해요', '1위 순번 대기표를 뽑아 주세요']) {
+    clinic.sections.hero.props.headline = harmless
+    const result = runTruthGate(clinic, [], { env: {} })
+    assert.equal(result.ok, true, harmless)
+    assert.equal(result.warnings.some(({ code }) => code === 'MEDICAL_AD_CHECK'), true, harmless)
+  }
+  clinic.sections.hero.props.headline = '부산 최고의 임플란트 병원'
+  assert.equal(runTruthGate(clinic, [], { env: {} }).ok, false)
 })

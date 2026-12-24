@@ -66,7 +66,7 @@ for (const name of names) {
       steps.push({ label: 'preview_3', ms: Math.round(performance.now() - started), ok: statuses.every((s) => s === 200), blockers: [] })
     }
     const compiled = await timed('compile', () => callTool('sitebrew_compile',
-      { projectId, outputMode: 'static', expectedRevision: composed.result.data.revision }, registry, { nodeVersion: process.versions.node }))
+      { projectId, outputMode: 'static', expectedRevision: composed.result.data.revision, acceptDefaultCandidate: true }, registry, { nodeVersion: process.versions.node }))
     steps.push(compiled)
     if (flag('--build') && compiled.ok) {
       const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm'

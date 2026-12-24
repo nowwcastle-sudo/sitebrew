@@ -14,6 +14,7 @@ const HELP = [
   '  --host 127.0.0.1            Studio loopback host (the default and only allowed value).',
   '  --input <jsonFile>          Read tool arguments from a JSON object.',
   '  --media <dir>               Optional local media directory.',
+  '  --accept-default-candidate true  deliver: build candidate a when none was picked in Studio.',
   '  --browser <bool>            Inspect local browsers during preflight.',
   '  --require-server <bool>     Use the server Node minimum; --node is an alias.',
   '  --create <bool>             Create a missing project directory during preflight.',
@@ -26,6 +27,7 @@ const HELP = [
 const BOOL_OPTIONS = {
   '--node': 'requireServer', '--require-server': 'requireServer',
   '--browser': 'checkBrowser', '--check-browser': 'checkBrowser', '--create': 'create',
+  '--accept-default-candidate': 'acceptDefaultCandidate',
 }
 const VALUE_OPTIONS = {
   '--project': 'projectDir', '--media': 'mediaDir', '--input': 'input', '--mode': 'mode',

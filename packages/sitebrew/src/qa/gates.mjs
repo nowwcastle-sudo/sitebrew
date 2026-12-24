@@ -176,7 +176,7 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
     return (reasons?.length ? reasons : ['MOBILE_DOM']).map((code) => issue(code, { width }))
   })
   const browserMeasurement = dom.includes('fail') ? 'fail' : dom.every((item) => item === 'pass') ? 'pass' : 'unmeasured'
-  const media = Object.values(ir.assets).filter((asset) => asset.slotType === 'real-required' &&
+  const media = Object.values(ir.assets).filter((asset) => asset.slotType === 'real-required' && asset.source !== 'empty' &&
     (asset.previewOnly || asset.source !== 'user-file')).map(({ id }) => id)
   const pairs = ir.candidates ? candidatePairs(ir.candidates) : {}
   const allowPreview = Object.values(truth).every((value) => value.allowPreview)

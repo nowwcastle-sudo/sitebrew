@@ -173,7 +173,10 @@ async function checkPreview(ir, entryId, pages, origin, child = false) {
     gate.blockers.some(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT')))) {
     throw errorWithCode('TRUTH_PLACEHOLDER_TEXT', 'Remove placeholder text before promotion.')
   }
-  const failed = reports.find((gates) => Object.values(gates).some((gate) => gate.status === 'fail'))
+  // Empty real-photo slots and the publish-only legal rules are normal while someone is still building: they stop
+  // publishing (deploy_prepare), not this isolated preview. Only blockers that make a preview unsafe fail here.
+  const failed = reports.find((gates) => Object.entries(gates).some(([name, gate]) => name === 'realRequiredMedia' ? false
+    : name === 'truthGate' ? gate.allowPreview === false : gate.status === 'fail'))
   if (failed) {
     throw errorWithCode('L2_VERIFICATION_FAILED', 'The isolated preview did not pass the hard gates.', { hardGates: failed })
   }

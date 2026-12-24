@@ -41,7 +41,7 @@ test('real Launch Factory compose preserves pages and L2, then undo removes addo
   registry.commitRevision({ projectRoot: root, expectedRevision: 1, nextIR: ir,
     filesToWrite: { [path]: 'export default function Calc() { return <p>Workshop calculator</p> }' },
     ownerByPath: { [path]: 'custom' }, summary: 'Stage calculator' })
-  const base = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry)
+  const base = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static', acceptDefaultCandidate: true }, registry)
   assert.equal(base.ok, true, JSON.stringify(base))
   const preserved = ['app/page.tsx', 'app/about/page.tsx', path]
   const before = Object.fromEntries(preserved.map((path) => [path, readFileSync(join(root, path))]))
@@ -115,7 +115,7 @@ test('remote bundle is pinned, verified, staged once, cached and barred from uns
   }
   const url = 'https://bundle.sitebrew.test/launch.json'
   const compile = (expectedRevision, sha256, smokeRunner) => callTool('sitebrew_compile', { projectId, expectedRevision,
-    outputMode: 'server', launchAddons: ['auth'], launchBundle: { url, ...(sha256 === undefined ? {} : { sha256 }) } },
+    outputMode: 'server', launchAddons: ['auth'], acceptDefaultCandidate: true, launchBundle: { url, ...(sha256 === undefined ? {} : { sha256 }) } },
   registry, { ...context, smokeRunner })
   for (const digest of [undefined, 'abc']) {
     assert.equal((await compile(1, digest)).blockers[0].code, 'LAUNCH_ADDON_SHA256_REQUIRED')
