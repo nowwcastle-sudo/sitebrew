@@ -97,7 +97,7 @@ test('pack, install from an empty cache, and run the installed MCP lifecycle', {
       assert.equal(studio.ok, true)
       const preview = await fetch(studio.data.previewOrigin + '/preview/a/', { signal: AbortSignal.timeout(5000) })
       assert.match(await preview.text(), /오늘의 공예/)
-      const compiled = await call('compile', { projectId, expectedRevision: 3, outputMode: 'static' })
+      const compiled = await call('compile', { projectId, expectedRevision: 3, outputMode: 'static', acceptDefaultCandidate: true })
       assert.equal(compiled.ok, true)
       assert.ok(existsSync(join(projectDir, 'app', 'page.tsx')))
     })

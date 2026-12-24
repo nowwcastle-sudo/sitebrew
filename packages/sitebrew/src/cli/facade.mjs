@@ -1,5 +1,5 @@
 
-import { CANDIDATE_IDS, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
+import { CANDIDATE_IDS, describeIrErrors, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
 import { BRIEF_REFERENCE, normalizeBrief } from '../core/brief.mjs'
 import { prepareL2Revision, verifyL2Revision } from '../core/l2.mjs'
@@ -42,14 +42,14 @@ export const TOOLS = [
   ['pins_ack', 'Acknowledge applied pins and mark older open pins stale.', projectSchema({
     pinIds: arrayOf(string), appliedRevision: revision,
   }, ['pinIds', 'appliedRevision'])],
-  ['revise', 'Apply L1 changes (payload.patch fields: brand, sections, sectionOverrides, copyDelta, pages, verifiedFacts, forms, addSections [{ section: { id, componentId, props }, pageId?, afterSectionId? }]), import media, stage or verify an isolated L2 revision, or restore a snapshot.', projectSchema({
+  ['revise', 'Apply L1 changes (payload.patch fields: brand, sections, sectionOverrides, copyDelta, pages, verifiedFacts, forms, addPages [{ id, route, title, legal? }], addSections [{ section: { id, componentId, props }, pageId?, afterSectionId? }]), import media, stage or verify an isolated L2 revision, or restore a snapshot.', projectSchema({
     expectedRevision: revision, mode: enumString('L1', 'L2_prepare', 'L2_verify', 'undo', 'media_import'), payload: object, targetRevision: revision,
   }, ['expectedRevision', 'mode'])],
   ['compile', 'Compile the project into owned Next.js code.', projectSchema({
     expectedRevision: revision, outputMode: enumString('static', 'server'), launchAddons: arrayOf(string),
     siteUrl: string, target, allowMissingDbPlan: boolean,
     launchFactoryDir: string, launchBundle: schema({ url: string, sha256: string }, ['url']),
-    billingProvider: string, applyLaunchAddon: boolean,
+    billingProvider: string, applyLaunchAddon: boolean, acceptDefaultCandidate: boolean,
   }, ['expectedRevision', 'outputMode'])],
   ['deploy_prepare', 'Prepare a one-time approval for the exact compiled artifact, target and visibility.', projectSchema({
     target, visibility, expectedRevision: revision,
@@ -163,7 +163,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider,
           requestImpl: context.requestImpl, lookupImpl: context.lookupImpl })
         const { valid, errors } = validateSiteIR(ir)
-        if (!valid) throw errorWithCode('INVALID_SITE_IR', 'Site IR validation failed.', { errors })
+        if (!valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(errors), { errors })
         const healed = runSelfHeal({ ir, env })
         let finalReport = healed
         if (args.runBrowserSmoke) {
@@ -239,6 +239,13 @@ export async function callTool(name, args, registry = projectRegistry, context =
         })
       }
       case 'sitebrew_compile': {
+        const { ir: current, manifest: built } = registry.readProject(projectRoot)
+        if (!built.compilation && current?.candidates && current.selectedCandidate === undefined && args.acceptDefaultCandidate !== true) {
+          return { ok: false, summary: 'No candidate has been picked yet.', nextAction: 'pick_candidate', data: { candidates: Object.keys(current.candidates) },
+            blockers: [{ code: 'CANDIDATE_NOT_CHOSEN', fix: 'Ask the owner which of the three candidates to build. They pick in Studio (sitebrew_studio_open, mode compare), ' +
+              'or you save the answer with sitebrew_revise mode L1 and payload { patch: { selectedCandidate: "a" | "b" | "c" } }, then compile the next revision. ' +
+              'Only when the owner says to build the first one as it is, pass acceptDefaultCandidate true.' }] }
+        }
         const options = { ...args, projectRoot, projectId, registry, env: context.env, nodeVersion: context.nodeVersion }
         const apply = args.launchAddons?.length && (args.applyLaunchAddon || args.launchFactoryDir || args.launchBundle)
         const result = apply && args.outputMode === 'server'

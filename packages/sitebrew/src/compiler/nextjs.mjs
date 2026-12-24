@@ -10,6 +10,7 @@ import { analyzeOwnershipConflicts } from './ownership.mjs'
 import { buildRenderDocument } from './render-model.mjs'
 import { designAttributes } from './render-tree.mjs'
 import { canonicalSiteUrl, ogAndCrawlFiles, optbrewHandoff, routeHref } from './og-i18n.mjs'
+import { formStatus } from '../core/form-status.mjs'
 import { formFiles } from './forms.mjs'
 import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addon.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT } from './theme-script.mjs'
@@ -240,7 +241,7 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
   return {
     ok: true, summary: 'Next.js source written.', nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
     data: { projectId, revision: state.ir.revision, outputMode, routes: handoff.routes,
-      writtenFiles: Object.keys(files), truthGate, parityModel: { documents, css } },
+      writtenFiles: Object.keys(files), truthGate, forms: formStatus(ir.forms), parityModel: { documents, css } },
     blockers: truthGate.blockers,
   }
 }

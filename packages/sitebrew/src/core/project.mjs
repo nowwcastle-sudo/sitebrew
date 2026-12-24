@@ -7,7 +7,7 @@ import {
   atomicWriteFileSafe, ensureSafeDirectory, isSafeRelativePath, localDirectory, lstatIfPresent,
   readLocalInputFile, resolveSafeWritePath, safeRemoveFile,
 } from './safe-path.mjs'
-import { CANDIDATE_IDS, isRecord, isRevision, nonempty, resolveCandidate, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
+import { CANDIDATE_IDS, describeIrErrors, isRecord, isRevision, nonempty, resolveCandidate, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
 import { migrateIR, migrateManifest } from './migration.mjs'
 import { runTruthGate } from './truth.mjs'
 import { isHeroRegion, resolveHeroTopology } from '../compiler/topologies/index.mjs'
@@ -47,7 +47,7 @@ const snapshotPath = (revision) => SNAPSHOTS + '/' + revision
 
 function assertIR(ir) {
   const { valid, errors } = validateSiteIR(ir)
-  if (!valid) throw errorWithCode('INVALID_SITE_IR', 'Site IR validation failed.', { errors })
+  if (!valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(errors), { errors })
 }
 
 function assertManifest(manifest, projectId) {

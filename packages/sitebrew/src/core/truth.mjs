@@ -1,7 +1,10 @@
 
 import { resolveCandidate } from './ir.mjs'
+import { legalRequirements } from './legal-gate.mjs'
 
 const PLACEHOLDER = /lorem ipsum|\b(?:TBD|TODO|FIXME)\b|example\.(?:com|org)|your-domain|010-0000-0000|02-000-0000|123-456-7890|홍길동|\[placeholder\]|\{\{[\s\S]*?\}\}/i
+// These block publishing, not previewing: the owner needs to see the site to fix it.
+const PREVIEW_OK = new Set(['TRUTH_UNVERIFIED_REAL_MEDIA', 'TRUTH_PRIVACY_POLICY_MISSING', 'TRUTH_MEDICAL_AD_RISK'])
 const REGULATED = new Set(['clinic', 'store', 'commerce', 'academy', 'salon', 'restaurant', 'medical'])
 
 export function containsPlaceholder(values) {
@@ -45,7 +48,9 @@ export function runTruthGate(ir, extraTexts = [], { env = process.env, candidate
   if (REGULATED.has(ir.archetypePreset.toLowerCase()) && !env.LAW_API_OC?.trim()) {
     warnings.push({ code: 'LAW_API_OC_UNSET' })
   }
+  const legal = legalRequirements(ir, view)
+  blockers.push(...legal.blockers)
   const ok = blockers.length === 0
-  return { ok, allowPreview: blockers.every(({ code }) => code === 'TRUTH_UNVERIFIED_REAL_MEDIA'),
+  return { ok, allowPreview: blockers.every(({ code }) => PREVIEW_OK.has(code)),
     allowExternalPublish: ok, blockers, warnings }
 }

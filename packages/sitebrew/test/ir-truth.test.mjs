@@ -123,3 +123,18 @@ test('required real-image slots accept only supplied originals for external publ
   } } })
   assert.equal(runTruthGate(original).allowExternalPublish, true)
 })
+
+test('a collecting form needs a privacy policy page; a clinic site may not carry banned medical ad claims', () => {
+  const form = { submitForm: { enabled: true, provider: 'formspree', endpoint: 'https://formspree.io/f/abcd' } }
+  const withForm = runTruthGate(draft({ forms: form }), [], { env: {} })
+  assert.deepEqual(codes(withForm), ['TRUTH_PRIVACY_POLICY_MISSING'])
+  const page = { id: 'privacy', route: '/privacy', title: '개인정보처리방침', sectionIds: [], legal: true }
+  assert.equal(runTruthGate(draft({ forms: form, pages: [...draft().pages, page] }), [], { env: {} }).ok, true)
+  assert.equal(runTruthGate(draft(), [], { env: {} }).ok, true)
+  const clinic = draft({ archetypePreset: 'clinic' })
+  clinic.sections.hero.props.headline = '부산 최고의 임플란트'
+  const risky = runTruthGate(clinic, [], { env: {} })
+  assert.deepEqual(risky.blockers.map(({ code, law }) => [code, law]), [['TRUTH_MEDICAL_AD_RISK', '의료법 제56조 제2항 제3호·제8호']])
+  clinic.sections.hero.props.headline = '해운대에서 임플란트를 진료합니다'
+  assert.equal(runTruthGate(clinic, [], { env: {} }).ok, true)
+})
