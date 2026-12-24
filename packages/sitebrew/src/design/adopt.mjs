@@ -83,6 +83,9 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
         : /submit|FormData|fetch\(/.test(body) ? 'looks like form handling: the built-in contact form does this' : 'interaction not available; use CSS (details/summary, :hover, :target) instead'
       report.notTakenIn.push({ kind: 'script', route, item: script, why: hint })
     }
+    for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)) {
+      report.notTakenIn.push({ kind: 'script', route, item: clip(src), why: 'script files are not taken in: use the built-in pieces (open-now, hours-week, tabs, order-total) or CSS (details/summary, :target, :has)' })
+    }
     html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<title\b[\s\S]*?<\/title\s*>/gi, '')
     html = html.replace(/\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*')/gi, (all, name, value) => {
       report.notTakenIn.push({ kind: 'handler', route, item: name + '=' + clip(value, 50), why: 'event handlers are not taken in; use links, details/summary or CSS' })

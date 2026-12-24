@@ -18,6 +18,7 @@ import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { takeDraftShots } from '../qa/shots.mjs'
+import { readDesignFolder } from '../design/folder.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
@@ -41,8 +42,8 @@ export const TOOLS = [
   }, ['projectDir'])],
   ['extract_reference', 'Extract design DNA from one URL or local image.', projectSchema({ url: string, imagePath: string })],
   ['compose_candidates', 'Save revision 1 with three candidates and their QA report. brief accepts: ' + BRIEF_REFERENCE +
-    ' Agent-written pages: contentCore.candidates.<a|b|c>.design { concept, fonts, css, pages } (see docs/guides/agent-design.md); dryRun: true saves nothing and lists what a page can bind to.', projectSchema({
-    brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean, dryRun: boolean,
+    ' Agent-written pages: ordinary files in designFolder/<a|b|c>/ (index.html, menu.html, style.css, drawings .svg), or contentCore.candidates.<a|b|c>.design { concept, fonts, css, pages } (see docs/guides/agent-design.md); dryRun: true saves nothing and lists what a page can bind to.', projectSchema({
+    brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean, dryRun: boolean, designFolder: string,
   }, ['brief', 'contentCore'])],
   ['studio_open', 'Open Sitebrew Studio on loopback for this session.', projectSchema({ mode: enumString('compare', 'revise') }, ['mode'])],
   ['pins_list', 'List project pins.', projectSchema({ status: enumString(...PIN_STATUSES) })],
@@ -194,6 +195,15 @@ export async function callTool(name, args, registry = projectRegistry, context =
         for (const patch of Object.values(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {})) {
           if (isRecord(patch?.design)) { delete patch.design.reviewedText; delete patch.design.review }
         }
+        // Ordinary files in a design folder come in as adopted candidates, one folder per candidate; a candidate sent in the
+        // input as well is refused so the two never disagree.
+        let folderRead
+        if (args.designFolder !== undefined) {
+          folderRead = readDesignFolder(projectRoot, args.designFolder)
+          const given = Object.keys(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {}).filter((id) => folderRead.candidates[id])
+          if (given.length) throw errorWithCode('INVALID_INPUT', `Candidate ${given.join(', ')} comes from designFolder and from contentCore.candidates. Use one.`)
+          args = { ...args, contentCore: { ...args.contentCore, candidates: { ...args.contentCore?.candidates, ...folderRead.candidates } } }
+        }
         const normalized = normalizeBrief(args)
         // "Design freely, then adopt": a candidate may bring an ordinary website; it is taken in and reported on.
         const adoptions = {}
@@ -243,7 +253,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
             // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
               .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
-            inputReport: normalized.report, ...(Object.keys(adoptions).length ? { adoptionReport: adoptions } : {}) })
+            inputReport: normalized.report, ...(Object.keys(adoptions).length ? { adoptionReport: adoptions } : {}),
+            ...(folderRead ? { designFolder: { found: folderRead.found, notes: folderRead.notes } } : {}) })
         }
         const env = context.env ?? process.env
         const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
@@ -266,6 +277,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         if (screenshots) result.data.screenshots = screenshots
         result.data.inputReport = designFormReport(normalized.report, state.ir)
         if (Object.keys(adoptions).length) result.data.adoptionReport = adoptions
+        if (folderRead) result.data.designFolder = { found: folderRead.found, notes: folderRead.notes }
         result.data.missingMediaSlots = missingMediaSlots(state.ir)
         if (providerWarnings.length) result.data.providerWarnings = providerWarnings
         return result

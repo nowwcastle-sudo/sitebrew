@@ -55,3 +55,31 @@ test('browser: the pieces work on a real page: today is marked, tabs switch, the
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
+
+test('browser: an order list inside the contact form adds the picks and the total to the message', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const html = '<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><form class="f" data-sb-form="contact"><label>Name <input name="name"></label>' +
+    '<div class="order" data-sb-piece="order-total" data-sb-from="menu"></div><button type="submit">Send</button></form></main>'
+  const ir = composeSiteIRFromBrief(pieceBrief(html))
+  ir.forms = { ...ir.forms, submitForm: { provider: 'test', enabled: true, endpoint: 'https://forms.example.net/send' } }
+  const probe = '<script>addEventListener("load",function(){setTimeout(function(){window.fetch=function(u,o){document.title="B"+o.body;return Promise.resolve({ok:true})};' +
+    'var b=document.querySelectorAll(".order button");b[1].click();b[1].click();b[3].click();var note=document.querySelector(".order > p:last-child").textContent;' +
+    'document.querySelector("form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));document.title+="|N"+note},80)})</script>'
+  const dir = mkdtempSync(join(tmpdir(), 'sb-order-'))
+  try {
+    const file = join(dir, 'p.html')
+    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
+    const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
+    const title = /<title>([^<]*)<\/title>/.exec(run.stdout)?.[1] ?? ''
+    const body = JSON.parse(title.slice(1, title.indexOf('|N')).replace(/&quot;/g, '"'))
+    assert.equal(body.order, 'Salt bread x 2, Latte x 1 / 12,100원')
+    assert.match(title, /\|NYour picks and the total are added to your message/)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})

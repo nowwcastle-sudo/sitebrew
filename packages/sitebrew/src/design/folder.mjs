@@ -1,0 +1,91 @@
+// "Write ordinary files": a design folder holds one subfolder per candidate (a, b, c) with an ordinary website in it:
+// index.html, menu.html, visit/index.html, a style.css the pages link to, drawings as .svg files. This module only reads
+// the folder into the shape the adopt step takes; adopt does the checking and reports what it could not take in.
+import { readdirSync } from 'node:fs'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { errorWithCode } from '../core/project.mjs'
+import { localDirectory, readLocalInputFile } from '../core/safe-path.mjs'
+
+const MAX_FILE = 300 * 1024
+const MAX_PAGES = 12
+const MAX_FILES = 60
+const CANDIDATES = ['a', 'b', 'c']
+
+const text = (path) => readLocalInputFile(path, { maxBytes: MAX_FILE }).toString('utf8')
+
+function listFiles(dir, base = dir, depth = 0, found = []) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink() || entry.name.startsWith('.')) continue
+    const path = join(dir, entry.name)
+    if (entry.isDirectory()) { if (depth < 2) listFiles(path, base, depth + 1, found) } else if (found.length < MAX_FILES) found.push(relative(base, path).split(sep).join('/'))
+  }
+  return found
+}
+
+const routeOf = (file) => {
+  const clean = file.replace(/\.html?$/i, '').replace(/(^|\/)index$/i, '')
+  return '/' + clean.replace(/\/$/, '')
+}
+
+// A file the page names (a stylesheet, a drawing) must sit inside the candidate's own folder.
+function localFile(folder, from, href) {
+  if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/\/|#|data:)/i.test(href)) return null
+  const target = resolve(folder, from.includes('/') ? from.slice(0, from.lastIndexOf('/')) : '.', href.split(/[?#]/)[0])
+  const inside = relative(folder, target)
+  return inside.startsWith('..') || isAbsolute(inside) ? null : target
+}
+
+function inlineLocalFiles(html, folder, file, notes) {
+  let out = html.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi, (tag) => {
+    const href = /href=["']([^"']+)["']/i.exec(tag)?.[1]
+    const target = localFile(folder, file, href)
+    if (!target) return tag
+    try { return '<style>' + text(target).replace(/<\/style/gi, '') + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
+  })
+  out = out.replace(/<img\b[^>]*\bsrc=["']([^"']+\.svg)["'][^>]*>/gi, (tag, src) => {
+    const target = localFile(folder, file, src)
+    if (!target) return tag
+    try {
+      const svg = text(target).replace(/<\?xml[^>]*>|<!doctype[^>]*>/gi, '').trim()
+      const label = /alt=["']([^"']*)["']/i.exec(tag)?.[1]
+      return /<svg\b/i.test(svg) ? svg.replace(/<svg\b/i, label ? `<svg role="img" aria-label="${label.replace(/"/g, '&quot;')}"` : '<svg aria-hidden="true"') : tag
+    } catch { notes.push({ file, item: src, why: 'the drawing could not be read' }); return '' }
+  })
+  return out
+}
+
+// Answers { candidates: { a: { adopt: { concept, pages } } }, notes, found } for the candidate folders that exist.
+export function readDesignFolder(projectRoot, name) {
+  if (typeof name !== 'string' || !name || isAbsolute(name) || name.split(/[\\/]/).includes('..')) {
+    throw errorWithCode('INVALID_INPUT', 'designFolder is a folder name inside the project, such as "design".')
+  }
+  let root
+  try { root = localDirectory(join(projectRoot, name)) } catch {
+    throw errorWithCode('INVALID_INPUT', `designFolder "${name}" does not exist in the project. Write the pages to ${name}/a/index.html (and b, c), then call again.`)
+  }
+  const candidates = {}
+  const notes = []
+  const found = {}
+  for (const id of CANDIDATES) {
+    let folder
+    try { folder = localDirectory(join(root, id)) } catch { continue }
+    const files = listFiles(folder)
+    const htmlFiles = files.filter((file) => /\.html?$/i.test(file)).slice(0, MAX_PAGES)
+    if (!htmlFiles.length) { notes.push({ candidate: id, why: 'no .html page in this folder' }); continue }
+    if (!htmlFiles.some((file) => routeOf(file) === '/')) notes.push({ candidate: id, why: 'there is no index.html: the home page is missing' })
+    const pages = {}
+    for (const file of htmlFiles) {
+      try { pages[routeOf(file)] = inlineLocalFiles(text(join(folder, file)), folder, file, notes) } catch (error) {
+        notes.push({ candidate: id, file, why: error.reason === 'tooLarge' ? `larger than ${MAX_FILE / 1024} KB` : 'could not be read' })
+      }
+    }
+    let concept = ''
+    try { concept = text(join(folder, 'concept.txt')).replace(/\s+/g, ' ').trim().slice(0, 300) } catch { /* optional */ }
+    candidates[id] = { adopt: { concept, pages } }
+    found[id] = { pages: Object.keys(pages), otherFiles: files.filter((file) => !/\.html?$/i.test(file) && file !== 'concept.txt') }
+  }
+  if (!Object.keys(candidates).length) {
+    throw errorWithCode('INVALID_INPUT', `designFolder "${name}" has no candidate folder (a, b or c) with an .html page.`, { notes })
+  }
+  return { candidates, notes, found }
+}
