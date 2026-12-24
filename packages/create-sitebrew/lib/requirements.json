@@ -2,7 +2,7 @@
   "_sources": {
     "winget-ids": "verified on this PC with `winget show --id <id> -e --source winget` (winget 1.29.380) on 2026-10-12: Git.Git (The Git Development Community), OpenJS.NodeJS.LTS (Node.js Foundation, 24.20.0), Anthropic.ClaudeCode (Anthropic PBC), OpenAI.Codex (OpenAI, Inc.)",
     "winget-flags": "winget install --help: --id --exact --source --scope user|machine --accept-package-agreements --accept-source-agreements --disable-interactivity",
-    "node-engines": "web-factory package.json engines (node >= 24.13.0, npm >= 11.6.2), .nvmrc 24.13.0",
+    "node-engines": "packages/sitebrew package.json engines (node >= 22.12.0) is the floor for the plugin runtime, the installer and static output; 24.13.0 (root package.json engines, .nvmrc) is recommended for the full kit and required only for server output and the Launch Add-on (packages/sitebrew/src/compiler/nextjs.mjs, launch-addon.mjs)",
     "claude-install": "https://code.claude.com/docs/en/setup",
     "codex-install": "https://github.com/openai/codex (README: Windows script `irm https://chatgpt.com/codex/install.ps1 | iex`, npm `npm install -g @openai/codex`)"
   },
@@ -16,19 +16,19 @@
       }
     },
     {
-      "id": "node", "required": true, "cmd": ["node", "--version"], "min": "24.13.0",
+      "id": "node", "required": true, "cmd": ["node", "--version"], "min": "22.12.0", "recommended": "24.13.0",
       "winget": "OpenJS.NodeJS.LTS", "download": "https://nodejs.org/en/download",
       "why": {
-        "ko": "Node.js 24.13.0 이상 - 사이트를 만드는 도구가 Node 로 돌아요.",
-        "en": "Node.js 24.13.0 or newer - the site tools run on Node."
+        "ko": "Node.js 22.12.0 이상 - 사이트를 만드는 도구가 Node 로 돌아요. 서버 출력과 Launch Add-on 은 24.13.0 이상이 필요해요.",
+        "en": "Node.js 22.12.0 or newer - the site tools run on Node. Server output and the Launch Add-on need 24.13.0 or newer."
       }
     },
     {
-      "id": "npm", "required": true, "cmd": ["npm", "--version"], "min": "11.6.2",
+      "id": "npm", "required": true, "cmd": ["npm", "--version"], "min": "10.9.0",
       "winget": null, "download": "https://nodejs.org/en/download",
       "why": {
-        "ko": "npm 11.6.2 이상 - Node 와 함께 와요. 낮으면 npm install -g npm@latest 를 직접 실행해요.",
-        "en": "npm 11.6.2 or newer - ships with Node. If it is older, run npm install -g npm@latest yourself."
+        "ko": "npm 10.9.0 이상 - Node 와 함께 와요. 낮으면 npm install -g npm@latest 를 직접 실행해요.",
+        "en": "npm 10.9.0 or newer - ships with Node. If it is older, run npm install -g npm@latest yourself."
       }
     },
     {

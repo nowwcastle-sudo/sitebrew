@@ -63,6 +63,11 @@ async function installTool(id, o) {
   say(t.why.ko, t.why.en)
   if (!IS_WIN) {
     say(`이 컴퓨터에서는 자동 설치하지 않아요. 직접 설치하세요 (macOS: brew, Linux: apt 등): ${t.download}`, `Not installing automatically here. Install it yourself (brew on macOS, apt on Linux, ...): ${t.download}`)
+    if (id === 'node') {
+      const v = t.min
+      say(`예: nvm 이면 'nvm install ${t.recommended ?? v}' 뒤 새 터미널에서 같은 명령을 다시 실행하세요. macOS 는 'brew install node' 도 돼요.`, `For example with nvm: 'nvm install ${t.recommended ?? v}', then run the same command in a new terminal. On macOS 'brew install node' works too.`)
+      say(`Node 를 바꾸기 어렵다면 설치기 없이 에이전트 플러그인만 써도 돼요. 플러그인은 Node ${v} 이상에서 돌아요.`, `If you cannot change Node, skip this installer and use only the agent plugin. The plugin runs on Node ${v} or newer.`)
+    }
     return 'manual'
   }
   // no winget: nothing can be installed, so no question and no plan - only the official download page (also in --dry-run)
@@ -174,6 +179,11 @@ async function go(argv) {
       return 3
     }
     if (!o.dryRun) return stopCode(res)
+  } else {
+    const rec = tool('node').recommended
+    if (rec && compareVersions(process.versions.node, rec) < 0) {
+      say(`Node.js ${process.versions.node} 로 계속해요. 서버 출력과 Launch Add-on 은 ${rec} 이상이 필요해요. 사이트 만들기와 정적 출력은 이 버전으로 돼요.`, `Going on with Node.js ${process.versions.node}. Server output and the Launch Add-on need ${rec} or newer. Building sites and static output work on this version.`)
+    }
   }
 
   // 2. git
@@ -238,8 +248,8 @@ async function go(argv) {
   }
   await rememberKit(target, o)
 
-  // 5. doctor (its exit code is shown, never fatal)
-  const doctorArgs = [path.join(target, 'plugins', 'sitebrew', 'scripts', 'doctor.mjs'), '--kit', target]
+  // 5. doctor (its exit code is shown, never fatal). It is the kit's own check: factory/doctor.mjs, stage "stamp".
+  const doctorArgs = [path.join(target, 'factory', 'doctor.mjs'), '--stage', 'stamp']
   if (o.dryRun) console.log(`[dry-run] would run: ${show('node', doctorArgs)}`)
   else if (fs.existsSync(doctorArgs[0])) run(process.execPath, doctorArgs, { inherit: true })
   else say('doctor 파일을 찾지 못해 건너뛰어요.', 'The doctor file was not found, so it is skipped.')
