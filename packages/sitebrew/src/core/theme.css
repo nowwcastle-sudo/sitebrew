@@ -471,7 +471,7 @@ html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
 
 .sb-header-tools { display: flex; align-items: center; gap: .75rem; margin-inline-start: auto; }
 .sb-nav + .sb-header-tools { margin-inline-start: 0; }
-@media (max-width: 47.99rem) { .sb-header .sb-nav-anchors { display: none; } }
+
 .sb-hero .sb-actions .sb-cta { padding: .95rem 1.7rem; font-size: 1.06rem; }
 .sb-section[data-sb-topology^="contact/"] .sb-facts-strip > p { background: transparent; padding: 0; }
 .sb-section[data-sb-topology^="contact/"] .sb-facts-strip a { font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.4rem); font-weight: 700; text-decoration: none; }
@@ -490,6 +490,28 @@ html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
 [data-sb-header="H5"] .sb-header-inner > .sb-brand { margin-inline-end: 0; }
 [data-sb-header="H5"] .sb-header-tools { position: absolute; inset-block-start: .75rem; inset-inline-end: 0; margin: 0; }
 @media (max-width: 47.99rem) { [data-sb-header="H5"] .sb-header-tools { position: static; } }
+
+/* Round 9: calmer cards, pill hours, drawn theme icon, scrollable anchor nav, left-aligned buttons */
+.sb-section[data-sb-topology="features/cards-grid"] .sb-card,
+.sb-section[data-sb-topology="social-proof/quote-cards"] .sb-quote-card { box-shadow: 0 .6rem 1.6rem #0001; border-color: color-mix(in srgb, var(--sb-fg) 10%, transparent); }
+.sb-hero[data-sb-topology="hero/centered-proof-panel"] .sb-facts-strip { display: flex; justify-content: center; width: fit-content; }
+.sb-hero .sb-facts-strip > * { border-radius: 999px; padding-inline: 1.1rem; }
+.sb-hero .sb-facts-strip > p::before { content: ""; display: inline-block; inline-size: .55rem; block-size: .55rem; margin-inline-end: .6rem; border-radius: 50%; background: var(--sb-primary); }
+.sb-body .sb-theme-toggle span { font-size: 0; line-height: 0; }
+.sb-theme-toggle .sb-theme-moon::before, .sb-theme-toggle .sb-theme-sun::before { content: ""; display: block; inline-size: 1.05rem; block-size: 1.05rem; border-radius: 50%; border: 2px solid currentColor; }
+.sb-theme-toggle .sb-theme-moon::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+.sb-theme-toggle .sb-theme-sun::before { background: currentColor; box-shadow: 0 0 0 .22rem color-mix(in srgb, currentColor 25%, transparent); }
+@media (max-width: 47.99rem) {
+  .sb-header .sb-nav-anchors { display: flex; flex-wrap: nowrap; overflow-x: auto; order: 3; inline-size: 100%; padding-block-end: .35rem; scrollbar-width: none; }
+  .sb-header .sb-nav-anchors a { white-space: nowrap; }
+}
+.sb-contact-layout > a.sb-cta, .sb-contact-layout > .sb-contact-panel .sb-contact-details .sb-cta, .sb-contact-details .sb-cta { justify-self: start; align-self: start; width: auto; }
+.sb-section[data-sb-topology="contact/split-form"] .sb-contact-layout > .sb-contact-panel { justify-items: start; }
+.sb-section[data-sb-topology="features/color-blocks"] .sb-card:nth-child(3n + 1) { background: color-mix(in srgb, var(--sb-primary) 17%, var(--sb-bg)); }
+.sb-section[data-sb-topology="features/color-blocks"] .sb-card:nth-child(3n + 2) { background: color-mix(in srgb, var(--sb-primary) 27%, var(--sb-bg)); color: var(--sb-fg); }
+.sb-section[data-sb-topology="features/color-blocks"] .sb-card:nth-child(3n) { background: color-mix(in srgb, var(--sb-primary) 37%, var(--sb-bg)); }
+.sb-art .a-card { stroke-width: 3; }
+.sb-art .a-line { stroke-width: 5; }
 
 /* Candidate layout variants (see core/layout-profiles.mjs) */
 .sb-section[data-sb-topology="features/price-list"] .sb-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); column-gap: clamp(2rem, 6vw, 5rem); row-gap: 0; }

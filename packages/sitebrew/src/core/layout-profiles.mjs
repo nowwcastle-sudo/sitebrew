@@ -23,7 +23,7 @@ export const LAYOUT_PROFILES = Object.freeze({
   a: { order: ['offer', 'story', 'proof', 'faq'],
     topologies: { offer: (s) => hasPrices(s) ? 'features/price-list' : 'features/spec-ledger', proof: () => 'social-proof/editorial-quote',
       faq: () => 'faq/split-accordion', story: () => 'content/editorial', close: () => 'contact/split-form' } },
-  b: { order: ['proof', 'offer', 'faq', 'story'],
+  b: { order: ['offer', 'proof', 'story', 'faq'],
     topologies: { offer: () => 'features/cards-grid', proof: () => 'social-proof/quote-cards',
       faq: () => 'faq/open-grid', story: () => 'content/split-lead', close: () => 'contact/centered-band' } },
   c: { order: ['story', 'offer', 'proof', 'faq'],

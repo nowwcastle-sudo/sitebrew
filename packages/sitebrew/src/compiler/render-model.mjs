@@ -40,7 +40,8 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
   const ko = /^ko(?:-|$)/i.test(locale)
   const mediaLabels = includeEmptyMedia ? studioStrings(locale) : null
   const contactLink = contact ? { href: contact.type + ':' + contact.value.replace(/^(mailto|tel):/i, ''),
-    label: ko ? '문의하기' : 'Contact us' } : null
+    label: contact.type === 'mailto' ? (ko ? '메일 보내기' : 'Email us')
+      : contact.type === 'tel' ? (ko ? '전화하기' : 'Call us') : (ko ? '문의하기' : 'Contact us') } : null
   return {
     candidateId: view.candidateId, locale, brandName: view.brand.name,
     recipeId: tokens.recipeId, layoutSkeleton: resolveLayoutSkeleton(view, tokens), axes: tokens.axes,
