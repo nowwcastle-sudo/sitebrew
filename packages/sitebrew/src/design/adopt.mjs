@@ -101,7 +101,10 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     html = bindFacts(html, facts, brandName, report)
     // A form with an email or message field becomes the built-in contact form.
     html = html.replace(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi, (all, attrs, inner) => {
-      if (/data-sb-form/.test(attrs) || !/type=["']?email|<textarea/i.test(inner)) return all
+      // Any form that collects something (a field and a button) becomes the built-in form: an order form with a name,
+      // a phone and a pickup time has no email or message box, and without the swap it would do nothing when sent.
+      const collects = /<(?:textarea|select)\b|<input\b(?![^>]*type=["']?(?:hidden|search)["']?)/i.test(inner) && /<button\b|type=["']?submit/i.test(inner)
+      if (/data-sb-form/.test(attrs) || !collects) return all
       report.swapped.push({ route, kind: 'form', to: 'built-in contact form (opens the mail app or posts to a form service); class and id kept' })
       const keep = [/\sclass\s*=\s*("[^"]*"|'[^']*')/i.exec(attrs)?.[0], /\sid\s*=\s*("[^"]*"|'[^']*')/i.exec(attrs)?.[0]].filter(Boolean).join('')
       return '<form data-sb-form="contact"' + keep + '>' + inner + '</form>'

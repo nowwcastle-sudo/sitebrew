@@ -24,7 +24,7 @@ design/a/concept.txt         one sentence: what this design is about
 design/b/…  design/c/…       the other concepts; every concept has the same routes
 ```
 
-Type the owner's phone, hours, address, email and business name as plain text: Sitebrew replaces them with bindings (`{{facts.phone}}` …), so a later fact edit reaches every concept. Fonts: a Google Fonts `<link>` or `font-family` names from the font list below. Scripts, external stylesheets, other image files and event handlers are not taken in; each is listed in `data.adoptionReport.<id>.notTakenIn` with what to use instead (the built-in pieces, CSS `details`, `:target`, `:has`). A form with an email or message field becomes the built-in contact form (class and id kept); add any labelled fields you like (date, time, a select) and they are sent with the message.
+Type the owner's phone, hours, address, email and business name as plain text: Sitebrew replaces them with bindings (`{{facts.phone}}` …), so a later fact edit reaches every concept. Fonts: a Google Fonts `<link>` or `font-family` names from the font list below. Scripts, external stylesheets, other image files and event handlers are not taken in; each is listed in `data.adoptionReport.<id>.notTakenIn` with what to use instead (the built-in pieces, CSS `details`, `:target`, `:has`). Any form with fields and a button becomes the built-in contact form (class and id kept), including an order form with only a name, a phone and a pickup time; any labelled fields you like (date, time, a select) are sent with the message. Sitebrew's floor keeps fields inside their box (`max-width: 100%`) and gives the order list's numbers room.
 
 Check as you go: `sitebrew_compose_candidates` with `dryRun: true`, `designFolder: "design"`, the same `brief` and `contentCore: {}` reads the concept folders that exist and answers with `data.designBlockers`, `data.adoptionReport` and `data.designFolder` (`found` pages per concept, `notes`). Nothing is saved, so write `a`, check, fix the files, then write `b`. When `a`, `b` and `c` exist, make the same call without `dryRun`. After compose, edit the files and send `sitebrew_revise` with `mode: "L1"`, `payload: { designFolder: "design" }`: every concept that has a folder takes its files as they are now (new pages become pages of the site). Do not send a candidate both ways (files and `contentCore.candidates`).
 
@@ -153,7 +153,7 @@ If you design better as a plain website (full HTML documents with `<style>`, `st
 
 - moves `<style>` and inline styles into one scoped stylesheet and maps fonts to the catalog;
 - replaces the owner's own values (phone, email, address, hours, business name) with bindings;
-- turns a form with an email or message field into the built-in contact form (mail-app fallback, says so);
+- turns a form that collects something (fields and a button) into the built-in contact form (mail-app fallback, says so);
 - strips scripts and event handlers, external stylesheets and unknown fonts, and lists every such item in `data.adoptionReport.<id>.notTakenIn` with a hint (`open-now` piece, CSS-only alternative). Nothing is dropped silently;
 - then runs every check on this page as on a designed one.
 

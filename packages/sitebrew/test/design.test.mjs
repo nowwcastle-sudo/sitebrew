@@ -121,7 +121,8 @@ test('browser measures what a design really draws: low contrast, tiny targets an
   const css = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}.wrap{position:relative;height:160px}.go{display:inline-block;padding:14px 20px;background:#2a1b10;color:#fff8ec}.art{position:absolute;left:0;top:0;width:200px;height:100px}'
   assert.ok((await run(page(css, overlay))).reasons.includes('CONTROL_COVERED'))
   assert.ok(!(await run(page(css + '.art{pointer-events:none}', overlay))).reasons.includes('CONTROL_COVERED'))
-  const clip = '<main><h1>하루 제과점</h1><div class="card"><input name="a" aria-label="a" class="wide"></div></main>'
+  // Fields are held inside their box by the page floor (max-width 100%), so a wide button shows the clip check.
+  const clip = '<main><h1>하루 제과점</h1><div class="card"><button type="button" class="wide">보내기</button></div></main>'
   assert.ok((await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:320px}', clip))).reasons.includes('CONTROL_CLIPPED'))
   assert.ok(!(await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:100%}', clip))).reasons.includes('CONTROL_CLIPPED'))
   const stacked = '<main><h1 class="a">하루 제과점 이야기</h1><p class="b">매일 아침 직접 굽는 빵을 팝니다.</p></main>'
@@ -669,6 +670,11 @@ test('hours are read only when the text says one thing: a closed day stays close
   for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 휴무', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
     assert.match(week(text), /^NO /, text)
   }
+  // Korean clock words and particles as owners write them.
+  for (const text of ['매일 오전 7시부터 오후 7시까지, 매주 월요일은 쉬어요', '매일 오전 7시 – 오후 7시 / 월요일 휴무', '화~일 07:00부터 19:00까지, 월요일은 쉬어요']) {
+    assert.equal(week(text), [tueSun, 'x', tueSun, tueSun, tueSun, tueSun, tueSun].join(' '), text)
+  }
+  assert.match(week('매일 7시 – 19시'), /^NO /, 'a bare 7시 does not say morning or evening')
   assert.match(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), /^NO /)
   assert.match(week('Closed on Sundays and public holidays', 'en', 'Europe/London'), /^NO /)
 })
@@ -742,4 +748,12 @@ test('adopt lists every family of a font-family list; the owner reads a waiting 
     assert.match(first.shown[plain], /^하루 제과점은 이웃과/, 'the owner reads the name')
     assert.deepEqual(composed.data.ownerDecisions.a, { importantOneByOne: 1, plainDescriptionInOneAction: 1, total: 2 })
   })
+})
+
+test('adopt: a form that collects something (an order form with no email or message box) becomes the built-in form; a search box or a bare button does not', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const adopted = (form) => adoptSite({ pages: { '/': form } }).design.pages['/']
+  assert.match(adopted('<form class="order" id="o" action="/x"><input name="name"><input type="tel" name="phone"><input type="date" name="day"><button>주문</button></form>'), /<form data-sb-form="contact" class="order" id="o">/)
+  assert.doesNotMatch(adopted('<form><input type="search" name="q"><button>찾기</button></form>'), /data-sb-form/)
+  assert.doesNotMatch(adopted('<form><button>닫기</button></form>'), /data-sb-form/)
 })
