@@ -346,10 +346,16 @@ html, body { margin: 0; overflow-x: clip; }
 .sb-section[data-sb-topology="features/zigzag-split"] .sb-card:nth-child(even) { grid-template-columns: minmax(0, 2.2fr) minmax(5rem, 1fr); }
 .sb-section[data-sb-topology="features/zigzag-split"] .sb-card:nth-child(even) .sb-zigzag-accent { order: 1; }
 .sb-zigzag-accent {
-  display: grid; align-content: end; padding: clamp(.65rem, 2vw, 1.5rem);
-  background: var(--sb-grain), var(--sb-accent); color: var(--sb-accent-fg);
+  display: grid; align-content: end; padding: clamp(.65rem, 2vw, 1.5rem); min-block-size: clamp(7rem, 16vw, 12rem);
+  background:
+    radial-gradient(circle at 82% 22%, color-mix(in srgb, var(--sb-accent-fg) 20%, transparent) 0 17%, transparent 17.4%),
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--sb-accent-fg) 9%, transparent) 0 1px, transparent 1px 14px),
+    var(--sb-grain), var(--sb-accent);
+  color: var(--sb-accent-fg);
 }
-.sb-zigzag-accent .sb-card-index { padding: 0; font-size: clamp(.82rem, 1vw, 1.1rem); }
+.sb-zigzag-accent .sb-card-index { padding: 0; background: transparent; color: inherit; font-size: clamp(1.6rem, 3.4vw, 3rem); letter-spacing: .02em; line-height: 1; }
+.sb-card-meta { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.05rem; color: var(--sb-primary); }
+.sb-facts-strip a { color: inherit; text-underline-offset: .2em; }
 .sb-section[data-sb-topology="features/zigzag-split"] .sb-card-copy { padding-block: clamp(1rem, 3vw, 2.75rem); }
 
 .sb-section[data-sb-topology="features/spec-ledger"] .sb-grid { grid-template-columns: 1fr; gap: 0; }

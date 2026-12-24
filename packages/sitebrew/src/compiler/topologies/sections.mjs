@@ -37,7 +37,7 @@ export function richGroups(region, n, href, topologyId) {
           return n('article', id, { className: 'sb-card sb-surface' },
             zigzag ? n('div', id + '-accent', { className: 'sb-zigzag-accent' }, index) : index,
             n('div', id + '-copy', { className: 'sb-card-copy' },
-              part('h3', 'title', title), part('p', 'body', body), part('small', 'meta', item.meta), link()))
+              part('h3', 'title', title), part('p', 'body', body), part('p', 'meta', item.meta, { className: 'sb-card-meta' }), link()))
         }
         case 'metrics': {
           const value = part('p', 'value', item.value ?? item.amount ?? item.number, { className: 'sb-metric-value' })

@@ -83,7 +83,7 @@ export function HeroKenBurnsStills({ copy, locale, id = "hero", className, still
                 ))
               ) : (
                 <div data-kb-slide="" className="absolute inset-0 overflow-clip [&:not(:first-child)]:invisible [&:not(:first-child)]:opacity-0">
-                  <div className="size-full bg-muted kb-img" />
+                  <div className="size-full block [background:radial-gradient(circle_at_80%_24%,color-mix(in_oklch,var(--primary)_20%,transparent)_0_18%,transparent_18.4%),repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_7%,transparent)_0_0.0625rem,transparent_0.0625rem_0.875rem),color-mix(in_oklch,var(--primary)_10%,var(--muted))] kb-img" />
                 </div>
               )}
             </div>

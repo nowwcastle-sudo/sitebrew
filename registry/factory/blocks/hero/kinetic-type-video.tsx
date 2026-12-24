@@ -99,7 +99,7 @@ export function HeroKineticTypeVideo({ copy, locale, id = "hero", className, med
                       </div>
                     </div>
                   ) : (
-                    <span className="cn-block-hero-kinetic-type-video-fallback" />
+                    <span className="cn-block-hero-kinetic-type-video-fallback cn-block-media-ground" />
                   )}
                 </div>
               </div>

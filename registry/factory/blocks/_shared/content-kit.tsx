@@ -105,7 +105,7 @@ const ratio = (img: ContentImage) => {
   return m[3] ? `${m[1]} / ${Math.round((Number(m[2]) + Number(m[3])) / 2)}` : `${m[1]} / ${m[2]}`
 }
 
-/** 콘텐츠 이미지 칸. src 가 없으면 비율을 지킨 빈 틀 — 실사 필수 칸은 「실제 사진 필요」, 그 밖은 「이미지 준비 중」. 깨진 그림이나 스톡으로 대신하지 않는다. */
+/** 콘텐츠 이미지 칸. src 가 없으면 비율을 지킨 빈 틀 — 실사 필수 칸은 「실제 사진 필요」 글을 보이고, 그 밖은 바탕 무늬만 그린다(접근 이름은 「이미지 준비 중」). 깨진 그림이나 스톡으로 대신하지 않는다. */
 export function ContentFigure({ img, units, className, eager = false }: { img: ContentImage; units: ContentUnits; className?: string; eager?: boolean }) {
   const label = img.source === "real-required" ? units.photoNeeded : units.imagePending
   return (
@@ -113,9 +113,13 @@ export function ContentFigure({ img, units, className, eager = false }: { img: C
       {img.src ? (
         <img src={img.src} alt={img.alt ?? ""} width={img.width} height={img.height} loading={eager ? "eager" : "lazy"} decoding="async" className="cn-block-content-figure-img" />
       ) : (
-        <span role="img" aria-label={img.alt ? `${img.alt} — ${label}` : label} data-photo-needed={img.source === "real-required" ? "" : undefined} className="cn-block-content-figure-empty">
-          <ImageIcon aria-hidden="true" className="cn-block-content-figure-icon" />
-          <span aria-hidden="true">{label}</span>
+        <span role="img" aria-label={img.alt ? `${img.alt} — ${label}` : label} data-photo-needed={img.source === "real-required" ? "" : undefined} className="cn-block-content-figure-empty cn-block-media-ground">
+          {img.source === "real-required" ? (
+            <>
+              <ImageIcon aria-hidden="true" className="cn-block-content-figure-icon" />
+              <span aria-hidden="true">{label}</span>
+            </>
+          ) : null}
         </span>
       )}
     </span>

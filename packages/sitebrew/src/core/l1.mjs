@@ -6,17 +6,19 @@ export function l1Patch(ir, payload = {}) {
   if (!isRecord(patch) || Object.keys(patch).length === 0) {
     throw errorWithCode('INVALID_INPUT', 'Provide an L1 patch.')
   }
-  const next = { ...ir }
+  let next = { ...ir }
   delete next.restoredFromRevision
   const replace = ['locale', 'locales', 'archetypePreset', 'verifiedFacts', 'sampleFactPaths', 'globals', 'pages',
     'assets', 'candidates', 'selectedCandidate', 'forms']
   const merge = ['brand', 'brandOverrides', 'sections', 'sectionOverrides', 'copyDelta']
   for (const [key, value] of Object.entries(patch)) {
     if (replace.includes(key)) next[key] = value
+    else if (key === 'addSections' && Array.isArray(value)) continue
     else if (!merge.includes(key) || !isRecord(value)) throw errorWithCode('INVALID_INPUT', 'Invalid L1 patch field: ' + key)
   }
   next.brand = mergeBrand(mergeBrand(ir.brand, patch.brand), patch.brandOverrides)
   next.sections = mergeSections(mergeSections(ir.sections, patch.sections), patch.sectionOverrides)
+  if (patch.addSections) next = addSections(next, patch.addSections)
   if (patch.copyDelta) {
     const id = next.selectedCandidate ?? 'a'
     if (!CANDIDATE_IDS.includes(id) || !Object.hasOwn(next.candidates ?? {}, id)) {
@@ -26,4 +28,25 @@ export function l1Patch(ir, payload = {}) {
     next.candidates = { ...next.candidates, [id]: { ...candidate, copyDelta: { ...candidate.copyDelta, ...patch.copyDelta } } }
   }
   return next
+}
+
+// patch.addSections: [{ section: { id, componentId, props, kind?, factRefs?, assetIds? }, pageId?, afterSectionId? }]
+// Adds new sections to existing pages. Without afterSectionId the section goes to the end of the page.
+function addSections(ir, entries) {
+  let { sections, pages } = ir
+  for (const entry of entries) {
+    const section = entry?.section
+    if (!isRecord(section) || typeof section.id !== 'string' || typeof section.componentId !== 'string' || !isRecord(section.props)) {
+      throw errorWithCode('INVALID_INPUT', 'Each added section needs section.id, section.componentId and section.props.')
+    }
+    if (Object.hasOwn(sections, section.id)) throw errorWithCode('INVALID_INPUT', `Section ${section.id} already exists. Edit it with sections or sectionOverrides.`)
+    const page = pages.find((candidate) => candidate.id === (entry.pageId ?? pages[0]?.id))
+    if (!page) throw errorWithCode('INVALID_INPUT', `Unknown pageId ${entry.pageId}. Pages: ${pages.map((p) => p.id).join(', ')}.`)
+    const at = entry.afterSectionId === undefined ? page.sectionIds.length : page.sectionIds.indexOf(entry.afterSectionId) + 1
+    if (at === 0) throw errorWithCode('INVALID_INPUT', `afterSectionId ${entry.afterSectionId} is not on page ${page.id}.`)
+    const sectionIds = [...page.sectionIds.slice(0, at), section.id, ...page.sectionIds.slice(at)]
+    sections = { ...sections, [section.id]: { kind: 'block', assetIds: [], factRefs: [], ...section } }
+    pages = pages.map((candidate) => candidate === page ? { ...page, sectionIds } : candidate)
+  }
+  return { ...ir, sections, pages }
 }

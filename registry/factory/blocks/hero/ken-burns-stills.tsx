@@ -83,7 +83,7 @@ export function HeroKenBurnsStills({ copy, locale, id = "hero", className, still
                 ))
               ) : (
                 <div data-kb-slide="" className="cn-block-hero-ken-burns-stills-slide">
-                  <div className="cn-block-hero-ken-burns-stills-img cn-block-hero-ken-burns-stills-fallback kb-img" />
+                  <div className="cn-block-hero-ken-burns-stills-img cn-block-hero-ken-burns-stills-fallback cn-block-media-ground kb-img" />
                 </div>
               )}
             </div>

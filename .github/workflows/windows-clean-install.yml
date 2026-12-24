@@ -1,0 +1,61 @@
+name: windows-clean-install
+
+# 깨끗한 Windows 러너에서 설치기와 v2 경로(후보 만들기 → 컴파일 → 만든 사이트 설치·빌드)를 시간과 함께 확인한다.
+# 필요 없어지면 이 파일 하나만 지우면 된다.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'ci/v2-journey.mjs'
+      - 'packages/create-sitebrew/**'
+      - 'install.ps1'
+      - '.github/workflows/windows-clean-install.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-clean-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: windows-latest node 22.12.0
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.12.0'
+      - name: installer dry run
+        shell: pwsh
+        run: |
+          node --version
+          node packages/create-sitebrew/bin/create-sitebrew.mjs "$env:RUNNER_TEMP\sitebrew-new" --dry-run --yes --tool claude
+          "installer exit code: $LASTEXITCODE"
+      - name: v2 journey with site build
+        shell: pwsh
+        run: node ci/v2-journey.mjs --build --out "$env:RUNNER_TEMP\journey.json"
+      - name: npm install variants (minimal brief)
+        shell: pwsh
+        run: |
+          foreach ($v in @(@('plain',''), @('noaudit','--no-audit --no-fund'), @('ignore','--no-audit --no-fund --ignore-scripts'), @('offline','--no-audit --no-fund --prefer-offline --ignore-scripts'))) {
+            $out = Join-Path $env:RUNNER_TEMP ("variant-" + $v[0] + ".json")
+            node ci/v2-journey.mjs --build --brief minimal --npm-args "$($v[1])" --out $out
+            "variant $($v[0]) done"
+          }
+      - name: show timings
+        if: always()
+        shell: pwsh
+        run: if (Test-Path "$env:RUNNER_TEMP\journey.json") { Get-Content "$env:RUNNER_TEMP\journey.json" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: journey-windows
+          path: |
+            ${{ runner.temp }}/journey.json
+            ${{ runner.temp }}/variant-*.json
+          if-no-files-found: ignore

@@ -44,6 +44,8 @@ export const githubPages = {
 }
 
 export const netlify = {
+  // One upload makes one deployment of identical content, so a retry after an interruption cannot publish anything new.
+  redeploySafe: true,
   async deploy(options) {
     const { cwd, env, runner, dryRun, visibility, writeExport } = options
     const files = { 'netlify.toml': netlifyConfig }

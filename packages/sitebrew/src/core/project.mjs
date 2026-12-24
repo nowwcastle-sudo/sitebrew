@@ -294,6 +294,8 @@ function commitState(root, current, next, changes, summary, customPaths = new Se
   return next
 }
 
+const REVISION_HELP = (current, expected) => `The project is at revision ${current}, not ${expected}. Re-read it, then retry with expectedRevision ${current}.`
+
 export class ProjectRegistry {
   #byId = new Map()
   #byRoot = new Map()
@@ -364,7 +366,7 @@ export class ProjectRegistry {
     const state = this.#state(project)
     const currentRevision = state.ir?.revision ?? 0
     if (currentRevision !== expected) {
-      throw errorWithCode('REVISION_CONFLICT', 'The project revision has changed.', { currentRevision })
+      throw errorWithCode('REVISION_CONFLICT', REVISION_HELP(currentRevision, expected), { currentRevision })
     }
     return state
   }
