@@ -30,10 +30,13 @@ const SCALAR_ALIASES = {
 const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], address: ['address', 'location'],
   hours: ['hours', 'openingHours', 'businessHours'], timezone: ['timezone', 'timeZone'] }
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
-const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes']
+const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes',
+  'constraints', 'limits', 'rules', 'restrictions', 'avoid', 'instructions']
 const SOCIAL_ALIASES = ['socials', 'social', 'links']
 const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'youtube', 'tiktok', 'threads', 'kakao', 'naverBlog', 'twitter', 'x']
-const OWNER_WORDS = ['purpose', 'audience', 'customers', 'targetAudience', 'goal', 'mainAction', 'notes']
+// The owner's instructions and limits ("do not promise refunds") are their words too, whichever field name the agent used.
+const OWNER_WORDS = ['purpose', 'audience', 'customers', 'targetAudience', 'goal', 'mainAction', 'notes',
+  'constraints', 'limits', 'rules', 'restrictions', 'avoid', 'instructions']
 const FORM_WANTED = ['signup', 'waitlist', 'newsletter', 'subscribe', 'contactForm']
 const FORM_FIELDS = ['formProvider', 'formEndpoint', 'formAccessKey']
 
@@ -251,7 +254,8 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     if (source[key] === undefined) continue
     mark(key)
     report.contextOnly.push(key)
-    if (OWNER_WORDS.includes(key) && typeof source[key] === 'string' && text(source[key])) facts['context-' + key] = text(source[key])
+    const said = Array.isArray(source[key]) ? source[key].map(text).filter(Boolean).join(' ') : text(source[key])
+    if (OWNER_WORDS.includes(key) && said) facts['context-' + key] = said
   }
   // A social account given on its own: instagram: "@name" or a link.
   for (const platform of SOCIAL_PLATFORMS) {

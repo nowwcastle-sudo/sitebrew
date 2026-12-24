@@ -97,3 +97,14 @@ test('the owner\'s own words and a social handle given on its own become facts t
   assert.equal(brief.verifiedFacts['social-instagram'], '@dalbit')
   assert.equal(brief.verifiedFacts['context-tone'], undefined, 'mood words are not claims to repeat')
 })
+
+test('the owner\'s limits reach the record as their own words, in any of the usual fields', () => withTemp(async (root) => {
+  const brief = { name: 'Harbor Tax', phone: '(503) 555-0188', services: ['Tax returns'],
+    notes: ['No photos yet.', 'Do not promise refunds or specific savings.'], constraints: 'Never ask for Social Security numbers by form.' }
+  const { result } = await compose(root, { brief, contentCore: {} })
+  assert.equal(result.ok, true, JSON.stringify(result))
+  const facts = JSON.stringify(result.data.ir.verifiedFacts ?? result.data.ir)
+  assert.match(facts, /Do not promise refunds or specific savings/)
+  assert.match(facts, /Never ask for Social Security numbers/)
+  assert.ok(result.data.inputReport.contextOnly.includes('notes') && result.data.inputReport.contextOnly.includes('constraints'))
+}))
