@@ -1,0 +1,68 @@
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import test from 'node:test'
+import { callTool } from '../src/cli/facade.mjs'
+import { compileSiteToNextjs } from '../src/compiler/nextjs.mjs'
+import { BRIEF_REFERENCE, normalizeBrief } from '../src/core/brief.mjs'
+import { ProjectRegistry } from '../src/core/project.mjs'
+import { renderPreviewHtml } from '../src/studio/shell.mjs'
+import { composeArgs, withTemp } from './helpers.mjs'
+
+const owner = {
+  businessName: '솔빛 공방', tagline: '손으로 만드는 하루', language: 'Korean', purpose: '원데이 클래스 예약',
+  phone: '010-1234-5678', email: 'hello@solbit.kr', openingHours: { 화요일: '10:00-18:00', 토요일: '11:00-16:00' },
+  services: [{ name: '도자기 원데이', price: '45,000원', foo: 1 }, '캔들 만들기'],
+  staff: [{ name: '김솔', role: '대표' }],
+  faq: [{ q: '주차가 되나요?', a: '건물 뒤편에 있어요.' }],
+  weird: { x: 1 },
+}
+
+async function compose(root, args) {
+  const registry = new ProjectRegistry()
+  const { projectId, projectRoot } = registry.registerProject({ projectDir: root })
+  const result = await callTool('sitebrew_compose_candidates', { projectId, ...args }, registry)
+  return { registry, projectRoot, projectId, result }
+}
+
+test('common owner fields reach the site and the unused ones are reported', () => withTemp(async (root) => {
+  const { result, registry, projectRoot, projectId } = await compose(root, { brief: owner, contentCore: {} })
+  assert.equal(result.ok, true, JSON.stringify(result))
+  const html = renderPreviewHtml(result.data.ir)
+  for (const text of ['10:00-18:00', '도자기 원데이', '캔들 만들기', '김솔', '주차가 되나요?']) assert.ok(html.includes(text), text)
+  const report = result.data.inputReport
+  assert.deepEqual(report.ignored.map((entry) => entry.path).sort(), ['services[0].foo', 'weird'])
+  assert.deepEqual(report.contextOnly, ['purpose'])
+  assert.equal(result.data.ir.locale, 'ko')
+  assert.equal(compileSiteToNextjs({ registry, projectRoot, projectId, expectedRevision: 1, outputMode: 'static', ir: result.data.ir }).ok, true)
+}))
+
+test('a brief with no usable content is refused with the accepted fields', () => withTemp(async (root) => {
+  const { result } = await compose(root, { brief: { purpose: 'a site' }, contentCore: {} })
+  assert.equal(result.ok, false)
+  assert.equal(result.code ?? result.blockers?.[0]?.code, 'INVALID_INPUT')
+  assert.match(JSON.stringify(result), /Accepted fields/)
+}))
+
+test('explicit pages and sections win over alias lists', () => {
+  const { brief, report } = normalizeBrief({
+    brief: { name: 'A', services: ['x'], pages: [{ id: 'home', route: '/', title: 'A', sectionIds: ['hero'] }], sections: { hero: { id: 'hero', kind: 'block', props: {} } } },
+  })
+  assert.equal(brief.pages.length, 1)
+  assert.deepEqual(Object.keys(brief.sections), ['hero'])
+  assert.ok(report.ignored.some((entry) => entry.path === 'services'))
+})
+
+test('the existing minimal brief is unchanged and an invalid language keeps ko with a warning', () => {
+  const { brief, report } = normalizeBrief({ brief: composeArgs('p').brief, contentCore: composeArgs('p').contentCore })
+  assert.equal(brief.pages, undefined)
+  assert.equal(report.empty, false)
+  assert.equal(normalizeBrief({ brief: { name: 'A', language: '??' } }).report.warnings.length, 1)
+})
+
+test('the shape guide lists every accepted name', () => {
+  const doc = new URL('../../../docs/guides/brief.md', import.meta.url)
+  if (!existsSync(doc)) return
+  const text = readFileSync(doc, 'utf8')
+  for (const name of ['businessName', 'openingHours', 'staff', 'faq', 'socials', 'bio', 'purpose', 'inputReport']) assert.ok(text.includes(name), name)
+  assert.ok(BRIEF_REFERENCE.includes('docs/guides/brief.md'))
+})

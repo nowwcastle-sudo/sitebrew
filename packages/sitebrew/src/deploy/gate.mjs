@@ -42,7 +42,7 @@ function targetFor(target, visibility, manifest) {
 function assertProject({ ir, manifest }, { projectId, expectedRevision }) {
   if (!ir || !manifest || ir.projectId !== projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Register and compile this project first.')
   if (!isRevision(expectedRevision)) throw errorWithCode('INVALID_INPUT', 'Provide the expected compiled revision.')
-  if (ir.revision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', 'The project revision has changed.',
+  if (ir.revision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', `The project is at revision ${ir.revision}, not ${expectedRevision}. Compile again, then retry with expectedRevision ${ir.revision}.`,
     { currentRevision: ir.revision })
 }
 
@@ -183,9 +183,13 @@ function active(pid) {
   }
 }
 
+const RECOVERY_HELP = (previous) => `A ${previous.target ?? 'remote'} deployment (sitebrewDeployId ${previous.deployId}) started but never finished, ` +
+  'and Sitebrew cannot see it at the provider. Open the provider dashboard. If a deployment with that id exists, the site is live: tell the owner. ' +
+  'If none exists, call sitebrew_deploy_execute again with retryUnresolved true.'
+
 export async function executeDeploy({ projectRoot, projectId, approvalId, confirmation, registry = projectRegistry,
   adapters = deployAdapters, env = process.env, nodeVersion = process.versions.node, runner = runCommand, dryRun = false,
-  session, startTunnel }) {
+  session, startTunnel, retryUnresolved = false }) {
   let stage, disposeStage, closeShare, previous, approval, deployId
   let exportHashes = {}
   let remoteProjectId, remoteStarted = false
@@ -246,7 +250,11 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
         if (active(previous.pid)) throw errorWithCode('DEPLOY_IN_PROGRESS', 'A deployment is running.')
         if (previous.artifactHash !== artifactHash || previous.visibility !== visibility ||
             (previous.target ?? manifest.adapterId ?? target) !== target) {
-          throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', 'Resolve the pending deployment for its original target and artifact first.')
+          // A different target or artifact supersedes an interrupted deployment only when nothing may be live remotely
+          // (never reached the provider, or the provider keeps one deployment per upload), or the owner checked the provider.
+          const original = adapters[previous.target ?? manifest.adapterId ?? target]
+          if (!(retryUnresolved || !previous.remoteStarted || original?.redeploySafe)) throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', RECOVERY_HELP(previous))
+          previous = undefined
         }
       } else previous = undefined
       const adapter = Object.hasOwn(adapters, target) && adapters[target]
@@ -305,10 +313,9 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
     let outcome
     if (previous?.status === 'pending') {
       outcome = await start.adapter.checkRemoteStatus?.(previous, options)
-      if (!outcome) {
-        throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', 'The pending remote deployment is unresolved. Check the provider before retrying.')
-      }
-      outcome = { ...outcome, recovered: true }
+      if (outcome) outcome = { ...outcome, recovered: true }
+      else if (retryUnresolved || !previous.remoteStarted || start.adapter.redeploySafe) outcome = await start.adapter.deploy(options)
+      else throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', RECOVERY_HELP(previous))
     } else outcome = await start.adapter.deploy(options)
     if (!completedStatuses.includes(outcome?.status)) throw errorWithCode('DEPLOY_FAILED', 'The adapter did not complete.')
     const receipt = finish(outcome.status, { ...outcome, truthPassed: start.truthGate.allowExternalPublish })

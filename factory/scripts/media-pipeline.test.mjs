@@ -2,11 +2,13 @@
 // 그리고 저장소에 올라간 결과(public/media/manifest.json·credits.json)가 목록(media-sources.json)·예산·계약과 맞는지.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, existsSync, statSync } from 'node:fs'
+import { readFileSync, existsSync, statSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { createRequire } from 'node:module'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { searchUrl, itemUrl, candidate, rankCandidates, pickVideoFile, sourceRecord, redact, PEOPLE, LICENSE_URL } from '../media/fetch-pexels.mjs'
-import { planWidths, videoSteps, ffmpegArgs, posterArgs, creditRow, overBudget, stillName, videoName, STILL_BUDGET, VIDEO_BUDGET, REPO_TARGET } from '../media/build-media.mjs'
+import { planWidths, videoSteps, ffmpegArgs, posterArgs, creditRow, overBudget, stillName, videoName, stills, STILL_BUDGET, VIDEO_BUDGET, REPO_TARGET } from '../media/build-media.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'))
@@ -118,4 +120,23 @@ test('block-contract media slots: ImageSlot has src/srcSet/alt/width/height/foca
   const body = (name) => src.match(new RegExp(`export interface ${name} \\{([\\s\\S]*?)\\n\\}`))?.[1] ?? ''
   for (const k of ['src: string', 'srcSet: string', 'alt: string', 'width: number', 'height: number', 'focal?:']) assert.ok(body('ImageSlot').includes(k), `ImageSlot ${k}`)
   for (const k of ['kind: "video"', 'mp4: string', 'webm?: string', 'poster: ImageSlot', 'loop: boolean', 'muted: true', 'decorative?: boolean']) assert.ok(body('VideoSlot').includes(k), `VideoSlot ${k}`)
+})
+
+// 세부가 많아 q52 로도 250 KB 를 넘는 사진(v0.2.6 landing-2 실측 326 KB)이 05 단계를 멈추지 않는다: 품질 사다리를 더 내리고, 그래도 안 되면 낮은 폭으로 물러난다.
+test('stills: a detail-heavy photo that busts the budget at q52 still lands under 250 KB (quality ladder, then narrower width)', async () => {
+  const sharp = createRequire(import.meta.url)('sharp')
+  const dir = mkdtempSync(join(tmpdir(), 'wf-stills-'))
+  try {
+    const w = 2400, h = 1600, raw = Buffer.alloc(w * h * 3)
+    let seed = 7
+    for (let i = 0; i < raw.length; i++) { seed = (seed * 1103515245 + 12345) >>> 0; raw[i] = (seed >>> 16) & 255 } // 거의 잡음 — 어떤 품질에서도 크다
+    const src = join(dir, 'noise.png')
+    await sharp(raw, { raw: { width: w, height: h, channels: 3 } }).png().toFile(src)
+    const r = await stills(sharp, src, 'r', 's', [1440, 960, 480], { outDir: dir })
+    const max = r.files.find((f) => f.role === 'still-max')
+    assert.ok(max.bytes <= STILL_BUDGET, `still-max ${max.bytes} > ${STILL_BUDGET}`)
+    assert.deepEqual(overBudget([{ files: r.files }]), [])
+    assert.equal(r.width, max.w)
+    assert.ok(r.widths.every((x) => x <= r.width), '물러난 폭보다 큰 폭이 목록에 남으면 안 된다')
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })

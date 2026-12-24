@@ -262,7 +262,7 @@ export async function verifyL2Revision({ projectRoot, projectId, expectedRevisio
     throw error
   }
   if (!isRecord(meta) || meta.projectId !== projectId || meta.l2SessionId !== id) throw invalid('The L2 session does not match the project.')
-  if (meta.baseRevision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', 'The L2 session is based on an earlier revision.')
+  if (meta.baseRevision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', `The L2 session is based on revision ${meta.baseRevision}, not ${expectedRevision}. Prepare a new L2 session on the current revision.`)
   const sectionId = meta.targetSectionId
   const { id: pageId } = sectionPage(ir, sectionId)
   const allowedPaths = targetPaths(projectRoot, meta.allowedPaths)

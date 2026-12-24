@@ -109,7 +109,11 @@ export function compatProblems(text, version) {
   return out
 }
 
-/** Node and npm requirements are the same in every part (package.json engines, .nvmrc, compat table, npx package). */
+/**
+ * Node and npm requirements: the full kit (root, launch-factory, .nvmrc, compat table) shares one floor.
+ * The npx installer and the plugin runtime (packages/sitebrew) share a lower one, so a Node 22 user gets past the installer;
+ * its requirement table (requirements.json) must say the same minimum and name the kit's floor as the recommended version.
+ */
 export function engineProblems(root) {
   const out = []
   const rootPkg = JSON.parse(read(root, 'package.json'))
@@ -125,7 +129,11 @@ export function engineProblems(root) {
   const compat = JSON.parse(read(root, COMPAT))
   same(`${COMPAT} engines.node`, compat.engines?.node, want.node)
   same(`${COMPAT} engines.npm`, compat.engines?.npm, want.npm)
-  same('packages/create-sitebrew/package.json engines.node', JSON.parse(read(root, 'packages/create-sitebrew/package.json')).engines?.node, want.node)
+  const runtimeNode = JSON.parse(read(root, 'packages/sitebrew/package.json')).engines?.node
+  same('packages/create-sitebrew/package.json engines.node', JSON.parse(read(root, 'packages/create-sitebrew/package.json')).engines?.node, runtimeNode)
+  const node = JSON.parse(read(root, 'packages/create-sitebrew/lib/requirements.json')).tools?.find((t) => t.id === 'node')
+  same('packages/create-sitebrew/lib/requirements.json node.min', node?.min, min(runtimeNode))
+  same('packages/create-sitebrew/lib/requirements.json node.recommended', node?.recommended, min(want.node))
   return out
 }
 

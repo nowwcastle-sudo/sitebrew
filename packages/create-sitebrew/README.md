@@ -14,7 +14,7 @@ npx create-sitebrew@0.2.10 sitebrew
 | `--tool claude\|codex\|both` | Which agent gets the Sitebrew plugin. |
 | `--ref <commit>` | Another published full commit SHA (default: the commit recorded for `v0.2.10`). |
 
-It asks before it installs anything. Missing Git or Node.js (`>=24.13.0`) is installed with winget only after you say yes. No API key is needed: without keys Sitebrew runs in preview mode.
+It asks before it installs anything. Missing Git or Node.js (`>=22.12.0`) is installed with winget only after you say yes. Node.js 24.13 or newer is recommended; Launch Add-on server output needs it. No API key is needed: without keys Sitebrew runs in preview mode.
 
 After it finishes, open Claude Code in the folder and type `/sitebrew:new`. In Codex, ask it to use the sitebrew new skill.
 
