@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolveDesignTokens, resolveFontLinks, resolveLayoutSkeleton } from '../core/tokens.mjs'
 import { HERO_TOPOLOGIES, normalizeCtaHref, resolveSectionTopology, SECTION_TOPOLOGIES } from '../compiler/topologies/index.mjs'
 import { themeContrast } from '../qa/gates.mjs'
+import { addedTextOf } from '../design/index.mjs'
 import { studioApp } from './control-client.mjs'
 import { studioLanguage, studioStrings } from './i18n.mjs'
 import { escapeHtml, scriptJson } from './shell.mjs'
@@ -44,6 +45,11 @@ const styles = {
 }
 
 export function describeCandidateDesign(view, baseSections = view.sections) {
+  // An agent-written page has its own look: no recipe name, no palette dials; the owner sees its concept and the text it added.
+  if (view.design) {
+    return { designed: true, recipeName: view.design.concept || '', mood: '', mode: 'light', axes: {}, layoutSkeleton: '', light: {}, dark: {},
+      fonts: {}, sectionFamilies: {}, addedText: addedTextOf(view).flatMap(({ route, sentences }) => sentences.map((text) => ({ route, text }))) }
+  }
   const tokens = resolveDesignTokens(view)
   const lang = studioLanguage(view.locale)
   const label = catalog.palettes.find((item) => item.id === 'pal-recipe-' + tokens.recipeId)?.label[lang]
@@ -76,7 +82,7 @@ const segment = (title, key, values, labels) => `<fieldset><legend>${title}</leg
 </div></fieldset>`
 
 const css = `
-*{box-sizing:border-box}[hidden]{display:none!important}html{color-scheme:light}body{margin:0;font:14px/1.48 system-ui,sans-serif;color:#222723;background:#e9eae4}
+#added-text{margin:8px 0;padding:10px 14px;border:2px solid #b45309;border-radius:8px;background:#fffbeb}#added-text h2{font-size:14px;margin:0 0 4px}#added-text p{margin:0 0 6px}#added-text li{margin:2px 0}*{box-sizing:border-box}[hidden]{display:none!important}html{color-scheme:light}body{margin:0;font:14px/1.48 system-ui,sans-serif;color:#222723;background:#e9eae4}
 button,input,select,textarea{font:inherit;color:inherit;min-height:44px;border:1px solid #c6cbc1;border-radius:8px;background:#fff;padding:7px 11px}
 button,select{cursor:pointer}button:disabled{cursor:default;opacity:.56}button:hover:not(:disabled){border-color:#506650}
 button[aria-pressed=true]{background:#e4ecdf;border-color:#456848;color:#1f4324}
@@ -136,6 +142,7 @@ ${fontUrls.map((url) => '<link rel="stylesheet" href="' + escapeHtml(url) + '">'
   <div class="candidates" role="group" aria-label="${t.candidate}">
     ${Object.entries(config.designs).map(([id, design]) => candidateCard(id, design, config.initial.candidateId === id, t)).join('\n')}
   </div>
+  <section id="added-text" class="panel-inline" hidden><h2>${t.addedTitle}</h2><p>${t.addedHelp}</p><ul id="added-text-list"></ul></section>
   <div class="toolbar-row">
     <label class="route-label">${t.page}<select id="route"></select></label>
     <button type="button" id="pin-mode" data-pin-mode aria-pressed="false">${t.pinMode}</button>

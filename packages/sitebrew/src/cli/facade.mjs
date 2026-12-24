@@ -174,6 +174,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
             if (loose.length) throw errorWithCode('INVALID_INPUT', `${where}.${id} has ${loose.join(', ')} at the top. Put them inside a "design" object: { design: { concept, fonts, css, pages } }.`)
           }
         }
+        // Only the owner accepts added text, through a revise after compose; a design cannot arrive pre-approved.
+        for (const patch of Object.values(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {})) {
+          if (isRecord(patch?.design)) delete patch.design.reviewedText
+        }
         const normalized = normalizeBrief(args)
         if (normalized.report.empty) {
           throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +

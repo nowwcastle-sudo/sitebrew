@@ -76,6 +76,44 @@ export function designMeasure(doc, host) {
         ? [{ scope, label: (control.textContent || control.getAttribute('aria-label') || control.tagName).trim().slice(0, 30), by: above.tagName.toLowerCase() + (above.getAttribute('class') ? '.' + above.getAttribute('class').split(/\s+/)[0] : '') }]
         : []
     })
+  // A field or button cut off by a box that hides its overflow (a form wider than its card on a phone).
+  const clipped = [...doc.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select')]
+    .filter((control) => control.getClientRects().length && visible(control))
+    .flatMap((control) => {
+      const box = control.getBoundingClientRect()
+      for (let at = control.parentElement; at && at !== doc.body && at !== doc.documentElement; at = at.parentElement) {
+        const style = win.getComputedStyle(at)
+        if (!/^(hidden|clip)$/.test(style.overflowX) && !/^(hidden|clip)$/.test(style.overflowY)) continue
+        const area = at.getBoundingClientRect()
+        const hidesX = /^(hidden|clip)$/.test(style.overflowX)
+        const hidesY = /^(hidden|clip)$/.test(style.overflowY)
+        if ((hidesX && (box.right > area.right + 2 || box.left < area.left - 2)) || (hidesY && (box.bottom > area.bottom + 2 || box.top < area.top - 2))) {
+          return [{ scope, label: (control.textContent || control.getAttribute('aria-label') || control.name || control.tagName).trim().slice(0, 30) }]
+        }
+      }
+      return []
+    })
+  // Two pieces of text drawn on top of each other. Decoration hidden from readers is left out.
+  const lines = []
+  const reader = doc.createTreeWalker(doc.body, win.NodeFilter.SHOW_TEXT)
+  for (let node = reader.nextNode(); node && lines.length < 500; node = reader.nextNode()) {
+    const owner = node.parentElement
+    if (!node.nodeValue.trim() || !owner || owner.closest('svg, script, style, [aria-hidden="true"]') || !visible(owner)) continue
+    const range = doc.createRange()
+    range.selectNodeContents(node)
+    const box = range.getBoundingClientRect()
+    if (box.width > 2 && box.height > 2) lines.push({ owner, box, text: node.nodeValue.trim().slice(0, 24) })
+  }
+  const overlaps = []
+  for (let i = 0; i < lines.length && overlaps.length < 5; i++) {
+    for (let j = i + 1; j < lines.length; j++) {
+      const a = lines[i], b = lines[j]
+      if (a.owner === b.owner || a.owner.contains(b.owner) || b.owner.contains(a.owner)) continue
+      const w = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left)
+      const h = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
+      if (w > 2 && h > 2 && (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height) > 0.25) { overlaps.push({ scope, a: a.text, b: b.text }); break }
+    }
+  }
   if (frame) frame.style.height = heightBefore
   const inSentence = (link) => /^(P|LI|SPAN|TD|DD|LABEL|BLOCKQUOTE|EM|STRONG)$/.test(link.parentElement?.tagName ?? '') &&
     link.parentElement.textContent.replace(link.textContent, '').trim().length >= 12
@@ -88,7 +126,7 @@ export function designMeasure(doc, host) {
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, covered: covered.slice(0, 5), spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, covered: covered.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }

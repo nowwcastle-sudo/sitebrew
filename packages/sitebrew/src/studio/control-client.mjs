@@ -92,11 +92,20 @@ export function studioApp(config, normalizeCtaHref) {
       button.querySelector('[data-recipe-name]').textContent = design.recipeName
       button.querySelector('[data-mood]').textContent = design.mood
       for (const dot of button.querySelectorAll('[data-swatch]')) {
-        dot.style.setProperty('--swatch', design[activeTheme(design.mode)][dot.dataset.swatch])
+        dot.style.setProperty('--swatch', design[activeTheme(design.mode)][dot.dataset.swatch] ?? 'transparent')
+        dot.hidden = Boolean(design.designed)
       }
     })
     document.querySelectorAll('[data-brand]').forEach((button) =>
       button.setAttribute('aria-pressed', String(brand[button.dataset.brand] === button.value)))
+    const added = state.designs[candidateId].addedText ?? []
+    get('added-text').hidden = !added.length
+    get('added-text-list').replaceChildren(...added.map(({ route, text }) => {
+      const item = document.createElement('li')
+      item.textContent = text + (route === '/' ? '' : ' (' + route + ')')
+      return item
+    }))
+    get('style-toggle').hidden = Boolean(state.designs[candidateId].designed)
     loadFrame(themeRevision)
   }
 

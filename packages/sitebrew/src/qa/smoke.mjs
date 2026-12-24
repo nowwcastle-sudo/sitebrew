@@ -52,6 +52,8 @@ function collectMeasurements() {
     if (extra ? extra.minTarget < 24 : minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
     if (extra?.fails.length) reasons.push('LOW_CONTRAST')
     if (extra?.covered.length) reasons.push('CONTROL_COVERED')
+    if (extra?.clipped.length) reasons.push('CONTROL_CLIPPED')
+    if (extra?.overlaps.length) reasons.push('TEXT_OVERLAP')
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
     const h1 = (hero ?? doc).querySelector('h1')
@@ -101,6 +103,8 @@ function collectMeasurements() {
         unmeasuredText: (row.design?.unmeasuredText ?? 0) + extra.unknown,
         smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8),
         smallText: [...(row.design?.smallText ?? []), ...(extra.bodyMedianPx !== null && extra.bodyMedianPx < 16 ? [{ scope: extra.scope, bodyMedianPx: extra.bodyMedianPx }] : [])].slice(0, 8),
+        clipped: [...(row.design?.clipped ?? []), ...extra.clipped].slice(0, 8),
+        overlaps: [...(row.design?.overlaps ?? []), ...extra.overlaps].slice(0, 8),
         covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]

@@ -85,7 +85,11 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `DESIGN_*_NOT_IN_BRIEF` | A figure or promise the owner never gave | See "Facts come from one record" |
 | `STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES` | Editor text or filler on the page | Remove it |
 
-**Read the warnings too.** `data.truthByCandidate.<id>.warnings` may hold `DESIGN_ADDED_TEXT { route, sentences[] }`: sentences you wrote that share little with anything the owner said. Description is fine. A policy, procedure, promise or price pairing in ordinary words ("call first", "send us a photo and we do the rest", "pick yours and see the cost") is not. For each listed sentence either find it in the owner's words, remove it, or ask the owner. Tell the owner the list before they choose.
+**The owner must read what you added.** `DESIGN_ADDED_TEXT_UNREVIEWED { route, sentences[] }` lists sentences you wrote that share little with anything the owner said. Description is fine. A policy, procedure, promise or price pairing in ordinary words ("call first", "send us a photo and we do the rest", "pick yours and see the cost") is not. For each sentence: find it in the owner's words, remove it, or keep it. Show the owner the sentences that remain, in chat, before they choose a candidate. When the owner accepts, send `payload: { design: { a: { acknowledgeAddedText: true } } }` (revise); that stores the sentences standing now as accepted. A sentence you add or change later asks again. A design cannot arrive pre-accepted. Studio shows the same list under the candidate.
+
+`DESIGN_FACT_NOT_SHOWN { fact }`: the owner gave a phone, email, address or hours and no page of this candidate shows it. Show each at least once (text or a `tel:`/`mailto:` link; `open-now` counts for hours).
+
+Warnings: `truthByCandidate.<id>.warnings` may hold `DESIGN_REPEATED_TEXT { route, texts[] }` (the same paragraph twice on one page).
 
 `DESIGN_` blockers and `TRUTH_PLACEHOLDER_TEXT` stop publishing, not preview. `TRUTH_PLACEHOLDER_TEXT` lists `found: [{ path, text }]`: a value like `example.com`, `TBD` or `010-0000-0000` in the owner's facts or your copy. If it is the owner's own sample value, tell the owner to replace it; do not remove the fact or invent a real one.
 

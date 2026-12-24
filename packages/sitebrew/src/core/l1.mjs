@@ -1,4 +1,5 @@
-import { CANDIDATE_IDS, isRecord, mergeBrand, mergeSections } from './ir.mjs'
+import { allAddedSentences } from '../design/index.mjs'
+import { CANDIDATE_IDS, isRecord, mergeBrand, mergeSections, resolveCandidate } from './ir.mjs'
 import { errorWithCode } from './project.mjs'
 
 export function l1Patch(ir, payload = {}) {
@@ -81,8 +82,14 @@ function designPatch(ir, patch) {
     if (!isRecord(edit) || (edit.pages !== undefined && (!isRecord(edit.pages) || Object.values(edit.pages).some((page) => typeof page !== 'string')))) {
       throw errorWithCode('INVALID_INPUT', 'Design edit needs { pages: { route: html }, css?, fonts?, concept? }.')
     }
-    const { pages, ...rest } = edit
-    candidates = { ...candidates, [id]: { ...candidates[id], design: { ...current, ...rest, pages: { ...current.pages, ...pages } } } }
+    const { pages, acknowledgeAddedText, reviewedText: _ignored, ...rest } = edit
+    let design = { ...current, ...rest, pages: { ...current.pages, ...pages } }
+    candidates = { ...candidates, [id]: { ...candidates[id], design } }
+    // The owner has read the sentences the designer added and accepts them. Only the sentences standing now are accepted.
+    if (acknowledgeAddedText === true) {
+      design = { ...design, reviewedText: allAddedSentences(resolveCandidate({ ...ir, candidates }, id)) }
+      candidates = { ...candidates, [id]: { ...candidates[id], design } }
+    }
   }
   return { ...ir, candidates }
 }

@@ -187,6 +187,8 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
       ...(['H1_BELOW_FOLD', 'CTA_BELOW_FOLD', 'H1_TOO_MANY_LINES'].includes(code) && browserResult.viewports[width]?.firstScreen
         ? { samples: browserResult.viewports[width].firstScreen.filter((item) => item.code === code) } : {}),
       ...(code === 'CONTROL_COVERED' && detail ? { samples: detail.covered } : {}),
+      ...(code === 'CONTROL_CLIPPED' && detail ? { samples: detail.clipped } : {}),
+      ...(code === 'TEXT_OVERLAP' && detail ? { samples: detail.overlaps } : {}),
       ...(code === 'TAP_TARGET_TOO_SMALL' && detail ? { samples: detail.smallTargets } : {}),
       ...(code === 'BODY_TEXT_SMALL' && detail ? { samples: detail.smallText } : {}) }))
   })

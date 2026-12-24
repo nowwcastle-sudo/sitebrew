@@ -1,5 +1,5 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims } from './claims.mjs'
+import { addedSentences, auditDesignClaims, literalTexts } from './claims.mjs'
 import { applyPieces } from './pieces.mjs'
 import { scopeDesignCss } from './css.mjs'
 import { bindDesignTree, bindingsIn, imageSources, parseDesignHtml } from './html.mjs'
@@ -83,12 +83,60 @@ export function fontProblems(design) {
   ].map((item) => JSON.stringify(item)))].map((item) => JSON.parse(item))
 }
 
-// Not blockers: text the designer wrote that the owner never said, for a human to read before publishing.
+const digits = (value) => String(value).replace(/\D/g, '')
+const squash = (value) => String(value).toLowerCase().replace(/[\s·,.\-–—()]/g, '')
+
+// How a visitor reaches the business: if the owner gave a phone, email, address or hours, the site must show each one
+// somewhere on the candidate (as text or a tel:/mailto: link). A site that hides them is not finished.
+export function factsNotShown(view) {
+  const shown = []
+  for (const source of Object.values(view.design?.pages ?? {})) {
+    const { tree } = bindDesignTree(parseDesignHtml(source).tree, designData(view))
+    const walk = (node) => {
+      if (typeof node === 'string') return shown.push(node)
+      if (node.attributes?.href) shown.push(node.attributes.href)
+      if (node.attributes?.['data-sb-piece'] === 'open-now') shown.push(String(view.verifiedFacts?.hours ?? ''))
+      node.children.forEach(walk)
+    }
+    tree.forEach(walk)
+  }
+  const text = shown.join(' ')
+  const flat = squash(text)
+  const numbers = digits(text)
+  const facts = view.verifiedFacts ?? {}
+  return [
+    ...(typeof facts.phone === 'string' && digits(facts.phone).length >= 6 && !numbers.includes(digits(facts.phone).replace(/^0/, '')) ? ['phone'] : []),
+    ...(typeof facts.email === 'string' && facts.email && !flat.includes(squash(facts.email)) ? ['email'] : []),
+    ...(typeof facts.address === 'string' && facts.address && !flat.includes(squash(facts.address).slice(0, 14)) ? ['address'] : []),
+    ...(typeof facts.hours === 'string' && facts.hours && !flat.includes(squash(facts.hours).slice(0, 14)) ? ['hours'] : []),
+  ]
+}
+
+// Text the designer wrote that the owner never said, per route, minus what the owner already accepted.
+export function addedTextOf(view) {
+  if (!view.design) return []
+  const reviewed = new Set(view.design.reviewedText ?? [])
+  return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
+    const sentences = addedSentences(parseDesignHtml(source).tree, briefOf(view)).filter((sentence) => !reviewed.has(sentence))
+    return sentences.length ? [{ route, sentences }] : []
+  })
+}
+
+// Sentences the owner is shown and accepts. Stored on the design, so a changed or new sentence asks again.
+export const allAddedSentences = (view) => Object.values(view.design?.pages ?? {})
+  .flatMap((source) => addedSentences(parseDesignHtml(source).tree, briefOf(view), { limit: 200 }))
+
+// Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
-    const sentences = addedSentences(parseDesignHtml(source).tree, briefOf(view))
-    return sentences.length ? [{ code: 'DESIGN_ADDED_TEXT', route, sentences }] : []
+    const seen = new Map()
+    for (const text of literalTexts(bindDesignTree(parseDesignHtml(source).tree, designData(view)).tree)) {
+      const key = text.replace(/\s+/g, ' ').trim()
+      if (key.length >= 40) seen.set(key, (seen.get(key) ?? 0) + 1)
+    }
+    const repeated = [...seen].filter(([, count]) => count > 1).map(([text]) => text.slice(0, 80))
+    return repeated.length ? [{ code: 'DESIGN_REPEATED_TEXT', route, texts: repeated }] : []
   })
 }
 
@@ -112,6 +160,8 @@ export function designBlockers(view) {
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
   }
+  for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
+  for (const { route, sentences } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences })
   return blockers
 }
 
