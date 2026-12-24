@@ -11,7 +11,24 @@ Send the same `brief` to `sitebrew_compose_candidates` with `dryRun: true` (in a
 
 `bindable.suggestedPages` lists pages this owner's content could carry (for example `/menu`, `/visit`). Use more than one page when the brief supports it: add them to `contentCore.pages` (`{ id, route, title, sectionIds }`) and give every page a design.
 
-## Hand over (compose)
+## Write ordinary files (the way to hand over)
+
+Write each concept as an ordinary website in the project folder, one concept at a time. No JSON, no escaping:
+
+```
+design/a/index.html          the home page: a full HTML document with <head>, <title>, <link> to style.css
+design/a/menu.html           /menu          design/a/visit/index.html   /visit
+design/a/style.css           the stylesheet the pages link to (or a <style> block)
+design/a/loaf.svg            a drawing: <img src="loaf.svg" alt="…"> is inlined as an SVG (alt becomes its label)
+design/a/concept.txt         one sentence: what this design is about
+design/b/…  design/c/…       the other concepts; every concept has the same routes
+```
+
+Type the owner's phone, hours, address, email and business name as plain text: Sitebrew replaces them with bindings (`{{facts.phone}}` …), so a later fact edit reaches every concept. Fonts: a Google Fonts `<link>` or `font-family` names from the font list below. Scripts, external stylesheets, other image files and event handlers are not taken in; each is listed in `data.adoptionReport.<id>.notTakenIn` with what to use instead (the built-in pieces, CSS `details`, `:target`, `:has`). A form with an email or message field becomes the built-in contact form (class and id kept); add any labelled fields you like (date, time, a select) and they are sent with the message.
+
+Check as you go: `sitebrew_compose_candidates` with `dryRun: true`, `designFolder: "design"`, the same `brief` and `contentCore: {}` reads the concept folders that exist and answers with `data.designBlockers`, `data.adoptionReport` and `data.designFolder` (`found` pages per concept, `notes`). Nothing is saved, so write `a`, check, fix the files, then write `b`. When `a`, `b` and `c` exist, make the same call without `dryRun`. After compose, edit the files and send `sitebrew_revise` with `mode: "L1"`, `payload: { designFolder: "design" }`: every concept that has a folder takes its files as they are now (new pages become pages of the site). Do not send a candidate both ways (files and `contentCore.candidates`).
+
+## Hand over as JSON (alternative)
 
 `sitebrew_compose_candidates` as usual, with a `design` on each candidate inside `contentCore.candidates`:
 
