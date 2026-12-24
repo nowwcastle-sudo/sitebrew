@@ -167,7 +167,7 @@ const SIGN_IN_FOR_VERIFY = "/sign-in?next=%2Fverify-email"
 export const verifyBannerCopy = {
   label: "Email confirmation",
   title: "Confirm your email address",
-  body: "We sent a link to {email}. Open it to finish setting up your account.",
+  body: "Confirm {email} to finish setting up your account. Open the confirmation link, or request a new one below if you just changed your address.",
   resend: { label: "Send it again", pending: "Sending", sent: "Sent. Check your inbox and spam folder.", failed: "We couldn't send it just now. Please try again in a minute." },
   wrongAddress: { text: "Wrong address?", label: "Fix it", href: FIX_EMAIL_HREF },
   help: { label: "Need help?", href: "/verify-email" },
@@ -199,7 +199,7 @@ export const euSalesCopy = {
 /** /verify-email — 블록 confirmation/verify-email 의 문구. 확인 전(보낸 주소·두 걸음·스팸함·다시 보내기·주소 고치기) · 확인 후 · 로그아웃(로그인이 먼저) */
 export const verifyEmailPageCopy: ConfirmationVerifyEmailCopy = {
   title: "Check your email",
-  body: "We sent a confirmation link to {email}. Open it to finish setting up your account.",
+  body: "Confirm {email} to finish setting up your account. Open the confirmation link, or request a new one below if you just changed your address.",
   steps: [`Open the email called “Confirm your email for ${PRODUCT_NAME}” in your inbox.`, "Choose “Confirm email address” in that email."],
   spam: "No email yet? Check your spam or junk folder and give it a few minutes. The link works for 1 hour.",
   resend: { label: "Send the email again", pending: "Sending", wait: "You can send it again in {seconds} seconds.", sent: "Sent again. Check your inbox and spam folder.", errorTitle: "We couldn't send the email" },

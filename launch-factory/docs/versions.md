@@ -65,3 +65,7 @@
 ## 템플릿(`template/`, v0 Task 10) 고정
 
 `template/package.json` 은 정확한 판이다. 블록이 끌어오는 의존(`@base-ui/react`·`lucide-react`·`gsap`·`recharts` 등)은 `scripts/template-sync.mjs blocks` 가 shadcn 4.21.0 설치 뒤 **설치된 판으로 바꿔 적는다**(확인 2026-09-30 — 판은 `template/package.json` 이 정본이다). 앞 절의 `next 16.3.6`·`react 19.3.0` 은 그대로다. 서체는 레시피 `r1-measure` 가 `@fontsource/*` npm 패키지로 싣는다(`next/font/google` 이 아니라 빌드가 네트워크 없이 돈다)
+
+## 이메일 HTML 파서 임시 고정 (2026-12-24)
+
+email 워크스페이스의 `react-email → @react-email/render → html-to-text` 의존 경로에서 `domutils` 3.x를 제거하기 위해 루트 `overrides`로 `htmlparser2@12.0.0`을 고정한다. 검증된 lockfile은 `domutils@4.1.2`를 사용한다. `html-to-text` 상류가 수정 버전을 지원하면 override 제거를 검토한다. 일반 고정 lockfile 설치와 의존성 갱신을 구분한다. npm 11.9.0의 워크스페이스 override 적용/검사 문제는 [npm/cli #9514](https://github.com/npm/cli/issues/9514)와 같은 증상이었다. 의존성을 갱신할 때는 공식 npm 11.18.0 이상으로 검증한다(전역 npm을 변경하지 않고 `npx --yes --package=npm@11.18.0 npm ls htmlparser2 domutils --all`로 검사 가능). 기존 이메일/인증 테스트와 OSV 검사를 모두 유지한다. 보안 검사를 제외하지 않는다.
