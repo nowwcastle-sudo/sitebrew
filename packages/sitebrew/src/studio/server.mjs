@@ -326,13 +326,13 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   const preview = createServer((req, res) => {
     if (!hostMatch(req, res, HOST + ':' + previewPort)) return
     try {
-      const { path } = parseTarget(req.url)
+      const { path, query } = parseTarget(req.url)
       if (req.method !== 'GET') return notFound(res)
       const routeMatch = /^\/preview\/([abc])(\/.*)?$/.exec(path)
       if (routeMatch) {
         const [, candidateId, route = '/'] = routeMatch
         return respond(res, 200, renderPreviewHtml(previewIR, { candidateId, route, previewOrigin, controlOrigin,
-          pinNonce, enablePinScript: true, markProposals: true }), {
+          pinNonce, enablePinScript: true, markProposals: query.get('clean') !== '1' }), {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': 'frame-ancestors ' + controlOrigin + "; default-src 'self' 'unsafe-inline' data:; " +
             "script-src 'nonce-" + pinNonce + "'; object-src 'none'; frame-src 'none'; base-uri 'none'; " +

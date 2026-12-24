@@ -5,16 +5,8 @@ import { runTruthGate } from '../src/core/truth.mjs'
 import { scopeDesignCss } from '../src/design/css.mjs'
 import { parseDesignHtml } from '../src/design/html.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
+import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
 
-const brief = (html, css = 'h1{color:red}') => ({
-  projectId: 'sb-design-test', brief: {}, contentCore: {
-    locale: 'ko', archetypePreset: 'local', brand: { name: '하루 제과점' },
-    pages: [{ id: 'home', route: '/', title: '하루 제과점', sectionIds: ['hero'] }],
-    sections: { hero: { id: 'hero', kind: 'block', componentId: 'hero/band', props: { headline: '매일 굽는 빵', ctaLabel: '메뉴 보기' }, assetIds: [], factRefs: [] } },
-    assets: {}, verifiedFacts: { hours: '매일 07:00 – 20:00', phone: '02-3446-8821' },
-    candidates: { a: { design: { pages: { '/': html }, css } } },
-  },
-})
 const gate = (ir) => runTruthGate(ir, [], { candidateId: 'a' })
 
 test('design markup keeps only static, allowlisted elements and reports what it dropped', () => {
@@ -548,45 +540,6 @@ test('browser: text squeezed into a sliver and text touching the screen edge are
   assert.ok(!fine.reasons.includes('TEXT_CRUSHED') && !fine.reasons.includes('TEXT_AT_EDGE'))
 })
 
-test('screenshots: compose pictures every designed candidate on desktop and phone, and a revise replaces only the candidate it redrew', async (t) => {
-  const { callTool } = await import('../src/cli/facade.mjs')
-  const { ProjectRegistry } = await import('../src/core/project.mjs')
-  const { runPreflight } = await import('../src/core/preflight.mjs')
-  const { withTemp } = await import('./helpers.mjs')
-  const { stat } = await import('node:fs/promises')
-  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
-  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
-  await withTemp(async (root) => {
-    const registry = new ProjectRegistry()
-    const { projectId } = registry.registerProject({ projectDir: root })
-    const page = (tint) => ({ design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p></main>` }, css: `body{background:${tint};color:#222}`, fonts: ['Gowun Batang'] } })
-    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
-    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {},
-      contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe'), c: page('#eef') } } }, registry, { env })
-    const { screenshots } = composed.data
-    assert.equal(screenshots.status, 'taken')
-    assert.deepEqual([...new Set(screenshots.files.map(({ candidate }) => candidate))], ['a', 'b', 'c'])
-    assert.deepEqual([...new Set(screenshots.files.map(({ view }) => view))].sort(), ['desktop', 'phone'])
-    const before = await stat(screenshots.files.find(({ candidate }) => candidate === 'b').path)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { design: { a: page('#ffd') } } }, registry, { env })
-    assert.deepEqual([...new Set(revised.data.screenshots.files.map(({ candidate }) => candidate))], ['a'])
-    assert.equal((await stat(screenshots.files.find(({ candidate }) => candidate === 'b').path)).mtimeMs, before.mtimeMs, 'b was not redrawn')
-  })
-})
-
-const pieceBrief = (html, extra = {}) => {
-  const base = brief(html)
-  base.contentCore.verifiedFacts = { hours: 'Daily 09:00 – 17:00', phone: '02-3446-8821', timezone: 'Europe/London', ...extra }
-  base.contentCore.sections.menu = { id: 'menu', kind: 'block', componentId: 'features/cards-grid', assetIds: [], factRefs: [],
-    props: { title: 'Menu', items: [{ title: 'Salt bread', meta: '3,800원' }, { title: 'Latte', meta: '4,500원' }] } }
-  base.contentCore.locale = 'en'
-  return base
-}
-const pieceHtml = '<main><h1>{{brand.name}}</h1><ul class="week" data-sb-piece="hours-week"></ul>' +
-  '<div class="tabs" data-sb-piece="tabs"><section><h3>Bread</h3><p>Baked daily.</p></section><section><h3>Coffee</h3><p>Brewed to order.</p></section></div>' +
-  '<div class="order" data-sb-piece="order-total" data-sb-from="menu"></div></main>'
-
 test('built-in pieces: hours by day, tabs and a priced list are written by sitebrew from the owner\'s own record; a misplaced piece is a blocker, not silent', async () => {
   const { resolveCandidate } = await import('../src/core/ir.mjs')
   const { designBlockers } = await import('../src/design/index.mjs')
@@ -625,29 +578,6 @@ test('svg: patterns, masks, symbols, clean filters are allowed; a filter cannot 
   assert.deepEqual(addedSentences(parseDesignHtml('<svg role="img" aria-label="Hand drawn illustration of a potter at her wheel in the studio" viewBox="0 0 9 9"><path d="M0 0"/></svg>').tree, owner), [])
 })
 
-test('browser: the pieces work on a real page: today is marked, tabs switch, the priced list keeps a running total', async (t) => {
-  const { runPreflight } = await import('../src/core/preflight.mjs')
-  const { spawnSync } = await import('node:child_process')
-  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
-  const { tmpdir } = await import('node:os')
-  const { join } = await import('node:path')
-  const { pathToFileURL } = await import('node:url')
-  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
-  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
-  const ir = composeSiteIRFromBrief(pieceBrief(pieceHtml))
-  const probe = '<script>addEventListener("load",function(){setTimeout(function(){var r=document.querySelectorAll("[data-today]").length,tabs=document.querySelectorAll("[role=tab]"),p=document.querySelectorAll("[role=tabpanel]");' +
-    'tabs[1].click();var shown=[].map.call(p,function(x){return x.hidden?0:1}).join("");var plus=document.querySelectorAll(".order button")[1];plus.click();plus.click();document.querySelectorAll(".order button")[3].click();' +
-    'document.title="R"+JSON.stringify({today:r,shown:shown,list:document.querySelector("[role=tablist]").hidden,total:document.querySelector("[data-order-total] output").textContent})},50)})</script>'
-  const dir = mkdtempSync(join(tmpdir(), 'sb-piece-'))
-  try {
-    const file = join(dir, 'p.html')
-    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
-    const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
-    const result = JSON.parse(/<title>R(\{.*?\})<\/title>/.exec(run.stdout)?.[1] ?? 'null')
-    assert.deepEqual(result, { today: 1, shown: '01', list: false, total: '12,100원' })
-  } finally { rmSync(dir, { recursive: true, force: true }) }
-})
-
 test('compiled site: a piece host is left alone by React hydration, so what the page script sets up survives', async () => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { ProjectRegistry } = await import('../src/core/project.mjs')
@@ -665,5 +595,54 @@ test('compiled site: a piece host is left alone by React hydration, so what the 
     assert.match(renderer, /'data-sb-piece' in node\.attributes/)
     assert.match(renderer, /suppressHydrationWarning: true, dangerouslySetInnerHTML/)
     assert.match(await readFile(compiled.data.outputDir + '/components/sitebrew/node-html.mjs', 'utf8'), /export function nodeHtml/)
+  })
+})
+
+test('removing proposals: a sentence with a bound name is removed too, no orphan heading or empty box stays, a removed page title falls back to the business name, and the compiled site never carries the text', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { readFile } = await import('node:fs/promises')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const html = '<main><h1>우리는 천천히 구운 빵을 이웃과 나누는 작은 가게입니다 편하게 오세요.</h1><p>{{facts.hours}} {{facts.phone}}</p>' +
+      '<section><h2>예약 방법</h2><p>접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.</p></section>' +
+      '<ul><li><h3>어른</h3><p>{{brand.name}}은 이웃과 함께 오래 자라온 작은 빵집이라서 누구나 편하게 들를 수 있어요.</p></li></ul></main>'
+    const page = (tint) => ({ design: { pages: { '/': html }, css: `body{background:${tint}}`, fonts: ['Gowun Batang'] } })
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false,
+      contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe'), c: page('#eef') } } }, registry)
+    assert.ok(composed.data.awaitingOwner.length >= 3, 'every candidate waits')
+    let revision = composed.data.revision
+    for (const id of ['a', 'b', 'c']) {
+      const result = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: revision,
+        payload: { design: { [id]: { review: { action: 'remove-all', ownerQuote: '확인 안 된 문장은 모두 빼 주세요' } } } } }, registry)
+      assert.equal(result.ok, true, JSON.stringify(result.blockers))
+      revision = result.data.revision
+    }
+    const css = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: revision, payload: { design: { a: { css: 'body{background:#fff}' } } } }, registry)
+    assert.equal(css.data.awaitingOwner, undefined, 'nothing is left waiting')
+    assert.equal(css.data.qaReport.awaitingOwner, undefined)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: css.data.revision, outputMode: 'static', acceptDefaultCandidate: true }, registry)
+    const model = await readFile(compiled.data.outputDir + '/lib/site-model.json', 'utf8')
+    for (const gone of ['천천히 구운 빵', '예약 방법', '반드시 전화로', '오래 자라온', '어른']) assert.doesNotMatch(model, new RegExp(gone), gone + ' was removed')
+    assert.match(model, /하루 제과점/, 'the page title falls back to the business name')
+  })
+})
+
+test('one source for what waits: after a css-only revise the top-level list matches the qa report', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (rule, tint) => ({ design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>${rule}</p></main>` }, css: `body{background:${tint}}`, fonts: ['Gowun Batang'] } })
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false, contentCore: { ...brief('x').contentCore, candidates: {
+      a: page('접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.', '#fee'), b: page('예약은 항상 미리 전화로 해 주셔야 합니다 부탁드려요.', '#efe'), c: page('방문 전에 꼭 연락을 먼저 주셔야 합니다 부탁드려요.', '#eef') } } }, registry)
+    const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { design: { a: { css: 'body{background:#ffd}' } } } }, registry)
+    const names = (list) => list.map(({ candidateId, route, sentences }) => candidateId + route + sentences.join('|')).sort()
+    assert.equal(revised.data.awaitingOwner.length, 3)
+    assert.deepEqual(names(revised.data.awaitingOwner), names(revised.data.qaReport.awaitingOwner))
   })
 })

@@ -110,15 +110,20 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   const blockers = all.blocking
   const ok = relevant.every((gate) => gate.allowPreview)
   // Text the designer proposed and the owner has not settled is the normal end of drafting, not an error to clear.
-  const waiting = all.awaiting.flatMap(({ route, high = [], low = [] }) => [...high, ...low].map(() => route))
-  const important = all.awaiting.reduce((count, { high = [] }) => count + high.length, 0)
+  // What waits is counted over every candidate, whatever else this answer carries, so it matches qaReport.awaitingOwner.
+  const awaitingGates = truthByCandidate ?? measuredTruth ?? Object.fromEntries((ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a'])
+    .map((id) => [id, runTruthGate(ir, [], { candidateId: id })]))
+  const awaiting = Object.entries(awaitingGates).flatMap(([candidateId, gate]) =>
+    splitOwnerPending(gate.blockers).awaiting.map((item) => ({ candidateId, ...item })))
+  const waiting = awaiting.flatMap(({ route, high = [], low = [] }) => [...high, ...low].map(() => route))
+  const important = awaiting.reduce((count, { high = [] }) => count + high.length, 0)
   const toConfirm = waiting.length
     ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner (${important} important) before publishing; leave them in, show them to the owner (data.awaitingOwner).` : ''
   return {
     ok, summary: summary + toConfirm, nextAction: !ok ? 'resolve_blockers' : waiting.length && !blockers.length ? 'confirm_with_owner' : 'studio_open',
     data: {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
-      ...(all.awaiting.length ? { awaitingOwner: all.awaiting.map(({ route, sentences, high, low }) => ({ route, sentences, high, low })) } : {}),
+      ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low }) => ({ candidateId, route, sentences, high, low })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
       ...(ir.restoredFromRevision === undefined ? {} : { restoredFromRevision: ir.restoredFromRevision }),
     },

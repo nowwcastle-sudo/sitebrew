@@ -40,8 +40,8 @@ async function shootPage({ chromePath, html, sizes, temp }) {
   const page = join(temp, 'page.html')
   await writeFile(page, /<\/body>/i.test(html) ? html.replace(/<\/body>/i, probe + '$&') : html + probe, 'utf8')
   const url = (y) => pathToFileURL(page).href + '?y=' + y
-  const taken = []
-  for (const size of sizes) {
+  // Both widths are measured and shot at the same time; each Chrome run has its own profile folder.
+  const bySize = await Promise.all(sizes.map(async (size) => {
     const window = `--window-size=${size.width},${size.height}`
     const measured = await runChrome(chromePath, ['--user-data-dir=' + join(temp, 'm-' + size.name), '--dump-dom', '--virtual-time-budget=3000', window, url(0)], { collect: true })
     const total = Number(/<title>H(\d+)<\/title>/.exec(measured.out)?.[1]) || size.height
@@ -51,8 +51,9 @@ async function shootPage({ chromePath, html, sizes, temp }) {
       const shot = await runChrome(chromePath, ['--user-data-dir=' + join(temp, `s-${size.name}-${at}`), `--screenshot=${picture}`, '--virtual-time-budget=3000', window, url(at * size.height)])
       return shot.ok ? { size, at: at + 1, picture, from: at * size.height, pageHeight: total } : null
     }))
-    taken.push(...slices.filter(Boolean))
-  }
+    return slices.filter(Boolean)
+  }))
+  const taken = bySize.flat()
   return taken
 }
 
