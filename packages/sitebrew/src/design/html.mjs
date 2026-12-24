@@ -7,9 +7,10 @@ const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line
   'radialGradient', 'stop', 'clipPath', 'text', 'tspan'].map((tag) => [tag.toLowerCase(), tag]))
 const VOID = new Set(['br', 'hr', 'img', 'input'])
 
-const num = /^-?\d+(?:\.\d+)?%?$/
+const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
 const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
-const token = /^[\w\s.,#:()%-]{1,80}$/
+// Any human text (Korean included) except markup characters; used for aria-* and data-*.
+const token = /^[^<>"'`\\]{1,120}$/
 const SVG_ATTRS = {
   viewBox: /^-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?){3}$/, preserveAspectRatio: /^x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?$|^none$/,
   d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,-]{1,6000}$/, points: /^[\d\s.,-]{1,3000}$/,
@@ -42,8 +43,13 @@ const RENAME = { class: 'className', colspan: 'colSpan', rowspan: 'rowSpan', max
   'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap', 'stroke-linejoin': 'strokeLinejoin', 'stroke-dasharray': 'strokeDasharray',
   'fill-opacity': 'fillOpacity', 'stroke-opacity': 'strokeOpacity', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity',
   'clip-path': 'clipPath', 'text-anchor': 'textAnchor', 'font-size': 'fontSize', 'font-weight': 'fontWeight' }
-const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': '\u00a0' }
-const decode = (text) => text.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (match) => entities[match])
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', middot: '·', hellip: '…', mdash: '—', ndash: '–', copy: '©',
+  rarr: '→', larr: '←', times: '×', bull: '•', laquo: '«', raquo: '»', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', check: '✓', hearts: '♥' }
+const decode = (text) => text.replace(/&(?:#(\d{2,6})|#x([\da-f]{2,5})|([a-z]{2,8}));/gi, (match, dec, hex, name) => {
+  const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : null
+  if (code !== null) return code > 31 && code < 0x110000 && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : match
+  return Object.hasOwn(NAMED, name.toLowerCase()) ? NAMED[name.toLowerCase()] : match
+})
 const CLASS = /^[\w -]{1,200}$/
 
 function cleanAttrs(tag, svg, raw, issue) {
@@ -65,7 +71,7 @@ function cleanAttrs(tag, svg, raw, issue) {
     // A binding like href="tel:{{facts.phone}}" is checked again after the value is filled in.
     const bound = /\{\{[\w.-]+\}\}/.test(value) && tag === 'a' && name === 'href'
     if (!rule || (!rule.test(value) && !bound)) {
-      issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60))
+      issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60) + (rule ? ' expected ' + rule.source.slice(0, 70) : ' not allowed here'))
       continue
     }
     if (name === 'data-sb-piece' && !['span', 'p', 'div', 'li'].includes(tag)) {
@@ -162,6 +168,8 @@ export function bindDesignTree(tree, data) {
   const unsafe = []
   const check = (node) => {
     if (typeof node === 'string') return
+    // A phone number is written for people ("+1 555 0134", "02-555-0142"); a tel: link wants digits only.
+    if (node.tag === 'a' && /^tel:/i.test(node.attributes.href ?? '')) node.attributes.href = 'tel:' + node.attributes.href.slice(4).replace(/[^\d+]/g, '')
     if (node.tag === 'a' && typeof node.attributes.href === 'string' && !PER_TAG.a.href.test(node.attributes.href)) {
       unsafe.push(node.attributes.href)
       node.attributes.href = '#'

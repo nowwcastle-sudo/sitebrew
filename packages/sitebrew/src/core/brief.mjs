@@ -30,7 +30,7 @@ const SCALAR_ALIASES = {
 const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], address: ['address', 'location'],
   hours: ['hours', 'openingHours', 'businessHours'] }
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
-const CONTEXT_ONLY = ['purpose', 'audience', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes']
+const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes']
 const SOCIAL_ALIASES = ['socials', 'social', 'links']
 const FORM_WANTED = ['signup', 'waitlist', 'newsletter', 'subscribe', 'contactForm']
 const FORM_FIELDS = ['formProvider', 'formEndpoint', 'formAccessKey']

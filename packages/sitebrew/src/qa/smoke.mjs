@@ -51,6 +51,7 @@ function collectMeasurements() {
     if (scrollWidth > clientWidth) reasons.push('HORIZONTAL_OVERFLOW')
     if (extra ? extra.minTarget < 24 : minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
     if (extra?.fails.length) reasons.push('LOW_CONTRAST')
+    if (extra?.covered.length) reasons.push('CONTROL_COVERED')
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
     const h1 = (hero ?? doc).querySelector('h1')
@@ -91,11 +92,16 @@ function collectMeasurements() {
       row.clientWidth = clientWidth
     }
     row.minHitTarget = Math.min(row.minHitTarget, minHitTarget)
+    // Say which candidate lost its title or main action on the first screen (the page's own design scope).
+    const lost = reasons.filter((code) => ['H1_BELOW_FOLD', 'CTA_BELOW_FOLD', 'H1_TOO_MANY_LINES'].includes(code))
+    if (lost.length && extra) row.firstScreen = [...(row.firstScreen ?? []), ...lost.map((code) => ({ scope: extra.scope, code }))].slice(0, 8)
     if (extra) {
       row.minTarget = Math.min(row.minTarget ?? 10000, 24)
       row.design = { contrastFails: [...(row.design?.contrastFails ?? []), ...extra.fails].slice(0, 8),
         unmeasuredText: (row.design?.unmeasuredText ?? 0) + extra.unknown,
-        smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
+        smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8),
+        smallText: [...(row.design?.smallText ?? []), ...(extra.bodyMedianPx !== null && extra.bodyMedianPx < 16 ? [{ scope: extra.scope, bodyMedianPx: extra.bodyMedianPx }] : [])].slice(0, 8),
+        covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]
     if (heroFold) {
@@ -117,7 +123,7 @@ function documentFor(htmlByViewport) {
       .map((html) => {
         const csp = '<meta data-sb-smoke http-equiv="Content-Security-Policy" content="' + policy + '">'
         const src = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, '$&' + csp) : csp + html
-        return '<iframe sandbox="allow-same-origin" style="border:0;width:' + width + 'px;height:' +
+        return '<iframe sandbox="allow-same-origin" scrolling="no" style="border:0;width:' + width + 'px;height:' +
           viewportHeight(width) + 'px" data-width="' + width + '" srcdoc="' + escapeAttribute(src) + '"></iframe>'
       })
   })

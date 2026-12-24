@@ -10,9 +10,12 @@ export function designRuntime({ mailto, endpoint, locale, brandName }) {
   const config = { to: mailto ?? null, endpoint: endpoint ?? null, text, brand: brandName ?? '' }
   return `(function(){var C=${scriptJson(config)};
 function status(f,msg){var s=f.querySelector('[data-sb-form-status]')||f.parentNode.querySelector('[data-sb-form-status]');if(!s){s=document.createElement('p');s.setAttribute('data-sb-form-status','');f.appendChild(s)}s.setAttribute('role','status');s.textContent=msg}
-function pieces(){var n=document.querySelectorAll('[data-sb-open-config]');for(var i=0;i<n.length;i++){var c;try{c=JSON.parse(n[i].getAttribute('data-sb-open-config'))}catch(e){continue}
-var p=new Intl.DateTimeFormat('en-GB',{timeZone:c.timeZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),h=0,m=0;p.forEach(function(x){if(x.type==='hour')h=+x.value;if(x.type==='minute')m=+x.value});
-var t=h*60+m;n[i].textContent=t>=c.open&&t<c.close?c.text.open:t<c.open?c.text.before:c.text.closed}}
+function pieces(){var W={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:0},n=document.querySelectorAll('[data-sb-open-config]');for(var i=0;i<n.length;i++){var c;try{c=JSON.parse(n[i].getAttribute('data-sb-open-config'))}catch(e){continue}
+var d=0,h=0,m=0;new Intl.DateTimeFormat('en-US',{timeZone:c.timeZone,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){if(x.type==='weekday')d=W[x.value];if(x.type==='hour')h=+x.value;if(x.type==='minute')m=+x.value});
+var t=h*60+m,w=c.week,td=w[d];function ck(v){return('0'+Math.floor(v/60)).slice(-2)+':'+('0'+v%60).slice(-2)}var s='';
+if(td&&t>=td[0]&&t<td[1])s=c.text.open.replace('{time}',ck(td[1]));else if(td&&t<td[0])s=c.text.before.replace('{time}',ck(td[0]));
+else for(var k=1;k<=7;k++){var nd=(d+k)%7;if(w[nd]){s=(td?c.text.closed:c.text.dayoff).replace('{day}',k===1?c.text.tomorrow:c.days[nd]).replace('{time}',ck(w[nd][0]));break}}
+if(s)n[i].textContent=s}}
 try{pieces()}catch(e){}
 document.addEventListener('submit',function(e){var f=e.target.closest&&e.target.closest('form[data-sb-form]');if(!f)return;e.preventDefault();
 var d={};new FormData(f).forEach(function(v,k){d[k]=String(v)});

@@ -22,7 +22,7 @@ contentCore.candidates.a.design = {
 }
 ```
 
-Send `a`, `b` and `c`. Compose runs once per project folder; if it answers with blockers the drafts are still saved, so fix them with a revise (the answer has `ok: false` only when the draft cannot even be previewed; the revision to use next is `data.revision`). Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
+`concept`, `fonts`, `css` and `pages` go inside a `design` object; the same fields at the top of the candidate are refused (`INVALID_INPUT`). Send `a`, `b` and `c`. Compose runs once per project folder; if it answers with blockers the drafts are still saved, so fix them with a revise (the answer has `ok: false` only when the draft cannot even be previewed; the revision to use next is `data.revision`). Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
 
 ## Facts come from one record
 
@@ -32,9 +32,9 @@ Write text as `{{path}}` and Sitebrew fills it from the project:
 - `{{sections.<id>.props.<name>}}` — section copy you gave in `contentCore.sections`
 - `{{brand.name}}`, `{{locale}}`
 
-A path that is empty is `DESIGN_BINDING_MISSING`. A later fact edit (`sitebrew_revise` `verifiedFacts`) reaches every candidate with no page edit.
+Lists are reached by index: `{{sections.menu.props.items.0.title}}`, `{{sections.faq.props.faqs.1.answer}}`. Section props use the names `dryRun` shows (an owner's `q`/`a` becomes `question`/`answer`, a menu `price` becomes `meta`). A path that is empty is `DESIGN_BINDING_MISSING`. A later fact edit (`sitebrew_revise` `verifiedFacts`) reaches every candidate with no page edit.
 
-Literal text you type is audited. A figure (time, price, count, year) or a risky promise (payment, refund, delivery, pickup, free, award, parking …) that the owner never gave is `DESIGN_FIGURE_NOT_IN_BRIEF` or `DESIGN_PROMISE_NOT_IN_BRIEF`. Figures must match number and unit; 18:00 may be written 6시. To clear one: ask the owner, add the answer to `verifiedFacts`, or remove the sentence. Plain description of the business is not flagged.
+Literal text you type is audited. A figure (a time such as 7시 or 07:30, a number with a unit such as 5,000원 · 20% · 3명 · 30분, or any number of three digits or more) or a risky promise (payment, refund, delivery, pickup, free, award, parking …) that the owner never gave is `DESIGN_FIGURE_NOT_IN_BRIEF` or `DESIGN_PROMISE_NOT_IN_BRIEF`. Figures must match number and unit; 18:00 may be written 6시. To clear one: ask the owner, add the answer to `verifiedFacts`, or remove the sentence. Plain description of the business is not flagged.
 
 ## HTML
 
@@ -85,6 +85,8 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `DESIGN_*_NOT_IN_BRIEF` | A figure or promise the owner never gave | See "Facts come from one record" |
 | `STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES` | Editor text or filler on the page | Remove it |
 
+**Read the warnings too.** `data.truthByCandidate.<id>.warnings` may hold `DESIGN_ADDED_TEXT { route, sentences[] }`: sentences you wrote that share little with anything the owner said. Description is fine. A policy, procedure, promise or price pairing in ordinary words ("call first", "send us a photo and we do the rest", "pick yours and see the cost") is not. For each listed sentence either find it in the owner's words, remove it, or ask the owner. Tell the owner the list before they choose.
+
 `DESIGN_` blockers and `TRUTH_PLACEHOLDER_TEXT` stop publishing, not preview. `TRUTH_PLACEHOLDER_TEXT` lists `found: [{ path, text }]`: a value like `example.com`, `TBD` or `010-0000-0000` in the owner's facts or your copy. If it is the owner's own sample value, tell the owner to replace it; do not remove the fact or invent a real one.
 
 ## Revise
@@ -98,4 +100,4 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 
 ## Compile
 
-`sitebrew_compile` (CLI `deliver`; needs `expectedRevision` and `outputMode: "static"`) writes the same Next.js project. The page carries only your scoped CSS, the font links and Sitebrew's one script. Photo files used by `<img>` are copied. Studio editing text never appears in compiled output. It writes into the project folder, builds the selected candidate only (`selectedCandidate`, default `a`), and does not run `npm install` or `next build`. It answers `ok` even when publish blockers remain; read `blockers` and `nextAction`.
+`sitebrew_compile` (CLI `deliver`; needs `expectedRevision` and `outputMode: "static"`) writes the same Next.js project. The page carries only your scoped CSS, the font links and Sitebrew's one script. Photo files used by `<img>` are copied. Studio editing text never appears in compiled output. It writes into the project folder, builds the selected candidate only (`selectedCandidate`, default `a`), and does not run `npm install` or `next build`. It answers `data.outputDir` and `data.builtCandidate`, and `ok` even when publish blockers remain; read `blockers` and `nextAction`.

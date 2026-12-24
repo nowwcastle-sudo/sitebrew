@@ -123,6 +123,10 @@ test('browser measures what a design really draws: low contrast, tiny targets an
   assert.deepEqual(good.reasons.filter((code) => ['LOW_CONTRAST', 'BODY_TEXT_SMALL', 'HORIZONTAL_OVERFLOW', 'TAP_TARGET_TOO_SMALL'].includes(code)), [])
   const bad = await run(page('body{background:#fff8ec;color:#d9c9b4;font-size:.8rem}.go{font-size:12px;line-height:14px}h1{margin-left:900px}', fine))
   for (const code of ['LOW_CONTRAST', 'BODY_TEXT_SMALL', 'HORIZONTAL_OVERFLOW', 'TAP_TARGET_TOO_SMALL']) assert.ok(bad.reasons.includes(code), code)
+  const overlay = '<main><h1>하루 제과점</h1><div class="wrap"><a class="go" href="/menu">메뉴 보기</a><svg class="art" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#c33"/></svg></div></main>'
+  const css = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}.wrap{position:relative;height:160px}.go{display:inline-block;padding:14px 20px;background:#2a1b10;color:#fff8ec}.art{position:absolute;left:0;top:0;width:200px;height:100px}'
+  assert.ok((await run(page(css, overlay))).reasons.includes('CONTROL_COVERED'))
+  assert.ok(!(await run(page(css + '.art{pointer-events:none}', overlay))).reasons.includes('CONTROL_COVERED'))
 })
 
 test('claims check works both ways: invented promises and figures are caught, ordinary copy and re-written facts are not', async () => {
@@ -144,7 +148,10 @@ test('claims check works both ways: invented promises and figures are caught, or
 test('open-now piece: placed by the agent, written and driven by sitebrew; it stays out when hours are not plain', async () => {
   const { openNowConfig } = await import('../src/design/pieces.mjs')
   assert.equal(openNowConfig({ hours: '매일 07:00 – 20:00' }, 'ko').timeZone, 'Asia/Seoul')
-  assert.equal(openNowConfig({ hours: '평일 09:00 – 18:00, 토 10:00 – 14:00' }, 'ko'), null)
+  const week = openNowConfig({ hours: '평일 09:00 – 18:00, 토요일 09:00 – 13:00, 일요일 휴무' }, 'ko').week
+  assert.deepEqual([week[1], week[5], week[6], week[0]], [[540, 1080], [540, 1080], [540, 780], null])
+  assert.deepEqual(openNowConfig({ hours: 'Tue – Sat 10:00 – 18:00' }, 'ko').week.map((range) => range ? range[0] : null), [null, null, 600, 600, 600, 600, 600])
+  for (const hours of ['평일 09:00 – 18:00, 점심 13:00 – 14:00', '평일 09:00 – 18:00, 토 09:00 – 13:00, 토 10:00 – 12:00', '예약제 09:00 – 18:00', 'Mon 22:00 – 02:00']) assert.equal(openNowConfig({ hours }, 'ko'), null, hours)
   assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00' }, 'en'), null)
   assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00', timezone: 'Europe/London' }, 'en').timeZone, 'Europe/London')
   const place = (hours) => {
@@ -155,7 +162,7 @@ test('open-now piece: placed by the agent, written and driven by sitebrew; it st
   const shown = place('매일 07:00 – 20:00')
   assert.match(shown, /<p data-sb-piece="open-now"[^>]*data-sb-open-config="[^"]*"[^>]*>매일 07:00 – 20:00<\/p>/)
   assert.doesNotMatch(shown, /nope/)
-  assert.match(place('평일 09:00 – 18:00'), /<p data-sb-piece="open-now"[^>]*hidden/)
+  assert.match(place('평일 09:00 – 18:00, 점심 13:00 – 14:00'), /<p data-sb-piece="open-now"[^>]*hidden/)
 })
 
 test('through the tools: compose with designs, edit one page with a design patch, compile; the revise answer carries a fresh quality report', async () => {
@@ -169,7 +176,7 @@ test('through the tools: compose with designs, edit one page with a design patch
     const input = brief(page('x', 'one'))
     const candidates = { a: { design: { pages: { '/': page('moon', 'night') }, css: '.moon{background:#101030;color:#fff}', fonts: ['Gowun Batang'] } },
       b: { design: { pages: { '/': '<main><section><h1>{{sections.hero.props.headline}}</h1></section><aside>{{facts.hours}}</aside></main>' }, css: 'aside{background:#fff4d6;color:#222}', fonts: ['Black Han Sans'] } },
-      c: { design: { pages: { '/': page('pop', 'hello') }, css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] } } }
+      c: { design: { pages: { '/': page('pop', 'hello') + '<form data-sb-form="contact"><input name="email" aria-label="email"><button type="submit">send</button></form>' }, css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] } } }
     const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...input.contentCore, candidates } }, registry)
     assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 400))
     assert.ok(Object.values(composed.data.ir.candidates).every(({ design }) => design))
@@ -179,6 +186,8 @@ test('through the tools: compose with designs, edit one page with a design patch
     assert.ok(edited.data.qaReport, 'revise with a design patch answers with a quality report')
     const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry)
     assert.equal(compiled.ok, true, JSON.stringify(compiled).slice(0, 400))
+    assert.deepEqual([compiled.data.outputDir, compiled.data.builtCandidate], [root, 'a'])
+    assert.deepEqual([composed.data.inputReport.forms.status, composed.data.inputReport.forms.candidates], ['mail-app', ['c']])
   })
 })
 
@@ -186,10 +195,10 @@ test('a font the page names must be loadable and listed, or the page would quiet
   const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>', 'h1{font-family:"Gowun Batang",serif}p{font-family:"Nonexistent Sans",sans-serif}'))
   ir.candidates.a.design.fonts = ['Gowun Batang', 'Made Up Font']
   const found = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font)
-  assert.deepEqual(found.sort(), ['DESIGN_FONT_UNKNOWN:Made Up Font', 'DESIGN_FONT_UNKNOWN:nonexistent sans'])
+  assert.deepEqual(found.sort(), ['DESIGN_FONT_UNKNOWN:Made Up Font', 'DESIGN_FONT_UNKNOWN:Nonexistent Sans'])
   ir.candidates.a.design.fonts = ['Gowun Batang']
   ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:Pretendard,system-ui}'
-  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font), ['DESIGN_FONT_NOT_LISTED:pretendard'])
+  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font), ['DESIGN_FONT_NOT_LISTED:Pretendard'])
   ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:system-ui}'
   assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')), [])
 })
@@ -205,4 +214,70 @@ test('the agent guide lists every catalog font and every design blocker it can r
   for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
     if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
   }
+})
+
+test('dry run saves nothing and lists what a design can bind to', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId, projectRoot } = registry.registerProject({ projectDir: root })
+    const result = await callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: { name: 'Tidepool', hours: 'Daily 09:00 – 17:00', menu: [{ name: 'Tea', price: '4' }] }, contentCore: {} }, registry)
+    assert.equal(result.ok, true, JSON.stringify(result).slice(0, 300))
+    assert.equal(result.data.bindable.facts.hours, 'Daily 09:00 – 17:00')
+    assert.ok(Object.keys(result.data.bindable.sections).some((id) => result.data.bindable.sections[id].props.items))
+    assert.doesNotThrow(() => registry.readProject(projectRoot, 0))
+  })
+})
+
+test('lessons from fresh agents: Korean aria labels, ".5" numbers, spaced phone numbers, placeholder paths, dry-run design checks', async () => {
+  const { parseDesignHtml, bindDesignTree } = await import('../src/design/html.mjs')
+  const { issues, tree } = parseDesignHtml('<svg viewBox="0 0 10 10" role="img" aria-label="영수증 그림, 세무 안내"><rect width="4" height="4" opacity=".55"/></svg>')
+  assert.deepEqual(issues, [])
+  assert.equal(tree[0].attributes['aria-label'], '영수증 그림, 세무 안내')
+  assert.match(parseDesignHtml('<svg viewBox="0 0 1 1"><rect opacity="x"/></svg>').issues.map((item) => item.detail).join(), /expected/)
+  const bound = bindDesignTree(parseDesignHtml('<a href="tel:{{facts.phone}}">call</a>').tree, { facts: { phone: '+1 555 0134' } })
+  assert.equal(bound.tree[0].attributes.href, 'tel:+15550134')
+  assert.deepEqual(bound.unsafe, [])
+  const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>'))
+  ir.verifiedFacts.email = 'hello@shop.example.com'
+  const blocker = gate({ ...ir, selectedCandidate: 'a' })
+  const found = blocker.blockers.find(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT')
+  assert.deepEqual(found.found.map(({ path }) => path), ['facts.email'])
+  assert.equal(blocker.allowPreview, true)
+  assert.equal(blocker.allowExternalPublish, false)
+})
+
+test('added text review: sentences the owner never said are listed as warnings, the owner\'s own words are not', async () => {
+  const { addedSentences } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const owner = { bio: '대표 세무사 한 명과 직원 두 명이 일하는 작은 사무소입니다. 어려운 세법 용어는 쉬운 말로 바꿔서 설명합니다.', faq: [{ a: 'Walk-ins are welcome for punctures. Tune-ups are booked by phone.' }] }
+  const list = (html) => addedSentences(parseDesignHtml(html).tree, owner)
+  assert.deepEqual(list('<p>대표 세무사 한 명과 직원 두 명이 일하는 작은 사무소입니다.</p><p>Walk-ins are welcome for punctures.</p><h2>이런 일을 맡습니다</h2>'), [])
+  assert.ok(list('<p>아이가 아플 때 먼저 전화 주세요. 접수 전에 꼭 확인합니다.</p>').includes('아이가 아플 때 먼저 전화 주세요.'))
+  assert.equal(list('<p>We always call you back within the hour with a written quote.</p>').length, 1)
+  const ir = composeSiteIRFromBrief(brief('<main><p>매일 아침 직접 굽는 빵이에요. 우리 빵은 하루 안에 모두 팔아요 정말로.</p></main>'))
+  const warnings = gate({ ...ir, selectedCandidate: 'a' }).warnings.filter(({ code }) => code === 'DESIGN_ADDED_TEXT')
+  assert.equal(warnings.length, 1)
+})
+
+test('common HTML entities become their characters and unknown ones stay as written', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  assert.deepEqual(parseDesignHtml('<p>A &middot; B &amp; C &#8212; D &hellip; &bogus;</p>').tree[0].children, ['A · B & C — D … &bogus;'])
+})
+
+test('a design sent without its design wrapper is refused, not silently dropped', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const input = brief('<main><h1>x</h1></main>')
+    input.contentCore.candidates = { a: { css: 'h1{color:red}', pages: { '/': '<main><h1>x</h1></main>' } } }
+    const result = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: input.contentCore }, registry)
+    assert.equal(result.ok, false)
+    assert.match(JSON.stringify(result), /inside a \\"design\\" object|design/)
+  })
 })
