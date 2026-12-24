@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, claude/project-thread-fchlwd]  # TEMP release-branch CI; revert before release
+    branches: [main]
   workflow_dispatch:
 
 permissions:
