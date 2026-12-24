@@ -141,7 +141,8 @@ export function homeIssues(view) {
   if (typeof source !== 'string') return []
   const { tree } = bindDesignTree(designTree(view, source), designData(view))
   const contactRoutes = view.pages.filter(({ legal }) => !legal).map(({ route }) => route)
-  const missing = factsNotShown(view, { routes: ['/'] })
+  // The email is covered by the contact-route check; the home page itself must show the phone, the hours and the place.
+  const missing = factsNotShown(view, { routes: ['/'] }).filter((fact) => fact !== 'email')
   return [...headlineIssues(tree, view.brand?.name), ...contactRouteIssues(tree, { facts: view.verifiedFacts, forms: view.forms, contactRoutes }),
     ...(missing.length ? [{ code: 'DESIGN_HOME_INCOMPLETE', missing, detail: 'The visitor should finish the main task on the home page. Show these here too (not only on another page).' }] : []),
     ...cartoonIssues(tree, view.trade)]
