@@ -77,6 +77,11 @@ const h = (tag, attributes, ...children) => ({ tag, attributes, children: childr
 
 // Both surfaces consume the same text nodes, elements and Sitebrew identities.
 export function buildRenderTree(document, { routeUrl = (route) => route, assetUrl = mediaUrl } = {}) {
+  // An agent-written page replaces the recipe layout; the tree was checked and bound before it got here.
+  if (document.design) {
+    return [{ tag: 'div', attributes: { className: 'sbd-root', 'data-sbd': document.design.scope, 'data-sb-page': document.page.id },
+      children: document.design.tree }]
+  }
   const { page, header, footer, brandName, navLinks, contactLink, footerContactLink, submitForm, labels } = document
   const sections = document.sections.filter(({ hidden }) => hidden !== true)
   const heroIndex = sections.findIndex(isHeroRegion)

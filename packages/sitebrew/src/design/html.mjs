@@ -1,0 +1,171 @@
+// Agent-written page markup: a small HTML dialect parsed into the same {tag, attributes, children} tree the
+// renderer already uses. Anything outside the allowlists is dropped and reported, never passed through.
+const HTML_TAGS = new Set(('div span section article header footer main nav aside h1 h2 h3 h4 h5 h6 p a ul ol li dl dt dd ' +
+  'figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot ' +
+  'tr th td details summary button label input textarea select option fieldset legend output img').split(' '))
+const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'defs', 'linearGradient',
+  'radialGradient', 'stop', 'clipPath', 'text', 'tspan'].map((tag) => [tag.toLowerCase(), tag]))
+const VOID = new Set(['br', 'hr', 'img', 'input'])
+
+const num = /^-?\d+(?:\.\d+)?%?$/
+const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
+const token = /^[\w\s.,#:()%-]{1,80}$/
+const SVG_ATTRS = {
+  viewBox: /^-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?){3}$/, preserveAspectRatio: /^x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?$|^none$/,
+  d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,-]{1,6000}$/, points: /^[\d\s.,-]{1,3000}$/,
+  transform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/,
+  fill: color, stroke: color, 'stop-color': color, 'clip-path': color,
+  'stroke-width': num, 'stroke-linecap': /^(?:butt|round|square)$/, 'stroke-linejoin': /^(?:miter|round|bevel)$/,
+  'stroke-dasharray': /^[\d\s.,]{1,40}$/, opacity: num, 'fill-opacity': num, 'stroke-opacity': num, 'stop-opacity': num, offset: num,
+  'text-anchor': /^(?:start|middle|end)$/, 'font-size': num, 'font-weight': /^\d{3}$/, gradientUnits: /^(?:userSpaceOnUse|objectBoundingBox)$/,
+  gradientTransform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/, focusable: /^false$/,
+  ...Object.fromEntries(['cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'fx', 'fy'].map((key) => [key, num])),
+}
+const GLOBAL = {
+  id: /^[\w-]{1,60}$/, title: /^[^<>]{1,200}$/, lang: /^[a-z]{2}(?:-[A-Za-z]{2,4})?$/, role: /^[a-z-]{1,30}$/,
+  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/,
+}
+const PER_TAG = {
+  a: { href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
+  img: { src: /^\/media\/[^\s"'<>\\]+$/, alt: /^[^<>]{0,200}$/, width: num, height: num, loading: /^lazy$/ },
+  input: { name: /^[\w-]{1,40}$/, type: /^(?:text|email|tel|number|date|time|checkbox|radio|submit)$/, required: /^$/, placeholder: /^[^<>]{0,100}$/,
+    value: /^[^<>]{0,100}$/, min: num, max: num, step: num, autocomplete: /^[\w -]{1,40}$/, checked: /^$/, disabled: /^$/, maxlength: num },
+  textarea: { name: /^[\w-]{1,40}$/, required: /^$/, placeholder: /^[^<>]{0,100}$/, rows: num, maxlength: num },
+  select: { name: /^[\w-]{1,40}$/, required: /^$/ }, option: { value: /^[^<>]{0,100}$/, selected: /^$/ },
+  label: { for: /^[\w-]{1,60}$/ }, button: { type: /^(?:button|submit)$/, disabled: /^$/ }, form: {},
+  details: { open: /^$/ }, td: { colspan: num, rowspan: num }, th: { colspan: num, rowspan: num, scope: /^(?:col|row)$/ },
+  time: { datetime: /^[\d:TZ.+-]{1,40}$/ }, ol: { start: num },
+}
+const RENAME = { class: 'className', colspan: 'colSpan', rowspan: 'rowSpan', maxlength: 'maxLength', autocomplete: 'autoComplete',
+  tabindex: 'tabIndex', for: 'htmlFor', datetime: 'dateTime', viewbox: 'viewBox', preserveaspectratio: 'preserveAspectRatio',
+  gradientunits: 'gradientUnits', gradienttransform: 'gradientTransform',
+  'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap', 'stroke-linejoin': 'strokeLinejoin', 'stroke-dasharray': 'strokeDasharray',
+  'fill-opacity': 'fillOpacity', 'stroke-opacity': 'strokeOpacity', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity',
+  'clip-path': 'clipPath', 'text-anchor': 'textAnchor', 'font-size': 'fontSize', 'font-weight': 'fontWeight' }
+const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': '\u00a0' }
+const decode = (text) => text.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (match) => entities[match])
+const CLASS = /^[\w -]{1,200}$/
+
+function cleanAttrs(tag, svg, raw, issue) {
+  const attributes = {}
+  for (const [rawName, value] of raw) {
+    const name = rawName.toLowerCase()
+    const where = '<' + tag + ' ' + rawName + '>'
+    if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'xlink:href' || name === 'href' && tag !== 'a') {
+      issue('DESIGN_ATTR_BLOCKED', where)
+      continue
+    }
+    let rule
+    let key = name
+    if (name === 'class') rule = CLASS
+    else if (/^aria-[\w-]+$/.test(name)) rule = token
+    else if (/^data-(?!sb-)[\w-]+$/.test(name)) rule = token
+    else if (svg) { key = rawName; rule = SVG_ATTRS[rawName] ?? SVG_ATTRS[name] ?? GLOBAL[name]; if (SVG_ATTRS[name]) key = name }
+    else rule = PER_TAG[tag]?.[name] ?? GLOBAL[name]
+    // A binding like href="tel:{{facts.phone}}" is checked again after the value is filled in.
+    const bound = /\{\{[\w.-]+\}\}/.test(value) && tag === 'a' && name === 'href'
+    if (!rule || (!rule.test(value) && !bound)) {
+      issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60))
+      continue
+    }
+    if (name === 'data-sb-form' && tag !== 'form') {
+      issue('DESIGN_ATTR_REJECTED', where)
+      continue
+    }
+    attributes[RENAME[key] ?? RENAME[name] ?? key] = value === '' && Object.hasOwn(GLOBAL, name) && name === 'hidden' ? true
+      : value === '' && ['required', 'checked', 'disabled', 'selected', 'open', 'hidden'].includes(name) ? true : value
+  }
+  return attributes
+}
+
+export function parseDesignHtml(source) {
+  const issues = []
+  const issue = (code, detail) => { if (issues.length < 40) issues.push({ code, detail }) }
+  const root = { tag: 'root', attributes: {}, children: [] }
+  const stack = [{ node: root, svg: false }]
+  const text = String(source)
+  if (text.length > 240_000) {
+    issue('DESIGN_TOO_LARGE', String(text.length))
+    return { tree: [], issues }
+  }
+  const pattern = /<!--[\s\S]*?-->|<\/([A-Za-z][\w-]*)\s*>|<([A-Za-z][\w-]*)((?:\s+[^\s=/>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*(\/?)>|([^<]+)|(<)/g
+  let match
+  while ((match = pattern.exec(text))) {
+    const [whole, closing, opening, attrSource, selfClose, literal, stray] = match
+    const top = stack.at(-1)
+    if (stray) { issue('DESIGN_STRAY_BRACKET', '<'); top.node.children.push('<'); continue }
+    if (literal !== undefined) {
+      const value = decode(literal).replace(/\s+/g, ' ')
+      if (value.trim()) top.node.children.push(value)
+      continue
+    }
+    if (whole.startsWith('<!--')) continue
+    if (closing) {
+      const name = closing.toLowerCase()
+      const at = stack.findLastIndex((entry) => entry.name === name)
+      if (at > 0) stack.length = at
+      continue
+    }
+    const lower = opening.toLowerCase()
+    const svgContext = top.svg || lower === 'svg'
+    const tag = svgContext ? SVG_TAGS.get(lower) : HTML_TAGS.has(lower) || lower === 'form' ? lower : undefined
+    if (!tag) {
+      issue('DESIGN_TAG_BLOCKED', '<' + opening + '>')
+      if (!selfClose && !VOID.has(lower)) stack.push({ name: lower, node: { children: [] }, svg: top.svg, dropped: true })
+      continue
+    }
+    const raw = [...attrSource.matchAll(/([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)]
+      .map(([, name, a, b, c]) => [name, decode(a ?? b ?? c ?? '')])
+    const node = { tag, attributes: cleanAttrs(tag, svgContext, raw, issue), children: [] }
+    if (!top.dropped) top.node.children.push(node)
+    if (!selfClose && !VOID.has(tag)) stack.push({ name: lower, node, svg: svgContext, dropped: top.dropped })
+  }
+  return { tree: root.children, issues }
+}
+
+const BIND = /\{\{\s*([\w.-]+)\s*\}\}/g
+export const bindingsIn = (tree) => {
+  const found = []
+  const walk = (node) => {
+    if (typeof node === 'string') for (const [, path] of node.matchAll(BIND)) found.push(path)
+    else {
+      for (const value of Object.values(node.attributes)) if (typeof value === 'string') for (const [, path] of value.matchAll(BIND)) found.push(path)
+      node.children.forEach(walk)
+    }
+  }
+  tree.forEach(walk)
+  return found
+}
+
+const lookup = (data, path) => path.split('.').reduce((value, key) => value == null ? undefined : value[key], data)
+
+// Replace {{facts.hours}}, {{brand.name}}, {{sections.menu.items.0.meta}} with the single recorded value.
+export function bindDesignTree(tree, data) {
+  const missing = []
+  const fill = (value) => value.replace(BIND, (_, path) => {
+    const found = lookup(data, path)
+    if (typeof found === 'string' || typeof found === 'number') return String(found)
+    missing.push(path)
+    return ''
+  })
+  const walk = (node) => typeof node === 'string' ? fill(node) : {
+    tag: node.tag,
+    attributes: Object.fromEntries(Object.entries(node.attributes).map(([key, value]) => [key, typeof value === 'string' ? fill(value) : value])),
+    children: node.children.map(walk),
+  }
+  const bound = tree.map(walk)
+  // A href built from a fact must still be a safe link after binding.
+  const unsafe = []
+  const check = (node) => {
+    if (typeof node === 'string') return
+    if (node.tag === 'a' && typeof node.attributes.href === 'string' && !PER_TAG.a.href.test(node.attributes.href)) {
+      unsafe.push(node.attributes.href)
+      node.attributes.href = '#'
+    }
+    node.children.forEach(check)
+  }
+  bound.forEach(check)
+  return { tree: bound, missing: [...new Set(missing)], unsafe }
+}
+
+export const textOf = (tree) => tree.map((node) => typeof node === 'string' ? node : textOf(node.children)).join(' ')

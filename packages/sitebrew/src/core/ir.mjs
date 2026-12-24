@@ -189,6 +189,10 @@ export function validateSiteIR(ir) {
       field(delta, 'widget', (widget) => isRecord(widget) && widget.kind === 'widget' &&
         nonempty(widget.componentId) && isRecord(widget.props), at, true)
       field(delta, 'sectionOverrides', isRecord, at, true)
+      // Agent-written page: the full safety check runs in design/index.mjs (render and truth gate); here only its shape.
+      field(delta, 'design', (design) => isRecord(design) && isRecord(design.pages) && Object.values(design.pages).every(string) &&
+        (design.css === undefined || string(design.css)) && (design.concept === undefined || string(design.concept)) &&
+        (design.fonts === undefined || strings(design.fonts)), at, true)
       field(delta, 'sectionOrder', (order) => isRecord(order) && Object.values(order).every((ids) =>
         Array.isArray(ids) && ids.every(nonempty)), at, true)
       if (!isRecord(delta.sectionOverrides)) continue
@@ -269,6 +273,7 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   return structuredClone({
     candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
     ...(delta?.heroTopology ? { heroTopology: delta.heroTopology } : {}),
+    ...(delta?.design ? { design: delta.design } : {}),
     locale: ir.locale, ...(ir.trade === undefined ? {} : { trade: ir.trade }), ...(ir.locales === undefined ? {} : { locales: ir.locales }), verifiedFacts: ir.verifiedFacts,
     brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages,
     sections,

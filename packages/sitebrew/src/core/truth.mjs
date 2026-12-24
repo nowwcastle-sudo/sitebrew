@@ -1,4 +1,5 @@
 
+import { designBlockers } from '../design/index.mjs'
 import { resolveCandidate } from './ir.mjs'
 import { legalRequirements } from './legal-gate.mjs'
 
@@ -50,10 +51,11 @@ export function runTruthGate(ir, extraTexts = [], { env = process.env, candidate
   if (REGULATED.has(ir.archetypePreset.toLowerCase()) && !env.LAW_API_OC?.trim()) {
     warnings.push({ code: 'LAW_API_OC_UNSET' })
   }
+  blockers.push(...designBlockers(view))
   const legal = legalRequirements(ir, view)
   blockers.push(...legal.blockers)
   warnings.push(...legal.warnings)
   const ok = blockers.length === 0
-  return { ok, allowPreview: blockers.every(({ code }) => PREVIEW_OK.has(code)),
+  return { ok, allowPreview: blockers.every(({ code }) => PREVIEW_OK.has(code) || code.startsWith('DESIGN_')),
     allowExternalPublish: ok, blockers, warnings }
 }

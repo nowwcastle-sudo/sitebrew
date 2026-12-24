@@ -46,6 +46,12 @@ export function resolveFontLinks(tokens) {
     .filter(isFontCdnUrl))]
 }
 
+// Stylesheet links for catalog families named by an agent-written design; unknown names are ignored.
+export function catalogFontLinks(families) {
+  const index = catalogFonts()
+  return [...new Set((families ?? []).map((family) => Object.hasOwn(index, family) ? index[family].cdnUrl : null).filter(isFontCdnUrl))]
+}
+
 function checked(value, pattern, field) {
   if (!nonempty(value) || unsafe.test(value) || !pattern.test(value.trim())) throw invalid(field)
   return value.trim()
