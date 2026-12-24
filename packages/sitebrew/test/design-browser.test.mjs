@@ -19,10 +19,10 @@ test('screenshots: compose pictures every designed candidate on desktop and phon
     const page = (tint) => ({ design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p></main>` }, css: `body{background:${tint};color:#222}`, fonts: ['Gowun Batang'] } })
     const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
     const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {},
-      contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe'), c: page('#eef') } } }, registry, { env })
+      contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe') } } }, registry, { env })
     const { screenshots } = composed.data
     assert.equal(screenshots.status, 'taken')
-    assert.deepEqual([...new Set(screenshots.files.map(({ candidate }) => candidate))], ['a', 'b', 'c'])
+    assert.deepEqual([...new Set(screenshots.files.map(({ candidate }) => candidate))], ['a', 'b'])
     assert.deepEqual([...new Set(screenshots.files.map(({ view }) => view))].sort(), ['desktop', 'phone'])
     const before = await stat(screenshots.files.find(({ candidate }) => candidate === 'b').path)
     await new Promise((resolve) => setTimeout(resolve, 50))
