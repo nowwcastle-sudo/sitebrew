@@ -35,7 +35,8 @@ export const TOOLS = [
     projectDir: string, mediaDir: string, checkBrowser: boolean, requireServer: boolean, create: boolean,
   }, ['projectDir'])],
   ['extract_reference', 'Extract design DNA from one URL or local image.', projectSchema({ url: string, imagePath: string })],
-  ['compose_candidates', 'Save revision 1 with three candidates and their QA report. brief accepts: ' + BRIEF_REFERENCE, projectSchema({
+  ['compose_candidates', 'Save revision 1 with three candidates and their QA report. brief accepts: ' + BRIEF_REFERENCE +
+    ' Agent-written pages: contentCore.candidates.<a|b|c>.design { concept, fonts, css, pages } (see docs/guides/agent-design.md); dryRun: true saves nothing and lists what a page can bind to.', projectSchema({
     brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean, dryRun: boolean,
   }, ['brief', 'contentCore'])],
   ['studio_open', 'Open Sitebrew Studio on loopback for this session.', projectSchema({ mode: enumString('compare', 'revise') }, ['mode'])],
