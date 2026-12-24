@@ -89,7 +89,7 @@ export function HeroVideoMontage({ copy, locale, id = "hero", className, clips, 
           {/* 컷 무대(장식 — 영상 속 글자는 없다). 첫 칠·LCP 는 첫 컷 포스터 하나. 서버 렌더 첫 화면에서는 스크롤 등장을 끝 상태로 둔다(keep). */}
           <div aria-hidden="true" data-enter="keep" className="cn-block-hero-video-montage-cuts vm-stage-s">
             {n === 0 ? (
-              <span className="cn-block-hero-video-montage-fallback" />
+              <span className="cn-block-hero-video-montage-fallback cn-block-media-ground" />
             ) : reduced ? (
               <div className="cn-block-hero-video-montage-cut" data-wf-cut="" data-active="">
                 <MediaImage locale={locale} m={posterOf(cuts[0])} sizes="100vw" priority badge={false} />

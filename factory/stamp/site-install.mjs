@@ -74,7 +74,8 @@ export function robocopy(src, dest, { exclude = [] } = {}) {
   mkdirSync(dest, { recursive: true })
   // Windows 가 아니면(Linux CI — P3-8 이식성) robocopy 가 없다: fs.cpSync 로 같은 일을 한다. /XD 처럼 이름이 exclude 에 든 폴더는 어느 깊이든 건너뛴다.
   if (process.platform !== 'win32') {
-    cpSync(src, dest, { recursive: true, force: true, filter: (p) => !exclude.includes(basename(p)) })
+    // verbatimSymlinks: 기본값은 상대 심볼릭 링크를 절대 경로로 풀어 node_modules/.bin/* 가 템플릿 캐시를 가리키게 한다 → 후보 사이트가 React 사본을 둘 갖고 next build 가 'useContext' 오류로 멈춘다(Linux·macOS). 링크는 그대로 옮긴다.
+    cpSync(src, dest, { recursive: true, force: true, verbatimSymlinks: true, filter: (p) => !exclude.includes(basename(p)) })
     return
   }
   const r = spawnSync('robocopy', [src, dest, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/MT:8', ...(exclude.length ? ['/XD', ...exclude] : [])], { encoding: 'utf8' })

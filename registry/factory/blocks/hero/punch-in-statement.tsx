@@ -103,7 +103,7 @@ export function HeroPunchInStatement({ copy, locale, id = "hero", className, med
                 ) : media ? (
                   <MediaImage locale={locale} m={media} sizes="(min-width: 1024px) 40vw, 100vw" priority badge={false} />
                 ) : (
-                  <span className="cn-block-hero-punch-in-statement-fallback" />
+                  <span className="cn-block-hero-punch-in-statement-fallback cn-block-media-ground" />
                 )}
               </div>
             </div>

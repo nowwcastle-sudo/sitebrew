@@ -75,7 +75,7 @@ export function HeroMascotGreeting({ copy, locale, id = "hero", className, media
           {/* 캐릭터 그림: 첫 칠·LCP. 서버 렌더 첫 화면에서는 펀치 등장을 끝 상태로 둔다(keep). */}
           <div aria-hidden={media ? undefined : "true"} data-enter="keep" className="relative aspect-square mg-char">
             <div className="size-full mg-char-p">
-              <div className="size-full [&_picture]:block [&_picture]:size-full [&_img]:object-contain mg-char-k">{media ? <MediaImage locale={locale} m={media} sizes="(min-width: 1024px) 38vw, 80vw" priority badge={false} /> : <span className="block size-full rounded-full bg-muted" />}</div>
+              <div className="size-full [&_picture]:block [&_picture]:size-full [&_img]:object-contain mg-char-k">{media ? <MediaImage locale={locale} m={media} sizes="(min-width: 1024px) 38vw, 80vw" priority badge={false} /> : <span className="block size-full rounded-full [background:radial-gradient(circle_at_80%_24%,color-mix(in_oklch,var(--primary)_20%,transparent)_0_18%,transparent_18.4%),repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_7%,transparent)_0_0.0625rem,transparent_0.0625rem_0.875rem),color-mix(in_oklch,var(--primary)_10%,var(--muted))]" />}</div>
             </div>
           </div>
           <MediaPreviewBadge m={media} />
