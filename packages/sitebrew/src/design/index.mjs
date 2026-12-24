@@ -1,5 +1,5 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims, literalTexts } from './claims.mjs'
+import { addedSentences, auditDesignClaims, literalTexts, sentenceRisk } from './claims.mjs'
 import { applyPieces } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
@@ -120,8 +120,10 @@ export function addedTextOf(view) {
   if (!view.design) return []
   const accepted = new Set(reviewOf(view.design).accepted)
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
-    const sentences = addedSentences(designTree(view, source), briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
-    return sentences.length ? [{ route, sentences }] : []
+    const found = addedSentences(designTree(view, source), briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
+    const high = found.filter((sentence) => sentenceRisk(sentence) === 'high')
+    const low = found.filter((sentence) => sentenceRisk(sentence) === 'low')
+    return found.length ? [{ route, sentences: [...high, ...low], high, low }] : []
   })
 }
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
@@ -162,7 +164,7 @@ export function designBlockers(view) {
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
-  for (const { route, sentences } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences })
+  for (const { route, sentences, high, low } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low })
   return blockers
 }
 

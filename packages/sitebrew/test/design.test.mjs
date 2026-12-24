@@ -408,3 +408,19 @@ test('dry run suggests pages from the owner\'s own lists, and Studio forms say t
   assert.match(renderPreviewHtml(ir, { candidateId: 'a', pinNonce: 'n', controlOrigin: 'http://127.0.0.1:1', enablePinScript: true }), /"preview":true/)
   assert.match(renderPreviewHtml(ir, { candidateId: 'a' }), /"preview":false/)
 })
+
+test('proposals are sorted by risk and the plain rest is settled in one action', async () => {
+  const { l1Patch } = await import('../src/core/l1.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { addedTextOf } = await import('../src/design/index.mjs')
+  const html = '<main><h1>{{brand.name}}</h1><p>{{facts.hours}}</p><p>우리는 천천히 구운 빵을 가까운 이웃과 나누는 작은 가게입니다.</p><p>접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.</p><p>이곳에서 2시간 동안 머무르며 쉬어 가셔도 좋습니다 편하게 오세요.</p></main>'
+  const ir = composeSiteIRFromBrief(brief(html))
+  const [first] = addedTextOf(resolveCandidate(ir, 'a'))
+  assert.equal(first.high.length, 2, 'the rule and the figure come first')
+  assert.equal(first.low.length, 1)
+  assert.deepEqual(first.sentences.slice(0, 2), first.high)
+  const next = l1Patch(ir, { design: { a: { review: { action: 'accept-low', ownerQuote: '평범한 문장은 괜찮아요' } } } })
+  const [left] = addedTextOf(resolveCandidate(next, 'a'))
+  assert.deepEqual(left.high, first.high)
+  assert.equal(left.low.length, 0)
+})
