@@ -78,6 +78,8 @@ function cleanAttrs(tag, svg, raw, issue) {
       issue('DESIGN_ATTR_BLOCKED', where)
       continue
     }
+    // A drawing saved as its own .svg file always carries its namespace. Inline in HTML it means nothing, so drop it quietly.
+    if (svg && (name === 'xmlns' || name === 'xmlns:xlink' || name === 'version') && /^(?:http:\/\/www\.w3\.org\/|1\.[01]$)/.test(value)) continue
     let rule
     let key = name
     if (name === 'class') rule = CLASS

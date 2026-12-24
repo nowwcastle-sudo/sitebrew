@@ -62,6 +62,13 @@ function bindFacts(html, facts, brandName, report) {
   return out
 }
 
+// A page <title> becomes the page title in the site record, which has no bindings: fill {{brand.name}} and {{facts.x}} now
+// and drop any other binding, so the saved title is plain text (a leftover {{ }} would be read as a placeholder at publish time).
+function fillTitle(raw, facts, brandName) {
+  return raw.replace(/\{\{\s*(brand\.name|facts\.(\w+))\s*\}\}/g, (match, whole, key) => whole === 'brand.name' ? String(brandName ?? '') : String(facts[key] ?? ''))
+    .replace(/\{\{[^}]*\}\}/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s·|–-]+|[\s·|–-]+$/g, '')
+}
+
 // pages: { route: full HTML document or fragment }. Returns { design, report }.
 export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   const report = { bound: [], swapped: [], notTakenIn: [], moved: [] }
@@ -72,7 +79,7 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   let fonts = []
   for (const [route, source] of Object.entries(pages ?? {})) {
     let html = String(source)
-    titles[route] = clip(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? '', 80)
+    titles[route] = clip(fillTitle(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? '', facts, brandName), 80)
     fonts = [...new Set([...fonts, ...fontsFromLinks(html, report)])]
     for (const [, block] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) css.push(block.replace(/@import[^;]*;/gi, ''))
     html = html.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '')

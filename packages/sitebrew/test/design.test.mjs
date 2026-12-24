@@ -244,6 +244,15 @@ test('lessons from fresh agents: Korean aria labels, ".5" numbers, spaced phone 
   assert.deepEqual(issues, [])
   assert.equal(tree[0].attributes['aria-label'], '영수증 그림, 세무 안내')
   assert.match(parseDesignHtml('<svg viewBox="0 0 1 1"><rect opacity="x"/></svg>').issues.map((item) => item.detail).join(), /expected/)
+  // A page title written with bindings is saved as plain text, so publishing never reads it as a leftover placeholder.
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const titled = adoptSite({ pages: { '/visit': '<html><head><title>오시는 길 · {{brand.name}}</title></head><body><main><h1>길</h1></main></body></html>',
+    '/menu': '<html><head><title>{{facts.nope}} 메뉴</title></head><body><main><h1>메뉴</h1></main></body></html>' }, facts: {}, brandName: '하늘빵집' })
+  assert.deepEqual(titled.titles, { '/visit': '오시는 길 · 하늘빵집', '/menu': '메뉴' })
+  // A drawing saved as its own file carries xmlns; it is dropped without a report, a made-up namespace is still refused.
+  const own = parseDesignHtml('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>')
+  assert.deepEqual([own.issues, Object.keys(own.tree[0].attributes)], [[], ['viewBox']])
+  assert.match(parseDesignHtml('<svg xmlns="http://evil.test/x" viewBox="0 0 1 1"><rect/></svg>').issues.map((item) => item.detail).join(), /xmlns/)
   const bound = bindDesignTree(parseDesignHtml('<a href="tel:{{facts.phone}}">call</a>').tree, { facts: { phone: '+1 555 0134' } })
   assert.equal(bound.tree[0].attributes.href, 'tel:+15550134')
   assert.deepEqual(bound.unsafe, [])
