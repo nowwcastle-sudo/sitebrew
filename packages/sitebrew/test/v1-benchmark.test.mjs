@@ -163,7 +163,7 @@ test('full post-deploy living lifecycle stays within v1.0 SLA budgets', async (t
         .map(({ name }) => name).sort()
       assert.deepEqual(skills, ['deliver', 'new', 'revise'])
       skillsBytes = skills.reduce((total, name) => total + statSync(join(skillsDir, name, 'SKILL.md')).size, 0)
-      assert.ok(skillsBytes <= 7168, `skill bytes: ${skillsBytes}`)
+      assert.ok(skillsBytes <= 9216, `skill bytes: ${skillsBytes}`) // same cap as plugins/sitebrew/test/contract.test.mjs; reason there
     }
     t.diagnostic(`[BENCHMARK] platform=${process.platform} node=${process.version} warm_preview_ms=${Math.round(warmPreviewMs)} delta_ratio=${ratio.toFixed(3)} compile_ms=${Math.round(compileMs)} post_deploy_revise_ms=${Math.round(reviseMs)} deployments=2 skills_bytes=${skillsBytes}`)
   } finally {

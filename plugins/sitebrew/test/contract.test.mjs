@@ -7,6 +7,11 @@ import { plan, NAMES } from '../scripts/env-bridge.mjs'
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const json = (path) => JSON.parse(read(path))
 const skills = ['deliver', 'new', 'revise']
+// Budget for the three SKILL.md files together. v1.0 set 7168 bytes (docs/designs/v100-architecture.md) to end the 137 KB
+// eight-skill prompt. No host requires it; ci/directory-check.mjs checks only front matter. Raised to 9216 on 2026-12-24 so the
+// skills can carry decision rules (who sees the site, which target, shared or one-candidate edits) that skill-judge scored as thin.
+// Long tables stay in references/, which load only on demand. Keep this equal to the cap in packages/sitebrew/test/v1-benchmark.test.mjs.
+const SKILL_BYTES_MAX = 9216
 
 test('three compact skills use only implemented MCP tools', (t) => {
   assert.deepEqual(readdirSync(new URL('../skills/', import.meta.url)).sort(), skills)
@@ -21,7 +26,7 @@ test('three compact skills use only implemented MCP tools', (t) => {
     assert.ok(calls.length >= 3)
     for (const call of calls) assert.ok(tools.has(call), call)
   }
-  assert.ok(size <= 7168)
+  assert.ok(size <= SKILL_BYTES_MAX, 'SKILL.md total ' + size + ' > ' + SKILL_BYTES_MAX)
   t.diagnostic('SKILL.md total: ' + size + ' bytes')
 })
 

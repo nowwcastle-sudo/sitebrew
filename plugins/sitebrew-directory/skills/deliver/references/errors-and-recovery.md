@@ -1,6 +1,6 @@
 # Errors and recovery
 
-Read this when a tool returns an error code or a deploy outcome is unclear. The code is `blockers[0].code`. "Retry" always means a fresh `sitebrew_deploy_prepare`, a new yes, then `sitebrew_deploy_execute`, never a repeat of the old execute.
+Read this when a tool returns an error code or a deploy outcome is unclear. The code is `blockers[0].code`. "Retry" always means a fresh `sitebrew_deploy_prepare`, a new yes, then `sitebrew_deploy_execute`, never a repeat of the old execute (this covers every "retry" in the table below too).
 
 ## Failure table
 
@@ -27,8 +27,8 @@ Read this when a tool returns an error code or a deploy outcome is unclear. The 
 
 Sitebrew spends the approval and writes a pending record (`lastDeploy` in `.sitebrew/project.json`) before the provider starts. Never edit that file.
 
-1. Did anything start? The receipt is in the tool result (`status`), and `lastDeploy.status` in `.sitebrew/project.json` shows the same (read only). `failed` with an error at once means nothing reached the provider. Fix the cause from the table and retry. Stop here.
-2. Otherwise check what is live. Hosted targets: the provider's dashboard shows a deployment from the last minutes (Vercel: `vercel list`). `instant-share`: open the link from the earlier result; it is gone once the session closed. Exported targets: look for the files of the result in the project folder.
-3. Found and complete: tell the user the address, or for exported targets the files and what to do with them. Stop. Do not deploy again.
-4. `vercel`, not found yet: retry with the same target, visibility and unchanged files. If Vercel shows that deploy as ready, sitebrew returns its address (`recovered: true`) and deploys nothing twice.
-5. The error stays: the deploy may still be building or may have failed. Wait a few minutes and retry once. If the provider shows a failure, or the target is not `vercel`, sitebrew cannot clear the pending record from chat, and later deploys of this project stay blocked until it is resolved. Say so plainly and say what the provider shows. The way forward: the compiled Next.js code is in the project folder, so the user can deploy it by hand with the host's own tools. Offer that, and tell the Sitebrew maintainers about the stuck record.
+1. **Did anything start?** The tool result carries a receipt `status`; `lastDeploy.status` in `.sitebrew/project.json` shows the same (read only). `failed` with an error at once means nothing reached the provider: fix the cause from the table, then retry. Stop here.
+2. **Otherwise check what is live.** Hosted targets: the provider's dashboard shows a deployment from the last minutes (Vercel: `vercel list`). `instant-share`: open the link from the earlier result if you have it; the link is gone once the session closed, and if there was no result, nothing can be checked, so treat it as not live. Exported targets: look for the result's files in the project folder.
+3. **Found and complete:** tell the owner the address, or for exported targets the files and what to do with them. Stop. Do not deploy again.
+4. **Not found yet, `vercel`:** retry (fresh prepare, new yes, execute) with the same target, visibility and unchanged files. If Vercel shows that deploy as ready, sitebrew returns its address (`recovered: true`) and deploys nothing twice. If the error stays, the deploy may still be building: wait a few minutes and try once more.
+5. **Not found, or any other target:** first confirm at the provider that the earlier deploy really failed or never ran, so a hand deploy cannot duplicate it. Sitebrew cannot clear a pending record for these targets from chat, and later deploys of this project stay blocked until it is resolved. Say so plainly. The way forward: the compiled Next.js code is in the project folder, so the owner can deploy it by hand with the host's own tools. Offer that and tell the Sitebrew maintainers about the stuck record.

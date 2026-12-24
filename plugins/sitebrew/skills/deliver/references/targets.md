@@ -1,10 +1,6 @@
 # Choosing a target
 
-## Decide with the user
-
-1. Do they only want to show it for a while, or keep a permanent address?
-2. Do they have an account at a host (Vercel, Netlify, Cloudflare)?
-3. Do visitors need a form that sends messages to them?
+Match the owner's answers (who sees it, permanent or not, host account or not) to a row. Rules of thumb: showing it for a while needs no account, so `instant-share`; a permanent address with no preference means `vercel` (the one row that also runs server output); a host the owner already pays for decides the row (`netlify`, `cloudflare-pages`); their own server or a Git repository means files only.
 
 | The user wants | `target` | `visibility` | Needs |
 |---|---|---|---|
@@ -18,7 +14,7 @@
 | A copy of the finished site | none | | `sitebrew_compile` alone writes the Next.js code into the project folder (`writtenFiles`), also while photos are still empty. Stop after step 2 and point to the folder. No deploy is needed. |
 
 - Env names go in the user's own terminal before starting. The names are not secrets, values are. Never ask for tokens or keys in chat. The tool reads them at start, so restart the session after setting them.
-- `visibility`: `production` is the main public address. `shared-preview` is a separate preview address at the host, not the main one; who can open it is the host's setting (some hosts protect previews with a login), so tell the user to check. `local` is private to their computer. `visibility` left out means the first choice of the row, which is `production` for `vercel`. Always send it.
+- `visibility`: `production` is the main public address. `shared-preview` is a separate preview address at the host, not the main one; who can open it is the host's setting (some hosts protect previews with a login), so tell the user to check. For `instant-share` the link opens for anyone who has it, until the session ends. `local` is private to their computer. `visibility` left out means the first choice of the row, which is `production` for `vercel`. Always send it.
 - `local` exists only on `docker`. While real photos or facts are missing, `local` and the Studio preview are the only options.
 - Exported targets end with status `exported` and a `files` list. Nothing is live until the user runs or pushes those files.
 

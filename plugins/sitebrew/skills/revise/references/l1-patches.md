@@ -17,8 +17,8 @@ Open `<project>/.sitebrew/site.ir.json` (read only, never write into `.sitebrew/
 |---|---|
 | Change a section's text or settings | `{ "sectionOverrides": { "<sectionId>": { "props": { "<prop>": "<value>" } } } }`. Other props of that section stay. The section must already exist. |
 | Hero headline, subheadline or button text | `{ "copyDelta": { "headline": "...", "subheadline": "...", "ctaLabel": "..." } }`. Applies to the picked candidate only. Only hero (`headline`, `subheadline`, `ctaLabel`) and call-to-action (`ctaLabel`) sections take it. |
-| Colours | `{ "brand": { "colors": { "light": { "primary": "..." }, "dark": { "primary": "..." } } } }`. Names: `primary`, `primary-foreground`, `secondary`, `accent`, `ink`, `surface`. Change light and dark together. Turn plain words ("warmer green") into a concrete colour yourself; never ask the user for a colour code. |
-| Fonts | `{ "brand": { "fonts": { "display": "...", "body": "..." } } }` |
+| Colours | `{ "brand": { "colors": { "light": { "primary": "#b45309" }, "dark": { "primary": "#f59e0b" } } } }`. Names: `primary`, `secondary`, `accent`, `ink`, `surface` (`primary-foreground` is chosen for readability by itself; set it only to override). Value: hex (`#b45309`), `rgb()`, `hsl()`, `oklch()` or a plain CSS colour name. Anything else is saved by L1 and then fails every compile and preview with `Invalid design token`; undo it. Change light and dark together. Turn plain words ("warmer green") into a concrete value yourself; never ask the user for a colour code. |
+| Fonts | `{ "brand": { "fonts": { "display": "<family name>", "body": "<family name>" } } }`. Keep the current names from the file unless the user asked. |
 | Look and feel | `{ "brand": { "radius": "none\|sm\|md\|lg\|full", "density": "compact\|balanced\|airy", "mode": "light\|dark\|system" } }` |
 | Hide or show a section | `{ "sectionOverrides": { "<sectionId>": { "hidden": true } } }`, `false` shows it again |
 
@@ -41,7 +41,7 @@ Open `<project>/.sitebrew/site.ir.json` (read only, never write into `.sitebrew/
 
 Pins name a `candidateId`. Studio and `copyDelta` follow `selectedCandidate`. Shared edits (`sectionOverrides`, `brand`) reach every candidate that has no override of its own for that value. For a pin on a candidate that is not selected, ask the user: switch to it, or change that one only.
 - Switch and edit together: `{ "selectedCandidate": "b", "copyDelta": { "headline": "..." } }`. The copy applies to `b`.
-- Change one candidate only: send the whole `candidates` object with that candidate's `sectionOverrides`, `brandOverrides` or `copyDelta` edited.
+- Change one candidate only: send the whole `candidates` object, all of `a`, `b` and `c` as read, with only that candidate's `sectionOverrides`, `brandOverrides` or `copyDelta` edited. Example for `b`: `{ "candidates": { "a": <as read>, "b": { ...<b as read>, "brandOverrides": { "colors": { "light": { "primary": "#0f766e" } } } }, "c": <as read> } }`.
 
 ## Vague requests
 
@@ -54,9 +54,9 @@ For taste words, pull one lever, show it, and offer one alternative if the user 
 | bolder, louder | stronger `primary`, then `brand.radius`; headline text through `copyDelta` |
 | more modern, softer | `brand.radius: "lg"` or `"full"` |
 | shorter, less text | the section's `props`, one section at a time |
-| darker, lighter | ask: the whole site (`brand.mode`) or one colour? |
+| darker, lighter | ask first: the whole site (`brand.mode`) or one colour? |
 
-After changing `primary`, check that `primary-foreground` still reads on it: dark text on a light colour, light text on a dark colour. Do the same for `ink` on `surface`. Set the pair together.
+`primary-foreground` follows `primary` by itself. Check `ink` against `surface` when you change either: keep dark text on light surfaces and light text on dark ones.
 
 ## Cannot do with L1
 
@@ -68,4 +68,4 @@ Studio's theme button switches light and dark, but it saves a new revision that 
 
 ## Pins in the same revision
 
-A pin with `locked: true` guards its section. Changing that section fails with `PIN_CONFLICT` unless the pin's ID is in `ackPinIds` of the same call. Show the pin to the user first and get their yes: acknowledging it also marks it done, even if your edit did not address its note. Then add `"ackPinIds": ["<pinId>", ...]` next to the patch keys. That call saves the change and acknowledges the pin at the new revision, so skip `sitebrew_pins_ack` for it. Photo imports and custom code have no `ackPinIds`; use `sitebrew_pins_ack` after them. Other pins: `sitebrew_pins_ack` after the change succeeded.
+A pin with `locked: true` guards its section. Changing that section fails with `PIN_CONFLICT` unless the pin's ID is in `ackPinIds` of the same call. Show the pin to the user first and get their yes: acknowledging it also marks it done, even if your edit did not address its note. Then add `"ackPinIds": ["<pinId>", ...]` next to the patch keys. That call saves the change and acknowledges the pin at the new revision, so skip `sitebrew_pins_ack` for it. Photo imports and custom code cannot carry `ackPinIds`. If one of them fails with `PIN_CONFLICT`, tell the user a locked pin guards that section and ask them to acknowledge or unlock it in Studio, then retry. Other pins: `sitebrew_pins_ack` after the change succeeded.
