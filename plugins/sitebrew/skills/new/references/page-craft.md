@@ -44,9 +44,14 @@ Without photos the page is carried by drawing, so draw generously, from this bus
 - The first screen is loud, not quiet: a display-size headline (`clamp(2.4rem, 6vw, 5rem)`) and a large hero scene, full-bleed or at least half the width, not a small boxed picture beside a small headline. Alternate section backgrounds (paper, a strong colour band, dark) so the page has rhythm.
 - Cards fit their content: no tall box holding one short line, no gap under a short card in a grid. Show every item when there are few (up to about six); use `tabs` only for long parallel content such as a menu in categories, never to hide a short list.
 - Sections differ in composition: a band, a split, a grid, a timeline, a price board. The same card row repeated reads as a template.
+- Icons sit beside their text at the same size as the text block. No small icon table beside a big picture, and no description squeezed into a narrow strip: a description gets a column of about 45 characters or more, at 375 and at 1440 px.
 - The home page carries the whole story in brief. Look at it as a visitor with one question: does it show what they can get, what it costs when the owner gave prices, how to do the one thing they came for, and where and when? If a part of that is on another page only, bring a short version home.
 
 Build what the visitor does, completely, where they start. If the owner takes orders, show the items with quantity buttons and a total (`order-total` inside the contact form adds the picks to the message) with the fields an order needs (name, phone, pickup date and time). For bookings: a form with date, time and the choice of service. For inquiries: the form with a short choice list. A business with a price list shows every price on the home page. Say honestly what pressing send does (`inputReport.forms.status`). Rules for roles, labels and what must not be drawn are in "Without photos" and "What reviewers mark down". A drawing shows the business; it never shows a fact the owner did not give.
+
+## Trades where trust decides
+
+Tax, law, clinics and money: a worried visitor needs three things on the home page or one click away. (1) What the business will not do, in the owner's words ("We do not promise refunds or specific savings" when they said so; a limit the owner gave is theirs to state, plainly, as trust content, never hidden). (2) A caution beside the form about sensitive data (no Social Security, card or health details in the form; call instead). (3) How first contact works: what happens after the call or the form, and what to have ready (for tax, the IRS letter or notice). What the owner said is fact. What they did not (reply time, what to bring, who answers, the caution itself) is a proposal: draft it and let the owner settle it. Calm and exact beats clever here, and the form, phone, hours and address appear once each, not twice.
 
 ## Pages
 

@@ -33,7 +33,7 @@ At least one of: a name, or content to show (hours, services, contact, about). A
 
 Item lists take strings or objects. Item fields: `title/name/label`, `description/body/summary/bio`, `tag/role/position/category`, `price/duration/date/meta`, `href/url/link`. Any other list of objects becomes a plain cards section under its own name.
 
-Context fields guide you but are not shown: `purpose`, `audience`, `targetAudience`, `tone`, `goal`, `mainAction`, `mood`, `style`, `keywords`, `notes`. They appear in `inputReport.contextOnly`.
+Context fields guide you but are not shown: `purpose`, `audience`, `targetAudience`, `tone`, `goal`, `mainAction`, `mood`, `style`, `keywords`, `notes`. They appear in `inputReport.contextOnly`. The owner's instructions and limits ("do not promise refunds") go into `notes` (or `constraints`, `limits`, `rules`, `avoid`; text or a list) word for word, on every call: the brief is read fresh each time, so a line left out of a later call is gone. They count as the owner's own words, so a page may state them plainly.
 
 ## Forms
 
