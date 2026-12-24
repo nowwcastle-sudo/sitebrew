@@ -5,16 +5,10 @@ import { runTruthGate } from '../src/core/truth.mjs'
 import { scopeDesignCss } from '../src/design/css.mjs'
 import { parseDesignHtml } from '../src/design/html.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
+import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
 
-const brief = (html, css = 'h1{color:red}') => ({
-  projectId: 'sb-design-test', brief: {}, contentCore: {
-    locale: 'ko', archetypePreset: 'local', brand: { name: '하루 제과점' },
-    pages: [{ id: 'home', route: '/', title: '하루 제과점', sectionIds: ['hero'] }],
-    sections: { hero: { id: 'hero', kind: 'block', componentId: 'hero/band', props: { headline: '매일 굽는 빵', ctaLabel: '메뉴 보기' }, assetIds: [], factRefs: [] } },
-    assets: {}, verifiedFacts: { hours: '매일 07:00 – 20:00', phone: '02-3446-8821' },
-    candidates: { a: { design: { pages: { '/': html }, css } } },
-  },
-})
+// Tests that go through the facade and need no real page measurements skip the browser; Windows runners start it slowly.
+const noBrowser = { env: { ...process.env, SITEBREW_NO_BROWSER: '1' } }
 const gate = (ir) => runTruthGate(ir, [], { candidateId: 'a' })
 
 test('design markup keeps only static, allowlisted elements and reports what it dropped', () => {
@@ -187,14 +181,14 @@ test('through the tools: compose with designs, edit one page with a design patch
     const candidates = { a: { design: { pages: { '/': page('moon', 'night') }, css: '.moon{background:#101030;color:#fff}', fonts: ['Gowun Batang'] } },
       b: { design: { pages: { '/': '<main><section><h1>{{sections.hero.props.headline}}</h1></section><aside>{{facts.hours}}</aside></main>' }, css: 'aside{background:#fff4d6;color:#222}', fonts: ['Black Han Sans'] } },
       c: { design: { pages: { '/': page('pop', 'hello') + '<form data-sb-form="contact"><input name="email" aria-label="email"><button type="submit">send</button></form>' }, css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] } } }
-    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...input.contentCore, candidates } }, registry)
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...input.contentCore, candidates } }, registry, noBrowser)
     assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 400))
     assert.ok(Object.values(composed.data.ir.candidates).every(({ design }) => design))
-    const edited = await callTool('sitebrew_revise', { projectId, expectedRevision: 1, mode: 'L1', payload: { selectedCandidate: 'a', design: { a: { pages: { '/': page('moon', 'late night') } } } } }, registry)
+    const edited = await callTool('sitebrew_revise', { projectId, expectedRevision: 1, mode: 'L1', payload: { selectedCandidate: 'a', design: { a: { pages: { '/': page('moon', 'late night') } } } } }, registry, noBrowser)
     assert.equal(edited.ok, true, JSON.stringify(edited).slice(0, 400))
     assert.match(edited.data.ir.candidates.a.design.pages['/'], /late night/)
     assert.ok(edited.data.qaReport, 'revise with a design patch answers with a quality report')
-    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry, noBrowser)
     assert.equal(compiled.ok, true, JSON.stringify(compiled).slice(0, 400))
     assert.deepEqual([compiled.data.outputDir, compiled.data.builtCandidate], [root, 'a'])
     assert.deepEqual([composed.data.inputReport.forms.status, composed.data.inputReport.forms.candidates], ['mail-app', ['c']])
@@ -356,7 +350,7 @@ test('Studio: the owner settles a sentence with a button; the preview marks wait
       b: { design: { pages: { '/': page('<aside>{{facts.phone}}</aside>') }, css: 'aside{color:#222;background:#fee}', fonts: ['Black Han Sans'] } },
       c: { design: { pages: { '/': page('<div>{{facts.phone}}</div>') }, css: 'div{color:#112;background:#cfe}', fonts: ['Do Hyeon'] } },
     }
-    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates } }, registry)
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates } }, registry, noBrowser)
     assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 300))
     const studio = await startStudioServer({ projectId, registry })
     try {
@@ -546,4 +540,111 @@ test('browser: text squeezed into a sliver and text touching the screen edge are
   for (const code of ['TEXT_CRUSHED', 'TEXT_AT_EDGE']) assert.ok(broken.reasons.includes(code), code)
   const fine = await run(page(base + 'main{padding:0 20px}', '<main><h1>하루 제과점</h1><p>매일 아침 직접 굽는 빵을 팝니다 오늘도 문을 열었어요 편하게 오세요</p></main>'))
   assert.ok(!fine.reasons.includes('TEXT_CRUSHED') && !fine.reasons.includes('TEXT_AT_EDGE'))
+})
+
+test('built-in pieces: hours by day, tabs and a priced list are written by sitebrew from the owner\'s own record; a misplaced piece is a blocker, not silent', async () => {
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { designBlockers } = await import('../src/design/index.mjs')
+  const { pieceAvailability } = await import('../src/design/pieces.mjs')
+  const ir = composeSiteIRFromBrief(pieceBrief(pieceHtml))
+  const view = resolveCandidate(ir, 'a')
+  assert.deepEqual(designBlockers(view).filter(({ code }) => code === 'DESIGN_PIECE_INVALID'), [])
+  const html = renderPreviewHtml(ir, { candidateId: 'a' })
+  assert.equal((html.match(/<li data-day="/g) ?? []).length, 7)
+  assert.match(html, /<li data-day="1"><span>Monday<\/span><span>09:00 – 17:00<\/span><\/li>/)
+  assert.match(html, /role="tablist" hidden/)
+  assert.match(html, /role="tab"[^>]*aria-selected="true"/)
+  assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
+  assert.match(html, /data-sb-order-config=/)
+  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['hours-week', 'open-now', 'order-total', 'tabs'])
+  // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
+  const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
+  const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
+  assert.deepEqual(problems, ['hours-week', 'order-total', 'tabs'])
+  // A piece on a host it does not fit is refused by the parser.
+  assert.ok(parseDesignHtml('<p data-sb-piece="tabs"></p>').issues.length)
+})
+
+test('svg: patterns, masks, symbols, clean filters are allowed; a filter cannot load a file; numbers in a hidden drawing are decoration but prices, times and years are not', async () => {
+  const { auditDesignClaims, addedSentences } = await import('../src/design/claims.mjs')
+  const good = parseDesignHtml('<svg viewBox="0 0 20 20" aria-hidden="true"><defs><filter id="f" x="-10%" width="120%"><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/><feColorMatrix type="saturate" values="0.5"/><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2"/><feFlood flood-color="#fc0" flood-opacity="0.4"/></filter><pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="currentColor"/></pattern><mask id="m"><rect width="20" height="20" fill="#fff"/></mask><symbol id="s" viewBox="0 0 4 4"><rect width="4" height="4"/></symbol></defs><use href="#s" x="2" y="2" width="4" height="4"/><rect width="20" height="20" fill="url(#p)" filter="url(#f)" mask="url(#m)"/></svg>')
+  assert.deepEqual(good.issues, [])
+  const evil = parseDesignHtml('<svg viewBox="0 0 2 2"><filter id="f"><feImage href="https://x.y/z.png"/></filter><use href="https://x.y/a.svg#b"/><use xlink:href="#a"/></svg>')
+  assert.ok(evil.issues.some(({ code, detail }) => code === 'DESIGN_TAG_BLOCKED' && /feImage/i.test(detail)))
+  assert.ok(evil.issues.filter(({ code }) => code.startsWith('DESIGN_ATTR')).length >= 2)
+  const owner = { name: 'x' }
+  const found = (html) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
+  assert.deepEqual(found('<svg aria-hidden="true" viewBox="0 0 9 9"><text x="1" y="2">100</text><text x="1" y="5">250</text></svg>'), [])
+  assert.deepEqual(found('<svg aria-hidden="true" viewBox="0 0 9 9"><text x="1" y="2">5,000원</text><text x="1" y="5">EST. 2012</text><text x="1" y="7">08:00</text></svg>').sort(), ['08:00', '2012', '5,000원'])
+  assert.deepEqual(found('<p>100</p>'), ['100'], 'visible text outside a hidden drawing is still audited')
+  assert.deepEqual(addedSentences(parseDesignHtml('<svg role="img" aria-label="Hand drawn illustration of a potter at her wheel in the studio" viewBox="0 0 9 9"><path d="M0 0"/></svg>').tree, owner), [])
+})
+
+test('compiled site: a piece host is left alone by React hydration, so what the page script sets up survives', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { readFile } = await import('node:fs/promises')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const { contentCore } = pieceBrief(pieceHtml + '<a href="tel:{{facts.phone}}">call</a>')
+    const page = { design: { pages: { '/': pieceHtml.replace('</main>', '<a href="tel:{{facts.phone}}">call</a></main>') }, css: 'p{color:#222}', fonts: ['Gowun Batang'] } }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false,
+      contentCore: { ...contentCore, candidates: { a: page, b: { design: { ...page.design, css: 'p{color:#123}', fonts: ['Do Hyeon'] } }, c: { design: { ...page.design, css: 'p{color:#321}', fonts: ['Black Han Sans'] } } } } }, registry, noBrowser)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: composed.data.revision, outputMode: 'static', acceptDefaultCandidate: true }, registry, noBrowser)
+    const renderer = await readFile(compiled.data.outputDir + '/components/sitebrew/SiteRenderer.tsx', 'utf8')
+    assert.match(renderer, /'data-sb-piece' in node\.attributes/)
+    assert.match(renderer, /suppressHydrationWarning: true, dangerouslySetInnerHTML/)
+    assert.match(await readFile(compiled.data.outputDir + '/components/sitebrew/node-html.mjs', 'utf8'), /export function nodeHtml/)
+  })
+})
+
+test('removing proposals: a sentence with a bound name is removed too, no orphan heading or empty box stays, a removed page title falls back to the business name, and the compiled site never carries the text', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { readFile } = await import('node:fs/promises')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const html = '<main><h1>우리는 천천히 구운 빵을 이웃과 나누는 작은 가게입니다 편하게 오세요.</h1><p>{{facts.hours}} {{facts.phone}}</p>' +
+      '<section><h2>예약 방법</h2><p>접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.</p></section>' +
+      '<ul><li><h3>어른</h3><p>{{brand.name}}은 이웃과 함께 오래 자라온 작은 빵집이라서 누구나 편하게 들를 수 있어요.</p></li></ul></main>'
+    const page = (tint) => ({ design: { pages: { '/': html }, css: `body{background:${tint}}`, fonts: ['Gowun Batang'] } })
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false,
+      contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe'), c: page('#eef') } } }, registry, noBrowser)
+    assert.ok(composed.data.awaitingOwner.length >= 3, 'every candidate waits')
+    let revision = composed.data.revision
+    for (const id of ['a', 'b', 'c']) {
+      const result = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: revision,
+        payload: { design: { [id]: { review: { action: 'remove-all', ownerQuote: '확인 안 된 문장은 모두 빼 주세요' } } } } }, registry, noBrowser)
+      assert.equal(result.ok, true, JSON.stringify(result.blockers))
+      revision = result.data.revision
+    }
+    const css = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: revision, payload: { design: { a: { css: 'body{background:#fff}' } } } }, registry, noBrowser)
+    assert.equal(css.data.awaitingOwner, undefined, 'nothing is left waiting')
+    assert.equal(css.data.qaReport.awaitingOwner, undefined)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: css.data.revision, outputMode: 'static', acceptDefaultCandidate: true }, registry, noBrowser)
+    const model = await readFile(compiled.data.outputDir + '/lib/site-model.json', 'utf8')
+    for (const gone of ['천천히 구운 빵', '예약 방법', '반드시 전화로', '오래 자라온', '어른']) assert.doesNotMatch(model, new RegExp(gone), gone + ' was removed')
+    assert.match(model, /하루 제과점/, 'the page title falls back to the business name')
+  })
+})
+
+test('one source for what waits: after a css-only revise the top-level list matches the qa report', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (rule, tint) => ({ design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>${rule}</p></main>` }, css: `body{background:${tint}}`, fonts: ['Gowun Batang'] } })
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false, contentCore: { ...brief('x').contentCore, candidates: {
+      a: page('접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.', '#fee'), b: page('예약은 항상 미리 전화로 해 주셔야 합니다 부탁드려요.', '#efe'), c: page('방문 전에 꼭 연락을 먼저 주셔야 합니다 부탁드려요.', '#eef') } } }, registry, noBrowser)
+    const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { design: { a: { css: 'body{background:#ffd}' } } } }, registry, noBrowser)
+    const names = (list) => list.map(({ candidateId, route, sentences }) => candidateId + route + sentences.join('|')).sort()
+    assert.equal(revised.data.awaitingOwner.length, 3)
+    assert.deepEqual(names(revised.data.awaitingOwner), names(revised.data.qaReport.awaitingOwner))
+  })
 })

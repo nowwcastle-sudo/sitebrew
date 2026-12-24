@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
+import { renderPreviewHtml } from '../src/studio/shell.mjs'
+import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
+
+// Tests that start a real browser live here so a slow machine runs them next to, not inside, the other design tests.
+test('screenshots: compose pictures every designed candidate on desktop and phone, and a revise replaces only the candidate it redrew', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { stat } = await import('node:fs/promises')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (tint) => ({ design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p></main>` }, css: `body{background:${tint};color:#222}`, fonts: ['Gowun Batang'] } })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {},
+      contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe') } } }, registry, { env })
+    const { screenshots } = composed.data
+    assert.equal(screenshots.status, 'taken')
+    assert.deepEqual([...new Set(screenshots.files.map(({ candidate }) => candidate))], ['a', 'b'])
+    assert.deepEqual([...new Set(screenshots.files.map(({ view }) => view))].sort(), ['desktop', 'phone'])
+    const before = await stat(screenshots.files.find(({ candidate }) => candidate === 'b').path)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { design: { a: page('#ffd') } } }, registry, { env })
+    assert.deepEqual([...new Set(revised.data.screenshots.files.map(({ candidate }) => candidate))], ['a'])
+    assert.equal((await stat(screenshots.files.find(({ candidate }) => candidate === 'b').path)).mtimeMs, before.mtimeMs, 'b was not redrawn')
+  })
+})
+
+test('browser: the pieces work on a real page: today is marked, tabs switch, the priced list keeps a running total', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const ir = composeSiteIRFromBrief(pieceBrief(pieceHtml))
+  const probe = '<script>addEventListener("load",function(){setTimeout(function(){var r=document.querySelectorAll("[data-today]").length,tabs=document.querySelectorAll("[role=tab]"),p=document.querySelectorAll("[role=tabpanel]");' +
+    'tabs[1].click();var shown=[].map.call(p,function(x){return x.hidden?0:1}).join("");var plus=document.querySelectorAll(".order button")[1];plus.click();plus.click();document.querySelectorAll(".order button")[3].click();' +
+    'document.title="R"+JSON.stringify({today:r,shown:shown,list:document.querySelector("[role=tablist]").hidden,total:document.querySelector("[data-order-total] output").textContent})},50)})</script>'
+  const dir = mkdtempSync(join(tmpdir(), 'sb-piece-'))
+  try {
+    const file = join(dir, 'p.html')
+    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
+    const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
+    const result = JSON.parse(/<title>R(\{.*?\})<\/title>/.exec(run.stdout)?.[1] ?? 'null')
+    assert.deepEqual(result, { today: 1, shown: '01', list: false, total: '12,100원' })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+

@@ -3,14 +3,20 @@
 const HTML_TAGS = new Set(('div span section article header footer main nav aside h1 h2 h3 h4 h5 h6 p a ul ol li dl dt dd ' +
   'figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot ' +
   'tr th td details summary button label input textarea select option fieldset legend output img').split(' '))
+// Drawing, gradients, patterns, masks and filters. A filter may blur, shift, recolour or add grain; it cannot load a file
+// (no feImage) and `use` may only repeat a shape from the same drawing.
 const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'defs', 'linearGradient',
-  'radialGradient', 'stop', 'clipPath', 'text', 'tspan'].map((tag) => [tag.toLowerCase(), tag]))
+  'radialGradient', 'stop', 'clipPath', 'text', 'tspan', 'pattern', 'mask', 'symbol', 'use', 'filter', 'feGaussianBlur', 'feOffset',
+  'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
+  .map((tag) => [tag.toLowerCase(), tag]))
+const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'] }
 const VOID = new Set(['br', 'hr', 'img', 'input'])
 
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
 const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
 // Any human text (Korean included) except markup characters; used for aria-* and data-*.
 const token = /^[^<>"`\\]{0,120}$/
+const UNITS = /^(?:userSpaceOnUse|objectBoundingBox)$/
 const SVG_ATTRS = {
   viewBox: /^-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?){3}$/, preserveAspectRatio: /^x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?$|^none$/,
   d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,-]{1,6000}$/, points: /^[\d\s.,-]{1,3000}$/,
@@ -20,11 +26,21 @@ const SVG_ATTRS = {
   'stroke-dasharray': /^[\d\s.,]{1,40}$/, opacity: num, 'fill-opacity': num, 'stroke-opacity': num, 'stop-opacity': num, offset: num,
   'text-anchor': /^(?:start|middle|end)$/, 'font-family': /^[\w\s,'-]{1,80}$/, 'font-size': num, 'font-weight': /^\d{3}$/, gradientUnits: /^(?:userSpaceOnUse|objectBoundingBox)$/,
   gradientTransform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/, focusable: /^false$/,
+  patternUnits: UNITS, patternContentUnits: UNITS, maskUnits: UNITS, maskContentUnits: UNITS, filterUnits: UNITS, primitiveUnits: UNITS,
+  patternTransform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/,
+  filter: color, mask: color, href: /^#[\w-]{1,60}$/,
+  in: /^(?:SourceGraphic|SourceAlpha|[\w-]{1,30})$/, in2: /^(?:SourceGraphic|SourceAlpha|[\w-]{1,30})$/, result: /^[\w-]{1,30}$/,
+  stdDeviation: /^[\d.\s]{1,12}$/, dx: num, dy: num, baseFrequency: /^[\d.\s]{1,16}$/, numOctaves: num, seed: num, scale: num,
+  k1: num, k2: num, k3: num, k4: num, xChannelSelector: /^[RGBA]$/, yChannelSelector: /^[RGBA]$/,
+  'flood-color': color, 'flood-opacity': num, 'color-interpolation-filters': /^(?:sRGB|linearRGB)$/,
+  mode: /^(?:normal|multiply|screen|overlay|darken|lighten|color-dodge|color-burn|hard-light|soft-light|difference|exclusion)$/,
+  operator: /^(?:over|in|out|atop|xor|arithmetic|erode|dilate)$/,
+  type: /^(?:matrix|saturate|hueRotate|luminanceToAlpha|fractalNoise|turbulence)$/, values: /^[\d\s.,-]{1,200}$/,
   ...Object.fromEntries(['cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'fx', 'fy'].map((key) => [key, num])),
 }
 const GLOBAL = {
   id: /^[\w-]{1,60}$/, title: /^[^<>]{1,200}$/, lang: /^[a-z]{2}(?:-[A-Za-z]{2,4})?$/, role: /^[a-z-]{1,30}$/,
-  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^open-now$/,
+  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^(?:open-now|hours-week|tabs|order-total)$/, 'data-sb-from': /^[\w-]{1,40}$/,
 }
 const PER_TAG = {
   a: { href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
@@ -40,6 +56,7 @@ const PER_TAG = {
 const RENAME = { class: 'className', colspan: 'colSpan', rowspan: 'rowSpan', maxlength: 'maxLength', autocomplete: 'autoComplete',
   tabindex: 'tabIndex', for: 'htmlFor', datetime: 'dateTime', viewbox: 'viewBox', preserveaspectratio: 'preserveAspectRatio',
   gradientunits: 'gradientUnits', gradienttransform: 'gradientTransform',
+  'flood-color': 'floodColor', 'flood-opacity': 'floodOpacity', 'color-interpolation-filters': 'colorInterpolationFilters',
   'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap', 'stroke-linejoin': 'strokeLinejoin', 'stroke-dasharray': 'strokeDasharray',
   'fill-opacity': 'fillOpacity', 'stroke-opacity': 'strokeOpacity', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity',
   'clip-path': 'clipPath', 'text-anchor': 'textAnchor', 'font-size': 'fontSize', 'font-weight': 'fontWeight' }
@@ -57,7 +74,7 @@ function cleanAttrs(tag, svg, raw, issue) {
   for (const [rawName, value] of raw) {
     const name = rawName.toLowerCase()
     const where = '<' + tag + ' ' + rawName + '>'
-    if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'xlink:href' || name === 'href' && tag !== 'a') {
+    if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'xlink:href' || name === 'href' && tag !== 'a' && tag !== 'use') {
       issue('DESIGN_ATTR_BLOCKED', where)
       continue
     }
@@ -74,7 +91,7 @@ function cleanAttrs(tag, svg, raw, issue) {
       issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60) + (rule ? ' expected ' + rule.source.slice(0, 70) : ' not allowed here'))
       continue
     }
-    if (name === 'data-sb-piece' && !['span', 'p', 'div', 'li'].includes(tag)) {
+    if (name === 'data-sb-piece' && !(PIECE_HOSTS[value] ?? []).includes(tag)) {
       issue('DESIGN_ATTR_REJECTED', where)
       continue
     }

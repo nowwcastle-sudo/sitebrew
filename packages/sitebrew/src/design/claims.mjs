@@ -37,21 +37,33 @@ function corpusOf(value, out = []) {
   return out
 }
 
-export function literalTexts(tree) {
-  const texts = []
-  const walk = (node) => {
-    if (typeof node === 'string') { const literal = node.replace(/\{\{[^}]*\}\}/g, ' ').trim(); if (literal) texts.push(literal) }
-    else {
-      for (const key of ['alt', 'title', 'aria-label', 'placeholder']) {
-        const value = node.attributes?.[key]
-        if (typeof value === 'string') { const literal = value.replace(/\{\{[^}]*\}\}/g, ' ').trim(); if (literal) texts.push(literal) }
-      }
-      node.children.forEach(walk)
+// Every literal piece of text a visitor can meet, with where it sits: ordinary text, an attribute (alt, title, aria-label),
+// text drawn inside a hidden decorative SVG, or a label that only names an SVG drawing.
+function textEntries(tree) {
+  const entries = []
+  const literal = (value) => value.replace(/\{\{[^}]*\}\}/g, ' ').trim()
+  const walk = (node, svg = false, decorative = false) => {
+    if (typeof node === 'string') {
+      const text = literal(node)
+      if (text) entries.push({ text, decorative })
+      return
     }
+    const inSvg = svg || node.tag === 'svg'
+    const hidden = decorative || (inSvg && node.attributes?.['aria-hidden'] === 'true')
+    for (const key of ['alt', 'title', 'aria-label', 'placeholder']) {
+      const value = node.attributes?.[key]
+      if (typeof value === 'string' && literal(value)) entries.push({ text: literal(value), decorative: hidden, drawingLabel: inSvg })
+    }
+    node.children.forEach((child) => walk(child, inSvg, hidden))
   }
-  tree.forEach(walk)
-  return texts
+  tree.forEach((node) => walk(node))
+  return entries
 }
+export const literalTexts = (tree) => textEntries(tree).map(({ text }) => text)
+
+// A bare number of three or four digits drawn in a hidden SVG (a scale, a gauge, a seat plan) is decoration, unless it
+// reads as a year. Prices, times, percentages, counts with a unit and years are claims wherever they are drawn.
+const decorativeNumber = (figure) => /^\d{3,4}$/.test(figure.trim()) && !(Number(figure) >= 1800 && Number(figure) <= 2099)
 
 // brief: everything the owner supplied (facts, section copy, brand, page titles, forms).
 export function auditDesignClaims(tree, brief) {
@@ -60,9 +72,10 @@ export function auditDesignClaims(tree, brief) {
   const numbers = numberSet(raw)
   const findings = []
   const seen = new Set()
-  for (const text of literalTexts(tree)) {
+  for (const { text, decorative } of textEntries(tree)) {
     for (const [figure] of text.matchAll(FIGURES)) {
       const key = 'f:' + norm(figure)
+      if (decorative && decorativeNumber(figure)) continue
       if (!seen.has(key) && !stated(figure, raw, numbers)) {
         seen.add(key)
         findings.push({ code: 'DESIGN_FIGURE_NOT_IN_BRIEF', text: figure.trim(), context: text.slice(0, 80) })
@@ -98,7 +111,8 @@ export function addedSentences(tree, brief, { limit = 12 } = {}) {
   const corpusText = letters(corpusOf(brief).join(' '))
   const known = new Set(tokensOf(corpusOf(brief).join(' ')))
   const found = []
-  for (const text of literalTexts(tree)) {
+  // What only names a drawing ("illustration of a wheel") is not a statement about the business.
+  for (const { text } of textEntries(tree).filter((entry) => !entry.drawingLabel)) {
     for (const sentence of text.split(/(?<=[.!?。])\s+|\n/).map((part) => part.trim()).filter(Boolean)) {
       const tokens = tokensOf(sentence)
       if (tokens.length >= 3 && PROCEDURE.test(sentence) && !corpusText.includes(letters(sentence).replace(/[.!?。]+$/, '')) && !found.includes(sentence)) { found.push(sentence); continue }
