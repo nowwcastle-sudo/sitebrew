@@ -6,8 +6,8 @@
 
 [[IgnoredVulns]]
 id = "GHSA-67mh-4wv8-2f99"
-ignoreUntil = 2026-12-31
-reason = "esbuild <=0.24.2 개발 서버가 아무 웹사이트의 요청을 받는 문제(개발 서버 실행 때만). 우리 쪽은 drizzle-kit 0.31.11 → @esbuild-kit/* → esbuild 0.18.20 사슬로 CLI(db:generate)에서만 쓰고 개발 서버를 켜지 않는다. drizzle-kit 은 better-auth 의 선택 peer 라 npm 이 제품 트리에 설치하지만 런타임에서 불러오지 않는다. drizzle-kit 이 @esbuild-kit 을 떼면 풀린다 — 만료일에 다시 본다."
+ignoreUntil = 2027-03-31
+reason = "esbuild <=0.24.2 개발 서버가 아무 웹사이트의 요청을 받는 문제(개발 서버 실행 때만). 우리 쪽은 drizzle-kit 0.31.11 → @esbuild-kit/* → esbuild 0.18.20 사슬로 CLI(db:generate)에서만 쓰고 개발 서버를 켜지 않는다. drizzle-kit 은 better-auth 의 선택 peer 라 npm 이 제품 트리에 설치하지만 런타임에서 불러오지 않는다. drizzle-kit 이 @esbuild-kit 을 떼면 풀린다 — 만료일에 다시 본다. 2026-12-24 재확인: drizzle-kit latest 는 아직 0.31.11(@esbuild-kit/esm-loader 의존)이고, esbuild ^0.25 를 쓰는 판은 1.0.0-rc.6 뿐이라 릴리스 후보 CLI 로 올리지 않고 만료일만 2027-03-31 로 미뤘다(npm overrides 로 core-utils 의 esbuild 를 올리는 길도 시험했으나 잠금 파일이 그대로 ~0.18.20 을 유지했다)."
 
 # 2026-12-04: 예외 둘을 지웠다 — deepmerge(GHSA-gcqx-w48m-w2h4)는 공지가 철회됐고, minimatch(GHSA-g3hv-75wg-m249)는 package.json overrides
 # (@ts-morph/common → minimatch ^11.0.8)로 11.x 에 닿았다. shadcn 핀을 4.24.0 이상으로 올리면(ts-morph 28 → minimatch ^11) 그 overrides 를 지운다.
