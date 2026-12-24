@@ -4,6 +4,7 @@ import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { runTruthGate } from '../src/core/truth.mjs'
 import { scopeDesignCss } from '../src/design/css.mjs'
 import { parseDesignHtml } from '../src/design/html.mjs'
+import { timezoneAssumption } from '../src/design/pieces.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
 
@@ -795,4 +796,13 @@ test('order list: a row that says "from" or "extra" is shown but not counted; th
   assert.equal(built.children[0].children.length, 5, 'every row stays on the list as written')
   assert.ok(orderTotal.available({ sections: { menu: { props: { items: [{ title: 'A', meta: '$4.50' }, { title: 'B', meta: 'from $9' }] } } } }, host).reason.includes('at least two rows'))
   assert.equal(normalizeBrief({ brief: { businessName: 'x', timezone: 'America/Chicago' }, contentCore: {} }).brief.verifiedFacts.timezone, 'America/Chicago')
+})
+
+test('a time zone the pieces count in is shown to the owner to confirm, only when a piece uses it', () => {
+  const page = '<p data-sb-piece="open-now"></p>'
+  const ir = (html) => ({ verifiedFacts: { timezone: 'America/Chicago' }, candidates: { a: { design: { pages: { '/': html } } } } })
+  assert.equal(timezoneAssumption(ir(page)).timezone, 'America/Chicago')
+  assert.match(timezoneAssumption(ir(page)).note, /inferred/)
+  assert.equal(timezoneAssumption(ir('<p>Hours</p>')), null, 'no piece, nothing to confirm')
+  assert.equal(timezoneAssumption({ verifiedFacts: {}, candidates: { a: { design: { pages: { '/': page } } } } }), null, 'no zone, no note')
 })

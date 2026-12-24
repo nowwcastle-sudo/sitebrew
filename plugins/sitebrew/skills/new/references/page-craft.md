@@ -97,7 +97,7 @@ Blind judges repeat these. Each one is yours to prevent; no gate sees most of th
 - Generic clip-art: a gear, a handshake, a lightbulb, a stock leaf. If the picture would fit any business, cut it or replace it with something only this business has.
 - The same block twice. One bio, one price list, one list of services per page; a later section links to it, it does not copy it.
 - A contact fact the owner gave and the page never shows. Phone, email, address and hours each appear on the page, in the first screen or a plain contact block, bound to the fact.
-- An empty box. A map panel, a photo frame or a card with nothing in it, a block of blank space under a short card. Draw something in it, size it to its content, or leave it out.
+- An empty box. A map panel (a grid of grey tiles or a drawn pin is not a map: link the address), a photo frame or a card with nothing in it, a block of blank space under a short card. Draw something in it, size it to its content, or leave it out.
 - Text that describes the page itself ("the left side shows the contact details", "we laid this out like a field notebook"). It is wrong on a phone and says nothing about the business.
 - A first screen that asks for a form before saying who the business is and what it does. Name the business and what it offers first; the form comes after.
 - Small or grey body text. Body copy at 1rem or more, dark enough to read in daylight; keep grey for captions only.
@@ -105,7 +105,7 @@ Blind judges repeat these. Each one is yours to prevent; no gate sees most of th
 
 ## Before you send
 
-Look at your own draft once. After the first compose, open `data.screenshots.files` (Read shows images: desktop 1280x900, phone 375x1000 slices) for all three candidates. For each candidate write down the two or three weakest things on desktop and on phone, fix them in one design revise per candidate, look at the new pictures once, then stop. Keep every fact binding and everything the owner said; improve the look, not the claims. `status: skipped` means no browser: rely on the checks. The gates do not see crowding or a title pushed under a card; you do.
+Look at your own draft once. After the first compose, open `data.screenshots.files` (Read shows images: desktop 1280x900, phone 375x1000 slices) for all three candidates. For each candidate write down the two or three weakest things on desktop and on phone, fix them in one design revise per candidate, look at the new pictures once, then stop. Keep every fact binding and everything the owner said; improve the look, not the claims. `status: skipped` means no browser: rely on the checks. The gates do not see crowding, a title pushed under a card, or a decorative rule or shape (a `::before` line, a margin stripe) that crosses text on the phone because its desktop padding is gone; you do.
 
 For each candidate: one `h1` per page, `lang` handled by Sitebrew, every field labelled, every `img` with alt, no `style` attribute, no script, fonts named in `design.fonts` and in the allowed list.
 

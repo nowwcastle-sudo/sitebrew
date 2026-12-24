@@ -98,7 +98,7 @@ export function openNowPlan(facts, locale) {
   const timeZone = typeof facts?.timezone === 'string' && /^[A-Za-z_]+(?:\/[A-Za-z_+-]+){1,2}$/.test(facts.timezone) ? facts.timezone : ko ? 'Asia/Seoul' : null
   if (!text) return { reason: 'no hours fact' }
   if (timeZone && !(() => { try { new Intl.DateTimeFormat('en', { timeZone }); return true } catch { return false } })()) return { reason: `"${timeZone}" is not a time zone name (use one like Europe/London)` }
-  if (!timeZone) return { reason: 'the shop time zone is unknown; give the brief a timezone such as Europe/London (from the owner, or from the address, and tell the owner which)' }
+  if (!timeZone) return { reason: 'the shop time zone is unknown; set the brief timezone (such as Europe/London) only when the owner said it or the owner\'s own address settles it (one zone for the whole country or state); otherwise leave the pieces out and ask the owner' }
   const week = Array(7).fill(null)
   // "/" and "·" and "|" separate parts the way a comma does: "화–일 07:00 – 19:00 / 월요일 휴무" is two statements.
   const parts = text.split(/[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
@@ -147,6 +147,13 @@ export function openNowPlan(facts, locale) {
   return { config: { week, timeZone, days, text: labels } }
 }
 
+// The open-now and week pieces count in one time zone. Say which, so the owner can check it is the shop's own.
+export function timezoneAssumption(ir) {
+  const zone = ir?.verifiedFacts?.timezone
+  if (typeof zone !== 'string' || !zone) return null
+  const placed = Object.values(ir.candidates ?? {}).some((candidate) => Object.values(candidate?.design?.pages ?? {}).some((html) => /data-sb-piece\s*=\s*["'](?:open-now|hours-week)/.test(html)))
+  return placed ? { timezone: zone, note: `"Open now" and the week table count in ${zone}. Show this to the owner and ask whether it is the shop's own time zone; if the owner never said it, it was inferred.` } : null
+}
 export const openNowConfig = (facts, locale) => openNowPlan(facts, locale).config ?? null
 
 // What the dry run tells the agent about each piece: usable for this owner or not, and why.
