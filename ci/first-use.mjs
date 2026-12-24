@@ -4,7 +4,7 @@
 // Usage: node ci/first-use.mjs [--root <dir>] [--no-chrome] [--skip-build] [--out <json>]
 // Times and findings are printed as one JSON document. Exit 1 when a step fails.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -69,7 +69,6 @@ await timed('npm pack', async () => {
   const run = npm(['pack', join(repo, 'packages/sitebrew'), '--pack-destination', root, '--json', '--ignore-scripts'], root)
   if (run.status !== 0) return { ok: false, note: run.stderr.slice(0, 300) }
   const tarball = JSON.parse(run.stdout)[0]
-  steps.at(-1)
   globalThis.tarball = join(root, tarball.filename)
   return { ok: true }
 })
@@ -81,19 +80,19 @@ await timed('npm install (empty cache, installed into a path with spaces and Kor
 })
 if (!bin || !existsSync(bin)) { console.log(JSON.stringify({ steps, findings }, null, 1)); process.exit(1) }
 
-const preflight = await timed('preflight (creates the folder)', async () => {
+await timed('preflight (creates the folder)', async () => {
   const json = cli('preflight', ['--create', 'true'])
   globalThis.browser = json.data?.browser
   return { ok: json.ok, note: note(json) }
 })
 writeDesigns(project)
-const dry = await timed('dry run of the three concepts', async () => {
+await timed('dry run of the three concepts', async () => {
   const json = cli('new', [], { dryRun: true, designFolder: 'design', brief, contentCore: {} })
   globalThis.dry = json
   const blockers = Object.entries(json.data?.designBlockers ?? {}).flatMap(([id, list]) => list.filter(({ code }) => code !== 'DESIGN_ADDED_TEXT_UNREVIEWED').map(({ code }) => id + ':' + code))
   return { ok: json.ok && blockers.length === 0, note: blockers.length ? blockers.join(', ') : note(json) }
 })
-const composed = await timed('compose three candidates', async () => {
+await timed('compose three candidates', async () => {
   const json = cli('new', [], { designFolder: 'design', brief, contentCore: {} })
   globalThis.composed = json
   return { ok: json.ok, note: note(json) }
@@ -140,7 +139,7 @@ await timed("owner reads the added sentences and accepts them (revise, owner's o
   if (json.ok) revision = json.data?.revision ?? json.data?.ir?.revision ?? revision + 1
   return { ok: json.ok, note: note(json) }
 })
-const delivered = await timed('deliver (compile static)', async () => {
+await timed('deliver (compile static)', async () => {
   const json = cli('deliver', ['--output-mode', 'static'], { expectedRevision: revision })
   globalThis.delivered = json
   return { ok: json.ok, note: note(json) ?? (json.data?.truthGate?.blockers?.length ? 'publish blockers: ' + json.data.truthGate.blockers.map(({ code }) => code).join(', ') : undefined) }
