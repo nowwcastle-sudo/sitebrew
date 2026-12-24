@@ -61,7 +61,9 @@ function collectMeasurements() {
     if (extra && !extra.layout.brandInHeader) shape.push('BRAND_NOT_IN_HEADER')
     if (extra && extra.layout.pageCount > 1 && extra.layout.navLinks < extra.layout.pageCount - 1) shape.push('NO_NAV')
     if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
-    if (extra && width >= 1280 && extra.layout.visualArea < 20000) shape.push('NO_VISUAL')
+    const pageRoute = doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/'
+    // The home page needs a drawn scene; a subpage (the address and hours, a price list) may be plain.
+    if (extra && width >= 1280 && pageRoute === '/' && extra.layout.visualArea < 20000) shape.push('NO_VISUAL')
     // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600).
     if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < 1000) shape.push('THIN_PAGE')
     reasons.push(...shape)
@@ -120,7 +122,7 @@ function collectMeasurements() {
         smallText: [...(row.design?.smallText ?? []), ...(extra.bodyMedianPx !== null && extra.bodyMedianPx < 16 ? [{ scope: extra.scope, bodyMedianPx: extra.bodyMedianPx }] : [])].slice(0, 8),
         clipped: [...(row.design?.clipped ?? []), ...extra.clipped].slice(0, 8),
         overlaps: [...(row.design?.overlaps ?? []), ...extra.overlaps].slice(0, 8),
-        shape: [...(row.design?.shape ?? []), ...(shape.length ? [{ scope: extra.scope, ...extra.layout, reasons: shape }] : [])].slice(0, 8),
+        shape: [...(row.design?.shape ?? []), ...(shape.length ? [{ scope: extra.scope, route: pageRoute, ...extra.layout, reasons: shape }] : [])].slice(0, 8),
         crushed: [...(row.design?.crushed ?? []), ...extra.crushed].slice(0, 8),
         edgeText: [...(row.design?.edgeText ?? []), ...extra.edgeText].slice(0, 8),
         covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
