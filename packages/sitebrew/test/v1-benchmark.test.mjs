@@ -89,7 +89,7 @@ test('full post-deploy living lifecycle stays within v1.0 SLA budgets', async (t
     assert.notEqual(qaReport.status, 'blocked', JSON.stringify(qaReport.hardGates))
     assert.equal(qaReport.hardGates.candidateDistance.status, 'pass')
     assert.equal(qaReport.hardGates.truthGate.status, 'pass')
-    const compile = (expectedRevision) => run('compile', { projectId, expectedRevision, outputMode: 'static', siteUrl: url })
+    const compile = (expectedRevision) => run('compile', { projectId, expectedRevision, outputMode: 'static', siteUrl: url, acceptDefaultCandidate: true })
     const deploy = async (expectedRevision) => {
       const { approvalId, artifactHash } = await run('deploy_prepare', { projectId, expectedRevision, target, visibility })
       return run('deploy_execute', { projectId, approvalId, target, visibility, artifactHash })

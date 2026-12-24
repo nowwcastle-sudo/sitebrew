@@ -36,4 +36,4 @@ NEVER:
 - Retry with a higher `expectedRevision` without re-reading the file. A Studio edit may be lost.
 - Put a generated picture in a `real-required` slot or label it `user-file`. The site would show invented photos as real.
 - Change facts (prices, hours, addresses) without the user's value. A wrong fact misleads customers.
-- Save a colour that is not a hex, `rgb()`, `hsl()`, `oklch()` value or plain CSS colour name. Saving works, then compile and preview fail, so look at the preview.
+- Send a colour that is not hex, `rgb()`, `hsl()`, `oklch()` or a CSS colour name. L1 refuses it.

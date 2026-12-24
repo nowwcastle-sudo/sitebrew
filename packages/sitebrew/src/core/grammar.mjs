@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { CANDIDATE_IDS, isRecord, mergeBrand } from './ir.mjs'
 import { errorWithCode } from './project.mjs'
+import { layoutFor } from './layout-profiles.mjs'
+import { inferTrade, tradeProfile } from './trade.mjs'
 import { HERO_TOPOLOGIES, TOPOLOGY_FAMILIES } from '../compiler/topologies/index.mjs'
 
 export const WIDGET_REGISTRY = Object.freeze(Object.fromEntries([
@@ -28,10 +30,9 @@ export const listActiveRecipes = ({ includeDashboardOnly = false } = {}) => stru
 const recipeMap = () => new Map(recipes(true).map((recipe) => [recipe.id, recipe]))
 const pairs = [['a', 'b'], ['a', 'c'], ['b', 'c']]
 const axisGroups = new Set(['button', 'display', 'header', 'input', 'radius', 'shadow', 'surface', 'table', 'texture'])
-const generalHeroes = ['hero/banded-full-bleed', 'hero/editorial-statement', 'hero/centered-proof-panel']
+const generalHeroes = ['hero/banded-full-bleed', 'hero/twin-panels', 'hero/centered-proof-panel']
 const productHeroes = ['hero/screenshot-window', 'hero/twin-panels', 'hero/illustration-scene']
 const technicalHeroes = ['hero/narrow-title-wide-window', 'hero/crop-marks-typed-title', 'hero/layered-landscape-logotype']
-const featureTopologies = ['features/zigzag-split', 'features/spec-ledger', 'features/bento-asymmetric']
 
 export function computeCandidateDistance(c1, c2, { recipesMap = recipeMap() } = {}) {
   const axesFor = (candidate) => {
@@ -72,16 +73,39 @@ function referenceOverrides(dna) {
     ...(['light', 'dark', 'system'].includes(dna.mode) ? { mode: dna.mode } : {}) }
 }
 
+const hasEntries = (value) => Object.values(value ?? {}).some((v) => Array.isArray(v) ? v.length : v != null && v !== '')
+
+// Fill the widget from section data when the brief gave no widgetProps; the renderer hides a widget that stays empty.
+function widgetPropsFor(componentId, contentCore) {
+  if (hasEntries(contentCore.widgetProps)) return contentCore.widgetProps
+  const props = Object.values(contentCore.sections ?? {}).map((section) => section?.props ?? {})
+  const first = (...keys) => props.map((p) => keys.map((k) => p[k]).find((v) => Array.isArray(v) && v.length)).find(Boolean)
+  const derived = {
+    'widget-pricing-calculator': { plans: first('plans', 'tiers')?.filter((plan) => plan?.monthly ?? plan?.monthlyPrice) },
+    'widget-menu-filter': { items: first('items', 'features', 'cards')?.filter((item) => item?.category)
+      .map((item) => ({ ...item, name: item.name ?? item.title })) },
+  }[componentId]
+  return hasEntries(derived) ? derived : null
+}
+
 export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenceDna = null, deltas = {} } = {}) {
   const archetype = String(contentCore.archetypePreset ?? brief.archetypePreset ?? 'general').toLowerCase()
   const active = listActiveRecipes({ includeDashboardOnly: archetype === 'dashboard' })
   const map = new Map(active.map((recipe) => [recipe.id, recipe]))
   const mode = contentCore.brand?.mode ?? brief.brand?.mode ?? 'light'
   const frontierDisplay = ['dashboard', 'public'].includes(archetype) ? 'D1' : 'D2'
+  const profile = tradeProfile(inferTrade({ brief, contentCore }))
+  // Monospace display faces read as developer tools; only technical archetypes keep them.
+  const monoDisplay = new Set(['r1-measure', 'r10-console', 'r6-civic'])
+  const tradeRank = (recipe) => { const at = profile?.recipes.indexOf(recipe.id) ?? -1; return at === -1 ? 99 : at }
   const ranked = active.sort((x, y) => Number(Boolean(y.dashboardOnly)) - Number(Boolean(x.dashboardOnly)) ||
+    tradeRank(x) - tradeRank(y) ||
+    (profile || !['saas', 'dashboard', 'public', 'docs'].includes(archetype)
+      ? Number(monoDisplay.has(x.id)) - Number(monoDisplay.has(y.id)) : 0) ||
     Number(y.archetypes.includes(archetype)) - Number(x.archetypes.includes(archetype)))
   const componentId = Object.keys(WIDGET_REGISTRY).find((id) => WIDGET_REGISTRY[id].archetypes.includes(archetype))
     ?? 'widget-faq-search'
+  const widgetProps = widgetPropsFor(componentId, contentCore)
   const supplied = { ...brief.candidates, ...contentCore.candidates, ...deltas }
   for (const id of Object.keys(supplied)) {
     const patch = supplied[id]
@@ -116,12 +140,16 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
   }))
   const referenceBrand = referenceOverrides(referenceDna)
   const modeFor = (id) => supplied[id]?.brandOverrides?.mode ?? (id === 'b' ? referenceBrand.mode : undefined) ?? mode
-  const darkCandidate = supplied.c?.brandOverrides?.mode === undefined ? 'c'
+  const darkCandidate = profile?.allowDark === false && supplied.c?.brandOverrides?.mode === undefined ? undefined
+    : supplied.c?.brandOverrides?.mode === undefined ? 'c'
     : CANDIDATE_IDS.some((id) => modeFor(id) === 'dark') ? undefined
       : ['b', 'a'].find((id) => supplied[id]?.brandOverrides?.mode === undefined)
-  const feature = Object.values({ ...brief.sections, ...contentCore.sections }).find((section) =>
-    section?.kind === 'block' && !section.hidden && !section.topologyId && !section.props?.topology &&
-    /^(?:features\/|content\/cards$)/i.test(section.componentId))
+  const layoutSections = { ...brief.sections, ...contentCore.sections }
+  const layoutDelta = (id) => {
+    const { sectionOverrides, sectionOrder } = layoutFor(id, { pages: contentCore.pages ?? brief.pages ?? [], sections: layoutSections })
+    return { ...(Object.keys(sectionOverrides).length ? { sectionOverrides } : {}),
+      ...(Object.keys(sectionOrder).length ? { sectionOrder } : {}) }
+  }
   const build = (id, recipe) => {
     const patch = supplied[id] ?? {}
     const brand = id === 'b' ? referenceBrand : {}
@@ -129,9 +157,8 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
       ? mergeBrand(brand, patch.brandOverrides) : patch.brandOverrides ?? brand
     return {
       label: { a: 'Proven Craft', b: 'Reference-Synthesized', c: 'Bespoke Frontier' }[id],
-      ...(id === 'c' ? { widget: { kind: 'widget', componentId, props: contentCore.widgetProps ?? {} } } : {}),
-      ...(feature && patch.sectionOverrides === undefined
-        ? { sectionOverrides: { [feature.id]: { topologyId: featureTopologies[CANDIDATE_IDS.indexOf(id)] } } } : {}),
+      ...(id === 'c' ? { widget: { kind: 'widget', componentId, props: widgetProps ?? {} } } : {}),
+      ...(patch.sectionOverrides === undefined ? layoutDelta(id) : {}),
       ...patch, recipeId: recipe.id,
       heroTopology: heroByCandidate[id],
       axes: { ...(id === 'c' ? { surface: recipe.axes.surface === 'C3' ? 'C2' : 'C3', display: frontierDisplay } : {}), ...patch.axes },

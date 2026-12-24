@@ -1,4 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs'
+import { CSS_COLOR, UNSAFE_CSS } from './color.mjs'
 import { contrastRatio } from './contrast.mjs'
 import { isFontCdnUrl } from './font-sources.mjs'
 import { isRecord, nonempty } from './ir.mjs'
@@ -10,8 +11,8 @@ const radii = { none: '0', sm: '0.25rem', md: '0.5rem', lg: '1rem', full: '9999p
 const spacing = { compact: '2rem', balanced: '3.5rem', airy: '5rem' }
 const modes = ['light', 'dark', 'system']
 const invalid = (field) => Object.assign(new Error('Invalid design token: ' + field), { code: 'INVALID_INPUT' })
-const unsafe = /[;{}<>\\\0\r\n]|javascript\s*:|@import/i
-const color = /^(?:#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})|[a-z]+|(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color)\([\da-z.,% /+-]+\))$/i
+const unsafe = UNSAFE_CSS
+const color = CSS_COLOR
 const font = /^(?:"[\p{L}\p{N} ._-]+"|'[\p{L}\p{N} ._-]+'|[\p{L}\p{N} ._-]+)(?:\s*,\s*(?:"[\p{L}\p{N} ._-]+"|'[\p{L}\p{N} ._-]+'|[\p{L}\p{N} ._-]+))*$/u
 
 const semanticColors = ['background', 'foreground', 'card', 'card-foreground', 'popover', 'popover-foreground',

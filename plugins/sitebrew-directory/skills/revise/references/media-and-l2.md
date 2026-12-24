@@ -14,8 +14,6 @@
 
 Use only when L1 cannot do it. It replaces how one existing section looks and behaves. Code lives in `components/custom/**` as `.tsx` or `.jsx` files, at most 20 files and 256 KiB each.
 
-**Fill every real-photo slot first.** While a `real-required` slot is empty, verification fails (`truthGate` and `realRequiredMedia` in `data.hardGates`). If the owner has no photo yet, custom code has to wait: say so plainly and offer an L1 change instead.
-
 1. `sitebrew_revise`, `mode: "L2_prepare"`, `expectedRevision` = latest, `payload: { "targetSectionId": "<existing section>", "files": ["components/custom/<name>.tsx"] }` (`files` is optional). Keep `l2SessionId`, `workspaceRelDir` and `allowedPaths` from the result.
 2. Write the code only inside `workspaceRelDir`, only the allowed paths. The first allowed path is the main module and must exist. It must `export default` a component.
    - Static section (text, lists, layout): no imports, no hooks, no `'use client'`. Example: `export default function Menu() { return (<section><h2>Today</h2><p>Salt bread</p></section>) }`

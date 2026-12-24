@@ -4,7 +4,7 @@
 
 **몇 가지 질문에 답하면, 완성된 웹사이트 세 개가 나옵니다. 마음에 드는 하나를 가지세요.**
 
-Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코딩을 몰라도 되고, 처음 시작할 때 API 키도 필요 없습니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
+Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코드를 직접 쓸 필요는 없고, 처음 시작할 때 API 키도 필요 없습니다. 다만 Sitebrew는 Claude Code나 Codex 안에서 돌아가므로 둘 중 하나와 Node.js는 필요합니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
 
 현재 버전 `v2.0.0` · MIT 라이선스 · Windows, macOS, Linux
 
@@ -13,6 +13,8 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 | 민원 서비스 | 근거 노트 | 일러스트 브랜드 |
 | --- | --- | --- |
 | ![민원 서비스](docs/assets/showcase-1.png) | ![근거 노트](docs/assets/showcase-2.png) | ![일러스트 브랜드](docs/assets/showcase-3.png) |
+
+위 세 가지 예시는 가상의 한국어 내용입니다. Sitebrew는 한국어와 영어 사이트를 만듭니다.
 
 ## 왜 Sitebrew인가
 
@@ -36,57 +38,31 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 
 ### 필요한 것
 
+가장 짧은 길은 플러그인(아래 1번)입니다. Claude Code 또는 Codex와 Node >=22.12.0이 필요하고 API 키는 필요 없습니다. 설치 프로그램도 Node >=22.12.0에서 돌아갑니다. 표는 전체 키트와 Windows 설치 프로그램에 필요한 것입니다.
+
 | 항목 | 버전 | 필수 | Windows 설치 |
 |---|---|---|---|
 | Claude Code 또는 Codex | 최신 | 둘 중 하나 | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | 예 | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 권장, >=22.12.0 최소 | 예 | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | 예 | Node와 함께 설치됨 |
 | Git | 최신 | 예 | `winget install Git.Git` |
 | Chrome | 최신 | 아니오 | `winget install Google.Chrome` |
 
-플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. 런타임에는 Node >=22.12.0이 필요합니다. 표는 전체 키트와 Windows 설치 프로그램 기준입니다. Launch Add-on 서버 출력에는 Node >=24.13.0이 필요합니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
+플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. 전체 키트에는 Node >=24.13.0을 권장하고, 서버 출력과 Launch Add-on에는 필수입니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
 
 ### 다섯 가지 중 하나를 고르세요
 
 | 방식 | 이럴 때 |
 |---|---|
-| 1. npm | Node가 이미 있을 때 |
-| 2. npx | Node가 이미 있고 npx를 즐겨 쓸 때 |
-| 3. PowerShell | Node와 Git까지 함께 확인하는 한 줄을 원할 때 |
-| 4. 플러그인 | Claude Code나 Codex에 플러그인만 더하고 싶을 때 |
-| 5. AI 에이전트 | Claude Code나 Codex가 대신 설치하게 하고 싶을 때 |
+| 1. 플러그인 | 추천. Claude Code나 Codex에서 Sitebrew를 먼저 써 보고 싶을 때 |
+| 2. AI 에이전트 | Claude Code나 Codex가 대신 설치하게 하고 싶을 때 |
+| 3. npm | Node가 이미 있을 때 |
+| 4. npx | Node가 이미 있고 npx를 즐겨 쓸 때 |
+| 5. PowerShell | Node와 Git까지 함께 확인하는 한 줄을 원할 때 |
 
 플러그인 방식은 npm에서 런타임을 실행합니다. npm, npx, PowerShell 설치 프로그램은 전체 키트도 `sitebrew` 폴더에 내려받습니다. 에이전트는 두 방식 모두 안내할 수 있습니다.
 
-#### 1. npm
-
-```powershell
-npm create sitebrew@2.0.0 sitebrew
-```
-
-#### 2. npx
-
-```powershell
-npx create-sitebrew@2.0.0 sitebrew
-```
-
-두 방식은 옵션이 같습니다. `--dry-run` 은 아무것도 바꾸지 않고 할 일만 보여 줍니다. `--yes` 는 모든 질문에 「예」로 답합니다. `--tool` 은 `claude`, `codex`, `both` 중에서 고릅니다.
-
-#### 3. PowerShell
-
-```powershell
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-```
-
-아무것도 설치하지 않고 할 일만 보려면:
-
-```powershell
-$env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-Remove-Item Env:SITEBREW_WHATIF
-```
-
-#### 4. 플러그인
+#### 1. 플러그인
 
 Claude Code에서:
 
@@ -102,7 +78,7 @@ codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
-#### 5. AI 에이전트
+#### 2. AI 에이전트
 
 아래 글을 Claude Code나 Codex에 붙여 넣으세요. 에이전트는 에이전트용으로 쓴 단계별 안내 [AGENT_INSTALL.md](AGENT_INSTALL.md)를 따라 설치합니다.
 
@@ -111,6 +87,34 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 ```
 
 설치가 도중에 멈추면 종료 코드와 할 일이 [AGENT_INSTALL.md](AGENT_INSTALL.md)에 있습니다.
+
+#### 3. npm
+
+```powershell
+npm create sitebrew@2.0.0 sitebrew
+```
+
+#### 4. npx
+
+```powershell
+npx create-sitebrew@2.0.0 sitebrew
+```
+
+두 방식은 옵션이 같습니다. `--dry-run` 은 아무것도 바꾸지 않고 할 일만 보여 줍니다. `--yes` 는 모든 질문에 「예」로 답합니다. `--tool` 은 `claude`, `codex`, `both` 중에서 고릅니다.
+
+#### 5. PowerShell
+
+```powershell
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+```
+
+아무것도 설치하지 않고 할 일만 보려면:
+
+```powershell
+$env:SITEBREW_WHATIF = '1'
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+Remove-Item Env:SITEBREW_WHATIF
+```
 
 ## 첫 사이트 만들기
 

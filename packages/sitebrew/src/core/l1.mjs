@@ -13,11 +13,12 @@ export function l1Patch(ir, payload = {}) {
   const merge = ['brand', 'brandOverrides', 'sections', 'sectionOverrides', 'copyDelta']
   for (const [key, value] of Object.entries(patch)) {
     if (replace.includes(key)) next[key] = value
-    else if (key === 'addSections' && Array.isArray(value)) continue
+    else if (['addSections', 'addPages'].includes(key) && Array.isArray(value)) continue
     else if (!merge.includes(key) || !isRecord(value)) throw errorWithCode('INVALID_INPUT', 'Invalid L1 patch field: ' + key)
   }
   next.brand = mergeBrand(mergeBrand(ir.brand, patch.brand), patch.brandOverrides)
   next.sections = mergeSections(mergeSections(ir.sections, patch.sections), patch.sectionOverrides)
+  if (patch.addPages) next = addPages(next, patch.addPages)
   if (patch.addSections) next = addSections(next, patch.addSections)
   if (patch.copyDelta) {
     const id = next.selectedCandidate ?? 'a'
@@ -43,10 +44,26 @@ function addSections(ir, entries) {
     const page = pages.find((candidate) => candidate.id === (entry.pageId ?? pages[0]?.id))
     if (!page) throw errorWithCode('INVALID_INPUT', `Unknown pageId ${entry.pageId}. Pages: ${pages.map((p) => p.id).join(', ')}.`)
     const at = entry.afterSectionId === undefined ? page.sectionIds.length : page.sectionIds.indexOf(entry.afterSectionId) + 1
-    if (at === 0) throw errorWithCode('INVALID_INPUT', `afterSectionId ${entry.afterSectionId} is not on page ${page.id}.`)
+    if (entry.afterSectionId !== undefined && at === 0) throw errorWithCode('INVALID_INPUT', `afterSectionId ${entry.afterSectionId} is not on page ${page.id}.`)
     const sectionIds = [...page.sectionIds.slice(0, at), section.id, ...page.sectionIds.slice(at)]
     sections = { ...sections, [section.id]: { kind: 'block', assetIds: [], factRefs: [], ...section } }
     pages = pages.map((candidate) => candidate === page ? { ...page, sectionIds } : candidate)
   }
   return { ...ir, sections, pages }
+}
+
+// patch.addPages: [{ id, route, title, description?, legal? }]. New pages start empty; fill them with addSections.
+function addPages(ir, entries) {
+  const pages = [...ir.pages]
+  for (const entry of entries) {
+    if (!isRecord(entry) || typeof entry.id !== 'string' || typeof entry.route !== 'string' || typeof entry.title !== 'string') {
+      throw errorWithCode('INVALID_INPUT', 'Each added page needs id, route and title.')
+    }
+    if (pages.some((page) => page.id === entry.id || page.route === entry.route)) {
+      throw errorWithCode('INVALID_INPUT', `A page with id ${entry.id} or route ${entry.route} already exists.`)
+    }
+    pages.push({ id: entry.id, route: entry.route, title: entry.title, ...(entry.description ? { description: entry.description } : {}),
+      ...(entry.legal === true ? { legal: true } : {}), sectionIds: [] })
+  }
+  return { ...ir, pages }
 }

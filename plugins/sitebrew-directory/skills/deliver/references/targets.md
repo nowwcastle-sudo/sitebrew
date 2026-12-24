@@ -15,7 +15,7 @@ Match the owner's answers (who sees it, permanent or not, host account or not) t
 
 - Env names go in the user's own terminal before starting. The names are not secrets, values are. Never ask for tokens or keys in chat. The tool reads them at start, so restart the session after setting them.
 - `visibility`: `production` is the main public address. `shared-preview` is a separate preview address at the host, not the main one; who can open it is the host's setting (some hosts protect previews with a login), so tell the user to check. For `instant-share` the link opens for anyone who has it, until the session ends. `local` is private to their computer. `visibility` left out means the first choice of the row, which is `production` for `vercel`. Always send it.
-- `local` exists only on `docker`. While real photos or facts are missing, `local` and the Studio preview are the only options.
+- `local` exists only on `docker`. While a `TRUTH_*` blocker stays, only `local` and the Studio preview work.
 - Exported targets end with status `exported` and a `files` list. Nothing is live until the user runs or pushes those files.
 
 ## Static or server (`outputMode`)

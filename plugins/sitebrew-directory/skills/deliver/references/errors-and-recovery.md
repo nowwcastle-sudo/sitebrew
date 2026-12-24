@@ -15,6 +15,9 @@ Read this when a tool returns an error code or a deploy outcome is unclear. The 
 | `VERCEL_LOGIN_REQUIRED`, `VERCEL_PROJECT_REQUIRED`, `CLOUDFLARE_PROJECT_REQUIRED` | login or environment names missing | give the step (names in `targets.md`), wait, have the session restarted |
 | `NETLIFY_SITE_REQUIRED` | no Netlify site is linked | the user creates or links one in Netlify first |
 | `INSTANT_SHARE_SESSION_REQUIRED`, `INSTANT_SHARE_START_FAILED` | the share tunnel could not start | keep the session open; check `cloudflared` is installed; then retry (fresh prepare and yes) once |
+| `CANDIDATE_NOT_CHOSEN` | the owner has not picked a candidate | have them pick in Studio, or set `selectedCandidate` with `sitebrew_revise` L1; `acceptDefaultCandidate: true` only if they say to build the first |
+| `TRUTH_PRIVACY_POLICY_MISSING` | a connected form needs a `legal: true` page at `/privacy` | add it with `sitebrew_revise` (`addPages`, `addSections`); the owner supplies the policy text |
+| `TRUTH_MEDICAL_AD_RISK` | a clinic site shows testimonials, before and after, comparisons or superlatives | remove those sections or words, then recompile. The check is not a legal review; the clinic reads the site before publishing |
 | `APPROVAL_HASH_MISMATCH` | files changed after approval | prepare again, show the new version check code, ask again |
 | `APPROVAL_NOT_FOUND` | the ID is wrong | copy `approvalId` again from the prepare result |
 | `APPROVAL_ALREADY_USED` | spent by an earlier execute | run "After an unclear deploy" |

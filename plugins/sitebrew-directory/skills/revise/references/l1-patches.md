@@ -17,7 +17,7 @@ Open `<project>/.sitebrew/site.ir.json` (read only, never write into `.sitebrew/
 |---|---|
 | Change a section's text or settings | `{ "sectionOverrides": { "<sectionId>": { "props": { "<prop>": "<value>" } } } }`. Other props of that section stay. The section must already exist. |
 | Hero headline, subheadline or button text | `{ "copyDelta": { "headline": "...", "subheadline": "...", "ctaLabel": "..." } }`. Applies to the picked candidate only. Only hero (`headline`, `subheadline`, `ctaLabel`) and call-to-action (`ctaLabel`) sections take it. |
-| Colours | `{ "brand": { "colors": { "light": { "primary": "#b45309" }, "dark": { "primary": "#f59e0b" } } } }`. Names: `primary`, `secondary`, `accent`, `ink`, `surface` (`primary-foreground` is chosen for readability by itself; set it only to override). Value: hex (`#b45309`), `rgb()`, `hsl()`, `oklch()` or a plain CSS colour name (not "warm orange"). Anything else is saved by L1 and then fails every compile and preview with `Invalid design token`; undo it. Change light and dark together. Turn plain words ("warmer green") into a concrete value yourself; never ask the user for a colour code. |
+| Colours | `{ "brand": { "colors": { "light": { "primary": "#b45309" }, "dark": { "primary": "#f59e0b" } } } }`. Names: `primary`, `secondary`, `accent`, `ink`, `surface` (`primary-foreground` is chosen for readability by itself; set it only to override). Value: hex (`#b45309`), `rgb()`, `hsl()`, `oklch()` or a plain CSS colour name (not "warm orange"). L1 refuses anything else and names the field. Change light and dark together. Turn plain words ("warmer green") into a concrete value yourself; never ask the user for a colour code. |
 | Fonts | `{ "brand": { "fonts": { "display": "<family name>", "body": "<family name>" } } }`. Keep the current names from the file unless the user asked. An unknown family still compiles but renders in a fallback font, so prefer the families already in the file or well-known ones, and a Korean-capable one for Korean text. |
 | Look and feel | `{ "brand": { "radius": "none\|sm\|md\|lg\|full", "density": "compact\|balanced\|airy", "mode": "light\|dark\|system" } }` |
 | Hide or show a section | `{ "sectionOverrides": { "<sectionId>": { "hidden": true } } }`, `false` shows it again |
@@ -58,7 +58,9 @@ For taste words, pull one lever, show it, and offer one alternative if the user 
 
 `primary-foreground` follows `primary` by itself. Check `ink` against `surface` when you change either: keep dark text on light surfaces and light text on dark ones.
 
-## Add a section
+## Add a page or a section
+
+`{ "addPages": [ { "id": "privacy", "route": "/privacy", "title": "Privacy", "legal": true } ] }` adds an empty page; fill it with `addSections` (`pageId`). A connected form needs a `legal: true` page at `/privacy`; Sitebrew does not write the policy text.
 
 `{ "addSections": [ { "section": { "id": "story", "componentId": "content/about", "props": { "title": "...", "body": "..." } }, "pageId": "home", "afterSectionId": "menu" } ] }`. `id` must be new, `props` and `componentId` are required (`componentId` picks the layout: `features/cards-grid` with `items`, `pricing/tier-matrix` with `plans`, `faq/split-accordion` with `faqs`, `stats/metric-strip` with `metrics`, `social-proof/editorial-quote` with `testimonials`, a name with `contact` for contact, any other name for plain text; props that show: `title`, `eyebrow`, `lead`, `body`, `ctaLabel` with `ctaHref`, and the list fields; other prop names are saved but never shown), `pageId` defaults to the first page and `afterSectionId` to the end. It adds the section to that page only. To show facts in it, add `"factRefs": ["hours"]` inside `section` (keys of `verifiedFacts`).
 

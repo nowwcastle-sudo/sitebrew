@@ -54,8 +54,8 @@ Revision 1 is saved even when `blockers` lists missing photos. Read `data.inputR
 
 Preflight: `PROJECT_REGISTRATION_FAILED` also exists; read `reason`.
 
-Compose returns these and still saves revision 1. Fix them afterwards with `sitebrew:revise`, never by composing again. `TRUTH_PLACEHOLDER_TEXT` and `TRUTH_FACT_REF_MISSING` also block the preview, so clear them before Studio:
-- `TRUTH_UNVERIFIED_REAL_MEDIA`: a real-photo slot is empty. Ask for the user's photo.
+Compose returns these and still saves revision 1. Also `TRUTH_PRIVACY_POLICY_MISSING` (a connected form needs a `/privacy` page) and `TRUTH_MEDICAL_AD_RISK` (clinic claims): fix with `sitebrew:revise` (`addPages`, `addSections`) or by removing the claim. Fix them afterwards with `sitebrew:revise`, never by composing again. `TRUTH_PLACEHOLDER_TEXT` and `TRUTH_FACT_REF_MISSING` also block the preview, so clear them before Studio:
+- `TRUTH_UNVERIFIED_REAL_MEDIA`: a real-photo slot holds a generated or stock picture. Empty slots are fine (the site leaves them out). Ask for the user's own photo.
 - `TRUTH_PLACEHOLDER_TEXT`: a fact, section text, page title, site name or form holds placeholder wording. The check matches `lorem ipsum`, `TBD`, `TODO`, `FIXME`, `example.com`, `example.org`, `your-domain`, `010-0000-0000`, `02-000-0000`, `123-456-7890`, `홍길동`, `[placeholder]` and `{{ ... }}`. Preview is blocked until it is gone. Replace it with a fact the user gave, or remove it.
 - `TRUTH_FACT_REF_MISSING`: a section's `factRefs` names a fact that is missing or null. Add the fact or remove the reference.
 
