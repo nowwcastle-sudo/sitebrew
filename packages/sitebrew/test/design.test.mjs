@@ -707,6 +707,15 @@ test('design folder: ordinary files in design/a|b|c are read as the candidates, 
     assert.match(design.pages['/'], /<svg role="img" aria-label="빵 그림"/, 'a local drawing is inlined with its label')
     assert.match(design.pages['/'], /\{\{facts\.hours\}\}|\{\{facts\.phone\}\}/, 'owner values became bindings')
     assert.equal(composed.data.ir.candidates.a.design.concept, 'Concept a')
+    // Editing the files and asking again replaces the pages; a new page becomes a page of the site.
+    writeFileSync(join(root, 'design', 'a', 'style.css'), "body{background:#ffd;color:#222;font-family:'Gowun Batang',serif}")
+    mkdirSync(join(root, 'design', 'a', 'about'), { recursive: true })
+    writeFileSync(join(root, 'design', 'a', 'about', 'index.html'), '<!doctype html><html><head><title>소개</title></head><body><main><h1>소개</h1><p>02-3446-8821</p></main></body></html>')
+    const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { designFolder: 'design' } }, registry, noBrowser)
+    assert.equal(revised.ok, true, JSON.stringify(revised).slice(0, 400))
+    assert.match(revised.data.ir.candidates.a.design.css, /#ffd/)
+    assert.ok(revised.data.ir.candidates.a.design.pages['/about'])
+    assert.ok(revised.data.ir.pages.some(({ route }) => route === '/about'))
     for (const bad of ['../outside', '/etc', 'nothing-here']) {
       await assert.rejects(callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: {}, contentCore: base, designFolder: bad }, registry, noBrowser).then((r) => { if (!r.ok) throw new Error(r.blockers?.[0]?.code ?? 'failed') }))
     }

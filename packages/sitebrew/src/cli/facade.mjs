@@ -18,7 +18,7 @@ import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { takeDraftShots } from '../qa/shots.mjs'
-import { readDesignFolder } from '../design/folder.mjs'
+import { designFolderPatch, readDesignFolder } from '../design/folder.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
@@ -311,11 +311,15 @@ export async function callTool(name, args, registry = projectRegistry, context =
           notifyRevision(state)
           return draftResult(state, 'Media imported.', false)
         }
-        const { ackPinIds = [], ...patch } = payload ?? {}
+        const { ackPinIds = [], ...asked } = payload ?? {}
+        const folded = asked.designFolder === undefined ? { patch: asked } : designFolderPatch(ir, projectRoot, asked)
+        const patch = folded.patch
         const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
           summary: 'Apply L1 patch' })
         notifyRevision(state)
         const saved = draftResult(state, 'L1 revision saved.', false)
+        if (folded.folder) saved.data.designFolder = { found: folded.folder.found, notes: folded.folder.notes }
+        if (folded.adoptionReport && Object.keys(folded.adoptionReport).length) saved.data.adoptionReport = folded.adoptionReport
         // An edited design is measured again, so the agent sees contrast, text size and overflow before the owner does.
         if (patch.design) {
           const env = context.env ?? process.env
