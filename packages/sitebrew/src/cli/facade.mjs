@@ -1,6 +1,7 @@
 
 import { CANDIDATE_IDS, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
+import { BRIEF_REFERENCE, normalizeBrief } from '../core/brief.mjs'
 import { prepareL2Revision, verifyL2Revision } from '../core/l2.mjs'
 import { extractReferenceFromImage, extractReferenceFromUrl } from '../core/reference.mjs'
 import { l1Patch } from '../core/l1.mjs'
@@ -33,7 +34,7 @@ export const TOOLS = [
     projectDir: string, mediaDir: string, checkBrowser: boolean, requireServer: boolean, create: boolean,
   }, ['projectDir'])],
   ['extract_reference', 'Extract design DNA from one URL or local image.', projectSchema({ url: string, imagePath: string })],
-  ['compose_candidates', 'Save revision 1 with three candidates and their QA report.', projectSchema({
+  ['compose_candidates', 'Save revision 1 with three candidates and their QA report. brief accepts: ' + BRIEF_REFERENCE, projectSchema({
     brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean,
   }, ['brief', 'contentCore'])],
   ['studio_open', 'Open Sitebrew Studio on loopback for this session.', projectSchema({ mode: enumString('compare', 'revise') }, ['mode'])],
@@ -135,7 +136,19 @@ export async function callTool(name, args, registry = projectRegistry, context =
     const notifyRevision = (state) => studio?.refresh('revision', { revision: state.ir.revision }, state.ir)
     switch (name) {
       case 'sitebrew_compose_candidates': {
-        registry.readProject(projectRoot, 0)
+        try {
+          registry.readProject(projectRoot, 0)
+        } catch (error) {
+          if (error.code !== 'REVISION_CONFLICT') throw error
+          throw errorWithCode('REVISION_CONFLICT', `This project already has revision ${error.details?.currentRevision}. ` +
+            'Compose runs once per project: use sitebrew_revise to change it, or a new projectId (or projectDir) for a fresh site.', error.details)
+        }
+        const normalized = normalizeBrief(args)
+        if (normalized.report.empty) {
+          throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +
+            '(hours, services, contact, ...). Accepted fields: ' + BRIEF_REFERENCE, { inputReport: normalized.report })
+        }
+        args = { ...args, brief: normalized.brief, contentCore: normalized.contentCore }
         let deltas
         try {
           deltas = generateCandidateDeltas(args)
@@ -168,6 +181,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
+        result.data.inputReport = normalized.report
         result.data.missingMediaSlots = missingMediaSlots(state.ir)
         if (providerWarnings.length) result.data.providerWarnings = providerWarnings
         return result

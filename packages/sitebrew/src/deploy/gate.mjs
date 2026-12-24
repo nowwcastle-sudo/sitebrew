@@ -42,7 +42,7 @@ function targetFor(target, visibility, manifest) {
 function assertProject({ ir, manifest }, { projectId, expectedRevision }) {
   if (!ir || !manifest || ir.projectId !== projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Register and compile this project first.')
   if (!isRevision(expectedRevision)) throw errorWithCode('INVALID_INPUT', 'Provide the expected compiled revision.')
-  if (ir.revision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', 'The project revision has changed.',
+  if (ir.revision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', `The project is at revision ${ir.revision}, not ${expectedRevision}. Compile again, then retry with expectedRevision ${ir.revision}.`,
     { currentRevision: ir.revision })
 }
 
