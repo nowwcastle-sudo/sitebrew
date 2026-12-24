@@ -123,6 +123,10 @@ test('browser measures what a design really draws: low contrast, tiny targets an
   assert.deepEqual(good.reasons.filter((code) => ['LOW_CONTRAST', 'BODY_TEXT_SMALL', 'HORIZONTAL_OVERFLOW', 'TAP_TARGET_TOO_SMALL'].includes(code)), [])
   const bad = await run(page('body{background:#fff8ec;color:#d9c9b4;font-size:.8rem}.go{font-size:12px;line-height:14px}h1{margin-left:900px}', fine))
   for (const code of ['LOW_CONTRAST', 'BODY_TEXT_SMALL', 'HORIZONTAL_OVERFLOW', 'TAP_TARGET_TOO_SMALL']) assert.ok(bad.reasons.includes(code), code)
+  const overlay = '<main><h1>하루 제과점</h1><div class="wrap"><a class="go" href="/menu">메뉴 보기</a><svg class="art" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#c33"/></svg></div></main>'
+  const css = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}.wrap{position:relative;height:160px}.go{display:inline-block;padding:14px 20px;background:#2a1b10;color:#fff8ec}.art{position:absolute;left:0;top:0;width:200px;height:100px}'
+  assert.ok((await run(page(css, overlay))).reasons.includes('CONTROL_COVERED'))
+  assert.ok(!(await run(page(css + '.art{pointer-events:none}', overlay))).reasons.includes('CONTROL_COVERED'))
 })
 
 test('claims check works both ways: invented promises and figures are caught, ordinary copy and re-written facts are not', async () => {
@@ -144,7 +148,10 @@ test('claims check works both ways: invented promises and figures are caught, or
 test('open-now piece: placed by the agent, written and driven by sitebrew; it stays out when hours are not plain', async () => {
   const { openNowConfig } = await import('../src/design/pieces.mjs')
   assert.equal(openNowConfig({ hours: '매일 07:00 – 20:00' }, 'ko').timeZone, 'Asia/Seoul')
-  assert.equal(openNowConfig({ hours: '평일 09:00 – 18:00, 토 10:00 – 14:00' }, 'ko'), null)
+  const week = openNowConfig({ hours: '평일 09:00 – 18:00, 토요일 09:00 – 13:00, 일요일 휴무' }, 'ko').week
+  assert.deepEqual([week[1], week[5], week[6], week[0]], [[540, 1080], [540, 1080], [540, 780], null])
+  assert.deepEqual(openNowConfig({ hours: 'Tue – Sat 10:00 – 18:00' }, 'ko').week.map((range) => range ? range[0] : null), [null, null, 600, 600, 600, 600, 600])
+  for (const hours of ['평일 09:00 – 18:00, 점심 13:00 – 14:00', '평일 09:00 – 18:00, 토 09:00 – 13:00, 토 10:00 – 12:00', '예약제 09:00 – 18:00', 'Mon 22:00 – 02:00']) assert.equal(openNowConfig({ hours }, 'ko'), null, hours)
   assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00' }, 'en'), null)
   assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00', timezone: 'Europe/London' }, 'en').timeZone, 'Europe/London')
   const place = (hours) => {
@@ -155,7 +162,7 @@ test('open-now piece: placed by the agent, written and driven by sitebrew; it st
   const shown = place('매일 07:00 – 20:00')
   assert.match(shown, /<p data-sb-piece="open-now"[^>]*data-sb-open-config="[^"]*"[^>]*>매일 07:00 – 20:00<\/p>/)
   assert.doesNotMatch(shown, /nope/)
-  assert.match(place('평일 09:00 – 18:00'), /<p data-sb-piece="open-now"[^>]*hidden/)
+  assert.match(place('평일 09:00 – 18:00, 점심 13:00 – 14:00'), /<p data-sb-piece="open-now"[^>]*hidden/)
 })
 
 test('through the tools: compose with designs, edit one page with a design patch, compile; the revise answer carries a fresh quality report', async () => {
@@ -220,4 +227,22 @@ test('dry run saves nothing and lists what a design can bind to', async () => {
     assert.ok(Object.keys(result.data.bindable.sections).some((id) => result.data.bindable.sections[id].props.items))
     assert.doesNotThrow(() => registry.readProject(projectRoot, 0))
   })
+})
+
+test('lessons from fresh agents: Korean aria labels, ".5" numbers, spaced phone numbers, placeholder paths, dry-run design checks', async () => {
+  const { parseDesignHtml, bindDesignTree } = await import('../src/design/html.mjs')
+  const { issues, tree } = parseDesignHtml('<svg viewBox="0 0 10 10" role="img" aria-label="영수증 그림, 세무 안내"><rect width="4" height="4" opacity=".55"/></svg>')
+  assert.deepEqual(issues, [])
+  assert.equal(tree[0].attributes['aria-label'], '영수증 그림, 세무 안내')
+  assert.match(parseDesignHtml('<svg viewBox="0 0 1 1"><rect opacity="x"/></svg>').issues.map((item) => item.detail).join(), /expected/)
+  const bound = bindDesignTree(parseDesignHtml('<a href="tel:{{facts.phone}}">call</a>').tree, { facts: { phone: '+1 555 0134' } })
+  assert.equal(bound.tree[0].attributes.href, 'tel:+15550134')
+  assert.deepEqual(bound.unsafe, [])
+  const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>'))
+  ir.verifiedFacts.email = 'hello@shop.example.com'
+  const blocker = gate({ ...ir, selectedCandidate: 'a' })
+  const found = blocker.blockers.find(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT')
+  assert.deepEqual(found.found.map(({ path }) => path), ['facts.email'])
+  assert.equal(blocker.allowPreview, true)
+  assert.equal(blocker.allowExternalPublish, false)
 })

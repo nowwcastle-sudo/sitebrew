@@ -7,9 +7,10 @@ const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line
   'radialGradient', 'stop', 'clipPath', 'text', 'tspan'].map((tag) => [tag.toLowerCase(), tag]))
 const VOID = new Set(['br', 'hr', 'img', 'input'])
 
-const num = /^-?\d+(?:\.\d+)?%?$/
+const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
 const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
-const token = /^[\w\s.,#:()%-]{1,80}$/
+// Any human text (Korean included) except markup characters; used for aria-* and data-*.
+const token = /^[^<>"'`\\]{1,120}$/
 const SVG_ATTRS = {
   viewBox: /^-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?){3}$/, preserveAspectRatio: /^x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?$|^none$/,
   d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,-]{1,6000}$/, points: /^[\d\s.,-]{1,3000}$/,
@@ -65,7 +66,7 @@ function cleanAttrs(tag, svg, raw, issue) {
     // A binding like href="tel:{{facts.phone}}" is checked again after the value is filled in.
     const bound = /\{\{[\w.-]+\}\}/.test(value) && tag === 'a' && name === 'href'
     if (!rule || (!rule.test(value) && !bound)) {
-      issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60))
+      issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60) + (rule ? ' expected ' + rule.source.slice(0, 70) : ' not allowed here'))
       continue
     }
     if (name === 'data-sb-piece' && !['span', 'p', 'div', 'li'].includes(tag)) {
@@ -162,6 +163,8 @@ export function bindDesignTree(tree, data) {
   const unsafe = []
   const check = (node) => {
     if (typeof node === 'string') return
+    // A phone number is written for people ("+1 555 0134", "02-555-0142"); a tel: link wants digits only.
+    if (node.tag === 'a' && /^tel:/i.test(node.attributes.href ?? '')) node.attributes.href = 'tel:' + node.attributes.href.slice(4).replace(/[^\d+]/g, '')
     if (node.tag === 'a' && typeof node.attributes.href === 'string' && !PER_TAG.a.href.test(node.attributes.href)) {
       unsafe.push(node.attributes.href)
       node.attributes.href = '#'

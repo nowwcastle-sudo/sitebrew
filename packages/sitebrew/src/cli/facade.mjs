@@ -17,7 +17,8 @@ import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
-import { designData } from '../design/index.mjs'
+import { designBlockers, designData } from '../design/index.mjs'
+import { pieceAvailability } from '../design/pieces.mjs'
 
 const string = { type: 'string', minLength: 1 }
 const object = { type: 'object' }
@@ -176,7 +177,11 @@ export async function callTool(name, args, registry = projectRegistry, context =
         if (args.dryRun) {
           return success('Dry run: nothing was saved.', 'compose_candidates', {
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
-              assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })) },
+              assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
+              pieces: pieceAvailability(draft.verifiedFacts, draft.locale) },
+            // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
+            ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
+              .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
             inputReport: normalized.report })
         }
         const env = context.env ?? process.env

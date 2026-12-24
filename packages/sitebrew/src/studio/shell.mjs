@@ -84,7 +84,7 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
   const document = buildRenderDocument(view, route, { includeEmptyMedia: true })
   const nonce = pinNonce ? ' nonce="' + escapeHtml(pinNonce) + '"' : ''
   const theme = tokens.mode === 'system' ? '' : ' data-sb-theme="' + tokens.mode + '"'
-  const fonts = [...resolveFontLinks(tokens), ...(document.design?.fonts ?? [])].map((href) => '<link rel="stylesheet" href="' + escapeHtml(href) + '">').join('\n')
+  const fonts = (document.design ? document.design.fonts : resolveFontLinks(tokens)).map((href) => '<link rel="stylesheet" href="' + escapeHtml(href) + '">').join('\n')
   const textureBase = '/textures/'
   const design = Object.entries(designAttributes(document)).map(([key, value]) => ' ' + key + '="' + escapeHtml(value) + '"').join('')
   const tree = buildRenderTree(document, {

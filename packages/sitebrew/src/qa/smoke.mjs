@@ -51,6 +51,7 @@ function collectMeasurements() {
     if (scrollWidth > clientWidth) reasons.push('HORIZONTAL_OVERFLOW')
     if (extra ? extra.minTarget < 24 : minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
     if (extra?.fails.length) reasons.push('LOW_CONTRAST')
+    if (extra?.covered.length) reasons.push('CONTROL_COVERED')
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
     const h1 = (hero ?? doc).querySelector('h1')
@@ -95,7 +96,8 @@ function collectMeasurements() {
       row.minTarget = Math.min(row.minTarget ?? 10000, 24)
       row.design = { contrastFails: [...(row.design?.contrastFails ?? []), ...extra.fails].slice(0, 8),
         unmeasuredText: (row.design?.unmeasuredText ?? 0) + extra.unknown,
-        smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
+        smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8),
+        covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]
     if (heroFold) {

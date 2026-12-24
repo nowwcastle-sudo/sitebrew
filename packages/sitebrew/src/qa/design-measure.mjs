@@ -62,18 +62,33 @@ export function designMeasure(doc, host) {
   }
   bodySizes.sort((a, b) => a - b)
   // A link inside a sentence is exempt (WCAG 2.5.8); a link alone in its block is not.
+  // A button or link that something else sits on cannot be pressed, however good it looks. Checked on the whole page at once.
+  const frame = win.frameElement
+  const heightBefore = frame?.style.height
+  if (frame) frame.style.height = doc.documentElement.scrollHeight + 'px'
+  const covered = [...doc.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select, summary')]
+    .filter((control) => control.getClientRects().length && visible(control))
+    .flatMap((control) => {
+      const { left, top, width, height } = control.getBoundingClientRect()
+      if (width < 2 || height < 2) return []
+      const above = doc.elementFromPoint(left + width / 2, top + height / 2)
+      return above && above !== control && !control.contains(above) && !above.contains(control) && win.getComputedStyle(above).pointerEvents !== 'none'
+        ? [{ scope, label: (control.textContent || control.getAttribute('aria-label') || control.tagName).trim().slice(0, 30), by: above.tagName.toLowerCase() + (above.getAttribute('class') ? '.' + above.getAttribute('class').split(/\s+/)[0] : '') }]
+        : []
+    })
+  if (frame) frame.style.height = heightBefore
   const inSentence = (link) => /^(P|LI|SPAN|TD|DD|LABEL|BLOCKQUOTE|EM|STRONG)$/.test(link.parentElement?.tagName ?? '') &&
     link.parentElement.textContent.replace(link.textContent, '').trim().length >= 12
   const targets = [...doc.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select, summary, [role=button]')]
     .filter((element) => element.getClientRects().length && !element.disabled && !(element.tagName === 'A' && inSentence(element)))
-    .map((element) => { const { width, height } = element.getBoundingClientRect(); return { size: Math.min(width, height), label: (element.textContent || element.getAttribute('aria-label') || element.name || element.tagName).trim().slice(0, 30) } })
+    .map((element) => { const { width, height } = element.getBoundingClientRect(); return { size: Math.min(width, height), label: (element.textContent || element.getAttribute('aria-label') || element.name || element.tagName).trim().slice(0, 30) + ' <' + element.tagName.toLowerCase() + (element.getAttribute('class') ? ' class=' + element.getAttribute('class').split(/\s+/)[0] : '') + '>' } })
   // Overflow that matters: text or a control reaching past the screen edge. Pure decoration the page clips is not a defect.
   const edge = doc.documentElement.clientWidth
   const spill = [...doc.body.querySelectorAll('a, button, input, textarea, select, img, h1, h2, h3, h4, p, li, span, label')]
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, covered: covered.slice(0, 5), spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }
