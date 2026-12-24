@@ -7,7 +7,7 @@ Read `agent-design.md` first: it is the exact interface, the markup and CSS rule
 1. Decide the route set once, from the facts (see "Pages"). Extra routes come from the brief's `pages` and `sections` or from L1 `addPages` and `addSections`; each concept then needs an HTML page for every route (`DESIGN_PAGE_MISSING`).
 2. Put owner facts in `verifiedFacts` (the brief fields do this) and any section copy you want to bind in `contentCore.sections`. Write `{{facts.phone}}`, `{{facts.address}}`, `{{facts.email}}`, `{{facts.hours}}`, `{{sections.<id>.props.<name>}}`, `{{brand.name}}` in the HTML instead of typing the value, so a later fact edit reaches all three concepts. `facts.hours` is one string, days joined by ` / ` (`평일 8시–19시 / 토요일 9시–17시 / 일요일 휴무`). For one row per day, type the days and times exactly as the owner gave them; the audit accepts a figure that matches the brief. Say a closed day in the owner's word.
 3. Write `fonts`, `css`, `pages` for `a`, `b`, `c`. Start with `dryRun: true` in `sitebrew_compose_candidates`: it lists what a page can bind (`bindable`) and checks the designs (`designBlockers`) without saving. Then send the real call once; compose runs once per folder.
-4. Read `data.qaReport.blockingReasons` and `blockers`. They hold real defects only; sentences waiting for the owner are in `data.awaitingOwner` and `qaReport.awaitingOwner` (`nextAction: confirm_with_owner`), and a draft with proposals waiting is finished. Fix the defects with one `sitebrew_revise` L1 call that carries `design` patches for the candidates that need it. Repeat at most three times, then tell the owner what is left and why.
+4. Read `data.qaReport.blockingReasons` and `blockers`. They hold real defects only; sentences waiting for the owner are in `data.awaitingOwner` and `qaReport.awaitingOwner` (the same list, each entry with its `candidateId`; `nextAction: confirm_with_owner`), and a draft with proposals waiting is finished. Fix the defects with one `sitebrew_revise` L1 call that carries `design` patches for the candidates that need it. Repeat at most three times, then tell the owner what is left and why.
 
 ## First screen
 
@@ -43,7 +43,7 @@ Each concept has one substantial inline SVG in its first screen or in a full-wid
 
 Count what the owner gave and give each real group its own route: events or news, services or menu with prices, how to find us with hours, about, special orders or FAQ. A shop with events, hours and orders is home plus two to four routes. One page is right only when the brief holds little. A route adds content the home does not hold; it never repeats a block. Every concept gets the same routes; each designs them differently.
 
-Explicit routes: `contentCore.pages` replaces the brief's `services` list, and then every id in `sectionIds` needs a full entry in `contentCore.sections`: `{ "id": "services", "kind": "block", "componentId": "features/cards-grid", "props": {…}, "assetIds": [], "factRefs": [] }`. A contact section uses `"componentId": "contact/split-form"` and lists the facts it shows in `factRefs`. The dry run accepts partial entries, the real compose throws `INVALID_SITE_IR`, so send the full shape in the dry run too. Suggested page titles in `suggestedPages` come in Korean or English whatever the site language: write your own titles in the owner's language.
+Explicit routes: `contentCore.pages` replaces the brief's `services` list, and then every id in `sectionIds` needs a full entry in `contentCore.sections`: `"sections": { "services": { "id": "services", "kind": "block", "componentId": "features/cards-grid", "props": {…}, "assetIds": [], "factRefs": [] } }`. `sections` is an object keyed by id, not an array; `pages` is the array. A contact section uses `"componentId": "contact/split-form"` and lists the facts it shows in `factRefs`. The dry run accepts partial entries, the real compose throws `INVALID_SITE_IR`, so send the full shape in the dry run too. Suggested page titles in `suggestedPages` come in Korean or English whatever the site language: write your own titles in the owner's language.
 
 ## Fuller copy and the owner's yes
 
@@ -60,7 +60,7 @@ Optional. If you design better as ordinary HTML, give `adopt: { concept, pages: 
 
 ## Without photos
 
-An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG with `role="img"` and an `aria-label` when it means something, `aria-hidden="true"` when it decorates. Draw from the business's own things. Do not caption an illustration as if it were a photo.
+An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG with `role="img"` and an `aria-label` when it means something, `aria-hidden="true"` when it decorates. Draw from the business's own things. Do not caption an illustration as if it were a photo. SVG may use `pattern`, `mask`, `symbol`, `use` and filters (blur, grain, shadow). Three or four digit numbers drawn inside an `aria-hidden` drawing (a scale, seat numbers) are decoration; prices, times and years stay audited. A label that only names the drawing is not a proposal.
 
 ## Words
 
@@ -74,6 +74,7 @@ Short sentences, owner's wording. Anything with a figure (time, price, count, ye
 
 - The legal warnings and the privacy-page publish block cite Korean law whatever the site language. For a German or English site, tell the owner it needs its own legal review (Impressum, Datenschutz) and do not claim a German page is compliant.
 - The `open-now` piece reads Korean hour strings only. For other languages type the hours as the owner gave them.
+- Built-in pieces, set by an attribute (`agent-design.md`, pieces): `hours-week` (`ul`/`ol`, one row per weekday, today marked `data-today`), `tabs` (a `div` holding 2 to 6 boxes that each start with an `h2`-`h4`), `order-total` (a `div` with `data-sb-from=<section id>`, for a section with priced `items` or `plans`). Check `dryRun` `bindable.pieces` first: it says which can work for this project. A piece placed where it cannot work is `DESIGN_PIECE_INVALID` and blocks publishing: fix the markup or remove it.
 - A link inside running text under 44 px high raises `TAP_TARGET_TOO_SMALL`: give it `display:inline-flex; min-height:44px`.
 - An inline SVG whose `aria-label` holds words counts as added text. Use `aria-hidden="true"` for decoration.
 - Every family in `fonts` and in the CSS fallback stack must be on the font list in `agent-design.md` (`DESIGN_FONT_UNKNOWN` for "Impact").
@@ -92,7 +93,7 @@ Blind judges repeat these. Each one is yours to prevent; no gate sees most of th
 
 ## Before you send
 
-Look at a screenshot of every candidate at 375 px: the gates do not see crowding or a title pushed under a card.
+Look at your own draft once. After the first compose, open `data.screenshots.files` (Read shows images: desktop 1280x900, phone 375x1000 slices) for all three candidates. For each candidate write down the two or three weakest things on desktop and on phone, fix them in one design revise per candidate, look at the new pictures once, then stop. Keep every fact binding and everything the owner said; improve the look, not the claims. `status: skipped` means no browser: rely on the checks. The gates do not see crowding or a title pushed under a card; you do.
 
 For each candidate: one `h1` per page, `lang` handled by Sitebrew, every field labelled, every `img` with alt, no `style` attribute, no script, fonts named in `design.fonts` and in the allowed list.
 
@@ -101,5 +102,5 @@ For each candidate: one `h1` per page, `lang` handled by Sitebrew, every field l
 - `projectDir` is a plain folder name such as `./shop`; `../x` gives `UNSAFE_PATH`. CLI `new` exits 1 whenever `ok` is false, even when the drafts are saved.
 - The pages live in `.sitebrew/snapshots`; open them through Studio or compile, not as files.
 - A service area ("Leeds, Harrogate and Wetherby") has no brief field and is not an `address`: write it in the page as the owner said it.
-- A sample `example.com` email or `000` phone in the brief blocks publishing. Leave it out, tell the owner it is a stand-in and ask for the real one; add it later with an L1 `verifiedFacts` patch and `design` patches for the links.
+- A sample value in the brief (`example.com`, any `….example` address such as `hello@bakery.example`, `TBD`, a `000` phone) blocks publishing, not preview. Keep it in `verifiedFacts` exactly as given, tell the owner it is a stand-in to replace before publishing (one `verifiedFacts` revise reaches every candidate), and never invent a real value or delete the fact to clear the blocker.
 - If Studio cannot open, describe each concept in words and say how to open it later.
