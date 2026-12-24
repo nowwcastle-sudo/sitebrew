@@ -38,17 +38,17 @@ The three samples above use fictional Korean-language content. Sitebrew builds s
 
 ### What you need
 
-The shortest path is the plugin (way 1 below). It needs Claude Code or Codex and Node >=22.12.0. It does not install the full kit and needs no API key. The table lists what the full kit and the Windows installers need.
+The shortest path is the plugin (way 1 below). It needs Claude Code or Codex and Node >=22.12.0, and it needs no API key. The installers also run on Node >=22.12.0. The table lists what the full kit and the Windows installers need.
 
 | Item | Version | Required | Install on Windows |
 |---|---|---|---|
 | Claude Code or Codex | Latest | One of the two | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | Yes | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 recommended, >=22.12.0 minimum | Yes | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | Yes | Comes with Node |
 | Git | Latest | Yes | `winget install Git.Git` |
 | Chrome | Latest | No | `winget install Google.Chrome` |
 
-The plugin starts the `sitebrew@2.0.0` MCP runtime without cloning this repository. Launch Add-on server output requires Node >=24.13.0. Run the PowerShell installer as a regular user.
+The plugin starts the `sitebrew@2.0.0` MCP runtime without cloning this repository. Node >=24.13.0 is recommended for the full kit, and it is required for server output and the Launch Add-on. Run the PowerShell installer as a regular user.
 
 ### Pick one of five ways
 
