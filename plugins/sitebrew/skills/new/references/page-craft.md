@@ -13,6 +13,8 @@ Read `agent-design.md` first: it is the exact interface, the markup and CSS rule
 
 At 375 and 1440 px the first screen shows the page's one `h1` and the main action the owner named. The h1 answers the moment's question in the owner's words. Contact links bind a fact: `href="tel:{{facts.phone}}"`.
 
+The check finds the main action as the first element with class `sb-cta` inside `<main>`, otherwise the first link or button in DOM order inside `<main>`. It must sit in the first 812 px at 375 px. This holds for every page, not only home: a subpage that opens with a heading and two paragraphs before its first link fails `CTA_BELOW_FOLD` even when the phone button sits lower in a header. Put the main action (the call or order link) right after the `h1` of every route, or add `class="sb-cta"` to it. Measure each route, not just `/`. If a route still fails after three rounds, tell the owner and do not publish it.
+
 ## Type and space
 
 Body text 1rem or more. Line length about 60 to 75 characters. A visible scale between heading levels. Touch targets at least 24 px high, preferably 44. Korean text uses a Korean family; Sitebrew already sets `word-break: keep-all`.
@@ -35,6 +37,8 @@ Each concept has one substantial inline SVG in its first screen or in a full-wid
 
 Count what the owner gave and give each real group its own route: events or news, services or menu with prices, how to find us with hours, about, special orders or FAQ. A shop with events, hours and orders is home plus two to four routes. One page is right only when the brief holds little. A route adds content the home does not hold; it never repeats a block. Every concept gets the same routes; each designs them differently.
 
+Explicit routes: `contentCore.pages` replaces the brief's `services` list, and then every id in `sectionIds` needs a full entry in `contentCore.sections`: `{ "id": "services", "kind": "block", "componentId": "features/cards-grid", "props": {…}, "assetIds": [], "factRefs": [] }`. A contact section uses `"componentId": "contact/split-form"` and lists the facts it shows in `factRefs`. The dry run accepts partial entries, the real compose throws `INVALID_SITE_IR`, so send the full shape in the dry run too. Suggested page titles in `suggestedPages` come in Korean or English whatever the site language: write your own titles in the owner's language.
+
 ## Fuller copy and the owner's yes
 
 You may write fuller copy than the owner did: warm, specific sentences that describe what they gave. Keep two lists as you write.
@@ -54,7 +58,16 @@ Short sentences, owner's wording. Anything with a figure (time, price, count, ye
 
 ## Forms
 
-`<form data-sb-form="contact">` with labelled fields and a button. If `inputReport.forms.status` is `not-connected`, the form opens the visitor's mail app: tell the owner so, and never write "we will reply in a day".
+`<form data-sb-form="contact">` with labelled fields and a button. If `inputReport.forms.status` is `not-connected` or `mail-app`, the form opens the visitor's mail app: tell the owner so, and never write "we will reply in a day".
+
+## Other languages and small snags
+
+- The legal warnings and the privacy-page publish block cite Korean law whatever the site language. For a German or English site, tell the owner it needs its own legal review (Impressum, Datenschutz) and do not claim a German page is compliant.
+- The `open-now` piece reads Korean hour strings only. For other languages type the hours as the owner gave them.
+- A link inside running text under 44 px high raises `TAP_TARGET_TOO_SMALL`: give it `display:inline-flex; min-height:44px`.
+- An inline SVG whose `aria-label` holds words counts as added text. Use `aria-hidden="true"` for decoration.
+- Every family in `fonts` and in the CSS fallback stack must be on the font list in `agent-design.md` (`DESIGN_FONT_UNKNOWN` for "Impact").
+- A `.example` address or a 000 phone number is a sample value: the owner replaces it before publishing.
 
 ## What reviewers mark down
 
