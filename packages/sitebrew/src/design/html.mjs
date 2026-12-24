@@ -43,8 +43,13 @@ const RENAME = { class: 'className', colspan: 'colSpan', rowspan: 'rowSpan', max
   'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap', 'stroke-linejoin': 'strokeLinejoin', 'stroke-dasharray': 'strokeDasharray',
   'fill-opacity': 'fillOpacity', 'stroke-opacity': 'strokeOpacity', 'stop-color': 'stopColor', 'stop-opacity': 'stopOpacity',
   'clip-path': 'clipPath', 'text-anchor': 'textAnchor', 'font-size': 'fontSize', 'font-weight': 'fontWeight' }
-const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': '\u00a0' }
-const decode = (text) => text.replace(/&(?:amp|lt|gt|quot|#39|nbsp);/g, (match) => entities[match])
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', middot: '·', hellip: '…', mdash: '—', ndash: '–', copy: '©',
+  rarr: '→', larr: '←', times: '×', bull: '•', laquo: '«', raquo: '»', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', check: '✓', hearts: '♥' }
+const decode = (text) => text.replace(/&(?:#(\d{2,6})|#x([\da-f]{2,5})|([a-z]{2,8}));/gi, (match, dec, hex, name) => {
+  const code = dec ? Number(dec) : hex ? parseInt(hex, 16) : null
+  if (code !== null) return code > 31 && code < 0x110000 && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : match
+  return Object.hasOwn(NAMED, name.toLowerCase()) ? NAMED[name.toLowerCase()] : match
+})
 const CLASS = /^[\w -]{1,200}$/
 
 function cleanAttrs(tag, svg, raw, issue) {

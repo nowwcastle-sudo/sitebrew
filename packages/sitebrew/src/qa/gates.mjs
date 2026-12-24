@@ -184,6 +184,8 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
     const detail = browserResult.viewports[width]?.design
     return (reasons?.length ? reasons : ['MOBILE_DOM']).map((code) => issue(code, { width,
       ...(code === 'LOW_CONTRAST' && detail ? { samples: detail.contrastFails } : {}),
+      ...(['H1_BELOW_FOLD', 'CTA_BELOW_FOLD', 'H1_TOO_MANY_LINES'].includes(code) && browserResult.viewports[width]?.firstScreen
+        ? { samples: browserResult.viewports[width].firstScreen.filter((item) => item.code === code) } : {}),
       ...(code === 'CONTROL_COVERED' && detail ? { samples: detail.covered } : {}),
       ...(code === 'TAP_TARGET_TOO_SMALL' && detail ? { samples: detail.smallTargets } : {}),
       ...(code === 'BODY_TEXT_SMALL' && detail ? { samples: detail.smallText } : {}) }))

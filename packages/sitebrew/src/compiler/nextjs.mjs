@@ -259,7 +259,7 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
   return {
     ok: true, summary: 'Next.js source written.', nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
     data: { projectId, revision: state.ir.revision, outputMode, routes: handoff.routes,
-      writtenFiles: Object.keys(files), truthGate, forms: formStatus(ir.forms), parityModel: { documents, css } },
+      outputDir: projectRoot, builtCandidate: ir.selectedCandidate ?? 'a', writtenFiles: Object.keys(files), truthGate, forms: formStatus(ir.forms), parityModel: { documents, css } },
     blockers: truthGate.blockers,
   }
 }

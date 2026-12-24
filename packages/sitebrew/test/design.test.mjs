@@ -176,7 +176,7 @@ test('through the tools: compose with designs, edit one page with a design patch
     const input = brief(page('x', 'one'))
     const candidates = { a: { design: { pages: { '/': page('moon', 'night') }, css: '.moon{background:#101030;color:#fff}', fonts: ['Gowun Batang'] } },
       b: { design: { pages: { '/': '<main><section><h1>{{sections.hero.props.headline}}</h1></section><aside>{{facts.hours}}</aside></main>' }, css: 'aside{background:#fff4d6;color:#222}', fonts: ['Black Han Sans'] } },
-      c: { design: { pages: { '/': page('pop', 'hello') }, css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] } } }
+      c: { design: { pages: { '/': page('pop', 'hello') + '<form data-sb-form="contact"><input name="email" aria-label="email"><button type="submit">send</button></form>' }, css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] } } }
     const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...input.contentCore, candidates } }, registry)
     assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 400))
     assert.ok(Object.values(composed.data.ir.candidates).every(({ design }) => design))
@@ -186,6 +186,8 @@ test('through the tools: compose with designs, edit one page with a design patch
     assert.ok(edited.data.qaReport, 'revise with a design patch answers with a quality report')
     const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry)
     assert.equal(compiled.ok, true, JSON.stringify(compiled).slice(0, 400))
+    assert.deepEqual([compiled.data.outputDir, compiled.data.builtCandidate], [root, 'a'])
+    assert.deepEqual([composed.data.inputReport.forms.status, composed.data.inputReport.forms.candidates], ['mail-app', ['c']])
   })
 })
 
@@ -258,4 +260,9 @@ test('added text review: sentences the owner never said are listed as warnings, 
   const ir = composeSiteIRFromBrief(brief('<main><p>매일 아침 직접 굽는 빵이에요. 우리 빵은 하루 안에 모두 팔아요 정말로.</p></main>'))
   const warnings = gate({ ...ir, selectedCandidate: 'a' }).warnings.filter(({ code }) => code === 'DESIGN_ADDED_TEXT')
   assert.equal(warnings.length, 1)
+})
+
+test('common HTML entities become their characters and unknown ones stay as written', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  assert.deepEqual(parseDesignHtml('<p>A &middot; B &amp; C &#8212; D &hellip; &bogus;</p>').tree[0].children, ['A · B & C — D … &bogus;'])
 })

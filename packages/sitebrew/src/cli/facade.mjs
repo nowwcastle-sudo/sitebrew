@@ -17,6 +17,7 @@ import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
+import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { designBlockers, designData } from '../design/index.mjs'
 import { pieceAvailability } from '../design/pieces.mjs'
 
@@ -115,6 +116,14 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   }
 }
 
+// A page the agent drew may carry its own contact form. Say what that form really does, whatever the brief asked for.
+function designFormReport(report, ir) {
+  const withForm = CANDIDATE_IDS.filter((id) => Object.values(ir.candidates?.[id]?.design?.pages ?? {}).some((html) => /data-sb-form\s*=/.test(html)))
+  if (!withForm.length || report.forms?.status === 'connected') return report
+  return { ...report, forms: { ...report.forms, status: 'mail-app', candidates: withForm,
+    message: 'The contact form on candidate ' + withForm.join(', ') + ' opens the visitor\'s mail app; nothing is collected on the site. ' + HOW_TO_CONNECT_FORM } }
+}
+
 const hasDesign = (ir) => Object.values(ir.candidates ?? {}).some((candidate) => candidate?.design)
 
 async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir), ...rest }, env) {
@@ -200,7 +209,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
-        result.data.inputReport = normalized.report
+        result.data.inputReport = designFormReport(normalized.report, state.ir)
         result.data.missingMediaSlots = missingMediaSlots(state.ir)
         if (providerWarnings.length) result.data.providerWarnings = providerWarnings
         return result
