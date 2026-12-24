@@ -19,7 +19,7 @@ test('three compact skills use only implemented MCP tools', (t) => {
   let size = 0
   for (const skill of skills) {
     const source = read('skills/' + skill + '/SKILL.md')
-    size += Buffer.byteLength(source)
+    size += Buffer.byteLength(source.replaceAll('\r\n', '\n')) // LF bytes: a Windows checkout adds one byte per line
     assert.match(source.replaceAll('\r\n', '\n'), new RegExp('^---\\nname: ' + skill + '\\ndescription: [^\\n]+\\n---\\n'))
     assert.doesNotMatch(source, /chatbot mode/i)
     const calls = source.match(/\bsitebrew_[a-z_]+/g) ?? []
