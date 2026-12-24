@@ -1,6 +1,7 @@
 
 import { COLOR_HELP, isCssColor } from './color.mjs'
 import { isSafeRelativePath } from './safe-path.mjs'
+import { inferTrade } from './trade.mjs'
 
 export const SCHEMA_VERSION = '2.0.0'
 export const CANDIDATE_IDS = ['a', 'b', 'c']
@@ -188,6 +189,8 @@ export function validateSiteIR(ir) {
       field(delta, 'widget', (widget) => isRecord(widget) && widget.kind === 'widget' &&
         nonempty(widget.componentId) && isRecord(widget.props), at, true)
       field(delta, 'sectionOverrides', isRecord, at, true)
+      field(delta, 'sectionOrder', (order) => isRecord(order) && Object.values(order).every((ids) =>
+        Array.isArray(ids) && ids.every(nonempty)), at, true)
       if (!isRecord(delta.sectionOverrides)) continue
       for (const [key, override] of Object.entries(delta.sectionOverrides)) {
         if (!Object.hasOwn(sections, key) || !isRecord(override)) {
@@ -251,7 +254,11 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   for (const [key, override] of Object.entries(delta?.sectionOverrides ?? {})) {
     if (override.topologyId) sections[key] = { ...sections[key], topologyOverride: override.topologyId }
   }
-  const pages = [...ir.pages]
+  const pages = ir.pages.map((page) => {
+    const order = delta?.sectionOrder?.[page.id]
+    return Array.isArray(order) && order.length === page.sectionIds.length &&
+      order.every((sectionId) => page.sectionIds.includes(sectionId)) ? { ...page, sectionIds: order } : page
+  })
   const pageIndex = pages.findIndex((page) => page.route === '/' && !page.legal)
   if (delta?.widget?.kind === 'widget' && pageIndex !== -1) {
     let widgetId = 'frontier-widget'
@@ -262,7 +269,7 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   return structuredClone({
     candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
     ...(delta?.heroTopology ? { heroTopology: delta.heroTopology } : {}),
-    locale: ir.locale, ...(ir.locales === undefined ? {} : { locales: ir.locales }), verifiedFacts: ir.verifiedFacts,
+    locale: ir.locale, ...(ir.trade === undefined ? {} : { trade: ir.trade }), ...(ir.locales === undefined ? {} : { locales: ir.locales }), verifiedFacts: ir.verifiedFacts,
     brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages,
     sections,
     assets: ir.assets, forms: ir.forms, customModules: ir.customModules,
@@ -300,9 +307,13 @@ export function composeSiteIRFromBrief({ projectId, brief = {}, contentCore = {}
     throw Object.assign(new Error('Global section IDs must be nonempty strings.'), { code: 'INVALID_INPUT' })
   }
   const sections = { ...brief.sections, ...contentCore.sections }
+  const verifiedFacts = { ...brief.verifiedFacts, ...contentCore.verifiedFacts }
   for (const id of [globals.headerSectionId, globals.footerSectionId]) {
     if (!Object.hasOwn(sections, id)) Object.defineProperty(sections, id, {
-      value: defaultSection(id), enumerable: true, writable: true, configurable: true,
+      // A generated footer repeats the contact facts the owner already verified.
+      value: id === globals.footerSectionId
+        ? { ...defaultSection(id), factRefs: ['address', 'phone', 'hours'].filter((key) => nonempty(verifiedFacts[key])) }
+        : defaultSection(id), enumerable: true, writable: true, configurable: true,
     })
   }
   if (input.pages === undefined && !Object.hasOwn(sections, 'hero')) sections.hero = defaultSection('hero', textProps(input))
@@ -322,6 +333,7 @@ export function composeSiteIRFromBrief({ projectId, brief = {}, contentCore = {}
     locale: input.locale ?? 'ko', ...(input.locales === undefined ? {} : { locales: input.locales }),
     ...(input.siteUrl === undefined ? {} : { siteUrl: input.siteUrl }),
     archetypePreset: input.archetypePreset ?? 'general', brand,
+    ...(inferTrade({ brief, contentCore }) ? { trade: inferTrade({ brief, contentCore }) } : {}),
     verifiedFacts: { ...brief.verifiedFacts, ...contentCore.verifiedFacts },
     sampleFactPaths: input.sampleFactPaths ?? [],
     globals, pages: input.pages ?? [{ id: 'home', route: '/', title: brand.name, sectionIds: ['hero'] }],

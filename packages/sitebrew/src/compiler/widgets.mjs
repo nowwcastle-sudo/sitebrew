@@ -7,6 +7,13 @@ const labels = {
 const display = (value) => typeof value === 'string' || Number.isFinite(value) ? String(value) : ''
 const entries = (value) => Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : []
 
+const WIDGET_DATA_KEYS = {
+  'widget-pricing-calculator': ['plans', 'tiers'], 'widget-menu-filter': ['items'], 'widget-schedule-slots': ['slots'],
+  'widget-faq-search': ['items', 'faqs'], 'widget-before-after': ['metrics'],
+}
+// A widget with nothing to show only prints a placeholder, so callers skip it.
+export const widgetHasData = (id, props = {}) => (WIDGET_DATA_KEYS[id] ?? []).some((key) => entries(props[key]).length)
+
 export function widgetTree(id, props, locale, n) {
   const [billing, monthly, yearly, plan, category, all, schedule, unavailable, search, comparison, before, after, empty] =
     labels[/^ko/i.test(locale) ? 'ko' : 'en']
