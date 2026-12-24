@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { callTool } from '../src/cli/facade.mjs'
@@ -162,7 +162,9 @@ test('full post-deploy living lifecycle stays within v1.0 SLA budgets', async (t
       const skills = readdirSync(skillsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
         .map(({ name }) => name).sort()
       assert.deepEqual(skills, ['deliver', 'new', 'revise'])
-      skillsBytes = skills.reduce((total, name) => total + statSync(join(skillsDir, name, 'SKILL.md')).size, 0)
+      // Git stores LF; a Windows checkout may add CR. The cap is about the shipped text, so count it without CR.
+      skillsBytes = skills.reduce((total, name) => total +
+        Buffer.byteLength(readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n')), 0)
       assert.ok(skillsBytes <= 7168, `skill bytes: ${skillsBytes}`)
     }
     t.diagnostic(`[BENCHMARK] platform=${process.platform} node=${process.version} warm_preview_ms=${Math.round(warmPreviewMs)} delta_ratio=${ratio.toFixed(3)} compile_ms=${Math.round(compileMs)} post_deploy_revise_ms=${Math.round(reviseMs)} deployments=2 skills_bytes=${skillsBytes}`)
