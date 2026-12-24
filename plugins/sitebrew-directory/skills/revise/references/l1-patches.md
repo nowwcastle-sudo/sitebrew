@@ -35,7 +35,8 @@ A candidate with `design` in `.sitebrew/site.ir.json` (`candidates.<id>.design`:
 - The result carries `data.qaReport`. Read `blockingReasons` and fix them in the same way; do not report done while a reason you caused is open.
 - A design patch needs a candidate that already has a design (`INVALID_INPUT` otherwise).
 - Each candidate has its own `css` and `pages`. A colour or font change the owner wants on every candidate is sent once per candidate that should change; a patch to `a` leaves `b` and `c` as they were.
-- A sentence you add or rewrite that states a promise, procedure, number or fact the owner did not give is a proposal. Show it to the owner in their language and wait for their yes before you tell them it can be published; never accept for them. A changed sentence is asked again.
+- A sentence you add or rewrite that states a promise, procedure, number or fact the owner did not give is a proposal (`DESIGN_ADDED_TEXT_UNREVIEWED`). Publishing waits. The owner settles it in Studio, or in chat you send `{ "design": { "a": { "review": { "action": "accept|edit|remove|accept-all|remove-all", "sentence": "...", "text": "owner's wording (edit only)", "ownerQuote": "the owner's own words, 3+ characters" } } } }`. Never settle for the owner; the call is refused without the quote. A changed sentence is a new proposal.
+- A colour or font request goes to all three candidates, one patch each. Keep each design's colours as CSS custom properties at the top of its `css`, so one line changes it.
 
 ## Replace keys (the whole value is replaced, so send the complete value)
 

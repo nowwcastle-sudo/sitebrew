@@ -9,6 +9,8 @@ This guide is the interface. How to come up with three different concepts is in 
 
 Send the same `brief` to `sitebrew_compose_candidates` with `dryRun: true` (in a CLI input file: `{ "dryRun": true, "brief": { … }, "contentCore": {} }`). Nothing is saved. The answer's `data.bindable` lists what a page can bind to: `facts`, `brand`, `locale`, `sections` (every section id with its props, for example `menu.props.items.0.title`), `pages`, and `assets`. Write the design against these names. `bindable.pieces` says whether a safe piece such as `open-now` can be used for this owner and, if not, why. Put designs in `contentCore.candidates` of the same dry run and `data.designBlockers` returns the static problems of each (markup, CSS, bindings, claims, fonts, images) before anything is saved. Browser measurements need a real compose.
 
+`bindable.suggestedPages` lists pages this owner's content could carry (for example `/menu`, `/visit`). Use more than one page when the brief supports it: add them to `contentCore.pages` (`{ id, route, title, sectionIds }`) and give every page a design.
+
 ## Hand over (compose)
 
 `sitebrew_compose_candidates` as usual, with a `design` on each candidate inside `contentCore.candidates`:
@@ -79,13 +81,29 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `HORIZONTAL_OVERFLOW` | Text or a control reaches past the screen edge | Fix widths, wrap text, use `max-width: 100%` |
 | `TAP_TARGET_TOO_SMALL` | A button or lone link smaller than 24 px | Add padding or `min-height` |
 | `CONTROL_COVERED` (`samples` name the control and what sits on it) | Something else (often a decorative SVG) lies over a button or link, so it cannot be pressed | Move or shrink the overlay, or give it `pointer-events: none` |
+| `BRAND_NOT_IN_HEADER` | The business name is not in the top 200 px | Put the name (or logo as text) in a header |
+| `NO_NAV` | More than one page but too few links to the others near the top or in a `nav` | Link every other page from the header |
+| `DESKTOP_EMPTY_SIDES` (1440 px) | Content uses under 60% of the width: a narrow column with empty sides | Use two columns, a wide band, a side visual |
+| `NO_VISUAL` (1440 px) | No drawn scene, illustration or image of at least about 160 x 125 px | Draw one substantial SVG scene or device that belongs to this concept |
+| `CONTROL_CLIPPED` | A field or button is cut off by a box that hides overflow (often a form on a phone) | Let the field shrink: `width: 100%; min-width: 0` |
+| `TEXT_OVERLAP` | Two pieces of text are drawn over each other | Separate them or hide pure decoration from readers with `aria-hidden` |
 | `H1_BELOW_FOLD`, `CTA_BELOW_FOLD`, `H1_TOO_MANY_LINES` | First screen loses the title or the main action | Shorten the hero or move the action up |
 | `H1_COUNT`, `IMAGE_ALT`, `FORM_LABEL`, `HTML_LANG` | Page structure and labels | Exactly one `h1`; alt on every image; every field has a label or `aria-label` |
 | `DESIGN_CLONED` | Two candidates share fonts and most of their CSS, or the same markup shape | Make a different design, not a recolour |
 | `DESIGN_*_NOT_IN_BRIEF` | A figure or promise the owner never gave | See "Facts come from one record" |
 | `STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES` | Editor text or filler on the page | Remove it |
 
-**Read the warnings too.** `data.truthByCandidate.<id>.warnings` may hold `DESIGN_ADDED_TEXT { route, sentences[] }`: sentences you wrote that share little with anything the owner said. Description is fine. A policy, procedure, promise or price pairing in ordinary words ("call first", "send us a photo and we do the rest", "pick yours and see the cost") is not. For each listed sentence either find it in the owner's words, remove it, or ask the owner. Tell the owner the list before they choose.
+**Draft richly; the owner settles proposals.** You may write fuller copy (how ordering works, what to expect, more answers). Sentences that are the owner's own words, or plain description that follows from their facts, need nothing. Sentences that share little with the owner's words, or that use rule or promise words ("first", "always", "must", "먼저", "항상", "꼭") in a new way, are proposals: `DESIGN_ADDED_TEXT_UNREVIEWED { route, sentences[] }`. Publishing waits until each one is settled. The owner accepts, edits or removes each sentence:
+
+- In Studio: buttons under the candidates. The preview shows waiting sentences in a dashed yellow mark. This is the best way.
+- In chat, you relay the owner's decision with their own words quoted: `payload: { design: { a: { review: { action, sentence, text?, ownerQuote } } } }` with `action` = `accept`, `edit` (with `text`, the owner's replacement), `remove`, or `accept-all` / `remove-all`. `ownerQuote` is the owner's words that settle it (3 characters or more). Never settle for the owner and never invent the quote; the quote is stored in the page's log.
+- A removed sentence is cut from the page and any box it leaves empty goes with it. An edited sentence becomes the owner's text and is not a proposal. A sentence you add or change later is a new proposal. A design cannot arrive pre-accepted.
+
+Show the owner the full list in chat, once, before they choose a candidate. If the owner confirms nothing, remove them all (`remove-all`, quoting the owner who said to drop unconfirmed text) and make sure the page still holds together.
+
+`DESIGN_FACT_NOT_SHOWN { fact }`: the owner gave a phone, email, address or hours and no page of this candidate shows it. Show each at least once (text or a `tel:`/`mailto:` link; `open-now` counts for hours).
+
+Warnings: `truthByCandidate.<id>.warnings` may hold `DESIGN_REPEATED_TEXT { route, texts[] }` (the same paragraph twice on one page).
 
 `DESIGN_` blockers and `TRUTH_PLACEHOLDER_TEXT` stop publishing, not preview. `TRUTH_PLACEHOLDER_TEXT` lists `found: [{ path, text }]`: a value like `example.com`, `TBD` or `010-0000-0000` in the owner's facts or your copy. If it is the owner's own sample value, tell the owner to replace it; do not remove the fact or invent a real one.
 

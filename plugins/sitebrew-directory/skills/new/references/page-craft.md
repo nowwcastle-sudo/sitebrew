@@ -42,7 +42,7 @@ You may write fuller copy than the owner did: warm, specific sentences that desc
 - Facts: stated by the owner. Bind them.
 - Proposals: every sentence that states a promise, procedure, number, policy or fact the owner did not give ("we order it in a week", "no need to book", a founding year). Put each in its own element so removing it leaves no hole.
 
-Before the owner picks a candidate, show them the proposals in their language, quoting each sentence and the page it is on. They accept, change or remove each one in their own words. Publishing waits for their yes. Never accept for them, and never treat silence as yes. If the check lists sentences (`data.truthByCandidate.<id>.warnings` `DESIGN_ADDED_TEXT`), they are part of the same list. If the answer carries a proposal list, use it as the list.
+Before the owner picks a candidate, show them the full list once, in their language, with each sentence and its page. The owner settles each one: accept, edit or remove. In Studio they press the buttons; in chat you relay their decision as `review` in a design patch, with their own words as `ownerQuote` (`agent-design.md`, "Draft richly"). Never accept for them, never invent the quote, never treat silence as yes. If they confirm nothing, `remove-all` quoting the owner who said so, then check the page still holds together.
 
 ## Without photos
 
