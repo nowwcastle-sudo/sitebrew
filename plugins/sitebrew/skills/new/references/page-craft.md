@@ -4,9 +4,9 @@ Read `agent-design.md` first: it is the exact interface, the markup and CSS rule
 
 ## Order of work
 
-1. Decide the route set once (`contentCore.pages`). One page is enough unless the owner has content for more. Every route needs a page in each concept.
-2. Put owner facts in `verifiedFacts` (the brief fields do this) and any section copy you want to bind in `contentCore.sections`. Write `{{facts.hours}}`, `{{sections.<id>.props.<name>}}`, `{{brand.name}}` in the HTML instead of typing the value, so a later fact edit reaches all three concepts.
-3. Write `fonts`, `css`, `pages` for `a`, `b`, `c` in one `sitebrew_compose_candidates` call. Compose runs once per folder, so send designs with it.
+1. Decide the route set once. One page (`/`) is enough unless the owner has content for more. Extra routes come from the brief's `pages` and `sections` or from L1 `addPages` and `addSections`; each concept then needs an HTML page for every route (`DESIGN_PAGE_MISSING`).
+2. Put owner facts in `verifiedFacts` (the brief fields do this) and any section copy you want to bind in `contentCore.sections`. Write `{{facts.phone}}`, `{{facts.address}}`, `{{facts.email}}`, `{{facts.hours}}`, `{{sections.<id>.props.<name>}}`, `{{brand.name}}` in the HTML instead of typing the value, so a later fact edit reaches all three concepts. `facts.hours` is one string, days joined by ` / ` (`평일 8시–19시 / 토요일 9시–17시 / 일요일 휴무`). For one row per day, type the days and times exactly as the owner gave them; the audit accepts a figure that matches the brief. Say a closed day in the owner's word.
+3. Write `fonts`, `css`, `pages` for `a`, `b`, `c` in one `sitebrew_compose_candidates` call. Compose runs once per folder and a refused call saves nothing, so rehearse in a scratch folder (`--project`) and send the real call to the owner's folder.
 4. Read `data.qaReport.blockingReasons` and `blockers`. Fix with one `sitebrew_revise` L1 call that carries `design` patches for the candidates that need it. Repeat at most three times, then tell the owner what is left and why.
 
 ## First screen
@@ -23,11 +23,11 @@ Text against its real background at 4.5:1, large text 3:1. Pick the pair by meas
 
 ## Without photos
 
-An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG with a `role="img"` and an `aria-label` when it carries meaning. Draw from the business's own things. Do not caption an illustration as if it were a photo.
+An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG. `aria-label` takes only ASCII words (Korean there is `DESIGN_ATTR_REJECTED`), so give a meaningful SVG `aria-hidden="true"` and put its meaning in visible text beside it, or use an ASCII `aria-label` with `role="img"`. Draw from the business's own things. Do not caption an illustration as if it were a photo.
 
 ## Words
 
-Short sentences, owner's wording. Anything with a figure (time, price, count, year) or a promise (payment, refund, delivery, pickup, free, parking, awards) must come from the owner's facts, or the audit blocks it (`DESIGN_FIGURE_NOT_IN_BRIEF`, `DESIGN_PROMISE_NOT_IN_BRIEF`). Plain description of the business is fine. No editor wording, no filler (`STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES`).
+Short sentences, owner's wording. Anything with a figure (time, price, count, year) or a promise (payment, refund, delivery, pickup, free, parking, awards) must come from the owner's facts, or the audit blocks it (`DESIGN_FIGURE_NOT_IN_BRIEF`, `DESIGN_PROMISE_NOT_IN_BRIEF`). Turnaround ("done today", "when it is ready") is a promise: use it only if the owner said it, otherwise "call to ask". Plain description of the business is fine. No editor wording, no filler (`STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES`).
 
 ## Forms
 

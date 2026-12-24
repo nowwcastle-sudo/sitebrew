@@ -23,7 +23,7 @@ Ask once, in one round, skipping what the user said: purpose, audience, the one 
 4. Read `references/page-craft.md` and `references/agent-design.md`, then design every page of each concept. One `sitebrew_compose_candidates` call with `projectId`, `brief` (owner facts under plain names, `references/brief-fields.md`), `contentCore.candidates.a|b|c.design`, `referenceDna`. Compose runs once per folder.
 5. Read `data.qaReport.blockingReasons`, `blockers` and `inputReport`. Fix with `sitebrew_revise`, `mode: "L1"`, `payload: { design: ... }`, up to three rounds; `DESIGN_` blockers stop publishing, not preview. Tell the owner what is in `ignored` and `warnings`, and, if `inputReport.forms.status` is `not-connected`, that nothing is collected. A thrown error saves nothing; fix and retry.
 6. `data.missingMediaSlots` not empty: `references/media-slots.md`, else do not load it. `references/brief-shapes.md` only if the owner wants a quick plain draft without designs.
-7. `sitebrew_studio_open` with `mode: "compare"`; share the link. Say each concept in one plain sentence, then which you prefer and why. Studio records the pick; in chat use `sitebrew_revise`, `mode: "L1"`, `expectedRevision` = latest, `payload: { selectedCandidate: "a" }`. Offer `sitebrew:revise` or `sitebrew:deliver`.
+7. `sitebrew_studio_open` with `mode: "compare"`; share the link. Say each concept in one plain sentence in the owner's language, then which you prefer and why. Studio records the pick; in chat use `sitebrew_revise`, `mode: "L1"`, `expectedRevision` = latest, `payload: { selectedCandidate: "a" }`. Offer `sitebrew:revise` or `sitebrew:deliver`.
 
 NEVER:
 - Reuse one concept in three colours. The owner asked for three choices.
