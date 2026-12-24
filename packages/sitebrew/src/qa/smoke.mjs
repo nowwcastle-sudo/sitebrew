@@ -97,6 +97,7 @@ function collectMeasurements() {
       row.design = { contrastFails: [...(row.design?.contrastFails ?? []), ...extra.fails].slice(0, 8),
         unmeasuredText: (row.design?.unmeasuredText ?? 0) + extra.unknown,
         smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8),
+        smallText: [...(row.design?.smallText ?? []), ...(extra.bodyMedianPx !== null && extra.bodyMedianPx < 16 ? [{ scope: extra.scope, bodyMedianPx: extra.bodyMedianPx }] : [])].slice(0, 8),
         covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]

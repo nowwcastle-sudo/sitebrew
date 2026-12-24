@@ -186,7 +186,7 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
       ...(code === 'LOW_CONTRAST' && detail ? { samples: detail.contrastFails } : {}),
       ...(code === 'CONTROL_COVERED' && detail ? { samples: detail.covered } : {}),
       ...(code === 'TAP_TARGET_TOO_SMALL' && detail ? { samples: detail.smallTargets } : {}),
-      ...(code === 'BODY_TEXT_SMALL' && detail ? { bodyMedianPx: detail.bodyMedianPx } : {}) }))
+      ...(code === 'BODY_TEXT_SMALL' && detail ? { samples: detail.smallText } : {}) }))
   })
   const browserMeasurement = dom.includes('fail') ? 'fail' : dom.every((item) => item === 'pass') ? 'pass' : 'unmeasured'
   const media = Object.values(ir.assets).filter((asset) => asset.slotType === 'real-required' && asset.source !== 'empty' &&
