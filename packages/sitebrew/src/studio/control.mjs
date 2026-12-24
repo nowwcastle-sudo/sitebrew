@@ -142,7 +142,8 @@ ${fontUrls.map((url) => '<link rel="stylesheet" href="' + escapeHtml(url) + '">'
   <div class="candidates" role="group" aria-label="${t.candidate}">
     ${Object.entries(config.designs).map(([id, design]) => candidateCard(id, design, config.initial.candidateId === id, t)).join('\n')}
   </div>
-  <section id="added-text" class="panel-inline" hidden><h2>${t.addedTitle}</h2><p>${t.addedHelp}</p><ul id="added-text-list"></ul></section>
+  <section id="added-text" class="panel-inline" hidden><h2>${t.addedTitle}</h2><p id="waiting-count" role="status"></p><p>${t.addedHelp}</p>
+    <button type="button" id="marks-toggle" aria-pressed="false" data-show="${escapeHtml(t.marksShow)}" data-hide="${escapeHtml(t.marksHide)}">${t.marksShow}</button><ul id="added-text-list"></ul></section>
   <div class="toolbar-row">
     <label class="route-label">${t.page}<select id="route"></select></label>
     <button type="button" id="pin-mode" data-pin-mode aria-pressed="false">${t.pinMode}</button>
