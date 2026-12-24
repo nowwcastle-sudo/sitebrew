@@ -1,0 +1,53 @@
+# Finding three concepts for this owner
+
+A concept is a reason for a page to look and read the way it does. It is not a style. Three concepts are three different reasons, each coming from this owner's facts. Do the steps below before you write any HTML, and keep the notes to yourself until the end.
+
+## 1. Read the owner, not the category
+
+From the chat, list in the owner's own words:
+
+- the name, and what it sounds like or means to them
+- the place, and the people who come: who they are, when they come, what they ask first, what they worry about
+- what the owner is proud of, and what is true but plain
+- limits: hours, prices, ways to book or reach them, languages
+- any words they used for the feel they want
+
+A missing item stays missing. If you do not know what customers ask first, ask once; it is the most useful single question.
+
+## 2. Three moments
+
+Name three real moments in which a customer of this business opens the site. They come from step 1, not from a list. They must differ in the visitor's state (hurried or calm, new or returning, deciding or only checking) and at least one must be on a phone. For each moment, write what the visitor needs in the first five seconds, and what would make them trust or remember this business.
+
+## 3. One true thing per moment
+
+For each moment pick the one thing from the facts that answers it best. That is the concept's promise. Use the owner's words where you can. No two concepts share a promise. If you cannot name a fact for a promise, the concept is invented; drop it.
+
+## 4. Turn the promise into decisions
+
+Decide each of these and write the reason in a line that names a fact:
+
+- **Structure.** What comes first, how many screens, how the visitor moves. The route set is shared by all three (it is the site's pages); the design of each page is yours.
+- **Type voice.** A family from the allowed list (see `agent-design.md`), a size scale, a weight. Korean text needs a Korean family.
+- **Colour logic.** Take it from something real in the business: what it makes, where it is, what its name suggests, colours the owner named. Never from a mood word.
+- **Image method.** Photo slots stay empty. Draw with inline SVG from the business's own objects or materials, or let type and space carry the page. Never imitate a photo.
+- **Copy.** The owner's wording, short. The headline answers the moment's question. A sentence you cannot trace to a fact is left out.
+- **Interaction.** What markup and CSS give you: anchors, `details`, hover and focus states. No script.
+
+## 5. Tests before the HTML
+
+- **Swap test.** Put another business's name and facts into the concept. If it still works, it is generic. Rebuild it from a fact.
+- **Squint test.** Imagine the three pages blurred to a few blocks. They must differ in layout skeleton and in at least two of type voice, colour logic, image method and density. A recolour is refused (`DESIGN_CLONED`).
+- **Fact test.** Each concept names the fact it rests on.
+- **Risk test.** At least one concept is one the owner did not expect but can defend with a fact.
+
+## 6. Write the concept down
+
+One sentence per concept for `design.concept`: the moment, the promise, the main decision. Tell the owner the three sentences in plain words once Studio is open.
+
+## When it goes wrong
+
+- A concept named by a mood, a trend or a price tier. Replace it with a moment.
+- Three pages with the same sections in another order.
+- A concept that needs a photo, a figure or a promise you do not have. Redesign it without them.
+- All three equally safe. Push one of them until it is a real choice.
+- Starting HTML before the tests pass. The check can find a failed contrast, not a failed idea.

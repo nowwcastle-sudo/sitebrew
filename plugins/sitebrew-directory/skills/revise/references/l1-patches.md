@@ -24,6 +24,17 @@ Open `<project>/.sitebrew/site.ir.json` (read only, never write into `.sitebrew/
 
 `sections` works like `sectionOverrides`. Both throw `INVALID_INPUT` for an ID that does not exist.
 
+## Designed candidates
+
+A candidate with `design` in `.sitebrew/site.ir.json` (`candidates.<id>.design`: `concept`, `fonts`, `css`, `pages`) is the agent's own HTML and CSS. Full rules, markup limits and blocker codes: the `new` skill's `agent-design.md`.
+
+- Change one page: `{ "design": { "a": { "pages": { "/menu": "<main>...</main>" } } } }`. Pages merge by route, so send the whole page you change and leave the other routes out.
+- `css`, `fonts` and `concept` replace when sent. To change one colour, read the current `css`, edit it, send all of it.
+- Colours, fonts and layout of a designed candidate are in its `css`, not in `brand`. A `brand` patch changes recipe candidates only.
+- Facts: `{ "verifiedFacts": { ...all existing facts, plus the change } }` reaches every candidate that binds `{{facts.<key>}}`, with no page edit. Text typed literally into a page does not move; find and change it in each candidate.
+- The result carries `data.qaReport`. Read `blockingReasons` and fix them in the same way; do not report done while a reason you caused is open.
+- A design patch needs a candidate that already has a design (`INVALID_INPUT` otherwise).
+
 ## Replace keys (the whole value is replaced, so send the complete value)
 
 `locale`, `locales`, `archetypePreset`, `verifiedFacts`, `sampleFactPaths`, `globals`, `pages`, `assets`, `candidates`, `selectedCandidate`, `forms`.

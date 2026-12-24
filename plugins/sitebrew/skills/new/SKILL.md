@@ -1,25 +1,24 @@
 ---
 name: new
-description: Use when someone wants a new website, landing page, homepage, shop or portfolio ("make me a site", "홈페이지 만들어줘"). Builds three candidates from a short chat and opens Studio to compare. Not for editing an existing project (revise) or going live (deliver).
+description: Use when someone wants a new website, landing page, homepage, shop or portfolio ("make me a site", "홈페이지 만들어줘"). Designs three different site concepts from a short chat and opens Studio to compare. Not for editing an existing project (revise) or going live (deliver).
 ---
 
 Use plain words in chat. Never mention IR, VDOM, recipe codes, token names, hex codes or CSS.
 
-Ask once, in one round, skipping what the user said: purpose, audience, the one action a visitor should take, language, a reference site or image if they like one, and the facts the site will state. Facts by kind: shop or clinic, address, phone, hours, offers, public prices; portfolio, 3 to 6 works, about, contact; pitch, one-sentence what, 3 benefits, prices only if given; event, what, when, where, how to reply. Use only facts the user gives; leave the rest empty so the site shows an honest gap. Agree on a new empty folder.
-
-Before composing, settle three things. Which facts did the owner really give? Only those go in. Is one page enough? Several pages or a special layout need `pages` and `sections` in `contentCore`: read `references/brief-shapes.md`, "Explicit layout", before step 3. Otherwise pass plain owner fields. Reference named? Step 2; candidate `b` follows it.
+Ask once, in one round, skipping what the user said: purpose, audience, the one action a visitor should take, language, a reference site or image if they like one, the facts the site will state, and what customers ask first and worry about. Facts by kind: shop or clinic, address, phone, hours, offers, public prices; portfolio, 3 to 6 works, about, contact; pitch, one-sentence what, 3 benefits, prices only if given; event, what, when, where, how to reply. Use only facts the user gives; leave the rest empty so the site shows an honest gap. Agree on a new empty folder.
 
 1. `sitebrew_preflight` with `projectDir` and `create: true`. Keep `projectId`. Blockers: `NODE_VERSION_UNSUPPORTED` (user installs the `minimum` Node), `UNSAFE_PATH` (other folder).
 2. Optional: `sitebrew_extract_reference` with `url` or `imagePath`. Keep `referenceDna`. Borrow mood, rhythm and colour feel only, never text, logo or photos. If it fails, go on without it.
-3. Read `references/brief-fields.md`. `sitebrew_compose_candidates` with `projectId`, `brief` = the owner's facts under their plain names (no renaming, no invented values; headline in the visitor's words), `contentCore` = `{}` unless you build an explicit layout, `referenceDna`. Keep `data.revision`.
-4. Read `data.inputReport` and tell the owner what is in `ignored` and `warnings`; if `forms.status` is `not-connected`, say nothing is collected. Compare `pages` in `.sitebrew/site.ir.json` with your plan. Add a missing section with `sitebrew:revise` (`addSections`); only a wholly wrong layout needs a new empty folder and preflight. Clear `TRUTH_PLACEHOLDER_TEXT` and `TRUTH_FACT_REF_MISSING` with `sitebrew:revise` before Studio; they block the preview, missing photos do not. A thrown error saves nothing; fix and retry.
-5. `data.missingMediaSlots` not empty: follow `references/media-slots.md`, else do not load it. Load `references/brief-shapes.md` otherwise only for an unknown blocker, the `archetype` words, or to weigh the candidates.
-6. `sitebrew_studio_open` with `mode: "compare"`; share the link. Describe all three by feel, then say which you prefer and why (brief-shapes, "Choosing"). Studio records the pick; in chat use `sitebrew_revise`, `mode: "L1"`, `expectedRevision` = latest, `payload: { selectedCandidate: "a" }`.
-7. Offer `sitebrew:revise` or `sitebrew:deliver`.
+3. Read `references/concepts.md` and find three concepts from this owner's facts, name and customers. Do not start HTML until its tests pass.
+4. Read `references/page-craft.md` and `references/agent-design.md`, then design every page of each concept. One `sitebrew_compose_candidates` call with `projectId`, `brief` (owner facts under plain names, `references/brief-fields.md`), `contentCore.candidates.a|b|c.design`, `referenceDna`. Compose runs once per folder.
+5. Read `data.qaReport.blockingReasons`, `blockers` and `inputReport`. Fix with `sitebrew_revise`, `mode: "L1"`, `payload: { design: ... }`, up to three rounds; `DESIGN_` blockers stop publishing, not preview. Tell the owner what is in `ignored` and `warnings`, and, if `inputReport.forms.status` is `not-connected`, that nothing is collected. A thrown error saves nothing; fix and retry.
+6. `data.missingMediaSlots` not empty: `references/media-slots.md`, else do not load it. `references/brief-shapes.md` only if the owner wants a quick plain draft without designs.
+7. `sitebrew_studio_open` with `mode: "compare"`; share the link. Say each concept in one plain sentence, then which you prefer and why. Studio records the pick; in chat use `sitebrew_revise`, `mode: "L1"`, `expectedRevision` = latest, `payload: { selectedCandidate: "a" }`. Offer `sitebrew:revise` or `sitebrew:deliver`.
 
 NEVER:
-- Say a field is on the site while `inputReport.ignored` lists it. The owner would find it missing.
-- Invent a price, review, address, hour or licence number to clear a blocker. A made-up fact misleads customers.
-- Fill a real-photo slot with a generated or stock image. Visitors would take it for the real place.
-- Ask for API keys in chat. They belong in the user's own environment; Studio's image-setup guide shows how.
+- Reuse one concept in three colours. The owner asked for three choices.
+- Type a price, hour, promise or review the owner did not give. The audit blocks it and it misleads customers.
+- Draw a photo or fill a photo slot with a stock or generated image. Visitors would take it for the real place.
+- Say a field is on the site while `inputReport.ignored` lists it.
+- Ask for API keys in chat. They belong in the user's own environment.
 - Compose twice in one folder (`REVISION_CONFLICT`).
