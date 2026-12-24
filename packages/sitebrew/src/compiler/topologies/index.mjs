@@ -85,11 +85,16 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
     const suffix = href.search(/[?#]/)
     return suffix === -1 ? routeUrl(href) : routeUrl(href.slice(0, suffix)) + href.slice(suffix)
   }
-  const nav = (n) => n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
+  // One entry only repeats the brand link, so a one-page site gets no nav.
+  const nav = (n) => navLinks.length < 2 ? null : n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
     navLinks.map(({ route, label, active }, index) => n('a', 'nav-' + index,
       { href: routeUrl(route), ...(active ? { 'aria-current': 'page' } : {}) }, label)))
   const brand = (n) => n('a', 'brand', { className: 'sb-brand', href: routeUrl(home) }, brandName)
-  const facts = (region, n) => Object.entries(region.facts).map(([key, value]) => n('p', 'fact-' + key, {}, String(value)))
+  const telHref = (value) => /^\+?[\d\s().-]{6,20}$/.test(String(value).trim()) ? 'tel:' + String(value).replace(/[^\d+]/g, '') : null
+  const facts = (region, n) => Object.entries(region.facts).map(([key, value]) => {
+    const tel = key === 'phone' ? telHref(value) : null
+    return n('p', 'fact-' + key, {}, tel ? n('a', 'fact-' + key + '-link', { href: tel }, String(value)) : String(value))
+  })
   const contents = (region, n, index = -1, topologyId) => {
     const { headline, title, subheadline, body, lead, eyebrow, badge, kicker, ctaLabel, ctaHref,
       secondaryCtaLabel, secondaryCtaHref } = region.props
