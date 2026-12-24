@@ -18,6 +18,7 @@ Read this when a tool returns an error code or a deploy outcome is unclear. The 
 | `CANDIDATE_NOT_CHOSEN` | the owner has not picked a candidate | have them pick in Studio, or set `selectedCandidate` with `sitebrew_revise` L1; `acceptDefaultCandidate: true` only if they say to build the first |
 | `TRUTH_PRIVACY_POLICY_MISSING` | a connected form needs a `legal: true` page at `/privacy` | add it with `sitebrew_revise` (`addPages`, `addSections`); the owner supplies the policy text |
 | `TRUTH_MEDICAL_AD_RISK` | a clinic site shows testimonials, before and after, comparisons or superlatives | remove those sections or words, then recompile. The check is not a legal review; the clinic reads the site before publishing |
+| `DESIGN_*` (from `qaReport`) | the picked candidate's HTML or CSS fails a check (contrast, figures the owner never gave, fonts, links) | they stop publishing, not preview. Fix with `sitebrew_revise` `design` patches, then recompile. The codes and fixes are in the `new` skill's `agent-design.md`. `DESIGN_ADDED_TEXT_UNREVIEWED` means the owner has not settled added sentences: send them to Studio or relay their decision with `revise`; never settle it yourself |
 | `APPROVAL_HASH_MISMATCH` | files changed after approval | prepare again, show the new version check code, ask again |
 | `APPROVAL_NOT_FOUND` | the ID is wrong | copy `approvalId` again from the prepare result |
 | `APPROVAL_ALREADY_USED` | spent by an earlier execute | run "After an unclear deploy" |
