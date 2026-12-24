@@ -161,7 +161,8 @@ export function stopTree(child, exited) {
         ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 5000, stdio: 'ignore' })
     }
   } else {
-    try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
+    // The group may already be gone (ESRCH) or, on macOS, be a defunct process Chrome left behind (EPERM): both mean nothing is left to stop.
+    try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (!['ESRCH', 'EPERM'].includes(error.code)) throw error }
   }
   if (!exited) child.kill('SIGKILL')
 }
