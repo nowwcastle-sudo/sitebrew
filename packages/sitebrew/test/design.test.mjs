@@ -166,7 +166,9 @@ test('open-now piece: placed by the agent, written and driven by sitebrew; it st
   const shown = place('매일 07:00 – 20:00')
   assert.match(shown, /<p data-sb-piece="open-now"[^>]*data-sb-open-config="[^"]*"[^>]*>매일 07:00 – 20:00<\/p>/)
   assert.doesNotMatch(shown, /nope/)
-  assert.match(place('평일 09:00 – 18:00, 점심 13:00 – 14:00'), /<p data-sb-piece="open-now"[^>]*hidden/)
+  const lunch = place('평일 09:00 – 18:00, 점심 13:00 – 14:00')
+  assert.match(lunch, /<p data-sb-piece="open-now">평일 09:00 – 18:00, 점심 13:00 – 14:00<\/p>/, 'unreadable hours show the owner\'s own text')
+  assert.doesNotMatch(lunch, /<p data-sb-piece="open-now"[^>]*(?:data-sb-open-config|role="status")/, 'and claim no open or closed state')
 })
 
 test('through the tools: compose with designs, edit one page with a design patch, compile; the revise answer carries a fresh quality report', async () => {
@@ -358,13 +360,15 @@ test('Studio: the owner settles a sentence with a button; the preview marks wait
       const launch = await fetch(studio.launchUrl); await launch.arrayBuffer()
       const cookie = launch.headers.get('set-cookie').split(';')[0]
       const headers = { ...auth, Cookie: cookie, 'Content-Type': 'application/json', 'X-Sitebrew-Nonce': studio.csrfNonce, Origin: studio.controlOrigin }
-      const html = await (await fetch(studio.previewOrigin + '/preview/a/')).text()
+      const clean = await (await fetch(studio.previewOrigin + '/preview/a/')).text()
+      assert.doesNotMatch(clean, /<mark class="sbd-proposal"/, 'the owner first sees the finished-looking page')
+      const html = await (await fetch(studio.previewOrigin + '/preview/a/?marks=1')).text()
       assert.match(html, /<mark class="sbd-proposal"/)
       const sentence = '먼저 전화로 접수해 주셔야 합니다 꼭 지켜 주세요.'
       const res = await fetch(studio.controlOrigin + '/api/design/review', { method: 'POST', headers,
         body: JSON.stringify({ expectedRevision: 1, candidateId: 'a', review: { action: 'remove', sentence } }) })
       assert.equal(res.status, 200, await res.clone().text())
-      const after = await (await fetch(studio.previewOrigin + '/preview/a/')).text()
+      const after = await (await fetch(studio.previewOrigin + '/preview/a/?marks=1')).text()
       assert.doesNotMatch(after, /<mark class="sbd-proposal"|먼저 전화로 접수/)
       assert.doesNotMatch(after, /class="p"/)
     } finally {
@@ -560,7 +564,7 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
   const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
   const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
-  assert.deepEqual(problems, ['hours-week', 'order-total', 'tabs'])
+  assert.deepEqual(problems, ['order-total', 'tabs'])
   // A piece on a host it does not fit is refused by the parser.
   assert.ok(parseDesignHtml('<p data-sb-piece="tabs"></p>').issues.length)
 })
@@ -647,4 +651,24 @@ test('one source for what waits: after a css-only revise the top-level list matc
     assert.equal(revised.data.awaitingOwner.length, 3)
     assert.deepEqual(names(revised.data.awaitingOwner), names(revised.data.qaReport.awaitingOwner))
   })
+})
+
+test('hours are read only when the text says one thing: a closed day stays closed, anything else shows the owner\'s text with no state', async () => {
+  const { openNowPlan } = await import('../src/design/pieces.mjs')
+  const week = (text, locale = 'ko', timezone) => { const plan = openNowPlan({ hours: text, ...(timezone ? { timezone } : {}) }, locale); return plan.config ? plan.config.week.map((range) => range ? range.join('-') : 'x').join(' ') : 'NO ' + plan.reason }
+  const tueSun = '0-0'.replace('0-0', '420-1140')
+  // Sunday first (0), Monday is 1.
+  assert.equal(week('화–일 07:00 – 19:00 / 월요일 휴무'), [tueSun, 'x', tueSun, tueSun, tueSun, tueSun, tueSun].join(' '), 'the reported case')
+  for (const text of ['화–일 07:00 – 19:00, 월 휴무', '매주 월요일 휴무, 화~일 07:00 - 19:00', '매일 07:00 – 19:00, 월요일 휴무', '매일 07:00 – 19:00\n월요일 휴무']) {
+    assert.equal(week(text).split(' ')[1], 'x', text + ': Monday is closed')
+    assert.equal(week(text).split(' ').filter((day) => day === 'x').length, 1, text)
+  }
+  assert.equal(week('Daily 9am-5pm, closed Mondays', 'en', 'Europe/London').split(' ')[1], 'x')
+  assert.equal(week('월~금 09:00-18:00 · 토 10:00-14:00 · 일 휴무').split(' ')[0], 'x')
+  // Not certain: the piece must not guess.
+  for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 휴무', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
+    assert.match(week(text), /^NO /, text)
+  }
+  assert.match(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), /^NO /)
+  assert.match(week('Closed on Sundays and public holidays', 'en', 'Europe/London'), /^NO /)
 })

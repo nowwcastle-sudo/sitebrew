@@ -17,6 +17,7 @@ export function studioApp(config, normalizeCtaHref) {
   let state, route = initial.route, candidateId = initial.candidateId
   let pin, editField, assetId, pinMode = false, busy = false, refreshPending = false, generation = 0
   let notes = [], frameOrigin = initial.frameOrigin ?? previewOrigin
+  let showMarks = false
   let loaded = frameKey(initial.revision)
   const currentView = () => state.candidates[candidateId]
   const report = (error) => { message.textContent = error.message ?? t.requestFailed }
@@ -27,7 +28,7 @@ export function studioApp(config, normalizeCtaHref) {
   }
 
   function frameKey(revision) {
-    return [frameOrigin, candidateId, route, revision].join('|')
+    return [frameOrigin, candidateId, route, revision, showMarks ? 'marks' : 'clean'].join('|')
   }
 
   async function api(path, method = 'GET', data) {
@@ -66,7 +67,7 @@ export function studioApp(config, normalizeCtaHref) {
       frameMessage('sitebrew:set-theme', { theme: activeTheme(currentView().brand.mode), revision: state.revision })
     } else {
       frame.src = frameOrigin + '/preview/' + candidateId + route.split('/').map(encodeURIComponent).join('/') +
-        '?revision=' + state.revision
+        '?revision=' + state.revision + (showMarks ? '&marks=1' : '')
     }
     loaded = key
   }
@@ -100,6 +101,12 @@ export function studioApp(config, normalizeCtaHref) {
       button.setAttribute('aria-pressed', String(brand[button.dataset.brand] === button.value)))
     const added = state.designs[candidateId].addedText ?? []
     get('added-text').hidden = !added.length
+    const everyone = Object.values(state.designs).reduce((count, design) => count + (design.addedText?.length ?? 0), 0)
+    get('waiting-count').textContent = t.waiting.replace('{n}', added.length).replace('{all}', everyone)
+    const toggle = get('marks-toggle')
+    toggle.textContent = showMarks ? toggle.dataset.hide : toggle.dataset.show
+    toggle.setAttribute('aria-pressed', String(showMarks))
+    toggle.onclick = () => { showMarks = !showMarks; updateView() }
     const decideItem = (text, action, extra = {}) => mutate('design/review', 'POST', { candidateId, review: { action, sentence: text, ...extra } })
     const row = ({ route, text }) => {
       const item = document.createElement('li')

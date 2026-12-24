@@ -18,7 +18,9 @@ const DE_DAYS = 'montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|
 const dayPattern = (german) => german ? `(?:${DE_DAYS}|${EN_DAYS})` : `(?:${EN_DAYS})`
 const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*[~\\-–—]\\s*(${KO_DAY})(?:요일)?|\\b(${dayPattern(german)})[a-zä]*\\.?\\s*(?:[~\\-–—]|to|through|thru|bis)\\s*(${dayPattern(german)})[a-zä]*`
 const oneOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일|(?![가-힣]))|\\b(${dayPattern(german)})[a-zä]*`
-const FILLER = /매일|연중|평일|주말|공휴일|휴무|휴진|영업|진료|운영|시간|every ?day|daily|7 days|weekdays?|weekends?|closed|open|hours?|from|and|am|pm|uhr|täglich|geschlossen|ruhetag|von|bis|through|thru|to/gi
+const CLOSED = /휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag/i
+// Holidays are not here on purpose: a note about them changes what is true on those days, so it is not read.
+const FILLER = /연중무휴|매주|매일|연중|평일|주말|휴무|휴진|쉬어요|쉽니다|영업|진료|운영|시간|\bon\b|every ?week|\beach\b|every ?day|daily|7 days|weekdays?|weekends?|closed|open|hours?|from|and|am|pm|uhr|täglich|geschlossen|ruhetag|von|bis|through|thru|to/gi
 const GERMAN = /uhr|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|\bbis\b|täglich|geschlossen|ruhetag|\b(?:mo|di|mi|do|fr|sa|so)\b\.?\s*[–-]/i
 
 // "9–18 Uhr", "09:00 – 18:00", "9am – 5pm" to minutes from midnight.
@@ -40,15 +42,16 @@ function daysOf(segment, german) {
   if (/매일|연중|every ?day|daily|7 days|täglich/i.test(rest)) WEEK.forEach((day) => days.add(day))
   if (/평일|weekdays?/i.test(rest)) [1, 2, 3, 4, 5].forEach((day) => days.add(day))
   if (/주말|weekends?/i.test(rest)) [0, 6].forEach((day) => days.add(day))
+  const explicit = new Set()
   rest = rest.replace(new RegExp(spanOf(german), 'gi'), (all, a, b, c, d) => {
     const from = WEEK.indexOf(dayNumber(a ?? c))
     const to = WEEK.indexOf(dayNumber(b ?? d))
-    for (let at = from; ; at = (at + 1) % 7) { days.add(WEEK[at]); if (at === to) break }
+    for (let at = from; ; at = (at + 1) % 7) { days.add(WEEK[at]); explicit.add(WEEK[at]); if (at === to) break }
     return ' '
   })
-  rest = rest.replace(new RegExp(oneOf(german), 'gi'), (all, ko, en) => { days.add(dayNumber(ko ?? en)); return ' ' })
+  rest = rest.replace(new RegExp(oneOf(german), 'gi'), (all, ko, en) => { days.add(dayNumber(ko ?? en)); explicit.add(dayNumber(ko ?? en)); return ' ' })
   const leftover = rest.replace(FILLER, ' ').replace(/[\s,;·/&:()\-–—~.]/g, '')
-  return { days, leftover }
+  return { days, explicit, leftover }
 }
 
 // A weekly schedule from plain hours ("평일 09:00 – 18:00, 토 09:00 – 13:00", "Tue – Sat 10:00 – 18:00").
@@ -60,14 +63,22 @@ export function openNowPlan(facts, locale) {
   if (!text) return { reason: 'no hours fact' }
   if (!timeZone) return { reason: 'the shop time zone is unknown; add a timezone fact such as Europe/London' }
   const week = Array(7).fill(null)
-  const segments = text.split(/[,;\n]+/).map((part) => part.trim()).filter(Boolean)
+  // "/" and "·" and "|" separate parts the way a comma does: "화–일 07:00 – 19:00 / 월요일 휴무" is two statements.
+  const segments = text.split(/[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
   let timed = 0
   const german = /^de/i.test(locale ?? '') || GERMAN.test(text)
+  const closedDays = new Set(), explicitOpen = new Set()
   for (const segment of segments) {
     const ranges = [...segment.matchAll(RANGE)]
-    const { days, leftover } = daysOf(segment, german)
+    const { days, explicit, leftover } = daysOf(segment, german)
     if (leftover) return { reason: `hours contain words sitebrew cannot read ("${leftover.slice(0, 20)}")` }
-    if (!ranges.length) { if (/휴무|휴진|closed|geschlossen|ruhetag/i.test(segment) || !days.size) { if (!/휴무|휴진|closed|geschlossen|ruhetag/i.test(segment)) return { reason: 'a part of the hours has no times' } } continue }
+    if (CLOSED.test(segment)) {
+      if (ranges.length) return { reason: 'one part has both opening times and a closing word' }
+      if (!days.size) return { reason: 'a closing word has no day' }
+      days.forEach((day) => closedDays.add(day))
+      continue
+    }
+    if (!ranges.length) return { reason: 'a part of the hours has no times' }
     if (ranges.length > 1) return { reason: 'a day has two time ranges (break or lunch)' }
     const [, openH, openM, openMer, closeH, closeM, closeMer] = ranges[0]
     const range = [clock(openH, openM, openMer), clock(closeH, closeM, closeMer ?? openMer)]
@@ -78,7 +89,13 @@ export function openNowPlan(facts, locale) {
       if (week[day]) return { reason: 'two ranges cover the same day' }
       week[day] = range
     }
+    explicit.forEach((day) => explicitOpen.add(day))
     timed += 1
+  }
+  // "매일 09–18, 월 휴무": a closed day takes its day out of a group. A day written out as open and closed is a contradiction.
+  for (const day of closedDays) {
+    if (explicitOpen.has(day)) return { reason: 'a day is given both opening times and as closed' }
+    week[day] = null
   }
   if (!timed) return { reason: 'no usable time range' }
   const de = /^de/i.test(locale ?? '')
@@ -108,26 +125,30 @@ export function pieceAvailability(view) {
 export function applyPieces(tree, view, problems = []) {
   const config = openNowConfig(view.verifiedFacts, view.locale)
   const plan = openNowPlan(view.verifiedFacts, view.locale)
+  // Hours that cannot be read with certainty are shown as the owner wrote them, with no open or closed claim.
+  const ownerHours = typeof view.verifiedFacts?.hours === 'string' ? view.verifiedFacts.hours.trim() : ''
   const state = {}
   const walk = (node) => {
     if (typeof node === 'string') return node
     const name = node.attributes?.['data-sb-piece']
+    if (name === 'hours-week' && !plan.config) {
+      return ownerHours ? { ...node, children: [{ tag: 'li', attributes: {}, children: [ownerHours] }] } : { ...node, attributes: { ...node.attributes, hidden: true }, children: [] }
+    }
     const extra = EXTRA.find((piece) => piece.name === name)
     if (extra) {
-      const built = extra.name === 'hours-week' ? (plan.config ? extra.build(node, plan, view.locale) : { hidden: plan.reason })
+      const built = extra.name === 'hours-week' ? extra.build(node, plan, view.locale)
         : extra.name === 'order-total' ? extra.build(node, view, view.locale) : extra.build({ ...node, children: node.children.map(walk) }, plan, view.locale, state)
-      if (built.problem || built.hidden) {
-        problems.push({ piece: name, detail: built.problem ?? built.hidden })
+      if (built.problem) {
+        problems.push({ piece: name, detail: built.problem })
         const { 'data-sb-piece': _piece, ...rest } = node.attributes
-        return built.hidden ? { ...node, attributes: { ...node.attributes, hidden: true }, children: [] } : { ...node, attributes: rest, children: node.children.map(walk) }
+        return { ...node, attributes: rest, children: node.children.map(walk) }
       }
       return built
     }
     const children = node.children.map(walk)
     if (name !== 'open-now') return { ...node, children }
-    if (!config) return { ...node, attributes: { ...node.attributes, hidden: true }, children: [] }
-    return { ...node, attributes: { ...node.attributes, 'data-sb-open-config': JSON.stringify(config), role: 'status' },
-      children: [String(view.verifiedFacts.hours)] }
+    if (!config) return ownerHours ? { ...node, children: [ownerHours] } : { ...node, attributes: { ...node.attributes, hidden: true }, children: [] }
+    return { ...node, attributes: { ...node.attributes, 'data-sb-open-config': JSON.stringify(config), role: 'status' }, children: [ownerHours] }
   }
   return tree.map(walk)
 }

@@ -332,7 +332,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       if (routeMatch) {
         const [, candidateId, route = '/'] = routeMatch
         return respond(res, 200, renderPreviewHtml(previewIR, { candidateId, route, previewOrigin, controlOrigin,
-          pinNonce, enablePinScript: true, markProposals: query.get('clean') !== '1' }), {
+          pinNonce, enablePinScript: true, markProposals: query.get('marks') === '1' }), {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': 'frame-ancestors ' + controlOrigin + "; default-src 'self' 'unsafe-inline' data:; " +
             "script-src 'nonce-" + pinNonce + "'; object-src 'none'; frame-src 'none'; base-uri 'none'; " +
