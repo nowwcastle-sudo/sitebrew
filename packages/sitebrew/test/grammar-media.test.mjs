@@ -85,7 +85,7 @@ test('the five widgets share semantic markup and identities between preview and 
     assert.ok(html.includes(token), token)
   }
   assert.match(html, /function handleWidgetEvent/)
-  const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 1, outputMode: 'static' }, registry)
+  const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 1, outputMode: 'static', acceptDefaultCandidate: true }, registry)
   assert.equal(compiled.ok, true)
   const { buildRenderTree } = await import(pathToFileURL(join(projectRoot, 'components/sitebrew/render-tree.mjs')))
   const render = buildRenderTree(compiled.data.parityModel.documents[0])

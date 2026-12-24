@@ -1,12 +1,17 @@
 
+import { COLOR_HELP, isCssColor } from './color.mjs'
 import { isSafeRelativePath } from './safe-path.mjs'
+import { inferTrade } from './trade.mjs'
 
 export const SCHEMA_VERSION = '2.0.0'
 export const CANDIDATE_IDS = ['a', 'b', 'c']
 export const ASSET_SOURCES = ['user-file', 'custom-media', 'ai-gen', 'agent-gen', 'pexels', 'empty']
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
-import { inferTrade } from './trade.mjs'
-
+// Turns validateSiteIR errors (field paths) into one message the caller can act on.
+export function describeIrErrors(errors) {
+  const shown = errors.slice(0, 5).join(', ') + (errors.length > 5 ? ` and ${errors.length - 5} more` : '')
+  return `Site IR validation failed at ${shown}.` + (errors.some((path) => path.includes('.colors')) ? ' ' + COLOR_HELP : '')
+}
 export const nonempty = (value) => typeof value === 'string' && value.trim() !== ''
 export const isRevision = (value) => Number.isSafeInteger(value) && value > 0
 
@@ -27,6 +32,11 @@ function validateBrand(brand, at, field, partial = false) {
       field(brand.colors, key, nonempty, at + '.colors', true)
     }
     for (const mode of ['light', 'dark']) field(brand.colors, mode, isRecord, at + '.colors', true)
+    for (const [key, value] of Object.entries(brand.colors)) {
+      if (isRecord(value)) {
+        for (const [name, scoped] of Object.entries(value)) field({ [name]: scoped }, name, isCssColor, at + '.colors.' + key)
+      } else field(brand.colors, key, isCssColor, at + '.colors')
+    }
   }
   field(brand, 'fonts', isRecord, at, partial)
   if (isRecord(brand.fonts)) {

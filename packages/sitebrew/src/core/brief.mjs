@@ -1,6 +1,7 @@
 // Brief normalizer: maps the fields people and agents naturally write (hours, services, staff, ...)
 // onto the canonical Site IR inputs, and reports every field it did not use.
 // Single responsibility: input shape only. No validation of the resulting IR, no file or network access.
+import { FORM_PROVIDERS, HOW_TO_CONNECT_FORM } from './form-status.mjs'
 import { isRecord } from './ir.mjs'
 
 // Canonical fields compose_candidates already understands. They always win over aliases.
@@ -12,7 +13,7 @@ export const CANONICAL_FIELDS = ['name', 'brandName', 'brand', 'headline', 'subh
 // The long form lives in docs/guides/brief.md; test/brief.test.mjs keeps both in step with the alias tables below.
 export const BRIEF_REFERENCE = 'name (or businessName, siteName, company); language/locale (ko, en, "Korean"); headline (tagline, slogan); ' +
   'subheadline (description, summary); cta (text or {label, href}); archetype; phone, email, address, hours (also under contact{}); ' +
-  'socials {platform: https url}; about (bio, story, mission); lists of items or strings: services, products, menu, team, staff, ' +
+  'signup/waitlist + formProvider and formEndpoint (no endpoint = no form, only a link); socials {platform: https url}; about (bio, story, mission); lists of items or strings: services, products, menu, team, staff, ' +
   'projects, steps, plans/pricing, testimonials, faq [{q,a}], stats; any other list of objects becomes a generic cards section. ' +
   'Context fields (purpose, audience, tone, goal, mood, keywords) guide the agent but are not shown. ' +
   'Fields that were not used are listed in inputReport.ignored. Full guide: docs/guides/brief.md.'
@@ -31,6 +32,8 @@ const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], a
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
 const CONTEXT_ONLY = ['purpose', 'audience', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes']
 const SOCIAL_ALIASES = ['socials', 'social', 'links']
+const FORM_WANTED = ['signup', 'waitlist', 'newsletter', 'subscribe', 'contactForm']
+const FORM_FIELDS = ['formProvider', 'formEndpoint', 'formAccessKey']
 
 // Collection fields -> section kind. Listed in render order.
 const COLLECTIONS = [
@@ -216,6 +219,24 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
       }
     } else report.warnings.push(`${socialKey} must be an object like { instagram: "https://..." }. It was not used.`)
   }
+  // A signup or contact form. It works only when a provider endpoint is given; otherwise say so instead of drawing a dead form.
+  const wantsForm = FORM_WANTED.filter((key) => source[key] !== undefined && source[key] !== false)
+  for (const key of [...FORM_WANTED, ...FORM_FIELDS]) if (source[key] !== undefined) mark(key)
+  let submitForm
+  if (source.formEndpoint !== undefined || source.formAccessKey !== undefined) {
+    const provider = text(source.formProvider) || (source.formAccessKey !== undefined ? 'web3forms' : 'formspree')
+    const candidate = { provider, enabled: true, ...(text(source.formEndpoint) ? { endpoint: text(source.formEndpoint) } : {}),
+      ...(text(source.formAccessKey) ? { accessKey: text(source.formAccessKey) } : {}) }
+    if (!FORM_PROVIDERS.includes(provider)) report.warnings.push(`formProvider "${provider}" is not one of ${FORM_PROVIDERS.join(', ')}. The form was not connected.`)
+    else if (candidate.endpoint && !/^https:\/\/[^\s\\]+$/i.test(candidate.endpoint)) report.warnings.push('formEndpoint must be an https URL. The form was not connected.')
+    else { submitForm = candidate; report.mapped.push({ from: 'formProvider, formEndpoint', to: 'forms.submitForm' }) }
+  }
+  const hasSubmit = submitForm !== undefined || (isRecord(source.forms) && source.forms.submitForm?.enabled === true)
+  report.forms = hasSubmit ? { wanted: wantsForm.length > 0, status: 'connected' }
+    : wantsForm.length > 0 ? { wanted: true, status: 'not-connected', howToConnect: HOW_TO_CONNECT_FORM } : { wanted: false, status: 'not-requested' }
+  if (report.forms.status === 'not-connected') {
+    report.warnings.push(`The brief asks for a form (${wantsForm.join(', ')}) but no form service is connected, so the site shows only an email or phone link and collects nothing. ` + HOW_TO_CONNECT_FORM)
+  }
   const contactLink = !isRecord(source.forms) || source.forms.contactLink === undefined
     ? (EMAIL.test(facts.email ?? '') ? { type: 'mailto', value: facts.email } : PHONE.test(facts.phone ?? '') ? { type: 'tel', value: facts.phone } : undefined)
     : undefined
@@ -277,9 +298,9 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     else { const id = addSection('about', 'content/editorial', { title: labels.about, body }); report.mapped.push({ from: aboutKey, to: `sections.${id}` }) }
   }
   const factRefs = ['phone', 'email', 'address', 'hours'].filter((name) => facts[name] !== undefined)
-  if (!explicitLayout && factRefs.length > 0) {
+  if (!explicitLayout && (factRefs.length > 0 || hasSubmit || wantsForm.length > 0)) {
     const id = addSection('contact', 'contact/split-form', { title: labels.contact }, factRefs)
-    report.mapped.push({ from: factRefs.join(', '), to: `sections.${id}` })
+    report.mapped.push({ from: factRefs.join(', ') || 'form', to: `sections.${id}` })
   }
 
   for (const key of Object.keys(source)) {
@@ -288,7 +309,7 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
 
   // Assemble. Pages are generated only when something beyond the hero exists, so plain briefs stay as before.
   if (Object.keys(facts).length > 0) out.verifiedFacts = facts
-  if (contactLink) out.forms = { ...brief.forms, contactLink }
+  if (contactLink || submitForm) out.forms = { ...brief.forms, ...(contactLink ? { contactLink } : {}), ...(submitForm ? { submitForm } : {}) }
   if (order.length > 0) {
     const home = { id: 'home', route: '/', title: text(out.name ?? out.brandName ?? brandName) || 'Sitebrew', sectionIds: ['hero', ...order] }
     if (out.subheadline) home.description = out.subheadline

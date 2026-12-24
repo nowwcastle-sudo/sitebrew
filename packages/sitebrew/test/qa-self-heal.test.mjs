@@ -130,6 +130,10 @@ test('frozen v1.0.0-pocketbrew Negative Golden fixture MUST FAIL new PR 4 QA gat
   const { candidates, ...contentCore } = legacy
   contentCore.sections.hero.assetIds = []
   contentCore.assets = {}
+  // The fixture has a working contact form, so the v2 site also needs its privacy policy page.
+  contentCore.pages = [...contentCore.pages, { id: 'privacy', route: '/privacy', title: '개인정보처리방침', sectionIds: ['privacy'], legal: true }]
+  contentCore.sections.privacy = { id: 'privacy', kind: 'block', componentId: 'content/editorial', assetIds: [], factRefs: [],
+    props: { headline: '개인정보처리방침', body: '문의 내용은 답변을 위해서만 쓰고 1년 뒤 삭제합니다.' } }
   const ir = composeSiteIRFromBrief({ projectId: 'pocketbrew-v2', contentCore,
     deltas: generateCandidateDeltas({ contentCore }) })
   assert.equal(ir.schemaVersion, '2.0.0')

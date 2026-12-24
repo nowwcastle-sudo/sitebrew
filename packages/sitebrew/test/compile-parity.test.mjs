@@ -15,6 +15,15 @@ import { resolveDesignTokens, resolveFontLinks } from '../src/core/tokens.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { composeArgs, multiPageArgs, withTemp } from './helpers.mjs'
 
+// A site with a working contact form must publish a privacy policy (개인정보 보호법 제30조).
+const withPrivacyPage = (projectId) => {
+  const args = multiPageArgs(projectId)
+  args.contentCore.pages.push({ id: 'privacy', route: '/privacy', title: '개인정보처리방침', sectionIds: ['privacy'], legal: true })
+  args.contentCore.sections.privacy = { id: 'privacy', kind: 'block', componentId: 'content/editorial', assetIds: [], factRefs: [],
+    props: { headline: '개인정보처리방침', body: '문의 내용은 답변을 위해서만 쓰고 1년 뒤 삭제합니다.' } }
+  return args
+}
+
 async function project(root, input = composeArgs) {
   const registry = new ProjectRegistry()
   const { projectId, projectRoot } = registry.registerProject({ projectDir: root })
@@ -42,12 +51,12 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
   async () => withTemp(async (root) => {
     mkdirSync(join(root, 'photos'))
     writeFileSync(join(root, 'photos/workshop.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>')
-    const opts = await project(root, multiPageArgs)
+    const opts = await project(root, withPrivacyPage)
     const { ir, registry } = opts
     const result = compileSiteToNextjs({ ...opts, outputMode: 'static', nodeVersion: '22.12.0' })
     assert.equal(result.ok, true)
     assert.equal(result.data.revision, 2)
-    assert.deepEqual(result.data.routes, ['/', '/pricing', '/contact', '/en', '/en/pricing', '/en/contact'])
+    assert.deepEqual(result.data.routes, ['/', '/pricing', '/contact', '/privacy', '/en', '/en/pricing', '/en/contact', '/en/privacy'])
     const read = (path) => readFileSync(join(root, path), 'utf8')
     const docs = JSON.parse(read('lib/site-model.json'))
     const tree = await import('../src/compiler/render-tree.mjs')
@@ -61,7 +70,7 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
       assert.ok(html.startsWith('<!doctype html>'))
       assert.ok(html.includes('<title>' + doc.page.title + '</title>'))
       assert.ok(html.includes(read('app/globals.css')))
-      assert.deepEqual(doc.navLinks.map(({ label }) => label), ['솔빛 공방', 'Workshop pricing', '문의'])
+      assert.deepEqual(doc.navLinks.map(({ label }) => label), ['솔빛 공방', 'Workshop pricing', '문의', '개인정보처리방침'])
       assert.equal(doc.navLinks.find(({ active }) => active).route, route)
       assert.ok(html.includes('href="/preview/a/pricing"'))
       for (const attributes of tree.buildRenderTree(doc).flatMap(ids)) {

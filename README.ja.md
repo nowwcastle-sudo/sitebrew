@@ -4,7 +4,7 @@
 
 **いくつかの質問に答えるだけ。完成したウェブサイトが三つできます。気に入った一つを残してください。**
 
-Sitebrew は Claude Code と Codex で使うプラグインです。作りたいサイトをふだんの言葉で説明すると、違う候補を三つ作ります。一つを選び、会話で直して、コードを自分のフォルダーに持ち帰ります。コードの知識も、始めるときの API キーもいりません。 Sitebrew Studio を開き、ブラウザーで三つの案を比較できます。七つのデプロイ先から選び、検索や AI 検索での見つけやすさの監査を `optbrew` に引き継げます。
+Sitebrew は Claude Code と Codex で使うプラグインです。作りたいサイトをふだんの言葉で説明すると、違う候補を三つ作ります。一つを選び、会話で直して、コードを自分のフォルダーに持ち帰ります。自分でコードを書く必要も、始めるときの API キーもいりません。ただし Sitebrew は Claude Code か Codex の中で動くため、どちらかと Node.js は必要です。 Sitebrew Studio を開き、ブラウザーで三つの案を比較できます。七つのデプロイ先から選び、検索や AI 検索での見つけやすさの監査を `optbrew` に引き継げます。
 
 現在のバージョン `v2.0.0` · MIT ライセンス · Windows、macOS、Linux
 
@@ -13,6 +13,8 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 | 市民サービス | 根拠ノート | イラストのブランド |
 | --- | --- | --- |
 | ![市民サービス](docs/assets/showcase-1.png) | ![根拠ノート](docs/assets/showcase-2.png) | ![イラストのブランド](docs/assets/showcase-3.png) |
+
+上の三つの例は架空の韓国語の内容です。Sitebrew は韓国語または英語のサイトを作れます。
 
 ## なぜ Sitebrew なのか
 
@@ -36,57 +38,31 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 
 ### 必要なもの
 
+いちばん短い方法はプラグイン（下の 1）です。Claude Code または Codex と Node >=22.12.0 が必要で、API キーは不要です。インストーラーも Node >=22.12.0 で動きます。下表はフルキットと Windows インストーラーに必要なものです。
+
 | 項目 | バージョン | 必須 | Windows でのインストール |
 |---|---|---|---|
 | Claude Code または Codex | 最新 | どちらか一つ | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | はい | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 推奨、>=22.12.0 最低 | はい | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | はい | Node と一緒に入ります |
 | Git | 最新 | はい | `winget install Git.Git` |
 | Chrome | 最新 | いいえ | `winget install Google.Chrome` |
 
-プラグインはリポジトリをクローンせずに `sitebrew@2.0.0` MCP ランタイムを起動します。ランタイムには Node >=22.12.0 が必要です。下表はフルキットと Windows インストーラーの要件です。Launch Add-on のサーバー出力には Node >=24.13.0 が必要です。PowerShell インストーラーは一般ユーザーとして実行してください。
+プラグインはリポジトリをクローンせずに `sitebrew@2.0.0` MCP ランタイムを起動します。フルキットには Node >=24.13.0 を推奨し、サーバー出力と Launch Add-on では必須です。PowerShell インストーラーは一般ユーザーとして実行してください。
 
 ### 五つの方法から一つを選ぶ
 
 | 方法 | こんなとき |
 |---|---|
-| 1. npm | Node がすでにある |
-| 2. npx | Node がすでにあり、npx を使いたい |
-| 3. PowerShell | Node と Git の確認も一緒に済む一行がほしい |
-| 4. プラグイン | Claude Code か Codex にプラグインだけを加えたい |
-| 5. AI エージェント | Claude Code か Codex に代わりにインストールしてほしい |
+| 1. プラグイン | おすすめ。Claude Code か Codex でまず Sitebrew を試したいとき |
+| 2. AI エージェント | Claude Code か Codex に代わりにインストールしてほしい |
+| 3. npm | Node がすでにある |
+| 4. npx | Node がすでにあり、npx を使いたい |
+| 5. PowerShell | Node と Git の確認も一緒に済む一行がほしい |
 
 プラグインは npm からランタイムを起動します。npm、npx、PowerShell のインストーラーはフルキットも `sitebrew` フォルダーにダウンロードします。どちらの方法もエージェントに案内を頼めます。
 
-#### 1. npm
-
-```powershell
-npm create sitebrew@2.0.0 sitebrew
-```
-
-#### 2. npx
-
-```powershell
-npx create-sitebrew@2.0.0 sitebrew
-```
-
-どちらも同じオプションを使えます。`--dry-run` は何も変えずに計画だけを表示し、`--yes` はすべての質問に「はい」と答え、`--tool` は `claude`、`codex`、`both` から選びます。
-
-#### 3. PowerShell
-
-```powershell
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-```
-
-何もインストールせずに、することだけを見るには:
-
-```powershell
-$env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-Remove-Item Env:SITEBREW_WHATIF
-```
-
-#### 4. プラグイン
+#### 1. プラグイン
 
 Claude Code で:
 
@@ -102,7 +78,7 @@ codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
-#### 5. AI エージェント
+#### 2. AI エージェント
 
 下の文を Claude Code か Codex に貼り付けてください。エージェントは、エージェント向けに書いた手順書 [AGENT_INSTALL.md](AGENT_INSTALL.md) に従ってインストールします。
 
@@ -111,6 +87,34 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 ```
 
 インストールが途中で止まったときの終了コードと対処は [AGENT_INSTALL.md](AGENT_INSTALL.md) にあります。
+
+#### 3. npm
+
+```powershell
+npm create sitebrew@2.0.0 sitebrew
+```
+
+#### 4. npx
+
+```powershell
+npx create-sitebrew@2.0.0 sitebrew
+```
+
+どちらも同じオプションを使えます。`--dry-run` は何も変えずに計画だけを表示し、`--yes` はすべての質問に「はい」と答え、`--tool` は `claude`、`codex`、`both` から選びます。
+
+#### 5. PowerShell
+
+```powershell
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+```
+
+何もインストールせずに、することだけを見るには:
+
+```powershell
+$env:SITEBREW_WHATIF = '1'
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+Remove-Item Env:SITEBREW_WHATIF
+```
 
 ## 最初のサイトをつくる
 

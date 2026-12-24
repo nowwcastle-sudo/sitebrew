@@ -4,7 +4,7 @@ Thanks for taking the time to help. Sitebrew is a small project, and every bug r
 
 ## Ways to help
 
-- **Report a bug.** Open an issue with what you did, what you expected and what happened. The output of `/sitebrew:doctor` helps a lot. Remove any key values first.
+- **Report a bug.** Open an issue with what you did, what you expected and what happened. The output of `npx -y sitebrew preflight --json` helps a lot. Remove any key values first.
 - **Suggest an idea.** Open an issue and describe the site or the problem you have in mind.
 - **Add a recipe or a block.** The steps are in [docs/guides/add-recipe.md](docs/guides/add-recipe.md).
 - **Translate.** The READMEs come in five languages. Fixes to any of them are welcome.

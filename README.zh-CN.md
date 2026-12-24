@@ -4,7 +4,7 @@
 
 **回答几个问题，得到三个完成的网站，留下你喜欢的那一个。**
 
-Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要会写代码，开始时也不需要 API 密钥。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
+Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要自己写代码，开始时也不需要 API 密钥。但 Sitebrew 在 Claude Code 或 Codex 中运行，所以需要其中之一，以及 Node.js。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
 
 当前版本 `v2.0.0` · MIT 许可证 · Windows、macOS 和 Linux
 
@@ -13,6 +13,8 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 | 政务服务 | 证据笔记 | 插画品牌 |
 | --- | --- | --- |
 | ![政务服务](docs/assets/showcase-1.png) | ![证据笔记](docs/assets/showcase-2.png) | ![插画品牌](docs/assets/showcase-3.png) |
+
+上面三个示例使用虚构的韩语内容。Sitebrew 可以制作韩语或英语网站。
 
 ## 为什么用 Sitebrew
 
@@ -36,57 +38,31 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 
 ### 需要什么
 
+最短的路径是插件（下面的第 1 种）。它需要 Claude Code 或 Codex，以及 Node >=22.12.0，不需要 API 密钥。安装程序同样可在 Node >=22.12.0 上运行。下表列出完整套件和 Windows 安装程序所需的内容。
+
 | 项目 | 版本 | 必需 | 在 Windows 上安装 |
 |---|---|---|---|
 | Claude Code 或 Codex | 最新 | 二选一 | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | 是 | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 推荐，>=22.12.0 最低 | 是 | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | 是 | 随 Node 一起安装 |
 | Git | 最新 | 是 | `winget install Git.Git` |
 | Chrome | 最新 | 否 | `winget install Google.Chrome` |
 
-插件无需克隆仓库即可启动 `sitebrew@2.0.0` MCP 运行时。运行时需要 Node >=22.12.0。下表列出完整套件和 Windows 安装程序的要求。Launch Add-on 的服务器输出需要 Node >=24.13.0。请以普通用户身份运行 PowerShell 安装程序。
+插件无需克隆仓库即可启动 `sitebrew@2.0.0` MCP 运行时。完整套件推荐使用 Node >=24.13.0，服务器输出和 Launch Add-on 则必须使用。请以普通用户身份运行 PowerShell 安装程序。
 
 ### 五种方式任选其一
 
 | 方式 | 适用情况 |
 |---|---|
-| 1. npm | 已经有 Node |
-| 2. npx | 已经有 Node，并且习惯用 npx |
-| 3. PowerShell | 想用一行命令，同时检查 Node 和 Git |
-| 4. 插件 | 只想把插件加到 Claude Code 或 Codex |
-| 5. AI 代理 | 想让 Claude Code 或 Codex 替你安装 |
+| 1. 插件 | 推荐。想先在 Claude Code 或 Codex 中试用 Sitebrew |
+| 2. AI 代理 | 想让 Claude Code 或 Codex 替你安装 |
+| 3. npm | 已经有 Node |
+| 4. npx | 已经有 Node，并且习惯用 npx |
+| 5. PowerShell | 想用一行命令，同时检查 Node 和 Git |
 
 插件方式通过 npm 启动运行时。npm、npx 和 PowerShell 安装程序还会把完整套件下载到 `sitebrew` 文件夹。AI 代理可以引导你使用任一方式。
 
-#### 1. npm
-
-```powershell
-npm create sitebrew@2.0.0 sitebrew
-```
-
-#### 2. npx
-
-```powershell
-npx create-sitebrew@2.0.0 sitebrew
-```
-
-两者的选项相同：`--dry-run` 只显示计划，不做任何改动；`--yes` 对所有问题回答“是”；`--tool` 从 `claude`、`codex`、`both` 中选择。
-
-#### 3. PowerShell
-
-```powershell
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-```
-
-不安装任何东西、只看会做什么：
-
-```powershell
-$env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-Remove-Item Env:SITEBREW_WHATIF
-```
-
-#### 4. 插件
+#### 1. 插件
 
 在 Claude Code 中：
 
@@ -102,7 +78,7 @@ codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
-#### 5. AI 代理
+#### 2. AI 代理
 
 把下面的文字粘贴到 Claude Code 或 Codex。代理会按照为代理编写的分步指南 [AGENT_INSTALL.md](AGENT_INSTALL.md) 进行安装。
 
@@ -111,6 +87,34 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 ```
 
 如果安装中途停止，退出码和处理方法在 [AGENT_INSTALL.md](AGENT_INSTALL.md) 中。
+
+#### 3. npm
+
+```powershell
+npm create sitebrew@2.0.0 sitebrew
+```
+
+#### 4. npx
+
+```powershell
+npx create-sitebrew@2.0.0 sitebrew
+```
+
+两者的选项相同：`--dry-run` 只显示计划，不做任何改动；`--yes` 对所有问题回答“是”；`--tool` 从 `claude`、`codex`、`both` 中选择。
+
+#### 5. PowerShell
+
+```powershell
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+```
+
+不安装任何东西、只看会做什么：
+
+```powershell
+$env:SITEBREW_WHATIF = '1'
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+Remove-Item Env:SITEBREW_WHATIF
+```
 
 ## 做第一个网站
 

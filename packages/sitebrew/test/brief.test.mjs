@@ -66,3 +66,25 @@ test('the shape guide lists every accepted name', () => {
   for (const name of ['businessName', 'openingHours', 'staff', 'faq', 'socials', 'bio', 'purpose', 'inputReport']) assert.ok(text.includes(name), name)
   assert.ok(BRIEF_REFERENCE.includes('docs/guides/brief.md'))
 })
+
+test('a waitlist brief without a form service says so, and with one connects a real form', () => withTemp(async (root) => {
+  const brief = { name: 'Tidepool', language: 'en', waitlist: true, email: 'hello@tidepool.app', headline: 'Plan around the tide' }
+  const open = await compose(root, { brief, contentCore: {} })
+  assert.equal(open.result.ok, true, JSON.stringify(open.result))
+  assert.equal(open.result.data.inputReport.forms.status, 'not-connected')
+  assert.match(open.result.data.inputReport.warnings.join(' '), /collects nothing/)
+  assert.equal(open.result.data.ir.forms.submitForm, undefined)
+  const compiled = await callTool('sitebrew_compile', { projectId: open.projectId, expectedRevision: 1, outputMode: 'static', acceptDefaultCandidate: true }, open.registry)
+  assert.deepEqual([compiled.data.forms.mode, compiled.data.forms.connected], ['link', false])
+  assert.match(compiled.data.forms.message, /formEndpoint|endpoint/)
+}))
+
+test('a connected form is reported as connected and publishing waits for the privacy policy page', () => withTemp(async (root) => {
+  const brief = { name: 'Tidepool', language: 'en', waitlist: true, email: 'hello@tidepool.app', formProvider: 'formspree', formEndpoint: 'https://formspree.io/f/abcdwxyz' }
+  const { result } = await compose(root, { brief, contentCore: {} })
+  assert.equal(result.ok, true, JSON.stringify(result))
+  assert.deepEqual(result.data.ir.forms.submitForm, { provider: 'formspree', enabled: true, endpoint: 'https://formspree.io/f/abcdwxyz' })
+  assert.equal(result.data.inputReport.forms.status, 'connected')
+  assert.ok(result.data.ir.sections.contact)
+  assert.deepEqual(result.blockers.map(({ code }) => code), ['TRUTH_PRIVACY_POLICY_MISSING'])
+}))

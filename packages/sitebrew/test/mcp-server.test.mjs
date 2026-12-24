@@ -79,7 +79,7 @@ for (const framing of ['ndjson', 'framed']) {
       const undone = await call('revise', { projectId, expectedRevision: 2, mode: 'undo' })
       assert.equal(undone.ok, true)
       assert.deepEqual(undone.data.ir, { ...composed.data.ir, revision: 3, restoredFromRevision: 1 })
-      const compiled = await call('compile', { projectId, outputMode: 'static', expectedRevision: 3 })
+      const compiled = await call('compile', { projectId, outputMode: 'static', expectedRevision: 3, acceptDefaultCandidate: true })
       assert.equal(compiled.ok, true)
       assert.equal(compiled.data.revision, 4)
       const prepared = await call('deploy_prepare', { projectId, target: 'docker', expectedRevision: 4 })
@@ -116,7 +116,7 @@ test('CLI shares the structured registration, composition and revision behavior'
   assert.equal(invoke(['revise', '--input', file]).data.ir.brand.radius, 'lg')
   assert.equal(invoke(['revise', '--mode', 'undo', '--expected-revision', '2']).data.restoredFromRevision, 1)
   assert.equal(invoke(['studio', '--host', '0.0.0.0'], 1).blockers[0].code, 'INVALID_INPUT')
-  assert.equal(invoke(['deliver']).data.revision, 4)
+  assert.equal(invoke(['deliver', '--accept-default-candidate', 'true']).data.revision, 4)
   const { approvalId, artifactHash } = invoke(['deploy', '--target', 'docker']).data
   assert.equal(invoke(['deploy', '--approval-id', approvalId, '--target', 'docker',
     '--visibility', 'local', '--artifact-hash', artifactHash]).data.status, 'exported')
