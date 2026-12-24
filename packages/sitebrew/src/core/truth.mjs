@@ -6,6 +6,14 @@ import { legalRequirements } from './legal-gate.mjs'
 export const PLACEHOLDER = /lorem ipsum|\b(?:TBD|TODO|FIXME)\b|example\.(?:com|org|net)|\.example\b|your-domain|010-0000-0000|02-000-0000|123-456-7890|홍길동|\[placeholder\]|\{\{[\s\S]*?\}\}/i
 // These block publishing, not previewing: the owner needs to see the site to fix it.
 const PREVIEW_OK = new Set(['TRUTH_PLACEHOLDER_TEXT', 'TRUTH_UNVERIFIED_REAL_MEDIA', 'TRUTH_PRIVACY_POLICY_MISSING', 'TRUTH_MEDICAL_AD_RISK'])
+// Blockers that only the owner can clear, by reading and deciding. They stop publishing, but they are the normal end of
+// drafting, not a defect: the draft is complete and waits for the owner.
+export const OWNER_PENDING = new Set(['DESIGN_ADDED_TEXT_UNREVIEWED'])
+export const splitOwnerPending = (blockers) => ({
+  blocking: blockers.filter(({ code }) => !OWNER_PENDING.has(code)),
+  awaiting: blockers.filter(({ code }) => OWNER_PENDING.has(code)),
+})
+
 const REGULATED = new Set(['clinic', 'store', 'commerce', 'academy', 'salon', 'restaurant', 'medical'])
 
 // Every placeholder-looking string with where it sits (a path) so the owner or agent can fix the right thing.

@@ -18,6 +18,7 @@ import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
+import { splitOwnerPending } from '../core/truth.mjs'
 import { designBlockers, designData, suggestPages } from '../design/index.mjs'
 import { pieceAvailability } from '../design/pieces.mjs'
 
@@ -102,13 +103,20 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
     : undefined
   const truthGate = truthByCandidate?.[ir.selectedCandidate ?? 'a'] ?? runTruthGate(ir)
   const relevant = truthByCandidate ? Object.values(truthByCandidate) : [truthGate]
-  const blockers = [...new Map(relevant.flatMap((gate) => gate.blockers)
-    .map((blocker) => [JSON.stringify(blocker), blocker])).values()]
+  const all = splitOwnerPending([...new Map(relevant.flatMap((gate) => gate.blockers)
+    .map((blocker) => [JSON.stringify(blocker), blocker])).values()])
+  const blockers = all.blocking
   const ok = relevant.every((gate) => gate.allowPreview)
+  // Text the designer proposed and the owner has not settled is the normal end of drafting, not an error to clear.
+  const waiting = all.awaiting.flatMap(({ route, high = [], low = [] }) => [...high, ...low].map(() => route))
+  const important = all.awaiting.reduce((count, { high = [] }) => count + high.length, 0)
+  const toConfirm = waiting.length
+    ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner (${important} important) before publishing; leave them in, show them to the owner (data.awaitingOwner).` : ''
   return {
-    ok, summary, nextAction: ok ? 'studio_open' : 'resolve_blockers',
+    ok, summary: summary + toConfirm, nextAction: !ok ? 'resolve_blockers' : waiting.length && !blockers.length ? 'confirm_with_owner' : 'studio_open',
     data: {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
+      ...(all.awaiting.length ? { awaitingOwner: all.awaiting.map(({ route, sentences, high, low }) => ({ route, sentences, high, low })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
       ...(ir.restoredFromRevision === undefined ? {} : { restoredFromRevision: ir.restoredFromRevision }),
     },
@@ -134,7 +142,8 @@ async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir)
 }
 
 const qaSummary = ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) =>
-  ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, ...(browserResult ? { browserResult } : {}) })
+  ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied,
+    ...(hardGates?.truthGate?.awaitingOwner?.length ? { awaitingOwner: hardGates.truthGate.awaitingOwner } : {}), ...(browserResult ? { browserResult } : {}) })
 
 function missingMediaSlots(ir) {
   const views = CANDIDATE_IDS.map((id) => resolveCandidate(ir, id))

@@ -424,3 +424,29 @@ test('proposals are sorted by risk and the plain rest is settled in one action',
   assert.deepEqual(left.high, first.high)
   assert.equal(left.low.length, 0)
 })
+
+test('proposals waiting for the owner are a normal end of drafting: success reply, no blocking reason, listed for the owner; publishing still waits', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (extra) => `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p>${extra}</main>`
+    const candidates = {
+      a: { design: { pages: { '/': page('<p>접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.</p>') }, css: 'p{color:#222}', fonts: ['Gowun Batang'] } },
+      b: { design: { pages: { '/': page('<aside>x</aside>') }, css: 'aside{color:#222;background:#fee}', fonts: ['Black Han Sans'] } },
+      c: { design: { pages: { '/': page('<div>y</div>') }, css: 'div{color:#112;background:#cfe}', fonts: ['Do Hyeon'] } },
+    }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false, contentCore: { ...brief('x').contentCore, candidates } }, registry)
+    assert.equal(composed.ok, true)
+    assert.equal(composed.nextAction, 'confirm_with_owner')
+    assert.match(composed.summary, /to confirm with the owner/)
+    assert.equal(composed.blockers.some(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED'), false)
+    assert.equal(composed.data.awaitingOwner[0].high.length, 1)
+    assert.equal(composed.data.qaReport.blockingReasons.some(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED'), false)
+    assert.equal(composed.data.qaReport.awaitingOwner.length, 1)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 1, outputMode: 'static', acceptDefaultCandidate: true }, registry)
+    assert.equal(compiled.blockers.some(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED'), true, 'publishing still waits')
+  })
+})

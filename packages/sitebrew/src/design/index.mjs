@@ -164,7 +164,8 @@ export function designBlockers(view) {
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
-  for (const { route, sentences, high, low } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low })
+  for (const { route, sentences, high, low } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low,
+      note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers
 }
 
