@@ -80,7 +80,7 @@ export const TRADE_MOTIFS = Object.freeze(Object.keys(MOTIFS))
 export function heroArt(n, motif) {
   const shapes = (MOTIFS[motif] ?? MOTIFS.general)()
   return n('figure', 'hero-art', { className: 'sb-art', 'data-sb-art': motif in MOTIFS ? motif : 'general' },
-    n('svg', 'hero-art-svg', { viewBox: '0 0 800 600', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true', focusable: 'false' },
+    n('svg', 'hero-art-svg', { viewBox: '0 90 800 420', preserveAspectRatio: 'xMidYMid meet', 'aria-hidden': 'true', focusable: 'false' },
       n('rect', 'hero-art-ground', { className: 'a-bg', x: 0, y: 0, width: 800, height: 600 }),
       shapes.map(([tag, attrs], i) => n(tag, 'hero-art-' + i, attrs))))
 }

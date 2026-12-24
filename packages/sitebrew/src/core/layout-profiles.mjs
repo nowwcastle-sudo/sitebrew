@@ -27,7 +27,7 @@ export const LAYOUT_PROFILES = Object.freeze({
     topologies: { offer: () => 'features/cards-grid', proof: () => 'social-proof/quote-cards',
       faq: () => 'faq/open-grid', story: () => 'content/split-lead', close: () => 'contact/centered-band' } },
   c: { order: ['story', 'offer', 'proof', 'faq'],
-    topologies: { offer: () => 'features/zigzag-split', proof: () => 'social-proof/quote-columns',
+    topologies: { offer: () => 'features/color-blocks', proof: () => 'social-proof/quote-columns',
       faq: () => 'faq/split-accordion', story: () => 'content/statement', close: () => 'contact/split-form' } },
 })
 

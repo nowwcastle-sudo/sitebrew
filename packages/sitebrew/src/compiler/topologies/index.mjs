@@ -95,7 +95,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
     ? n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
       navLinks.map(({ route, label, active }, index) => n('a', 'nav-' + index,
         { href: routeUrl(route), ...(active ? { 'aria-current': 'page' } : {}) }, label)))
-    : anchors.length >= 2 ? n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
+    : anchors.length >= 2 ? n('nav', 'nav', { className: 'sb-nav sb-nav-anchors', 'aria-label': labels.nav },
       anchors.map((region) => n('a', 'nav-' + region.id, { href: '#s-' + region.id }, region.props.headline))) : null
   const brand = (n) => n('a', 'brand', { className: 'sb-brand', href: routeUrl(home) }, brandName)
   const telHref = (value) => /^\+?[\d\s().-]{6,20}$/.test(String(value).trim()) ? 'tel:' + String(value).replace(/[^\d+]/g, '') : null
@@ -158,7 +158,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
     ?? sections.at(-1) ?? footer
   const contact = (region, n) => {
     if (region !== contactRegion) return null
-    const link = contactLink && n('a', 'contact', { href: contactLink.href }, contactLink.label)
+    const link = contactLink && n('a', 'contact', { className: 'sb-cta', href: contactLink.href }, contactLink.label)
     if (!submitForm) return link
     const { provider, endpoint, emailLabel, messageLabel, submitLabel } = submitForm
     const form = n('form', 'form', {

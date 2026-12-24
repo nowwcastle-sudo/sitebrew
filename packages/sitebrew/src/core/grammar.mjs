@@ -30,7 +30,7 @@ export const listActiveRecipes = ({ includeDashboardOnly = false } = {}) => stru
 const recipeMap = () => new Map(recipes(true).map((recipe) => [recipe.id, recipe]))
 const pairs = [['a', 'b'], ['a', 'c'], ['b', 'c']]
 const axisGroups = new Set(['button', 'display', 'header', 'input', 'radius', 'shadow', 'surface', 'table', 'texture'])
-const generalHeroes = ['hero/banded-full-bleed', 'hero/editorial-statement', 'hero/centered-proof-panel']
+const generalHeroes = ['hero/banded-full-bleed', 'hero/twin-panels', 'hero/centered-proof-panel']
 const productHeroes = ['hero/screenshot-window', 'hero/twin-panels', 'hero/illustration-scene']
 const technicalHeroes = ['hero/narrow-title-wide-window', 'hero/crop-marks-typed-title', 'hero/layered-landscape-logotype']
 

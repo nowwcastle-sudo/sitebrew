@@ -7,6 +7,7 @@ const standard = (_h, { head, rich, facts, media, contact }) => [head, rich, fac
 
 export const VARIANT_TOPOLOGIES = Object.freeze({
   'features/price-list': ordered(['items']),
+  'features/color-blocks': ordered(['items']),
   'social-proof/quote-cards': ordered(['quotes']),
   'social-proof/quote-columns': ordered(['quotes']),
   'faq/open-grid': (_h, { head, rich, facts, media, contact }) => [head, rich, facts, ...media, contact],
