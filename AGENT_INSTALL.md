@@ -2,15 +2,16 @@
 
 You are an AI coding agent (Claude Code, Codex or similar) and a person asked you to install Sitebrew for them. Follow the steps in order. The full-kit commands use PowerShell on Windows. Run the plugin commands in Claude Code or in the terminal as shown.
 
-Sitebrew version: `v1.0.0` · core MCP runtime: `sitebrew@1.0.0` · full-kit installer: `create-sitebrew@1.0.0` · repository: `https://github.com/nowwcastle-sudo/sitebrew`
+Sitebrew version: `v2.0.0` · core MCP runtime: `sitebrew@2.0.0` · full-kit installer: `create-sitebrew@2.0.0` · repository: `https://github.com/nowwcastle-sudo/sitebrew`
 
 ## Rules for you
 
 - **Ask the person before you install any program** (Node, Git, Claude Code, Codex, Chrome). Show the exact command first.
 - **Ask the person which agent to set up**: `claude`, `codex` or `both`. Do not pick for them.
+- **Offer the plugin-only installation first.** It needs only Node `>=22.12.0` and no clone. Install the full kit only when the person asks for it, or when they need Launch Add-on server output. If Node is older than `24.13.0`, the full-kit installer stops, so do not start it; say so and offer the plugin-only installation.
 - **Never ask for, read or print an API key or token.** Sitebrew works without keys. Keys are added later by the person with `/plugin configure sitebrew@sitebrew`, not in chat.
 - **Do not run anything as administrator.** The installer refuses to start in an administrator window.
-- **Pin the version.** Use `create-sitebrew@1.0.0` for the full kit. The published package records the immutable commit for `v1.0.0`. Use the pinned release in the marketplace commands below for the plugin installation.
+- **Pin the version.** Use `create-sitebrew@2.0.0` for the full kit. The published package records the immutable commit for that release. Use the pinned release in the marketplace commands below for the plugin installation.
 - When a step fails twice for the same reason, stop and tell the person the command, the exit code and the last 20 lines of output.
 
 ## Step 1 — Check the operating system
@@ -48,18 +49,18 @@ codex --version
 In Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v1.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
 /plugin install sitebrew@sitebrew
 ```
 
 For Codex, run in the terminal:
 
 ```sh
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v1.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
-Continue at Step 6. The plugin starts `npx -y sitebrew@1.0.0 mcp` and needs no repository clone.
+Continue at Step 6. The plugin starts `npx -y sitebrew@2.0.0 mcp` and needs no repository clone.
 
 ## Step 3 — Choose the folder
 
@@ -79,7 +80,7 @@ Test-Path "$HOME\sitebrew"
 Replace `<tool>` with the person's answer (`claude`, `codex` or `both`). This changes nothing.
 
 ```powershell
-npx --yes create-sitebrew@1.0.0 sitebrew --dry-run --tool <tool>
+npx --yes create-sitebrew@2.0.0 sitebrew --dry-run --tool <tool>
 ```
 
 - **Works:** exit code `0` and lines that start with `[dry-run] would run:`. The Git plan initializes an empty repository, fetches a 40-character commit, and checks it out detached.
@@ -89,7 +90,7 @@ npx --yes create-sitebrew@1.0.0 sitebrew --dry-run --tool <tool>
 ## Step 5 — Install
 
 ```powershell
-npx --yes create-sitebrew@1.0.0 sitebrew --yes --tool <tool>
+npx --yes create-sitebrew@2.0.0 sitebrew --yes --tool <tool>
 "exit=$LASTEXITCODE"
 ```
 
@@ -136,7 +137,7 @@ Then show them the last lines of the installer output.
 If `npx` cannot be used, the same install is available as:
 
 ```powershell
-npm create sitebrew@1.0.0 sitebrew -- --yes --tool <tool>
+npm create sitebrew@2.0.0 sitebrew -- --yes --tool <tool>
 ```
 
 ```powershell
