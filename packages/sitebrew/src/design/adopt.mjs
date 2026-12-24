@@ -4,7 +4,12 @@
 // What it cannot take in is listed in the report; nothing is dropped silently.
 import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss } from './css.mjs'
+import { fillBindings } from './html.mjs'
 
+// A page <title> written with bindings ("오시는 길 · {{brand.name}}") must not reach the page title as braces:
+// bindings are filled from the same record the page gets, unknown ones are dropped with the separator they leave behind.
+const fillTitle = (text, facts, brandName) => fillBindings(text, { facts, brand: { name: brandName } })
+  .replace(/\s+/g, ' ').replace(/^[\s·|–—-]+|[\s·|–—-]+$/g, '')
 const clip = (text, n = 90) => String(text).replace(/\s+/g, ' ').trim().slice(0, n)
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -72,7 +77,7 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   let fonts = []
   for (const [route, source] of Object.entries(pages ?? {})) {
     let html = String(source)
-    titles[route] = clip(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? '', 80)
+    titles[route] = clip(fillTitle(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? '', facts, brandName), 80)
     fonts = [...new Set([...fonts, ...fontsFromLinks(html, report)])]
     for (const [, block] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) css.push(block.replace(/@import[^;]*;/gi, ''))
     html = html.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '')

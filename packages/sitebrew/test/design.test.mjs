@@ -594,6 +594,16 @@ test('svg: namespace attributes of a standalone .svg file are dropped, other val
   assert.ok(bad.issues.some(({ code, detail }) => code === 'DESIGN_ATTR_BLOCKED' && /xlink:href/.test(detail)))
 })
 
+test('adopt: a page <title> with bindings is filled from the record and never keeps braces', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = (title) => `<html><head><title>${title}</title></head><body><main><h1>x</h1></main></body></html>`
+  const { titles } = adoptSite({ pages: { '/visit': page('오시는 길 · {{brand.name}}'), '/menu': page('Menu | {{facts.phone}}'), '/x': page('Hours · {{facts.nothing}}') },
+    facts: { phone: '02-555-0142' }, brandName: '달빛 베이커리' })
+  assert.equal(titles['/visit'], '오시는 길 · 달빛 베이커리')
+  assert.equal(titles['/menu'], 'Menu | 02-555-0142')
+  assert.equal(titles['/x'], 'Hours')
+})
+
 test('compiled site: a piece host is left alone by React hydration, so what the page script sets up survives', async () => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { ProjectRegistry } = await import('../src/core/project.mjs')
