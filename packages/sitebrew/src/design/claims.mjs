@@ -9,6 +9,27 @@ const RISK = [
 const FIGURES = /\d{1,2}[:시]\d{0,2}|\d[\d,.]*\s*(?:원|%|명|개|분|시간|km|m|kg|g|ml|년|am|pm|a\.m\.|p\.m\.|min|hours?|years?|\$|usd|won)|[$₩€]\s*\d[\d,.]*|\d{3,}/gi
 const norm = (text) => String(text).toLowerCase().replace(/[,\s]/g, '')
 
+// Numbers as whole tokens, so "30" is not found inside "20:30", and 18:00 may be written "6시" (12-hour clock).
+const numbersIn = (text) => [...String(text).replace(/(\d),(?=\d{3}\b)/g, '$1').matchAll(/\d+(?:\.\d+)?/g)].map(([value]) => String(Number(value)))
+function numberSet(corpus) {
+  const set = new Set(numbersIn(corpus))
+  for (const [, hour] of corpus.matchAll(/(\d{1,2})\s*:\s*\d{2}/g)) set.add(String(Number(hour) % 12 || 12))
+  return set
+}
+
+const TIME_UNIT = /^(?:시|분|시간|:|am|pm|a\.m\.|p\.m\.|min|hours?|년|years?)?$/
+// A figure counts as stated when the owner gave the same number in the same unit ("20%" is not "20:30").
+function stated(figure, raw, numbers) {
+  const clean = raw.toLowerCase().replace(/(\d),(?=\d{3}\b)/g, '$1')
+  const symbol = /^[$₩€]/.exec(figure.trim())?.[0]
+  const unit = figure.toLowerCase().replace(/[\d\s,.$₩€]/g, '')
+  const tokens = numbersIn(figure)
+  if (!symbol && TIME_UNIT.test(unit)) return tokens.every((value) => numbers.has(value))
+  const [value] = tokens
+  const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(symbol ? escape(symbol) + '\\s*' + value + '(?!\\d)' : '(?<!\\d)' + value + '\\s*' + escape(unit)).test(clean)
+}
+
 function corpusOf(value, out = []) {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => corpusOf(item, out))
@@ -34,13 +55,15 @@ export function literalTexts(tree) {
 
 // brief: everything the owner supplied (facts, section copy, brand, page titles, forms).
 export function auditDesignClaims(tree, brief) {
-  const corpus = norm(corpusOf(brief).join(' '))
+  const raw = corpusOf(brief).join(' ')
+  const corpus = norm(raw)
+  const numbers = numberSet(raw)
   const findings = []
   const seen = new Set()
   for (const text of literalTexts(tree)) {
     for (const [figure] of text.matchAll(FIGURES)) {
       const key = 'f:' + norm(figure)
-      if (!seen.has(key) && !corpus.includes(norm(figure).replace(/[^\d:]/g, '')) && !corpus.includes(norm(figure))) {
+      if (!seen.has(key) && !stated(figure, raw, numbers)) {
         seen.add(key)
         findings.push({ code: 'DESIGN_FIGURE_NOT_IN_BRIEF', text: figure.trim(), context: text.slice(0, 80) })
       }

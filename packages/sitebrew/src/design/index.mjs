@@ -1,7 +1,8 @@
 import { catalogFontLinks } from '../core/tokens.mjs'
 import { auditDesignClaims } from './claims.mjs'
+import { applyPieces } from './pieces.mjs'
 import { scopeDesignCss } from './css.mjs'
-import { bindDesignTree, bindingsIn, parseDesignHtml } from './html.mjs'
+import { bindDesignTree, bindingsIn, imageSources, parseDesignHtml } from './html.mjs'
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u
 
@@ -44,8 +45,24 @@ export function prepareDesign(view, route) {
   const scope = view.candidateId
   const { tree } = parseDesignHtml(source)
   const { tree: bound } = bindDesignTree(tree, designData(view))
+  const contact = view.forms?.contactLink
   return { scope, concept: view.design.concept ?? '', css: scopeDesignCss(view.design.css, scope).css,
-    fonts: catalogFontLinks(view.design.fonts), tree: bound }
+    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(bound, view), assets: designAssets(view, route).used,
+    runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
+      endpoint: view.forms?.submitForm?.endpoint ?? null, locale: view.locale, brandName: view.brand?.name ?? '' } }
+}
+
+const mediaPath = (src) => src.slice('/media/'.length).split('/').map(decodeURIComponent).join('/')
+const assetPath = (path) => path.replaceAll('\\', '/')
+
+// Assets a design page uses: <img src="/media/…"> must name a filled asset of this site.
+export function designAssets(view, route) {
+  const source = view.design?.pages?.[route]
+  const found = new Map(Object.values(view.assets ?? {}).filter(({ source: kind }) => kind !== 'empty')
+    .map((asset) => [assetPath(asset.path), asset]))
+  const sources = typeof source === 'string' ? imageSources(parseDesignHtml(source).tree) : []
+  return { used: sources.flatMap((src) => found.has(mediaPath(src)) ? [found.get(mediaPath(src))] : []),
+    unknown: sources.filter((src) => !found.has(mediaPath(src))) }
 }
 
 // Blockers for publishing: broken or unsafe markup, unknown bindings, and claims the brief never made.
@@ -53,12 +70,16 @@ export function designBlockers(view) {
   if (!view.design) return []
   const blockers = []
   for (const issue of checkDesign(view.design)) blockers.push({ code: 'DESIGN_' + (issue.code.startsWith('DESIGN_') ? issue.code.slice(7) : issue.code), detail: issue.detail })
+  for (const { route } of view.pages) {
+    if (!Object.hasOwn(view.design.pages ?? {}, route)) blockers.push({ code: 'DESIGN_PAGE_MISSING', route })
+  }
   const data = designData(view)
   for (const [route, source] of Object.entries(view.design.pages ?? {})) {
     const { tree } = parseDesignHtml(source)
     const { missing, unsafe } = bindDesignTree(tree, data)
     for (const path of missing) blockers.push({ code: 'DESIGN_BINDING_MISSING', route, path })
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
+    for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
   }
   return blockers

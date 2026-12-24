@@ -3,7 +3,7 @@ import { buildThemeCss, resolveDesignTokens, resolveFontLinks } from '../core/to
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree, designAttributes, mediaUrl } from '../compiler/render-tree.mjs'
 import { handleWidgetEvent } from '../compiler/widgets.mjs'
-import { designRuntime } from '../design/runtime.mjs'
+import { designHead } from '../design/head.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT, THEME_TOGGLE_RUNTIME_SCRIPT } from '../compiler/theme-script.mjs'
 
 export function escapeHtml(str) {
@@ -96,11 +96,10 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
 ${(enablePinScript && controlOrigin) || document.design ? '' : '<script' + nonce + '>' + BEFORE_PAINT_THEME_SCRIPT + '</script>'}
 <title>${escapeHtml(document.page.title)}</title><meta name="description" content="${escapeHtml(document.page.description ?? '')}">
 ${fonts}
-${document.design ? '<style>*,*::before,*::after{box-sizing:border-box}html,body{margin:0}.sbd-root{min-height:100vh;overflow-x:clip}</style>' : '<style>' + buildThemeCss(tokens) + '</style>'}
-${document.design ? '<style>' + document.design.css + '</style>' : ''}
+${document.design ? '<style>' + designHead(document.design).css + '</style>' : '<style>' + buildThemeCss(tokens) + '</style>'}
 <style>:root { --sb-grain-light: url(${escapeHtml(textureBase + 'glass-grain-light.webp')}); --sb-grain-dark: url(${escapeHtml(textureBase + 'glass-grain-dark.webp')}); }</style></head>
 <body${document.design ? '' : ' class="sb-body"'} data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(html).join('\n')}
-${document.design ? '<script' + nonce + '>' + designRuntime({ mailto: view.forms?.contactLink?.type === 'mailto' ? view.forms.contactLink.value : null, endpoint: view.forms?.submitForm?.endpoint, locale: view.locale, brandName: view.brand?.name }) + '</script>' : '<script' + nonce + '>' + THEME_TOGGLE_RUNTIME_SCRIPT + '</script>'}
+${document.design ? '<script' + nonce + '>' + designHead(document.design).script + '</script>' : '<script' + nonce + '>' + THEME_TOGGLE_RUNTIME_SCRIPT + '</script>'}
 ${enablePinScript && controlOrigin && pinNonce ? pinScript({ controlOrigin, pinNonce,
     candidateId: view.candidateId, pageId: document.page.id, revision: ir.revision }) : ''}
 ${[document.header, ...document.sections, document.footer].some(({ widget, hidden }) => widget && !hidden) ? widgetScript(pinNonce) : ''}

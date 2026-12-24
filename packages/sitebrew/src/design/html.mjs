@@ -23,7 +23,7 @@ const SVG_ATTRS = {
 }
 const GLOBAL = {
   id: /^[\w-]{1,60}$/, title: /^[^<>]{1,200}$/, lang: /^[a-z]{2}(?:-[A-Za-z]{2,4})?$/, role: /^[a-z-]{1,30}$/,
-  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/,
+  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^open-now$/,
 }
 const PER_TAG = {
   a: { href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
@@ -66,6 +66,10 @@ function cleanAttrs(tag, svg, raw, issue) {
     const bound = /\{\{[\w.-]+\}\}/.test(value) && tag === 'a' && name === 'href'
     if (!rule || (!rule.test(value) && !bound)) {
       issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60))
+      continue
+    }
+    if (name === 'data-sb-piece' && !['span', 'p', 'div', 'li'].includes(tag)) {
+      issue('DESIGN_ATTR_REJECTED', where)
       continue
     }
     if (name === 'data-sb-form' && tag !== 'form') {
@@ -169,3 +173,7 @@ export function bindDesignTree(tree, data) {
 }
 
 export const textOf = (tree) => tree.map((node) => typeof node === 'string' ? node : textOf(node.children)).join(' ')
+
+// Every <img> source in a tree, so the caller can check each one points at a real, filled asset.
+export const imageSources = (tree) => tree.flatMap((node) => typeof node === 'string' ? []
+  : [...(node.tag === 'img' && node.attributes.src ? [node.attributes.src] : []), ...imageSources(node.children)])
