@@ -4,7 +4,7 @@
 
 **Responde unas pocas preguntas. Recibe tres sitios web terminados. Quédate con el que te guste.**
 
-Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos distintos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas saber programar ni una clave de API para empezar. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
+Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas escribir código ni una clave de API para empezar. Sí necesitas Claude Code o Codex y Node.js, porque Sitebrew funciona dentro de ellos. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
 
 Versión actual `v2.0.0` · licencia MIT · Windows, macOS y Linux
 
@@ -14,9 +14,11 @@ Versión actual `v2.0.0` · licencia MIT · Windows, macOS y Linux
 | --- | --- | --- |
 | ![Servicios ciudadanos](docs/assets/showcase-1.png) | ![Cuaderno de evidencias](docs/assets/showcase-2.png) | ![Marca ilustrada](docs/assets/showcase-3.png) |
 
+Los tres ejemplos de arriba usan contenido ficticio en coreano. Sitebrew crea sitios en coreano o en inglés.
+
 ## Por qué Sitebrew
 
-- **Tres opciones reales, no una suposición.** Comparas tres candidatos terminados uno al lado del otro en lugar de reescribir el mismo prompt una y otra vez.
+- **Tres candidatos, no una suposición.** Comparas tres candidatos terminados uno al lado del otro en lugar de reescribir el mismo prompt una y otra vez.
 - **Código que es tuyo.** El resultado es un proyecto de Next.js y shadcn/ui en tu carpeta. No hay un constructor alojado ni dependencia de un proveedor.
 - **Nada inventado.** Un dato que no diste, como un número de teléfono, queda como un hueco marcado. Las páginas legales siguen marcadas hasta que se revisan.
 - **Funciona sin claves.** Sin claves, el sitio se crea en modo de vista previa. Las claves opcionales añaden fotos reales, páginas legales revisadas y enlaces de vista previa.
@@ -36,6 +38,8 @@ Versión actual `v2.0.0` · licencia MIT · Windows, macOS y Linux
 
 ### Qué necesitas
 
+El camino más corto es el plugin (la forma 1 de abajo). Necesita Claude Code o Codex y Node >=22.12.0. No instala el kit completo y no necesita clave de API. La tabla indica lo que necesitan el kit completo y los instaladores para Windows.
+
 | Elemento | Versión | Obligatorio | Instalar en Windows |
 |---|---|---|---|
 | Claude Code o Codex | Última | Uno de los dos | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
@@ -44,49 +48,21 @@ Versión actual `v2.0.0` · licencia MIT · Windows, macOS y Linux
 | Git | Última | Sí | `winget install Git.Git` |
 | Chrome | Última | No | `winget install Google.Chrome` |
 
-El plugin inicia el entorno de ejecución MCP `sitebrew@2.0.0` sin clonar el repositorio. El entorno requiere Node >=22.12.0. La tabla indica los requisitos del kit completo y de los instaladores para Windows. El modo servidor de Launch Add-on requiere Node >=24.13.0. Ejecuta el instalador de PowerShell como usuario normal.
+El plugin inicia el entorno de ejecución MCP `sitebrew@2.0.0` sin clonar el repositorio. El modo servidor de Launch Add-on requiere Node >=24.13.0. Ejecuta el instalador de PowerShell como usuario normal.
 
 ### Elige una de cinco formas
 
 | Forma | Úsala cuando |
 |---|---|
-| 1. npm | Ya tienes Node |
-| 2. npx | Ya tienes Node y prefieres npx |
-| 3. PowerShell | Quieres una sola línea que también revise Node y Git |
-| 4. Plugin | Solo quieres añadir el plugin a Claude Code o Codex |
-| 5. Tu agente de IA | Quieres que Claude Code o Codex haga la instalación por ti |
+| 1. Plugin | Recomendado. Quieres probar Sitebrew en Claude Code o Codex |
+| 2. Tu agente de IA | Quieres que Claude Code o Codex haga la instalación por ti |
+| 3. npm | Ya tienes Node |
+| 4. npx | Ya tienes Node y prefieres npx |
+| 5. PowerShell | Quieres una sola línea que también revise Node y Git |
 
 La opción del plugin inicia el entorno desde npm. Los instaladores de npm, npx y PowerShell también descargan el kit completo a una carpeta `sitebrew`. Tu agente puede guiarte por cualquiera de las dos vías.
 
-#### 1. npm
-
-```powershell
-npm create sitebrew@2.0.0 sitebrew
-```
-
-#### 2. npx
-
-```powershell
-npx create-sitebrew@2.0.0 sitebrew
-```
-
-Las dos aceptan las mismas opciones: `--dry-run` muestra el plan sin cambiar nada, `--yes` responde que sí a todas las preguntas y `--tool` elige `claude`, `codex` o `both`.
-
-#### 3. PowerShell
-
-```powershell
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-```
-
-Para ver lo que haría sin instalar nada:
-
-```powershell
-$env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
-Remove-Item Env:SITEBREW_WHATIF
-```
-
-#### 4. Plugin
+#### 1. Plugin
 
 En Claude Code:
 
@@ -102,7 +78,7 @@ codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
 codex plugin add sitebrew@sitebrew
 ```
 
-#### 5. Tu agente de IA
+#### 2. Tu agente de IA
 
 Pega esto en Claude Code o Codex. El agente sigue [AGENT_INSTALL.md](AGENT_INSTALL.md), una guía paso a paso escrita para agentes.
 
@@ -111,6 +87,34 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 ```
 
 Si una instalación se detiene, su código de salida y lo que debes hacer están en [AGENT_INSTALL.md](AGENT_INSTALL.md).
+
+#### 3. npm
+
+```powershell
+npm create sitebrew@2.0.0 sitebrew
+```
+
+#### 4. npx
+
+```powershell
+npx create-sitebrew@2.0.0 sitebrew
+```
+
+Las dos aceptan las mismas opciones: `--dry-run` muestra el plan sin cambiar nada, `--yes` responde que sí a todas las preguntas y `--tool` elige `claude`, `codex` o `both`.
+
+#### 5. PowerShell
+
+```powershell
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+```
+
+Para ver lo que haría sin instalar nada:
+
+```powershell
+$env:SITEBREW_WHATIF = '1'
+$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+Remove-Item Env:SITEBREW_WHATIF
+```
 
 ## Crea tu primer sitio
 
