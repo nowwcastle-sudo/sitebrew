@@ -11,7 +11,7 @@ import { studioStrings } from '../studio/i18n.mjs'
 const callLinkOf = (phone) => typeof phone === 'string' && /^\+?[\d\s().-]{6,24}$/.test(phone.trim())
   ? { href: 'tel:' + phone.replace(/[^\d+]/g, ''), label: phone.trim() } : null
 
-export function buildRenderDocument(view, route = '/', { locale = view.locale, includeAlternates = false, includeEmptyMedia = false } = {}) {
+export function buildRenderDocument(view, route = '/', { locale = view.locale, includeAlternates = false, includeEmptyMedia = false, markProposals = false } = {}) {
   const page = view.pages.find((item) => item.route === route)
   if (!page) throw errorWithCode('INVALID_ROUTE', 'The route is missing from the site.')
   const localize = (path) => localizedRoute(path, locale, view.locale)
@@ -51,7 +51,7 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
     ...(/Brush|Sacramento|Dongle|yangjin/i.test(Object.values(tokens.fonts ?? {}).join(' ')) ? { scriptDisplay: true } : {}),
     ...(['care', 'wellness', 'food', 'professional'].includes(view.trade) &&
       /Black Han|Gasoek|Dela Gothic|Bagel|Cherry Bomb|Titan|Shrikhand|Londrina|Do Hyeon|Boogaloo|Arial Black/i.test(
-        [tokens.fonts?.display, tokens.fonts?.displayKo].join(' ')) ? { heavyDisplay: true } : {}), mode: tokens.mode, ...(view.design ? { design: prepareDesign(view, route) } : {}),
+        [tokens.fonts?.display, tokens.fonts?.displayKo].join(' ')) ? { heavyDisplay: true } : {}), mode: tokens.mode, ...(view.design ? { design: prepareDesign(view, route, { markProposals }) } : {}),
     designMeta: { recipeName: tokens.recipeName, mood: tokens.mood, colorLogic: tokens.colorLogic, motion: tokens.motion },
     page: locale === view.locale ? page : { ...page, route: localize(route) },
     ...(includeAlternates ? { alternates: routeAlternates(route, view) } : {}),

@@ -92,11 +92,37 @@ export function studioApp(config, normalizeCtaHref) {
       button.querySelector('[data-recipe-name]').textContent = design.recipeName
       button.querySelector('[data-mood]').textContent = design.mood
       for (const dot of button.querySelectorAll('[data-swatch]')) {
-        dot.style.setProperty('--swatch', design[activeTheme(design.mode)][dot.dataset.swatch])
+        dot.style.setProperty('--swatch', design[activeTheme(design.mode)][dot.dataset.swatch] ?? 'transparent')
+        dot.hidden = Boolean(design.designed)
       }
     })
     document.querySelectorAll('[data-brand]').forEach((button) =>
       button.setAttribute('aria-pressed', String(brand[button.dataset.brand] === button.value)))
+    const added = state.designs[candidateId].addedText ?? []
+    get('added-text').hidden = !added.length
+    get('added-text-list').replaceChildren(...added.map(({ route, text }) => {
+      const item = document.createElement('li')
+      const label = document.createElement('span')
+      label.textContent = text + (route === '/' ? '' : ' (' + route + ')')
+      const decide = (action, extra = {}) => mutate('design/review', 'POST', { candidateId, review: { action, sentence: text, ...extra } })
+      const accept = document.createElement('button')
+      accept.type = 'button'; accept.textContent = t.reviewAccept
+      accept.addEventListener('click', () => decide('accept'))
+      const edit = document.createElement('button')
+      edit.type = 'button'; edit.textContent = t.reviewEdit
+      const remove = document.createElement('button')
+      remove.type = 'button'; remove.textContent = t.reviewRemove
+      remove.addEventListener('click', () => decide('remove'))
+      const field = document.createElement('input')
+      field.value = text; field.hidden = true; field.setAttribute('aria-label', t.reviewEdit)
+      const save = document.createElement('button')
+      save.type = 'button'; save.textContent = t.save; save.hidden = true
+      edit.addEventListener('click', () => { field.hidden = false; save.hidden = false; field.focus() })
+      save.addEventListener('click', () => { if (field.value.trim()) decide('edit', { text: field.value }) })
+      item.append(label, ' ', accept, ' ', edit, ' ', remove, ' ', field, save)
+      return item
+    }))
+    get('style-toggle').hidden = Boolean(state.designs[candidateId].designed)
     loadFrame(themeRevision)
   }
 

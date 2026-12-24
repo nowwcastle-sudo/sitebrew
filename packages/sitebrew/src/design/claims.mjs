@@ -89,12 +89,19 @@ const tokensOf = (text) => {
   const words = (lower.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?:ing|ed|es|s)$/, ''))
   return [...pairs, ...words]
 }
+// Words that turn a sentence into a rule for the visitor or a promise by the business. Reusing the owner's vocabulary in a
+// new order ("call first" from "call to confirm") passes the overlap test, so these are checked on their own.
+const PROCEDURE = /먼저|꼭|반드시|미리|항상|언제나|즉시|바로|무조건|당일|\b(?:first|always|never|must|immediately|same[- ]day|guarantee[sd]?|promise[sd]?|within|only)\b/i
+const letters = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
 export function addedSentences(tree, brief, { limit = 12 } = {}) {
+  const corpusText = letters(corpusOf(brief).join(' '))
   const known = new Set(tokensOf(corpusOf(brief).join(' ')))
   const found = []
   for (const text of literalTexts(tree)) {
     for (const sentence of text.split(/(?<=[.!?。])\s+|\n/).map((part) => part.trim()).filter(Boolean)) {
       const tokens = tokensOf(sentence)
+      if (tokens.length >= 3 && PROCEDURE.test(sentence) && !corpusText.includes(letters(sentence).replace(/[.!?。]+$/, '')) && !found.includes(sentence)) { found.push(sentence); continue }
       // Short labels and headings are not statements; a full sentence (or a long line) is.
       if (tokens.length < 4 || (tokens.length < 8 && !/[.!?。]$/.test(sentence))) continue
       const shared = tokens.filter((token) => known.has(token)).length / tokens.length

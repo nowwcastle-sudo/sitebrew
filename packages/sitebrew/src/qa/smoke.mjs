@@ -52,6 +52,15 @@ function collectMeasurements() {
     if (extra ? extra.minTarget < 24 : minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
     if (extra?.fails.length) reasons.push('LOW_CONTRAST')
     if (extra?.covered.length) reasons.push('CONTROL_COVERED')
+    if (extra?.clipped.length) reasons.push('CONTROL_CLIPPED')
+    if (extra?.overlaps.length) reasons.push('TEXT_OVERLAP')
+    // A finished page names the business at the top, links to its other pages, uses the screen and draws something.
+    const shape = []
+    if (extra && !extra.layout.brandInHeader) shape.push('BRAND_NOT_IN_HEADER')
+    if (extra && extra.layout.pageCount > 1 && extra.layout.navLinks < extra.layout.pageCount - 1) shape.push('NO_NAV')
+    if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
+    if (extra && width >= 1280 && extra.layout.visualArea < 20000) shape.push('NO_VISUAL')
+    reasons.push(...shape)
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
     const h1 = (hero ?? doc).querySelector('h1')
@@ -67,7 +76,11 @@ function collectMeasurements() {
       const cta = hero?.querySelector('.sb-cta') ?? doc.querySelector('main .sb-cta') ??
         doc.querySelector('main a[href], main button')
       const requiresCta = Boolean(hero) || !doc.querySelector('main > .sb-section')
-      heroFold = { h1: inFold(h1), cta: requiresCta ? inFold(cta) : null }
+      // An agent-written page: the main action is any real link, button, phone or mail link on the first screen,
+      // and only the home page has to offer it; a subpage needs its title in view and may start with reading.
+      const designedAction = [...doc.querySelectorAll('main a[href], main button, form button, a[href^="tel:"], a[href^="mailto:"]')].some(inFold)
+      const isHome = (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/'
+      heroFold = designed ? { h1: inFold(h1), cta: isHome ? designedAction : null } : { h1: inFold(h1), cta: requiresCta ? inFold(cta) : null }
       if (!heroFold.h1) reasons.push('H1_BELOW_FOLD')
       if (heroFold.cta === false) reasons.push('CTA_BELOW_FOLD')
     }
@@ -101,6 +114,9 @@ function collectMeasurements() {
         unmeasuredText: (row.design?.unmeasuredText ?? 0) + extra.unknown,
         smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8),
         smallText: [...(row.design?.smallText ?? []), ...(extra.bodyMedianPx !== null && extra.bodyMedianPx < 16 ? [{ scope: extra.scope, bodyMedianPx: extra.bodyMedianPx }] : [])].slice(0, 8),
+        clipped: [...(row.design?.clipped ?? []), ...extra.clipped].slice(0, 8),
+        overlaps: [...(row.design?.overlaps ?? []), ...extra.overlaps].slice(0, 8),
+        shape: [...(row.design?.shape ?? []), ...(shape.length ? [{ scope: extra.scope, ...extra.layout, reasons: shape }] : [])].slice(0, 8),
         covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]

@@ -49,7 +49,7 @@ export function legalRequirements(ir, view, { locale = ir.locale } = {}) {
   const collects = view.forms?.submitForm?.enabled === true
   const hasPrivacy = view.pages.some((page) => page.legal === true && (PRIVACY_PAGE.test(page.route) || PRIVACY_PAGE.test(page.title ?? '')))
   if (collects && !hasPrivacy) {
-    blockers.push({ code: 'TRUTH_PRIVACY_POLICY_MISSING', law: korean ? '개인정보 보호법 제30조' : 'Privacy policy before collecting form data (Korea: 개인정보 보호법 제30조)',
+    blockers.push({ code: 'TRUTH_PRIVACY_POLICY_MISSING', law: korean ? '개인정보 보호법 제30조' : 'A privacy policy page before collecting form data (privacy law applies where your visitors live, for example GDPR Art. 13 in the EU)',
       reason: 'The contact form collects email addresses and messages, so a privacy policy page is required before publishing.',
       fix: 'Add a page with legal: true and a /privacy route (L1 patch addPages + addSections) that states purpose, retention, destruction, rights and the contact for data questions. The owner or a lawyer writes the text; Sitebrew does not draft it.' })
   }
