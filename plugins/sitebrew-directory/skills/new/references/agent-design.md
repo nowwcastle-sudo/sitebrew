@@ -26,6 +26,18 @@ contentCore.candidates.a.design = {
 
 `concept`, `fonts`, `css` and `pages` go inside a `design` object; the same fields at the top of the candidate are refused (`INVALID_INPUT`). Send `a`, `b` and `c`. `data.inputReport.forms.status` is `mail-app` when a candidate's own contact form only opens the visitor's mail app (nothing is collected on the site), `connected` when a form service is set, `not-connected` when there is no form. Compose runs once per project folder; if it answers with blockers the drafts are still saved, so fix them with a revise (the answer has `ok: false` only when the draft cannot even be previewed; the revision to use next is `data.revision`). Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
 
+## Look at your own draft once (the critique pass)
+
+When Chrome is available, compose and every design revise answer with `data.screenshots`: `{ status, dir, files[] }` and one set of pictures per designed candidate under `<project>/.sitebrew/shots/`. Each file is `<candidate>-<page>-<desktop|phone>-<n>.png`: a desktop picture is 1280 x 900 and a phone picture is 375 x 1000, and `-1`, `-2`, … continue down the same page (`scrolledTo` says where). Open them (the Read tool shows images) after the first compose, before you show the owner anything.
+
+Do this once, for the three candidates together:
+
+1. For each candidate write down the weakest two or three things you see on the desktop pictures and on the phone pictures. Look for: a first screen that is mostly empty or has no clear main action; text too small or too pale to read; a band of the page that is dull or empty next to the rest; two sections that look the same; an illustration that does not read as what it should; cramped or oversized spacing; on the phone, text squeezed beside a picture, buttons that are hard to hit, a page that is very long before the point.
+2. Fix them in one design revise per candidate (`payload: { design: { a: { css, pages } } }`, all fixes together) and stop. The revise answers with new pictures of the candidates you changed; look at them once to be sure nothing broke, and do not start a second round unless something is broken.
+3. Keep every fact binding and everything the owner said. Improve the look, not the claims.
+
+`data.screenshots.status` is `skipped` (with `reason`) when no browser can run; then rely on the checks below.
+
 ## Facts come from one record
 
 Write text as `{{path}}` and Sitebrew fills it from the project:
@@ -43,14 +55,19 @@ Literal text you type is audited. A figure (a time such as 7시 or 07:30, a numb
 Static, semantic markup only. No script, no `style` attribute, no `on…` handlers, no iframe, video, audio, object, canvas, no external resources.
 
 - Tags: `div span section article header footer main nav aside h1–h6 p a ul ol li dl dt dd figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot tr th td details summary button label input textarea select option fieldset legend output img`.
-- SVG for illustration: `svg g path circle ellipse rect line polygon polyline defs linearGradient radialGradient stop clipPath text tspan`. Colours are `none`, `currentColor`, `#hex`, `rgb()`, `hsl()`, `var(--x)` or `url(#id)`.
-- Exactly one `h1` per page. Give an `svg` that carries meaning a `role="img"` and an `aria-label`; hide decoration with `aria-hidden="true"`.
+- SVG for illustration: `svg g path circle ellipse rect line polygon polyline defs linearGradient radialGradient stop clipPath text tspan pattern mask symbol use`, and filters: `filter feGaussianBlur feOffset feColorMatrix feTurbulence feDisplacementMap feBlend feFlood feComposite feMerge feMergeNode feDropShadow` (blur, shadow, grain, duotone). Colours are `none`, `currentColor`, `#hex`, `rgb()`, `hsl()`, `var(--x)` or `url(#id)`; `filter="url(#id)"` and `mask="url(#id)"` point at the drawing's own definitions. `use` repeats a shape of the same drawing (`href="#id"` only). A filter cannot load a picture (`feImage` is dropped) and nothing can point at another file.
+- Exactly one `h1` per page. Give an `svg` that carries meaning a `role="img"` and an `aria-label`; hide decoration with `aria-hidden="true"`. A label that only names the drawing (`aria-label="Illustration of a potter at her wheel"`) is not a statement about the business and never becomes a proposal. Numbers of three or four digits drawn as text inside an `aria-hidden` drawing (a scale, a gauge, seat or step numbers) are decoration; prices, times, percentages, numbers with a unit and years (`EST. 2012`) are still audited wherever they are drawn.
 - Links: `#anchor`, `/route`, `mailto:`, `tel:`, `https://`. Bind contact links: `href="tel:{{facts.phone}}"` (spaces and dashes in the number are removed for you). Anything else is `DESIGN_LINK_UNSAFE`.
 - Attribute values: `aria-*` and `data-*` take any plain text, Korean included. Numbers are `0.5`, `.5`, `12`, `50%`. A rejected attribute is reported with the pattern it expected.
 - Bound text is inserted as it is. Do not write a Korean particle right after a binding (`{{brand.name}}은`): it will be wrong for half the names. Put the name in its own element or reword.
 - Images: `<img src="/media/<path>" alt="…">` only for an asset that exists and is filled. An empty photo slot is never drawn. Unknown source: `DESIGN_IMAGE_UNKNOWN`.
 - Contact form: `<form data-sb-form="contact">` with labelled fields and a submit button. Sitebrew owns the script: it posts to the form service when one is connected, otherwise it opens the visitor's mail app and says so. Do not promise "we will reply in a day".
 - Safe pieces you may place (Sitebrew writes and drives them): `<p data-sb-piece="open-now"></p>` shows open or closed from `facts.hours` when they read as a weekly schedule (`평일 09:00 – 18:00, 토요일 09:00 – 13:00, 일요일 휴무`, `Tue – Sat 10:00 – 18:00`). With breaks, lunch, a range past midnight or words it cannot read, it hides itself; `dryRun` tells you in advance (`bindable.pieces`). Place it only when it is available.
+- More pieces Sitebrew writes for you (each is placed as an empty host; `dryRun` `bindable.pieces` says whether it can work for this owner):
+  - `<ul class="week" data-sb-piece="hours-week"></ul>` (`ul` or `ol`): one row per weekday from `facts.hours` (`<li data-day="1"><span>Monday</span><span>09:00 – 17:00</span></li>`, Sunday is `0`); the page script marks today's row with `data-today` and `aria-current="date"`. Style `[data-today]` and `li`/`span` inside your own class. Same hours limits as `open-now`.
+  - `<div class="tabs" data-sb-piece="tabs">` holding two to six `section`, `div` or `article` boxes that each start with an `h2`–`h4` heading (at most 40 characters). Sitebrew builds the tab buttons from the headings (`role="tablist"`, `role="tab"`, `aria-selected`) and switches the panels (`role="tabpanel"`, `hidden` on the others) with arrow keys, Home and End. With no script all panels show one after another. Style `[role="tab"]`, `[role="tab"][aria-selected="true"]`, `[role="tabpanel"]`.
+  - `<div class="order" data-sb-piece="order-total" data-sb-from="menu"></div>` where `menu` is a section whose `items` have `title` and `meta` (a price such as `3,800원`, `$4.50`) or whose `plans` have `title` and `price`: the owner's priced list with quantity buttons and a running total. Every price is the owner's; all rows must use the same currency mark. The piece itself says "an estimate, this page does not take orders". Style `li`, `button`, `output` inside your class.
+  - A piece placed where it cannot work (no readable hours, tabs without headings, a section without prices) is hidden or left plain and reported as `DESIGN_PIECE_INVALID { route, piece, detail }`, which blocks publishing: fix the markup or remove the piece.
 - Rejected markup is dropped and reported as `DESIGN_TAG_BLOCKED`, `DESIGN_ATTR_BLOCKED` or `DESIGN_ATTR_REJECTED`.
 
 ## CSS
@@ -91,6 +108,7 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `CONTROL_CLIPPED` | A field or button is cut off by a box that hides overflow (often a form on a phone) | Let the field shrink: `width: 100%; min-width: 0` |
 | `TEXT_OVERLAP` | Two pieces of text are drawn over each other | Separate them or hide pure decoration from readers with `aria-hidden` |
 | `H1_BELOW_FOLD`, `CTA_BELOW_FOLD`, `H1_TOO_MANY_LINES` | At 1440 x 900 and 375 x 812 the page title (the `h1`) must be inside the first screen on every page; the home page also needs one real action in the first screen (a link or button in `main`, a form button, or a `tel:`/`mailto:` link). A subpage may start with reading. `h1` may use at most 4 lines at 375 | Shorten the hero, move the action up, put long text below |
+| `DESIGN_PIECE_INVALID` | A built-in piece (`hours-week`, `tabs`, `order-total`) is placed where it cannot work | Read `detail`; fix the markup, the `data-sb-from` section or the hours, or remove the piece |
 | `H1_COUNT`, `IMAGE_ALT`, `FORM_LABEL`, `HTML_LANG` | Page structure and labels | Exactly one `h1`; alt on every image; every field has a label or `aria-label` |
 | `DESIGN_CLONED` | Two candidates share fonts and most of their CSS, or the same markup shape | Make a different design, not a recolour |
 | `DESIGN_*_NOT_IN_BRIEF` | A figure or promise the owner never gave | See "Facts come from one record" |

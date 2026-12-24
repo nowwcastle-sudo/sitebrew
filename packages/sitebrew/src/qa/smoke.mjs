@@ -153,7 +153,7 @@ function documentFor(htmlByViewport) {
     children.join('') + '<script>' + designMeasure.toString() + '\naddEventListener("load", ' + collectMeasurements.toString() + ')</script>'
 }
 
-function stopTree(child, exited) {
+export function stopTree(child, exited) {
   if (!child?.pid) return
   if (process.platform === 'win32') {
     if (!exited) {

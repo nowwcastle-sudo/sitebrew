@@ -49,6 +49,7 @@ const renderer = (hasForm, hasCustom) => `
 import { createElement } from 'react'
 import type { ReactNode } from 'react'
 import { buildRenderTree, mediaUrl } from './render-tree.mjs'
+import { nodeHtml } from './node-html.mjs'
 import ThemeToggle from './ThemeToggle'
 import WidgetBoundary from './WidgetBoundary'
 import type siteModel from '@/lib/site-model.json'
@@ -74,6 +75,8 @@ export default function SiteRenderer({ document, basePath }: { document: Documen
     const children = node.children.map(render)
     if ('data-sb-theme-toggle' in node.attributes) return <ThemeToggle key={key} attributes={node.attributes}>{children}</ThemeToggle>
     if ('data-sb-widget' in node.attributes) return <WidgetBoundary key={key} attributes={node.attributes}>{children}</WidgetBoundary>
+    // A built-in piece is finished by the page script before React hydrates, so React must leave its children alone.
+    if ('data-sb-piece' in node.attributes) return createElement(node.tag, { ...props, suppressHydrationWarning: true, dangerouslySetInnerHTML: { __html: node.children.map(nodeHtml).join('') } })
     return createElement(node.tag, props, ...children)
   }
 
@@ -167,6 +170,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     'components/sitebrew/WidgetBoundary.tsx': widgetBoundary,
     'components/sitebrew/theme-script.mjs': readFileSync(new URL('./theme-script.mjs', import.meta.url)),
     'components/sitebrew/render-tree.mjs': readFileSync(new URL('./render-tree.mjs', import.meta.url)),
+    'components/sitebrew/node-html.mjs': readFileSync(new URL('./node-html.mjs', import.meta.url)),
     'components/sitebrew/widgets.mjs': readFileSync(new URL('./widgets.mjs', import.meta.url)),
     ...Object.fromEntries(readdirSync(topologies).filter((path) => path.endsWith('.mjs'))
       .map((path) => ['components/sitebrew/topologies/' + path, readFileSync(new URL(path, topologies))])),
