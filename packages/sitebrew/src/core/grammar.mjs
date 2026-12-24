@@ -72,6 +72,22 @@ function referenceOverrides(dna) {
     ...(['light', 'dark', 'system'].includes(dna.mode) ? { mode: dna.mode } : {}) }
 }
 
+const hasEntries = (value) => Object.values(value ?? {}).some((v) => Array.isArray(v) ? v.length : v != null && v !== '')
+
+// Fill the widget from section data when the brief gave no widgetProps; the renderer hides a widget that stays empty.
+function widgetPropsFor(componentId, contentCore) {
+  if (hasEntries(contentCore.widgetProps)) return contentCore.widgetProps
+  const props = Object.values(contentCore.sections ?? {}).map((section) => section?.props ?? {})
+  const first = (...keys) => props.map((p) => keys.map((k) => p[k]).find((v) => Array.isArray(v) && v.length)).find(Boolean)
+  const derived = {
+    'widget-faq-search': { faqs: first('faqs') },
+    'widget-pricing-calculator': { plans: first('plans', 'tiers')?.filter((plan) => plan?.monthly ?? plan?.monthlyPrice) },
+    'widget-menu-filter': { items: first('items', 'features', 'cards')?.filter((item) => item?.category)
+      .map((item) => ({ ...item, name: item.name ?? item.title })) },
+  }[componentId]
+  return hasEntries(derived) ? derived : null
+}
+
 export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenceDna = null, deltas = {} } = {}) {
   const archetype = String(contentCore.archetypePreset ?? brief.archetypePreset ?? 'general').toLowerCase()
   const active = listActiveRecipes({ includeDashboardOnly: archetype === 'dashboard' })
@@ -82,6 +98,7 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
     Number(y.archetypes.includes(archetype)) - Number(x.archetypes.includes(archetype)))
   const componentId = Object.keys(WIDGET_REGISTRY).find((id) => WIDGET_REGISTRY[id].archetypes.includes(archetype))
     ?? 'widget-faq-search'
+  const widgetProps = widgetPropsFor(componentId, contentCore)
   const supplied = { ...brief.candidates, ...contentCore.candidates, ...deltas }
   for (const id of Object.keys(supplied)) {
     const patch = supplied[id]
@@ -129,7 +146,7 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
       ? mergeBrand(brand, patch.brandOverrides) : patch.brandOverrides ?? brand
     return {
       label: { a: 'Proven Craft', b: 'Reference-Synthesized', c: 'Bespoke Frontier' }[id],
-      ...(id === 'c' ? { widget: { kind: 'widget', componentId, props: contentCore.widgetProps ?? {} } } : {}),
+      ...(id === 'c' ? { widget: { kind: 'widget', componentId, props: widgetProps ?? {} } } : {}),
       ...(feature && patch.sectionOverrides === undefined
         ? { sectionOverrides: { [feature.id]: { topologyId: featureTopologies[CANDIDATE_IDS.indexOf(id)] } } } : {}),
       ...patch, recipeId: recipe.id,

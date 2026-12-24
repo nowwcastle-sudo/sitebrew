@@ -1,4 +1,4 @@
-import { widgetTree } from '../widgets.mjs'
+import { widgetTree, widgetHasData } from '../widgets.mjs'
 import { HERO_TOPOLOGIES } from './heroes.mjs'
 import { SECTION_TOPOLOGIES, richGroups, text } from './sections.mjs'
 import { HEADER_TOPOLOGY, FOOTER_TOPOLOGY, headerTree, footerTree } from './chrome.mjs'
@@ -116,7 +116,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
       intro && n('p', 'subheadline', {}, intro),
       text(body) && n('p', 'body', {}, body),
     ]
-    const widget = region.widget ? widgetTree(region.widget, region.props, document.locale, n) : null
+    const widget = region.widget && widgetHasData(region.widget, region.props) ? widgetTree(region.widget, region.props, document.locale, n) : null
     const custom = region.kind === 'l2-custom' ? n('div', 'custom', { 'data-sb-l2-module': region.componentId },
       (function customNode(item, key) {
         if (typeof item === 'string') return item
