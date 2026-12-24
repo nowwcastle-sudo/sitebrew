@@ -85,6 +85,7 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `NO_NAV` | More than one page but too few links to the others near the top or in a `nav` | Link every other page from the header |
 | `DESKTOP_EMPTY_SIDES` (1440 px) | Content uses under 60% of the width: a narrow column with empty sides | Use two columns, a wide band, a side visual |
 | `NO_VISUAL` (1440 px) | No drawn scene, illustration or image of at least about 160 x 125 px | Draw one substantial SVG scene or device that belongs to this concept |
+| `THIN_PAGE` (home page, 1440 px) | Under about 600 characters of visible text: a thin draft | Write fuller copy (what to expect, how it works, more answers). Sentences beyond the owner's words become proposals the owner settles; that is fine |
 | `CONTROL_CLIPPED` | A field or button is cut off by a box that hides overflow (often a form on a phone) | Let the field shrink: `width: 100%; min-width: 0` |
 | `TEXT_OVERLAP` | Two pieces of text are drawn over each other | Separate them or hide pure decoration from readers with `aria-hidden` |
 | `H1_BELOW_FOLD`, `CTA_BELOW_FOLD`, `H1_TOO_MANY_LINES` | At 1440 x 900 and 375 x 812 the page title (the `h1`) must be inside the first screen on every page; the home page also needs one real action in the first screen (a link or button in `main`, a form button, or a `tel:`/`mailto:` link). A subpage may start with reading. `h1` may use at most 4 lines at 375 | Shorten the hero, move the action up, put long text below |

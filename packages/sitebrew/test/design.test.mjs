@@ -392,6 +392,7 @@ test('browser: a narrow text-only desktop page with no name or visual is flagged
   const wide = await run(page(base + 'header,section{max-width:1200px;margin:0 auto;padding:16px}section{display:flex;gap:24px;align-items:center}svg{width:260px;height:200px;flex:none}section>div{flex:1}',
     '<header><strong>하루 제과점</strong></header><main><section><div><h1>매일 아침 직접 굽는 빵</h1><p>오늘도 새벽부터 반죽을 시작했어요 천천히 둘러보세요.</p></div><svg viewBox="0 0 10 10" role="img" aria-label="빵"><circle cx="5" cy="5" r="4" fill="#c0762b"/></svg></section></main>'))
   assert.deepEqual(wide.reasons.filter((code) => ['DESKTOP_EMPTY_SIDES', 'NO_VISUAL', 'BRAND_NOT_IN_HEADER', 'NO_NAV'].includes(code)), [])
+  assert.ok(wide.reasons.includes('THIN_PAGE'), 'about a hundred characters on the home page is a thin draft')
 })
 
 test('dry run suggests pages from the owner\'s own lists, and Studio forms say they send nothing from the preview', async () => {
