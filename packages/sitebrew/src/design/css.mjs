@@ -1,0 +1,81 @@
+// Agent-written stylesheet: checked, then scoped under one attribute selector so it can only style its own page.
+const BAD_VALUE = /expression\s*\(|javascript:|@import|behavior\s*:|-moz-binding|\\|<|>|url\s*\((?!\s*["']?#[\w-]+["']?\s*\))|image-set\s*\(|\bsrc\s*:/i
+const PROP = /^(?:--[\w-]+|-webkit-(?:text-stroke|text-stroke-width|text-stroke-color|mask|background-clip|text-fill-color|line-clamp|box-orient)|[a-z][a-z-]*)$/
+const NESTED = new Set(['media', 'keyframes'])
+
+function splitTop(text, delimiter) {
+  const parts = []
+  let depth = 0, quote = '', start = 0
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]
+    if (quote) { if (char === quote) quote = ''; continue }
+    if (char === '"' || char === "'") quote = char
+    else if (char === '(' || char === '[' || char === '{') depth++
+    else if (char === ')' || char === ']' || char === '}') depth--
+    else if (char === delimiter && depth === 0) { parts.push(text.slice(start, i)); start = i + 1 }
+  }
+  parts.push(text.slice(start))
+  return parts.map((part) => part.trim()).filter(Boolean)
+}
+
+function blocks(css) {
+  const out = []
+  let i = 0
+  while (i < css.length) {
+    const open = css.indexOf('{', i)
+    if (open === -1) { if (css.slice(i).trim()) out.push({ prelude: css.slice(i).trim(), body: null }); break }
+    let depth = 1, j = open + 1, quote = ''
+    for (; j < css.length && depth; j++) {
+      const char = css[j]
+      if (quote) { if (char === quote) quote = ''; continue }
+      if (char === '"' || char === "'") quote = char
+      else if (char === '{') depth++
+      else if (char === '}') depth--
+    }
+    out.push({ prelude: css.slice(i, open).trim(), body: css.slice(open + 1, j - 1) })
+    i = j
+  }
+  return out
+}
+
+export function scopeDesignCss(source, scope) {
+  const issues = []
+  const issue = (code, detail) => { if (issues.length < 40) issues.push({ code, detail: String(detail).slice(0, 80) }) }
+  const text = String(source ?? '')
+  if (text.length > 120_000) { issue('DESIGN_CSS_TOO_LARGE', text.length); return { css: '', issues } }
+  const root = '[data-sbd="' + scope + '"]'
+  const selectorOf = (selector) => {
+    const trimmed = selector.trim()
+    if (/^(?:html|:root|body)$/i.test(trimmed)) return root
+    if (/^(?:html|:root|body)\b[\s>+~]/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
+    if (/\[data-sb|\bsb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
+    return root + ' ' + trimmed
+  }
+  const declarations = (body) => splitTop(body, ';').map((declaration) => {
+    const at = declaration.indexOf(':')
+    if (at < 1) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
+    const property = declaration.slice(0, at).trim().toLowerCase()
+    const value = declaration.slice(at + 1).trim()
+    if (!PROP.test(property) || BAD_VALUE.test(value) || value.length > 600) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
+    return property + ':' + value
+  }).filter(Boolean).join(';')
+  const rules = (list, nested) => list.map(({ prelude, body }) => {
+    if (body === null) { issue('DESIGN_CSS_INCOMPLETE', prelude); return '' }
+    if (prelude.startsWith('@')) {
+      const name = /^@([\w-]+)/.exec(prelude)?.[1]?.replace(/^-webkit-/, '')
+      if (!NESTED.has(name) || (nested && name !== 'keyframes' && name !== 'media')) { issue('DESIGN_AT_RULE_REJECTED', prelude); return '' }
+      if (name === 'keyframes') {
+        const frames = blocks(body).map((frame) => frame.body === null ? '' :
+          frame.prelude.replace(/[^\d%.,\sfromto]/gi, '') + '{' + declarations(frame.body) + '}').join('')
+        return prelude.replace(/[^\w@ -]/g, '') + '{' + frames + '}'
+      }
+      return prelude.replace(/[{}<>]/g, '') + '{' + rules(blocks(body), true) + '}'
+    }
+    const selectors = splitTop(prelude, ',').map(selectorOf)
+    if (selectors.includes(null)) return ''
+    const content = declarations(body)
+    return content ? selectors.join(',') + '{' + content + '}' : ''
+  }).join('\n')
+  const css = rules(blocks(text.replace(/\/\*[\s\S]*?\*\//g, '')), false)
+  return { css, issues }
+}

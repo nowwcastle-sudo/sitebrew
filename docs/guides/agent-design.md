@@ -1,0 +1,94 @@
+# Agent-designed pages · 에이전트가 설계하는 페이지
+
+You design each candidate page yourself. Sitebrew keeps the facts true, checks the result, and publishes. A candidate with a `design` is drawn from your HTML and CSS instead of a recipe.
+후보마다 에이전트가 HTML과 CSS로 페이지를 직접 설계한다. Sitebrew는 사실을 지키고, 결과를 검사하고, 공개 단계를 맡는다.
+
+This guide is the interface. How to come up with three different concepts is in the `new` skill. Nothing here is an example to copy.
+
+## Hand over (compose)
+
+`sitebrew_compose_candidates` as usual, with a `design` on each candidate inside `contentCore.candidates`:
+
+```
+contentCore.candidates.a.design = {
+  concept: "one sentence: what this design is about",
+  fonts:   ["Family from the list below", "..."],
+  css:     "scoped stylesheet text",
+  pages:   { "/": "<main>…</main>", "/menu": "<main>…</main>" }   // one entry for every page in contentCore.pages
+}
+```
+
+Send `a`, `b` and `c`. Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
+
+## Facts come from one record
+
+Write text as `{{path}}` and Sitebrew fills it from the project:
+
+- `{{facts.<key>}}` — owner facts (`verifiedFacts`): `hours`, `phone`, `address`, …
+- `{{sections.<id>.props.<name>}}` — section copy you gave in `contentCore.sections`
+- `{{brand.name}}`, `{{locale}}`
+
+A path that is empty is `DESIGN_BINDING_MISSING`. A later fact edit (`sitebrew_revise` `verifiedFacts`) reaches every candidate with no page edit.
+
+Literal text you type is audited. A figure (time, price, count, year) or a risky promise (payment, refund, delivery, pickup, free, award, parking …) that the owner never gave is `DESIGN_FIGURE_NOT_IN_BRIEF` or `DESIGN_PROMISE_NOT_IN_BRIEF`. Figures must match number and unit; 18:00 may be written 6시. To clear one: ask the owner, add the answer to `verifiedFacts`, or remove the sentence. Plain description of the business is not flagged.
+
+## HTML
+
+Static, semantic markup only. No script, no `style` attribute, no `on…` handlers, no iframe, video, audio, object, canvas, no external resources.
+
+- Tags: `div span section article header footer main nav aside h1–h6 p a ul ol li dl dt dd figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot tr th td details summary button label input textarea select option fieldset legend output img`.
+- SVG for illustration: `svg g path circle ellipse rect line polygon polyline defs linearGradient radialGradient stop clipPath text tspan`. Colours are `none`, `currentColor`, `#hex`, `rgb()`, `hsl()`, `var(--x)` or `url(#id)`.
+- Exactly one `h1` per page. Give an `svg` that carries meaning a `role="img"` and an `aria-label`; hide decoration with `aria-hidden="true"`.
+- Links: `#anchor`, `/route`, `mailto:`, `tel:`, `https://`. Bind contact links: `href="tel:{{facts.phone}}"`. Anything else is `DESIGN_LINK_UNSAFE`.
+- Images: `<img src="/media/<path>" alt="…">` only for an asset that exists and is filled. An empty photo slot is never drawn. Unknown source: `DESIGN_IMAGE_UNKNOWN`.
+- Contact form: `<form data-sb-form="contact">` with labelled fields and a submit button. Sitebrew owns the script: it posts to the form service when one is connected, otherwise it opens the visitor's mail app and says so. Do not promise "we will reply in a day".
+- Safe pieces you may place (Sitebrew writes and drives them): `<p data-sb-piece="open-now"></p>` shows open or closed from `facts.hours` when the hours are one plain daily range. Otherwise it hides itself.
+- Rejected markup is dropped and reported as `DESIGN_TAG_BLOCKED`, `DESIGN_ATTR_BLOCKED` or `DESIGN_ATTR_REJECTED`.
+
+## CSS
+
+Written as if for a normal page. Sitebrew scopes every rule to the candidate, and `html`, `body`, `:root` mean the page root.
+
+- Allowed: normal properties, custom properties, `@media`, `@keyframes`. Not allowed: `@import`, `@font-face`, `url()` except `url(#id)`, `expression`, `behavior`, backslashes, selectors with `sb-` or `data-sb`.
+- Fonts: only families in the list below, each named in `design.fonts`. An unlisted family falls back to a system font, so it is `DESIGN_FONT_UNKNOWN` or `DESIGN_FONT_NOT_LISTED`.
+- Sitebrew adds a floor under every page: visible focus ring, no motion when the visitor turns it off, no sideways scroll, images never wider than the screen, `word-break: keep-all` for Korean. Do not remove them.
+- Rejected CSS is reported as `DESIGN_SELECTOR_REJECTED`, `DESIGN_DECLARATION_REJECTED`, `DESIGN_AT_RULE_REJECTED`, `DESIGN_CSS_TOO_LARGE`, `DESIGN_CSS_INCOMPLETE`.
+
+### Font families
+
+Korean: BM Euljiro, Bagel Fat One, Black Han Sans, Diphylleia, Do Hyeon, Dongle, Galmuri11, Gasoek One, Gothic A1, Gowun Batang, Hahmlet, IBM Plex Sans KR, MaruBuri, Moirai One, Nanum Brush Script, Nanum Gothic, Nanum Gothic Coding, Nanum Myeongjo, NanumSquareRound, NaturalSans, Noto Sans KR, Noto Serif KR, Orbit, Pretendard, Pretendard GOV, Pretendard Variable, PyeojinGothic, SUIT, SUIT Variable, SeochoBatang, Song Myung, yangjin
+
+Latin only: Alegreya, Antonio, Archivo, Azeret Mono, Besley, Big Shoulders, Bodoni Moda, Boogaloo, Bricolage Grotesque, Cherry Bomb One, Dela Gothic One, Fragment Mono, Grandstander, IBM Plex Mono, IBM Plex Sans, Jost, Libre Caslon Display, Libre Caslon Text, Londrina Solid, Martian Mono, Newsreader, Sacramento, Shrikhand, Sirin Stencil, Sora, Spectral, Tektur, Tenor Sans, Titan One, Unbounded, Young Serif
+
+A Korean site needs a Korean family for its text. A Latin-only family draws Korean in the system fallback.
+
+## What the checks return
+
+Compose and a design revise answer with `data.qaReport` (`status`, `blockingReasons[]`, `hardGates`) and `blockers[]`. Chrome measures the real page at 1440, 768 and 375 px, so contrast and size are what a visitor sees. Nothing is fixed for you: read the reason, change the design, send it again.
+
+| Code | Meaning | Fix |
+|---|---|---|
+| `LOW_CONTRAST` (`samples` name the text and ratio) | Text under 4.5:1 (3:1 for large text) against its real background | Change the colour pair. Hide decorative figures with `aria-hidden="true"` |
+| `BODY_TEXT_SMALL` | Median body paragraph under 16px | Set the paragraph size to 1rem or more |
+| `HORIZONTAL_OVERFLOW` | Text or a control reaches past the screen edge | Fix widths, wrap text, use `max-width: 100%` |
+| `TAP_TARGET_TOO_SMALL` | A button or lone link smaller than 24 px | Add padding or `min-height` |
+| `H1_BELOW_FOLD`, `CTA_BELOW_FOLD`, `H1_TOO_MANY_LINES` | First screen loses the title or the main action | Shorten the hero or move the action up |
+| `H1_COUNT`, `IMAGE_ALT`, `FORM_LABEL`, `HTML_LANG` | Page structure and labels | Exactly one `h1`; alt on every image; every field has a label or `aria-label` |
+| `DESIGN_CLONED` | Two candidates share fonts and most of their CSS, or the same markup shape | Make a different design, not a recolour |
+| `DESIGN_*_NOT_IN_BRIEF` | A figure or promise the owner never gave | See "Facts come from one record" |
+| `STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES` | Editor text or filler on the page | Remove it |
+
+`DESIGN_` blockers stop publishing, not preview. The owner can always see the draft.
+
+## Revise
+
+`sitebrew_revise` with `mode: "L1"`:
+
+- Edit one page: `payload: { design: { a: { pages: { "/menu": "<main>…</main>" } } } }`. Pages merge by route; `css`, `fonts`, `concept` replace when sent.
+- Change a fact: `payload: { verifiedFacts: { … } }` (full replacement object, as for recipe sites).
+- Choose the candidate: `payload: { selectedCandidate: "a" }`, then `sitebrew_compile`.
+- A design patch needs a candidate that already has a design (`INVALID_INPUT` otherwise). Send designs with the first compose.
+
+## Compile
+
+`sitebrew_compile` writes the same Next.js project. The page carries only your scoped CSS, the font links and Sitebrew's one script. Photo files used by `<img>` are copied. Studio editing text never appears in compiled output.

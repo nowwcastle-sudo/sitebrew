@@ -1,0 +1,208 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
+import { runTruthGate } from '../src/core/truth.mjs'
+import { scopeDesignCss } from '../src/design/css.mjs'
+import { parseDesignHtml } from '../src/design/html.mjs'
+import { renderPreviewHtml } from '../src/studio/shell.mjs'
+
+const brief = (html, css = 'h1{color:red}') => ({
+  projectId: 'sb-design-test', brief: {}, contentCore: {
+    locale: 'ko', archetypePreset: 'local', brand: { name: '하루 제과점' },
+    pages: [{ id: 'home', route: '/', title: '하루 제과점', sectionIds: ['hero'] }],
+    sections: { hero: { id: 'hero', kind: 'block', componentId: 'hero/band', props: { headline: '매일 굽는 빵', ctaLabel: '메뉴 보기' }, assetIds: [], factRefs: [] } },
+    assets: {}, verifiedFacts: { hours: '매일 07:00 – 20:00', phone: '02-3446-8821' },
+    candidates: { a: { design: { pages: { '/': html }, css } } },
+  },
+})
+const gate = (ir) => runTruthGate(ir, [], { candidateId: 'a' })
+
+test('design markup keeps only static, allowlisted elements and reports what it dropped', () => {
+  const { tree, issues } = parseDesignHtml('<section onclick="x" style="color:red"><script>x</script><a href="javascript:x">a</a><img src="https://x.y/z.png"><svg viewBox="0 0 1 1"><path d="M0 0" fill="url(#g)" onload="x"/><foreignObject/></svg></section>')
+  const text = JSON.stringify(tree)
+  assert.doesNotMatch(text, /onclick|style|script|javascript|https:|onload|foreignObject/)
+  assert.ok(issues.length >= 6)
+})
+
+test('design css is scoped to its page and refuses imports and remote urls', () => {
+  const { css, issues } = scopeDesignCss('body{margin:0} .a{color:red;background:url(https://x.y/z.png)} @import "x"; @media (max-width:40rem){.a{display:none}}', 'a')
+  assert.match(css, /^\[data-sbd="a"\]\{margin:0\}/)
+  assert.match(css, /\[data-sbd="a"\] \.a\{color:red\}/)
+  assert.doesNotMatch(css, /https|@import/)
+  assert.ok(issues.length >= 2)
+})
+
+test('facts come from the one record, so an edit reaches the page; invented figures and promises block publishing', () => {
+  const ok = composeSiteIRFromBrief(brief('<main><h1>{{sections.hero.props.headline}}</h1><p>{{facts.hours}}</p><a href="tel:{{facts.phone}}">call</a></main>'))
+  assert.match(renderPreviewHtml(ok, { candidateId: 'a' }), /07:00 – 20:00/)
+  const edited = structuredClone(ok)
+  edited.verifiedFacts.hours = '매일 08:00 – 18:00'
+  assert.match(renderPreviewHtml(edited, { candidateId: 'a' }), /08:00 – 18:00/)
+  assert.deepEqual(gate(ok).blockers.filter(({ code }) => code.startsWith('DESIGN_')), [])
+  const bad = gate(composeSiteIRFromBrief(brief('<main><p>결제는 매장에서 해요. 픽업은 오후 6시 30분까지.</p><p>{{facts.nothing}}</p></main>')))
+  const codes = bad.blockers.map(({ code }) => code)
+  assert.ok(codes.includes('DESIGN_PROMISE_NOT_IN_BRIEF') && codes.includes('DESIGN_FIGURE_NOT_IN_BRIEF') && codes.includes('DESIGN_BINDING_MISSING'))
+  assert.equal(bad.allowExternalPublish, false)
+  assert.equal(bad.allowPreview, true)
+})
+
+test('a design page never shows editor text and its form is ours, not the agent\'s script', () => {
+  const html = renderPreviewHtml(composeSiteIRFromBrief(brief('<form data-sb-form="contact"><input name="email" type="email"><button type="submit">send</button></form>')), { candidateId: 'a' })
+  assert.doesNotMatch(html, /사진 올리기|PREVIEW ONLY|data-sb-open-media-guide/)
+  assert.equal((html.match(/<script/g) ?? []).length, 1)
+})
+
+test('compiled design site carries scoped css, fonts and our one script; no theme body, no editor text, no empty photo box', async () => {
+  const { buildNextjsOutput } = await import('../src/compiler/nextjs.mjs')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{sections.hero.props.headline}}</h1><figure><img src="/media/missing.jpg" alt=""></figure><form data-sb-form="contact"><input name="email" type="email"><button type="submit">send</button></form></main>', 'h1{color:red}'))
+  ir.candidates.a.design.fonts = ['Gowun Batang']
+  const out = buildNextjsOutput({ projectRoot: '/tmp/none', projectId: ir.projectId, ir: { ...ir, selectedCandidate: 'a' }, manifest: {}, outputMode: 'static', siteUrl: 'https://example.com', registry: { resolveProject: () => ({ mediaRoot: '/tmp/none' }) }, env: {} })
+  const layout = out.files['app/layout.tsx']
+  assert.match(layout, /data-sbd=\\"a\\"\] h1\{color:red\}/)
+  assert.match(layout, /fonts\.googleapis\.com/)
+  assert.doesNotMatch(layout, /sb-body|data-sb-theme|BEFORE_PAINT|grain/)
+  assert.equal((layout.match(/<script/g) ?? []).length, 1)
+  assert.match(layout, /form\[data-sb-form\]/)
+  const everything = JSON.stringify(out.files['lib/site-model.json']) + layout
+  assert.doesNotMatch(everything, /사진 올리기|PREVIEW ONLY|data-sb-open-media-guide/)
+})
+
+test('a design image must be a filled asset of the site; the file is copied and the path follows the base path', async () => {
+  const { buildNextjsOutput } = await import('../src/compiler/nextjs.mjs')
+  const html = '<main><img src="/media/loaf.jpg" alt="loaf"><img src="/media/ghost.jpg" alt=""></main>'
+  const ir = composeSiteIRFromBrief(brief(html))
+  ir.assets = { loaf: { id: 'loaf', path: 'loaf.jpg', source: 'user', slotType: 'decorative', mediaType: 'image/jpeg' } }
+  const blockers = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code === 'DESIGN_IMAGE_UNKNOWN')
+  assert.deepEqual(blockers.map(({ src }) => src), ['/media/ghost.jpg'])
+  const preview = renderPreviewHtml(ir, { candidateId: 'a', previewOrigin: 'http://x.test' })
+  assert.match(preview, /src="http:\/\/x\.test\/media\/loaf\.jpg"/)
+})
+
+test('revise edits one designed page by route and a fact edit still reaches it; a candidate with no design is refused', async () => {
+  const { l1Patch } = await import('../src/core/l1.mjs')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>one</h1></main>', 'h1{color:red}'))
+  const next = l1Patch(ir, { design: { a: { pages: { '/menu': '<main><h2>menu</h2></main>' }, css: 'h1{color:blue}' } } })
+  assert.deepEqual(Object.keys(next.candidates.a.design.pages).sort(), ['/', '/menu'])
+  assert.equal(next.candidates.a.design.css, 'h1{color:blue}')
+  assert.match(next.candidates.a.design.pages['/'], /one/)
+  assert.throws(() => l1Patch(ir, { design: { b: { pages: { '/': '<main/>' } } } }), /no agent-written design/)
+})
+
+test('design gates: three designs pass, a recoloured copy is flagged, an unlabelled field is flagged, recipe checks do not apply', async () => {
+  const { evaluateHardGates } = await import('../src/qa/gates.mjs')
+  const { renderCandidates } = await import('../src/qa/self-heal.mjs')
+  const page = (tag, cls) => `<main><h1>{{sections.hero.props.headline}}</h1><${tag} class="${cls}"><p>{{facts.hours}}</p></${tag}><form data-sb-form="contact"><input name="email" type="email" aria-label="email"><button type="submit">send</button></form></main>`
+  const make = (a, b, c) => {
+    const ir = composeSiteIRFromBrief(brief(page('section', 'x')))
+    ir.candidates = { a: { design: { pages: { '/': a.html }, css: a.css, fonts: a.fonts } }, b: { design: { pages: { '/': b.html }, css: b.css, fonts: b.fonts } }, c: { design: { pages: { '/': c.html }, css: c.css, fonts: c.fonts } } }
+    return ir
+  }
+  const A = { html: page('section', 'moon'), css: '.moon{background:#101030;color:#fff}', fonts: ['Gowun Batang'] }
+  const B = { html: '<main><article><h1>{{sections.hero.props.headline}}</h1></article><aside class="menu"><p>{{facts.hours}}</p><form data-sb-form="contact"><input name="email" type="email" aria-label="email"><button type="submit">send</button></form></aside></main>', css: '.menu{background:#fff4d6;color:#222;border:2px solid #c33}', fonts: ['Black Han Sans'] }
+  const C = { html: page('div', 'pop'), css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] }
+  const run = (ir) => evaluateHardGates({ ir, renderedByCandidate: renderCandidates(ir), requireBrowser: false })
+  const good = run(make(A, B, C))
+  assert.equal(good.candidateDistance.status, 'pass')
+  for (const key of ['heroDiversity', 'sectionDiversity', 'themeDiversity']) assert.notEqual(good[key].status, 'fail', key)
+  assert.deepEqual(good.a11y.issues, [])
+  const clone = run(make(A, { ...A, css: '.moon{background:#101030;color:#eee}' }, C))
+  assert.equal(clone.candidateDistance.status, 'fail')
+  const bare = run(make({ ...A, html: A.html.replace(' aria-label="email"', '') }, B, C))
+  assert.ok(bare.a11y.issues.some(({ code }) => code === 'FORM_LABEL'))
+})
+
+test('browser measures what a design really draws: low contrast, tiny targets and spill are caught; a fine page passes', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const fine = '<main><h1>하루 제과점</h1><p>매일 아침 직접 굽는 빵을 팔아요. 오늘도 일곱 시부터 문을 열어요.</p><a class="go" href="/menu">메뉴 보기</a></main>'
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const good = await run(page('body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}.go{display:inline-block;padding:14px 20px;background:#2a1b10;color:#fff8ec}', fine))
+  assert.deepEqual(good.reasons.filter((code) => ['LOW_CONTRAST', 'BODY_TEXT_SMALL', 'HORIZONTAL_OVERFLOW', 'TAP_TARGET_TOO_SMALL'].includes(code)), [])
+  const bad = await run(page('body{background:#fff8ec;color:#d9c9b4;font-size:.8rem}.go{font-size:12px;line-height:14px}h1{margin-left:900px}', fine))
+  for (const code of ['LOW_CONTRAST', 'BODY_TEXT_SMALL', 'HORIZONTAL_OVERFLOW', 'TAP_TARGET_TOO_SMALL']) assert.ok(bad.reasons.includes(code), code)
+})
+
+test('claims check works both ways: invented promises and figures are caught, ordinary copy and re-written facts are not', async () => {
+  const { auditDesignClaims } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const owner = { facts: { hours: '매일 07:00 – 20:30', phone: '02-3446-8821', price: '소금빵 3,800원', note: '카드 결제 가능' }, name: '하루 제과점' }
+  const audit = (html) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ code, text }) => code.replace('DESIGN_', '') + ':' + text)
+  // Caught: things the owner never said.
+  assert.deepEqual(audit('<p>오후 6시 30분 이후 당일 무료 배송, 환불 보장</p>').sort(),
+    ['FIGURE_NOT_IN_BRIEF:6시', 'PROMISE_NOT_IN_BRIEF:무료', 'PROMISE_NOT_IN_BRIEF:배송', 'PROMISE_NOT_IN_BRIEF:환불', 'PROMISE_NOT_IN_BRIEF:보장', 'PROMISE_NOT_IN_BRIEF:당일'].sort())
+  assert.deepEqual(audit('<p>소금빵 4,500원 · 20% 할인 · 1위</p>').filter((item) => item.startsWith('FIGURE')), ['FIGURE_NOT_IN_BRIEF:4,500원', 'FIGURE_NOT_IN_BRIEF:20%'])
+  assert.ok(audit('<p>Free delivery and a money-back guarantee</p>').length >= 3)
+  // Not blocked: plain description, the owner's own numbers in another form, decoration, the owner's stated payment.
+  assert.deepEqual(audit('<h1>매일 아침 직접 굽는 빵</h1><p>따뜻한 빵과 커피, 동네 사람들이 오래 찾는 가게예요.</p><p>문의는 아래 양식으로 보내 주세요.</p>'), [])
+  assert.deepEqual(audit('<p>오후 8시 30분까지 열어요. 소금빵은 3,800원, 카드 결제 가능해요.</p><span>01</span><span>02</span>'), [])
+  assert.deepEqual(audit('<p>A warm neighbourhood bakery. Come by any morning.</p>'), [])
+})
+
+test('open-now piece: placed by the agent, written and driven by sitebrew; it stays out when hours are not plain', async () => {
+  const { openNowConfig } = await import('../src/design/pieces.mjs')
+  assert.equal(openNowConfig({ hours: '매일 07:00 – 20:00' }, 'ko').timeZone, 'Asia/Seoul')
+  assert.equal(openNowConfig({ hours: '평일 09:00 – 18:00, 토 10:00 – 14:00' }, 'ko'), null)
+  assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00' }, 'en'), null)
+  assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00', timezone: 'Europe/London' }, 'en').timeZone, 'Europe/London')
+  const place = (hours) => {
+    const ir = composeSiteIRFromBrief(brief('<main><p data-sb-piece="open-now"></p><span onclick="x" data-sb-piece="nope"></span></main>'))
+    ir.verifiedFacts.hours = hours
+    return renderPreviewHtml(ir, { candidateId: 'a' })
+  }
+  const shown = place('매일 07:00 – 20:00')
+  assert.match(shown, /<p data-sb-piece="open-now"[^>]*data-sb-open-config="[^"]*"[^>]*>매일 07:00 – 20:00<\/p>/)
+  assert.doesNotMatch(shown, /nope/)
+  assert.match(place('평일 09:00 – 18:00'), /<p data-sb-piece="open-now"[^>]*hidden/)
+})
+
+test('through the tools: compose with designs, edit one page with a design patch, compile; the revise answer carries a fresh quality report', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (cls, word) => `<main class="${cls}"><h1>{{sections.hero.props.headline}}</h1><p>${word} {{facts.hours}}</p></main>`
+    const input = brief(page('x', 'one'))
+    const candidates = { a: { design: { pages: { '/': page('moon', 'night') }, css: '.moon{background:#101030;color:#fff}', fonts: ['Gowun Batang'] } },
+      b: { design: { pages: { '/': '<main><section><h1>{{sections.hero.props.headline}}</h1></section><aside>{{facts.hours}}</aside></main>' }, css: 'aside{background:#fff4d6;color:#222}', fonts: ['Black Han Sans'] } },
+      c: { design: { pages: { '/': page('pop', 'hello') }, css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] } } }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...input.contentCore, candidates } }, registry)
+    assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 400))
+    assert.ok(Object.values(composed.data.ir.candidates).every(({ design }) => design))
+    const edited = await callTool('sitebrew_revise', { projectId, expectedRevision: 1, mode: 'L1', payload: { selectedCandidate: 'a', design: { a: { pages: { '/': page('moon', 'late night') } } } } }, registry)
+    assert.equal(edited.ok, true, JSON.stringify(edited).slice(0, 400))
+    assert.match(edited.data.ir.candidates.a.design.pages['/'], /late night/)
+    assert.ok(edited.data.qaReport, 'revise with a design patch answers with a quality report')
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry)
+    assert.equal(compiled.ok, true, JSON.stringify(compiled).slice(0, 400))
+  })
+})
+
+test('a font the page names must be loadable and listed, or the page would quietly fall back to a system font', () => {
+  const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>', 'h1{font-family:"Gowun Batang",serif}p{font-family:"Nonexistent Sans",sans-serif}'))
+  ir.candidates.a.design.fonts = ['Gowun Batang', 'Made Up Font']
+  const found = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font)
+  assert.deepEqual(found.sort(), ['DESIGN_FONT_UNKNOWN:Made Up Font', 'DESIGN_FONT_UNKNOWN:nonexistent sans'])
+  ir.candidates.a.design.fonts = ['Gowun Batang']
+  ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:Pretendard,system-ui}'
+  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font), ['DESIGN_FONT_NOT_LISTED:pretendard'])
+  ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:system-ui}'
+  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')), [])
+})
+
+test('the agent guide lists every catalog font and every design blocker it can return', async () => {
+  const { readFileSync, existsSync } = await import('node:fs')
+  const { catalogFamilies } = await import('../src/core/tokens.mjs')
+  const doc = new URL('../../../docs/guides/agent-design.md', import.meta.url)
+  if (!existsSync(doc)) return
+  const text = readFileSync(doc, 'utf8')
+  for (const { family } of catalogFamilies()) assert.ok(text.includes(family), family)
+  const sources = ['index', 'html', 'css'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
+  for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
+    if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
+  }
+})

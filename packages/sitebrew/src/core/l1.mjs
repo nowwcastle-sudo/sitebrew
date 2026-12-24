@@ -10,7 +10,7 @@ export function l1Patch(ir, payload = {}) {
   delete next.restoredFromRevision
   const replace = ['locale', 'locales', 'archetypePreset', 'verifiedFacts', 'sampleFactPaths', 'globals', 'pages',
     'assets', 'candidates', 'selectedCandidate', 'forms']
-  const merge = ['brand', 'brandOverrides', 'sections', 'sectionOverrides', 'copyDelta']
+  const merge = ['brand', 'brandOverrides', 'sections', 'sectionOverrides', 'copyDelta', 'design']
   for (const [key, value] of Object.entries(patch)) {
     if (replace.includes(key)) next[key] = value
     else if (['addSections', 'addPages'].includes(key) && Array.isArray(value)) continue
@@ -20,6 +20,7 @@ export function l1Patch(ir, payload = {}) {
   next.sections = mergeSections(mergeSections(ir.sections, patch.sections), patch.sectionOverrides)
   if (patch.addPages) next = addPages(next, patch.addPages)
   if (patch.addSections) next = addSections(next, patch.addSections)
+  if (patch.design) next = designPatch(next, patch.design)
   if (patch.copyDelta) {
     const id = next.selectedCandidate ?? 'a'
     if (!CANDIDATE_IDS.includes(id) || !Object.hasOwn(next.candidates ?? {}, id)) {
@@ -66,4 +67,22 @@ function addPages(ir, entries) {
       ...(entry.legal === true ? { legal: true } : {}), sectionIds: [] })
   }
   return { ...ir, pages }
+}
+
+// patch.design: { a: { pages: { '/': html }, css?, fonts?, concept? } } edits an agent-written candidate in place.
+// Pages merge by route, so one page can change without resending the others. Safety checks run in the truth gate and at render.
+function designPatch(ir, patch) {
+  let candidates = ir.candidates ?? {}
+  for (const [id, edit] of Object.entries(patch)) {
+    const current = candidates[id]?.design
+    if (!CANDIDATE_IDS.includes(id) || !current) {
+      throw errorWithCode('INVALID_INPUT', `Candidate ${id} has no agent-written design to edit. Send it with the first compose.`)
+    }
+    if (!isRecord(edit) || (edit.pages !== undefined && (!isRecord(edit.pages) || Object.values(edit.pages).some((page) => typeof page !== 'string')))) {
+      throw errorWithCode('INVALID_INPUT', 'Design edit needs { pages: { route: html }, css?, fonts?, concept? }.')
+    }
+    const { pages, ...rest } = edit
+    candidates = { ...candidates, [id]: { ...candidates[id], design: { ...current, ...rest, pages: { ...current.pages, ...pages } } } }
+  }
+  return { ...ir, candidates }
 }

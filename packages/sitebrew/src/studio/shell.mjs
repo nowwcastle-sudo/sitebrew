@@ -3,6 +3,7 @@ import { buildThemeCss, resolveDesignTokens, resolveFontLinks } from '../core/to
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree, designAttributes, mediaUrl } from '../compiler/render-tree.mjs'
 import { handleWidgetEvent } from '../compiler/widgets.mjs'
+import { designHead } from '../design/head.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT, THEME_TOGGLE_RUNTIME_SCRIPT } from '../compiler/theme-script.mjs'
 
 export function escapeHtml(str) {
@@ -16,9 +17,13 @@ function html(node) {
   const { tag, attributes, children } = node
   const attrs = Object.entries(attributes).map(([key, value]) => {
     const name = { className: 'class', colSpan: 'colspan', rowSpan: 'rowspan', maxLength: 'maxlength',
-      autoComplete: 'autocomplete', tabIndex: 'tabindex' }[key] ?? key
+      autoComplete: 'autocomplete', tabIndex: 'tabindex', htmlFor: 'for', dateTime: 'datetime',
+      strokeWidth: 'stroke-width', strokeLinecap: 'stroke-linecap', strokeLinejoin: 'stroke-linejoin', strokeDasharray: 'stroke-dasharray',
+      fillOpacity: 'fill-opacity', strokeOpacity: 'stroke-opacity', stopColor: 'stop-color', stopOpacity: 'stop-opacity',
+      clipPath: 'clip-path', textAnchor: 'text-anchor', fontSize: 'font-size', fontWeight: 'font-weight' }[key] ?? key
     return ' ' + name + (value === true ? '' : '="' + escapeHtml(value) + '"')
   }).join('')
+  if (['path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'stop'].includes(tag) && !children.length) return '<' + tag + attrs + ' />'
   return '<' + tag + attrs + '>' + (['img', 'input', 'br', 'hr'].includes(tag) ? '' : children.map(html).join('') + '</' + tag + '>')
 }
 
@@ -79,7 +84,7 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
   const document = buildRenderDocument(view, route, { includeEmptyMedia: true })
   const nonce = pinNonce ? ' nonce="' + escapeHtml(pinNonce) + '"' : ''
   const theme = tokens.mode === 'system' ? '' : ' data-sb-theme="' + tokens.mode + '"'
-  const fonts = resolveFontLinks(tokens).map((href) => '<link rel="stylesheet" href="' + escapeHtml(href) + '">').join('\n')
+  const fonts = [...resolveFontLinks(tokens), ...(document.design?.fonts ?? [])].map((href) => '<link rel="stylesheet" href="' + escapeHtml(href) + '">').join('\n')
   const textureBase = '/textures/'
   const design = Object.entries(designAttributes(document)).map(([key, value]) => ' ' + key + '="' + escapeHtml(value) + '"').join('')
   const tree = buildRenderTree(document, {
@@ -88,13 +93,13 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
   })
   return `<!doctype html>
 <html lang="${escapeHtml(view.locale)}"${theme}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-${enablePinScript && controlOrigin ? '' : '<script' + nonce + '>' + BEFORE_PAINT_THEME_SCRIPT + '</script>'}
+${(enablePinScript && controlOrigin) || document.design ? '' : '<script' + nonce + '>' + BEFORE_PAINT_THEME_SCRIPT + '</script>'}
 <title>${escapeHtml(document.page.title)}</title><meta name="description" content="${escapeHtml(document.page.description ?? '')}">
 ${fonts}
-<style>${buildThemeCss(tokens)}</style>
+${document.design ? '<style>' + designHead(document.design).css + '</style>' : '<style>' + buildThemeCss(tokens) + '</style>'}
 <style>:root { --sb-grain-light: url(${escapeHtml(textureBase + 'glass-grain-light.webp')}); --sb-grain-dark: url(${escapeHtml(textureBase + 'glass-grain-dark.webp')}); }</style></head>
-<body class="sb-body" data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(html).join('\n')}
-<script${nonce}>${THEME_TOGGLE_RUNTIME_SCRIPT}</script>
+<body${document.design ? '' : ' class="sb-body"'} data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(html).join('\n')}
+${document.design ? '<script' + nonce + '>' + designHead(document.design).script + '</script>' : '<script' + nonce + '>' + THEME_TOGGLE_RUNTIME_SCRIPT + '</script>'}
 ${enablePinScript && controlOrigin && pinNonce ? pinScript({ controlOrigin, pinNonce,
     candidateId: view.candidateId, pageId: document.page.id, revision: ir.revision }) : ''}
 ${[document.header, ...document.sections, document.footer].some(({ widget, hidden }) => widget && !hidden) ? widgetScript(pinNonce) : ''}

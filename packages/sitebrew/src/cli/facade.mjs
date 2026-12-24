@@ -15,7 +15,7 @@ import { computeDeltaMetrics } from '../compiler/render-model.mjs'
 import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
 import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
-import { runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
+import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 
 const string = { type: 'string', minLength: 1 }
@@ -112,6 +112,18 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   }
 }
 
+const hasDesign = (ir) => Object.values(ir.candidates ?? {}).some((candidate) => candidate?.design)
+
+async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir), ...rest }, env) {
+  const chromePath = runPreflight({ env }).data.browser.path
+  const pages = Object.values(renderedByCandidate).flat().map(({ html }) => html)
+  const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages } })
+  return { ...rest, ir, renderedByCandidate, ...scoreDraft({ ir, renderedByCandidate, browserResult, env }), browserResult }
+}
+
+const qaSummary = ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) =>
+  ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, ...(browserResult ? { browserResult } : {}) })
+
 function missingMediaSlots(ir) {
   const views = CANDIDATE_IDS.map((id) => resolveCandidate(ir, id))
   return Object.values(ir.assets).filter(({ source }) => source === 'empty').map((slot) => {
@@ -165,17 +177,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
         const { valid, errors } = validateSiteIR(ir)
         if (!valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(errors), { errors })
         const healed = runSelfHeal({ ir, env })
-        let finalReport = healed
-        if (args.runBrowserSmoke) {
-          const chromePath = runPreflight({ env }).data.browser.path
-          const pages = Object.values(healed.renderedByCandidate).flat().map(({ html }) => html)
-          const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages } })
-          finalReport = { ...healed, ...scoreDraft({ ir: healed.ir, renderedByCandidate: healed.renderedByCandidate, browserResult, env }),
-            browserResult }
-        }
-        const { status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied } = finalReport
-        const qaReport = { status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied,
-          ...(finalReport.browserResult ? { browserResult: finalReport.browserResult } : {}) }
+        // Agent-written pages are judged on what a browser really draws, so the measurement is on unless switched off.
+        const finalReport = (args.runBrowserSmoke ?? hasDesign(healed.ir)) ? await measureInBrowser(healed, env) : healed
+        const qaReport = qaSummary(finalReport)
+        const { hardGates } = finalReport
         const state = registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR: healed.ir,
           filesToWrite, summary: 'Compose candidates' })
         notifyRevision(state)
@@ -219,7 +224,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
         const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
           summary: 'Apply L1 patch' })
         notifyRevision(state)
-        return draftResult(state, 'L1 revision saved.', false)
+        const saved = draftResult(state, 'L1 revision saved.', false)
+        // An edited design is measured again, so the agent sees contrast, text size and overflow before the owner does.
+        if (patch.design) saved.data.qaReport = qaSummary(await measureInBrowser({ ir: state.ir }, context.env ?? process.env))
+        return saved
       }
       case 'sitebrew_extract_reference': {
         if (Boolean(args.url) === Boolean(args.imagePath)) {
