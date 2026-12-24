@@ -34,7 +34,9 @@ export function runTruthGate(ir, extraTexts = [], { env = process.env, candidate
     view.brand.name, view.forms, view.customModules?.map(({ tree }) => tree), extraTexts,
   ])) blockers.push({ code: 'TRUTH_PLACEHOLDER_TEXT' })
   for (const asset of Object.values(view.assets)) {
-    if (asset.slotType === 'real-required' && (asset.previewOnly || asset.source !== 'user-file')) {
+    // An empty slot is left out of the compiled site (render-model drops source "empty"), so visitors see no placeholder
+    // and nothing fake. Anything else that is not the owner's own original photo would be shown, so it blocks publishing.
+    if (asset.slotType === 'real-required' && asset.source !== 'empty' && (asset.previewOnly || asset.source !== 'user-file')) {
       blockers.push({ code: 'TRUTH_UNVERIFIED_REAL_MEDIA', assetId: asset.id })
     }
   }
@@ -50,6 +52,7 @@ export function runTruthGate(ir, extraTexts = [], { env = process.env, candidate
   }
   const legal = legalRequirements(ir, view)
   blockers.push(...legal.blockers)
+  warnings.push(...legal.warnings)
   const ok = blockers.length === 0
   return { ok, allowPreview: blockers.every(({ code }) => PREVIEW_OK.has(code)),
     allowExternalPublish: ok, blockers, warnings }

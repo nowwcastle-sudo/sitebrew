@@ -187,11 +187,11 @@ test('React L2 rejects unsafe APIs, missing imports and malformed JSX before pro
   assert.equal(options.registry.readProject(root).ir.revision, 1)
 }))
 
-test('an empty real-photo slot does not fail isolated verification; it only blocks publishing', () => withTemp(async (root) => {
+test('a stock photo in a real-photo slot does not fail isolated verification; it only blocks publishing', () => withTemp(async (root) => {
   const options = await setup(root)
   const { ir } = options.registry.readProject(root, 1)
   options.registry.commitRevision({ projectRoot: root, expectedRevision: 1, summary: 'Add an empty photo slot',
-    nextIR: { ...ir, assets: { shop: { id: 'shop', slotType: 'real-required', source: 'empty', alt: 'The shop front', previewOnly: true } } } })
+    nextIR: { ...ir, assets: { shop: { id: 'shop', slotType: 'real-required', source: 'pexels', path: 'stock.jpg', alt: 'The shop front', previewOnly: true } } } })
   const base = { ...options, expectedRevision: 2 }
   const prepare = prepareL2Revision({ ...base, payload: { targetSectionId: 'hero' } })
   const result = await verifyL2Revision({ ...base, payload: { l2SessionId: prepare.l2SessionId, stagedFiles: { [prepare.allowedPaths[0]]: component } } })
