@@ -45,7 +45,12 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
   return {
     candidateId: view.candidateId, locale, brandName: view.brand.name,
     recipeId: tokens.recipeId, layoutSkeleton: resolveLayoutSkeleton(view, tokens), axes: tokens.axes,
-    ...(view.heroTopology ? { heroTopology: view.heroTopology } : {}), ...(tradeProfile(view.trade) ? { heroMotif: tradeProfile(view.trade).motif } : {}), callLink: callLinkOf(view.verifiedFacts?.phone), mode: tokens.mode,
+    ...(view.heroTopology ? { heroTopology: view.heroTopology } : {}), ...(tradeProfile(view.trade) ? { heroMotif: tradeProfile(view.trade).motif } : {}), callLink: callLinkOf(view.verifiedFacts?.phone),
+    ...(view.trade ? { trade: view.trade } : {}),
+    ...(/Brush|Sacramento|Dongle|yangjin/i.test(Object.values(tokens.fonts ?? {}).join(' ')) ? { scriptDisplay: true } : {}),
+    ...(['care', 'wellness', 'food', 'professional'].includes(view.trade) &&
+      /Black Han|Gasoek|Dela Gothic|Bagel|Cherry Bomb|Titan|Shrikhand|Londrina|Do Hyeon|Boogaloo|Arial Black/i.test(
+        [tokens.fonts?.display, tokens.fonts?.displayKo].join(' ')) ? { heavyDisplay: true } : {}), mode: tokens.mode,
     designMeta: { recipeName: tokens.recipeName, mood: tokens.mood, colorLogic: tokens.colorLogic, motion: tokens.motion },
     page: locale === view.locale ? page : { ...page, route: localize(route) },
     ...(includeAlternates ? { alternates: routeAlternates(route, view) } : {}),

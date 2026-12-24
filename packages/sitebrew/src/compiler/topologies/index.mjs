@@ -61,8 +61,11 @@ export function normalizeCtaHref(value) {
   return null
 }
 
-export function designAttributes({ layoutSkeleton, axes } = {}) {
+export function designAttributes({ layoutSkeleton, axes, trade, scriptDisplay, heavyDisplay } = {}) {
   return {
+    ...(trade ? { 'data-sb-trade': trade } : {}),
+    ...(scriptDisplay ? { 'data-sb-script': 'true' } : {}),
+    ...(heavyDisplay ? { 'data-sb-heavy': 'true' } : {}),
     ...(layoutSkeleton ? { 'data-sb-layout': layoutSkeleton } : {}),
     ...Object.fromEntries(['header', 'surface', 'button', 'radius', 'shadow', 'texture', 'display', 'table', 'input']
       .filter((axis) => axes?.[axis]).map((axis) => ['data-sb-' + axis, axes[axis]])),
