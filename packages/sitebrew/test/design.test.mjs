@@ -157,3 +157,52 @@ test('open-now piece: placed by the agent, written and driven by sitebrew; it st
   assert.doesNotMatch(shown, /nope/)
   assert.match(place('평일 09:00 – 18:00'), /<p data-sb-piece="open-now"[^>]*hidden/)
 })
+
+test('through the tools: compose with designs, edit one page with a design patch, compile; the revise answer carries a fresh quality report', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (cls, word) => `<main class="${cls}"><h1>{{sections.hero.props.headline}}</h1><p>${word} {{facts.hours}}</p></main>`
+    const input = brief(page('x', 'one'))
+    const candidates = { a: { design: { pages: { '/': page('moon', 'night') }, css: '.moon{background:#101030;color:#fff}', fonts: ['Gowun Batang'] } },
+      b: { design: { pages: { '/': '<main><section><h1>{{sections.hero.props.headline}}</h1></section><aside>{{facts.hours}}</aside></main>' }, css: 'aside{background:#fff4d6;color:#222}', fonts: ['Black Han Sans'] } },
+      c: { design: { pages: { '/': page('pop', 'hello') }, css: '.pop{background:#7be0c3;color:#12332b;font-size:1.2rem}', fonts: ['Do Hyeon'] } } }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...input.contentCore, candidates } }, registry)
+    assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 400))
+    assert.ok(Object.values(composed.data.ir.candidates).every(({ design }) => design))
+    const edited = await callTool('sitebrew_revise', { projectId, expectedRevision: 1, mode: 'L1', payload: { selectedCandidate: 'a', design: { a: { pages: { '/': page('moon', 'late night') } } } } }, registry)
+    assert.equal(edited.ok, true, JSON.stringify(edited).slice(0, 400))
+    assert.match(edited.data.ir.candidates.a.design.pages['/'], /late night/)
+    assert.ok(edited.data.qaReport, 'revise with a design patch answers with a quality report')
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry)
+    assert.equal(compiled.ok, true, JSON.stringify(compiled).slice(0, 400))
+  })
+})
+
+test('a font the page names must be loadable and listed, or the page would quietly fall back to a system font', () => {
+  const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>', 'h1{font-family:"Gowun Batang",serif}p{font-family:"Nonexistent Sans",sans-serif}'))
+  ir.candidates.a.design.fonts = ['Gowun Batang', 'Made Up Font']
+  const found = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font)
+  assert.deepEqual(found.sort(), ['DESIGN_FONT_UNKNOWN:Made Up Font', 'DESIGN_FONT_UNKNOWN:nonexistent sans'])
+  ir.candidates.a.design.fonts = ['Gowun Batang']
+  ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:Pretendard,system-ui}'
+  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font), ['DESIGN_FONT_NOT_LISTED:pretendard'])
+  ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:system-ui}'
+  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')), [])
+})
+
+test('the agent guide lists every catalog font and every design blocker it can return', async () => {
+  const { readFileSync, existsSync } = await import('node:fs')
+  const { catalogFamilies } = await import('../src/core/tokens.mjs')
+  const doc = new URL('../../../docs/guides/agent-design.md', import.meta.url)
+  if (!existsSync(doc)) return
+  const text = readFileSync(doc, 'utf8')
+  for (const { family } of catalogFamilies()) assert.ok(text.includes(family), family)
+  const sources = ['index', 'html', 'css'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
+  for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
+    if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
+  }
+})

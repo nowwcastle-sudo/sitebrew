@@ -38,6 +38,9 @@ function catalogFonts() {
   return fontsIndex ??= JSON.parse(readFileSync(new URL('design-catalog.json', assets), 'utf8')).fontsIndex
 }
 
+// Catalog families an agent-written design may load: { family, korean }.
+export const catalogFamilies = () => Object.values(catalogFonts()).map(({ family, korean }) => ({ family, korean }))
+
 export function resolveFontLinks(tokens) {
   const index = catalogFonts()
   const families = Object.values(tokens.fonts).flatMap((stack) =>

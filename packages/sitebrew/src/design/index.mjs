@@ -1,4 +1,4 @@
-import { catalogFontLinks } from '../core/tokens.mjs'
+import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
 import { auditDesignClaims } from './claims.mjs'
 import { applyPieces } from './pieces.mjs'
 import { scopeDesignCss } from './css.mjs'
@@ -65,6 +65,24 @@ export function designAssets(view, route) {
     unknown: sources.filter((src) => !found.has(mediaPath(src))) }
 }
 
+const SYSTEM_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace',
+  'inherit', 'initial', 'unset', '-apple-system', 'blinkmacsystemfont', 'apple sd gothic neo', 'malgun gothic', 'arial', 'helvetica', 'georgia',
+  'times new roman', 'segoe ui', 'courier new'])
+
+// A font the page names must be one sitebrew can load, and one the design lists. Otherwise it quietly falls back.
+export function fontProblems(design) {
+  const known = new Set(catalogFamilies().map(({ family }) => family.toLowerCase()))
+  const listed = new Set((design.fonts ?? []).map((name) => name.toLowerCase()))
+  const used = [...String(design.css ?? '').matchAll(/font-family\s*:\s*([^;}]+)/gi)]
+    .flatMap(([, list]) => list.split(',').map((name) => name.trim().replace(/^(['"])(.*)\1$/, '$2').toLowerCase()))
+    .filter((name) => name && !name.startsWith('var(') && !SYSTEM_FONTS.has(name))
+  return [...new Set([
+    ...(design.fonts ?? []).filter((name) => !known.has(name.toLowerCase())).map((font) => ({ code: 'DESIGN_FONT_UNKNOWN', font })),
+    ...used.filter((name) => known.has(name) && !listed.has(name)).map((font) => ({ code: 'DESIGN_FONT_NOT_LISTED', font })),
+    ...used.filter((name) => !known.has(name)).map((font) => ({ code: 'DESIGN_FONT_UNKNOWN', font })),
+  ].map((item) => JSON.stringify(item)))].map((item) => JSON.parse(item))
+}
+
 // Blockers for publishing: broken or unsafe markup, unknown bindings, and claims the brief never made.
 export function designBlockers(view) {
   if (!view.design) return []
@@ -72,6 +90,9 @@ export function designBlockers(view) {
   for (const issue of checkDesign(view.design)) blockers.push({ code: 'DESIGN_' + (issue.code.startsWith('DESIGN_') ? issue.code.slice(7) : issue.code), detail: issue.detail })
   for (const { route } of view.pages) {
     if (!Object.hasOwn(view.design.pages ?? {}, route)) blockers.push({ code: 'DESIGN_PAGE_MISSING', route })
+  }
+  for (const problem of fontProblems(view.design)) {
+    blockers.push({ ...problem, allowed: problem.code === 'DESIGN_FONT_UNKNOWN' ? catalogFamilies().map(({ family }) => family) : undefined })
   }
   const data = designData(view)
   for (const [route, source] of Object.entries(view.design.pages ?? {})) {
