@@ -278,10 +278,9 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
       items.push(normalized.out)
     })
     if (items.length === 0) return
-    if (explicitLayout) { report.ignored.push({ path: key, reason: 'pages or sections are set explicitly, so this list was not placed.' }); return }
     const title = labels[key] ?? humanize(key)
     const id = addSection(slug(key), COMPONENT[kind], { title, [PROP_NAME[kind]]: items })
-    report.mapped.push({ from: key, to: `sections.${id}`, note: known ? undefined : 'generic list' })
+    report.mapped.push({ from: key, to: `sections.${id}`, note: explicitLayout ? 'available to bind; add its id to a page\'s sectionIds to show it' : known ? undefined : 'generic list' })
   }
   for (const [kind, keys] of COLLECTIONS) for (const key of keys) if (source[key] !== undefined) collect(key, kind, true)
   for (const [key, value] of Object.entries(source)) {
@@ -294,8 +293,7 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     mark(aboutKey)
     const body = text(source[aboutKey])
     if (!body) report.warnings.push(`${aboutKey} must be text. It was not used.`)
-    else if (explicitLayout) report.ignored.push({ path: aboutKey, reason: 'pages or sections are set explicitly, so this text was not placed.' })
-    else { const id = addSection('about', 'content/editorial', { title: labels.about, body }); report.mapped.push({ from: aboutKey, to: `sections.${id}` }) }
+    else { const id = addSection('about', 'content/editorial', { title: labels.about, body }); report.mapped.push({ from: aboutKey, to: `sections.${id}`, note: explicitLayout ? 'available to bind' : undefined }) }
   }
   const factRefs = ['phone', 'email', 'address', 'hours'].filter((name) => facts[name] !== undefined)
   if (!explicitLayout && (factRefs.length > 0 || hasSubmit || wantsForm.length > 0)) {
@@ -310,7 +308,12 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
   // Assemble. Pages are generated only when something beyond the hero exists, so plain briefs stay as before.
   if (Object.keys(facts).length > 0) out.verifiedFacts = facts
   if (contactLink || submitForm) out.forms = { ...brief.forms, ...(contactLink ? { contactLink } : {}), ...(submitForm ? { submitForm } : {}) }
-  if (order.length > 0) {
+  if (explicitLayout) {
+    // The author laid the site out; the owner's lists are still placed as sections they can bind to, but no page is added.
+    const taken = { ...outCore.sections, ...brief.sections }
+    const extra = Object.fromEntries(Object.entries(sections).filter(([id]) => !taken[id]))
+    if (Object.keys(extra).length) out.sections = { ...extra, ...brief.sections }
+  } else if (order.length > 0) {
     const home = { id: 'home', route: '/', title: text(out.name ?? out.brandName ?? brandName) || 'Sitebrew', sectionIds: ['hero', ...order] }
     if (out.subheadline) home.description = out.subheadline
     out.pages = [home]

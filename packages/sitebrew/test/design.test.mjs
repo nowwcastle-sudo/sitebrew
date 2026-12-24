@@ -451,3 +451,99 @@ test('proposals waiting for the owner are a normal end of drafting: success repl
     assert.equal(compiled.blockers.some(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED'), true, 'publishing still waits')
   })
 })
+
+test('adopt: an ordinary website is taken in: styles scoped, fonts mapped, owner values bound, form swapped, script and bad parts reported', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const site = (accent) => `<!doctype html><html><head><title>x</title>
+      <link href="https://fonts.googleapis.com/css2?family=Gowun+Batang&family=Mystery+Font&display=swap" rel="stylesheet">
+      <link rel="stylesheet" href="https://cdn.example.net/x.css">
+      <style>body{font-family:'Gowun Batang',serif;background:${accent};color:#111}.hero{padding:40px}</style></head>
+      <body><header><b>Tidepool Tea</b></header><main class="hero"><h1 style="font-size:3rem;margin:0">Tea by the sea</h1>
+      <p>Open Daily 09:00 – 17:00 at 1 Quay St. Call <a href="tel:020 5550 0100" onclick="x()">020 5550 0100</a></p>
+      <form action="/send"><input type="email" name="e" aria-label="email"><textarea name="m" aria-label="message"></textarea><button>Send</button></form></main>
+      <script>const h = new Date().getHours(); document.title = h</script></body></html>`
+    const candidates = Object.fromEntries(['a', 'b', 'c'].map((id, at) => [id, { adopt: { concept: 'adopted ' + id,
+      pages: { '/': site(['#fff8ec', '#e8f4f1', '#f3e9ff'][at]).replace('Tea by the sea', 'Tea by the sea ' + 'x'.repeat(at)) } } }]))
+    const result = await callTool('sitebrew_compose_candidates', { projectId, runBrowserSmoke: false,
+      brief: { name: 'Tidepool Tea', phone: '020 5550 0100', address: '1 Quay St', hours: 'Daily 09:00 – 17:00', language: 'en' }, contentCore: { candidates } }, registry)
+    assert.equal(result.ok, true, JSON.stringify(result).slice(0, 400))
+    const report = result.data.adoptionReport.a
+    assert.deepEqual(report.bound.map(({ fact }) => fact).sort(), ['address', 'brand name', 'hours', 'phone'])
+    assert.equal(report.swapped[0].kind, 'form')
+    assert.deepEqual(report.moved[0].count, 1)
+    const kinds = report.notTakenIn.map(({ kind, item }) => kind + ':' + item.slice(0, 18)).join('|')
+    assert.match(kinds, /script:/)
+    assert.match(kinds, /stylesheet:https:\/\/cdn\.exam/)
+    assert.match(kinds, /font:Mystery Font/)
+    const design = result.data.ir.candidates.a.design
+    assert.deepEqual(design.fonts, ['Gowun Batang'])
+    assert.match(design.pages['/'], /\{\{facts\.hours\}\}/)
+    assert.match(design.pages['/'], /tel:\{\{facts\.phone\}\}/)
+    assert.match(design.pages['/'], /data-sb-form="contact"/)
+    assert.doesNotMatch(design.pages['/'], /onclick|<script|style=/)
+  })
+})
+
+test('a main-colour request reaches every candidate through shared custom properties', async () => {
+  const { l1Patch } = await import('../src/core/l1.mjs')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>', 'body{--accent:#c33}h1{color:var(--accent)}'))
+  ir.candidates.b = { design: { pages: { '/': '<main><h1>y</h1></main>' }, css: 'body{--accent:#339}' } }
+  const next = l1Patch(ir, { design: { all: { vars: { '--accent': '#2a7a4b' } } } })
+  assert.match(next.candidates.a.design.css, /body\{--accent:#2a7a4b\}$/)
+  assert.match(next.candidates.b.design.css, /body\{--accent:#2a7a4b\}$/)
+  assert.throws(() => l1Patch(ir, { design: { all: { vars: { color: 'red' } } } }), /Invalid custom property/)
+})
+
+test('adopt: every route becomes a page, inline-style classes do not collide across pages', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { design } = adoptSite({ pages: { '/': '<p style="color:red">a</p>', '/menu': '<p style="color:blue">b</p>' } })
+  assert.match(design.pages['/'], /sbx-1/)
+  assert.match(design.pages['/menu'], /sbx-2/)
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (title) => `<html><head><title>${title}</title></head><body><header>Tidepool Tea <a href="/menu">Menu</a></header><main><h1>${title}</h1><p>Open Daily 09:00 – 17:00</p></main></body></html>`
+    const adopt = () => ({ adopt: { pages: { '/': page('Home'), '/menu': page('Menu') } } })
+    const result = await callTool('sitebrew_compose_candidates', { projectId, runBrowserSmoke: false,
+      brief: { name: 'Tidepool Tea', hours: 'Daily 09:00 – 17:00', language: 'en' }, contentCore: { candidates: { a: adopt(), b: adopt(), c: adopt() } } }, registry)
+    assert.equal(result.ok, true, JSON.stringify(result).slice(0, 300))
+    assert.deepEqual(result.data.ir.pages.map(({ route }) => route), ['/', '/menu'])
+    assert.equal(result.data.ir.pages[1].title, 'Menu')
+  })
+})
+
+test('lessons from the order experiment: no false figure on "3 Making", plain "free" is fine, apostrophes and empty data values pass, form classes are kept', async () => {
+  const { auditDesignClaims } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const found = (html) => auditDesignClaims(parseDesignHtml(html).tree, { name: 'x' }).map(({ text }) => text)
+  assert.deepEqual(found('<p>3 Making a bowl. Come when you are free.</p>'), [])
+  assert.ok(['20 min', 'free delivery'].every((item) => found('<p>Free delivery on every order. 20 min walk.</p>').includes(item)))
+  const { issues, tree } = parseDesignHtml('<svg viewBox="0 0 10 10" role="img" aria-label="Potter\'s wheel" data-x=""><text font-family="Georgia, serif" x="1" y="2">a</text></svg>')
+  assert.deepEqual(issues, [])
+  assert.equal(tree[0].attributes['aria-label'], "Potter's wheel")
+  assert.match(adoptSite({ pages: { '/': '<form class="contact" id="f" action="/x"><input type="email" name="e"><button>go</button></form>' } }).design.pages['/'], /<form data-sb-form="contact" class="contact" id="f">/)
+})
+
+test('browser: text squeezed into a sliver and text touching the screen edge are caught on a phone', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}'
+  const bad = '<main><h1>하루 제과점</h1><div class="row"><p class="sliver">매일 아침 직접 굽는 빵을 팝니다 오늘도 문을 열었어요 편하게 오세요</p></div><p class="flush">가장자리에 붙은 글</p></main>'
+  const broken = await run(page(base + '.sliver{width:44px}.flush{margin:0;padding:0}main{padding:0}', bad))
+  for (const code of ['TEXT_CRUSHED', 'TEXT_AT_EDGE']) assert.ok(broken.reasons.includes(code), code)
+  const fine = await run(page(base + 'main{padding:0 20px}', '<main><h1>하루 제과점</h1><p>매일 아침 직접 굽는 빵을 팝니다 오늘도 문을 열었어요 편하게 오세요</p></main>'))
+  assert.ok(!fine.reasons.includes('TEXT_CRUSHED') && !fine.reasons.includes('TEXT_AT_EDGE'))
+})

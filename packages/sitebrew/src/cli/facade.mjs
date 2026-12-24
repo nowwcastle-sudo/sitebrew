@@ -19,6 +19,7 @@ import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
+import { adoptSite } from '../design/adopt.mjs'
 import { designBlockers, designData, suggestPages } from '../design/index.mjs'
 import { pieceAvailability } from '../design/pieces.mjs'
 
@@ -188,11 +189,33 @@ export async function callTool(name, args, registry = projectRegistry, context =
           if (isRecord(patch?.design)) { delete patch.design.reviewedText; delete patch.design.review }
         }
         const normalized = normalizeBrief(args)
+        // "Design freely, then adopt": a candidate may bring an ordinary website; it is taken in and reported on.
+        const adoptions = {}
+        const adoptedRoutes = {}
+        let probe
+        for (const [id, patch] of Object.entries(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {})) {
+          if (!isRecord(patch?.adopt)) continue
+          probe ??= composeSiteIRFromBrief({ projectId, brief: normalized.brief, contentCore: { ...normalized.contentCore, candidates: undefined } })
+          const { design, report, titles } = adoptSite({ pages: patch.adopt.pages, concept: patch.adopt.concept,
+            facts: probe.verifiedFacts ?? {}, brandName: probe.brand?.name ?? '' })
+          const { adopt: _adopt, ...rest } = patch
+          args.contentCore.candidates[id] = { ...rest, design }
+          adoptions[id] = report
+          adoptedRoutes[id] = titles
+        }
         if (normalized.report.empty) {
           throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +
             '(hours, services, contact, ...). Accepted fields: ' + BRIEF_REFERENCE, { inputReport: normalized.report })
         }
         args = { ...args, brief: normalized.brief, contentCore: normalized.contentCore }
+        // Every route of an adopted site is a page of the site, home first.
+        const adoptedTitles = Object.assign({}, ...Object.values(adoptedRoutes))
+        if (Object.keys(adoptedTitles).length) {
+          const known = [...(args.contentCore.pages ?? args.brief.pages ?? [])]
+          const added = Object.keys(adoptedTitles).filter((route) => !known.some((page) => page.route === route))
+            .map((route) => ({ id: route === '/' ? 'home' : route.slice(1).replace(/[^\w-]+/g, '-'), route, title: adoptedTitles[route] || args.contentCore.brand?.name || 'Sitebrew', sectionIds: [] }))
+          args.contentCore = { ...args.contentCore, pages: [...known, ...added] }
+        }
         let deltas
         try {
           deltas = generateCandidateDeltas(args)
@@ -214,7 +237,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
             // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
               .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
-            inputReport: normalized.report })
+            inputReport: normalized.report, ...(Object.keys(adoptions).length ? { adoptionReport: adoptions } : {}) })
         }
         const env = context.env ?? process.env
         const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
@@ -233,6 +256,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
         result.data.inputReport = designFormReport(normalized.report, state.ir)
+        if (Object.keys(adoptions).length) result.data.adoptionReport = adoptions
         result.data.missingMediaSlots = missingMediaSlots(state.ir)
         if (providerWarnings.length) result.data.providerWarnings = providerWarnings
         return result
