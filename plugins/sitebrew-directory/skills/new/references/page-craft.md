@@ -97,6 +97,9 @@ Blind judges repeat these. Each one is yours to prevent; no gate sees most of th
 - Generic clip-art: a gear, a handshake, a lightbulb, a stock leaf. If the picture would fit any business, cut it or replace it with something only this business has.
 - The same block twice. One bio, one price list, one list of services per page; a later section links to it, it does not copy it.
 - A contact fact the owner gave and the page never shows. Phone, email, address and hours each appear on the page, in the first screen or a plain contact block, bound to the fact.
+- An empty box. A map panel, a photo frame or a card with nothing in it, a block of blank space under a short card. Draw something in it, size it to its content, or leave it out.
+- Text that describes the page itself ("the left side shows the contact details", "we laid this out like a field notebook"). It is wrong on a phone and says nothing about the business.
+- A first screen that asks for a form before saying who the business is and what it does. Name the business and what it offers first; the form comes after.
 - Small or grey body text. Body copy at 1rem or more, dark enough to read in daylight; keep grey for captions only.
 - A slogan that promises a mechanism the page lacks: "pick your bike", "get a quote in a minute", "choose your plan". If there is no selector, calculator or process behind it, do not say it. Never put a price next to a job the owner did not price together.
 
