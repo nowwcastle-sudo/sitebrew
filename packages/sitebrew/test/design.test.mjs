@@ -547,3 +547,123 @@ test('browser: text squeezed into a sliver and text touching the screen edge are
   const fine = await run(page(base + 'main{padding:0 20px}', '<main><h1>하루 제과점</h1><p>매일 아침 직접 굽는 빵을 팝니다 오늘도 문을 열었어요 편하게 오세요</p></main>'))
   assert.ok(!fine.reasons.includes('TEXT_CRUSHED') && !fine.reasons.includes('TEXT_AT_EDGE'))
 })
+
+test('screenshots: compose pictures every designed candidate on desktop and phone, and a revise replaces only the candidate it redrew', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { stat } = await import('node:fs/promises')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (tint) => ({ design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p></main>` }, css: `body{background:${tint};color:#222}`, fonts: ['Gowun Batang'] } })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {},
+      contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe'), c: page('#eef') } } }, registry, { env })
+    const { screenshots } = composed.data
+    assert.equal(screenshots.status, 'taken')
+    assert.deepEqual([...new Set(screenshots.files.map(({ candidate }) => candidate))], ['a', 'b', 'c'])
+    assert.deepEqual([...new Set(screenshots.files.map(({ view }) => view))].sort(), ['desktop', 'phone'])
+    const before = await stat(screenshots.files.find(({ candidate }) => candidate === 'b').path)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { design: { a: page('#ffd') } } }, registry, { env })
+    assert.deepEqual([...new Set(revised.data.screenshots.files.map(({ candidate }) => candidate))], ['a'])
+    assert.equal((await stat(screenshots.files.find(({ candidate }) => candidate === 'b').path)).mtimeMs, before.mtimeMs, 'b was not redrawn')
+  })
+})
+
+const pieceBrief = (html, extra = {}) => {
+  const base = brief(html)
+  base.contentCore.verifiedFacts = { hours: 'Daily 09:00 – 17:00', phone: '02-3446-8821', timezone: 'Europe/London', ...extra }
+  base.contentCore.sections.menu = { id: 'menu', kind: 'block', componentId: 'features/cards-grid', assetIds: [], factRefs: [],
+    props: { title: 'Menu', items: [{ title: 'Salt bread', meta: '3,800원' }, { title: 'Latte', meta: '4,500원' }] } }
+  base.contentCore.locale = 'en'
+  return base
+}
+const pieceHtml = '<main><h1>{{brand.name}}</h1><ul class="week" data-sb-piece="hours-week"></ul>' +
+  '<div class="tabs" data-sb-piece="tabs"><section><h3>Bread</h3><p>Baked daily.</p></section><section><h3>Coffee</h3><p>Brewed to order.</p></section></div>' +
+  '<div class="order" data-sb-piece="order-total" data-sb-from="menu"></div></main>'
+
+test('built-in pieces: hours by day, tabs and a priced list are written by sitebrew from the owner\'s own record; a misplaced piece is a blocker, not silent', async () => {
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { designBlockers } = await import('../src/design/index.mjs')
+  const { pieceAvailability } = await import('../src/design/pieces.mjs')
+  const ir = composeSiteIRFromBrief(pieceBrief(pieceHtml))
+  const view = resolveCandidate(ir, 'a')
+  assert.deepEqual(designBlockers(view).filter(({ code }) => code === 'DESIGN_PIECE_INVALID'), [])
+  const html = renderPreviewHtml(ir, { candidateId: 'a' })
+  assert.equal((html.match(/<li data-day="/g) ?? []).length, 7)
+  assert.match(html, /<li data-day="1"><span>Monday<\/span><span>09:00 – 17:00<\/span><\/li>/)
+  assert.match(html, /role="tablist" hidden/)
+  assert.match(html, /role="tab"[^>]*aria-selected="true"/)
+  assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
+  assert.match(html, /data-sb-order-config=/)
+  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['hours-week', 'open-now', 'order-total', 'tabs'])
+  // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
+  const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
+  const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
+  assert.deepEqual(problems, ['hours-week', 'order-total', 'tabs'])
+  // A piece on a host it does not fit is refused by the parser.
+  assert.ok(parseDesignHtml('<p data-sb-piece="tabs"></p>').issues.length)
+})
+
+test('svg: patterns, masks, symbols, clean filters are allowed; a filter cannot load a file; numbers in a hidden drawing are decoration but prices, times and years are not', async () => {
+  const { auditDesignClaims, addedSentences } = await import('../src/design/claims.mjs')
+  const good = parseDesignHtml('<svg viewBox="0 0 20 20" aria-hidden="true"><defs><filter id="f" x="-10%" width="120%"><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/><feColorMatrix type="saturate" values="0.5"/><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2"/><feFlood flood-color="#fc0" flood-opacity="0.4"/></filter><pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="currentColor"/></pattern><mask id="m"><rect width="20" height="20" fill="#fff"/></mask><symbol id="s" viewBox="0 0 4 4"><rect width="4" height="4"/></symbol></defs><use href="#s" x="2" y="2" width="4" height="4"/><rect width="20" height="20" fill="url(#p)" filter="url(#f)" mask="url(#m)"/></svg>')
+  assert.deepEqual(good.issues, [])
+  const evil = parseDesignHtml('<svg viewBox="0 0 2 2"><filter id="f"><feImage href="https://x.y/z.png"/></filter><use href="https://x.y/a.svg#b"/><use xlink:href="#a"/></svg>')
+  assert.ok(evil.issues.some(({ code, detail }) => code === 'DESIGN_TAG_BLOCKED' && /feImage/i.test(detail)))
+  assert.ok(evil.issues.filter(({ code }) => code.startsWith('DESIGN_ATTR')).length >= 2)
+  const owner = { name: 'x' }
+  const found = (html) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
+  assert.deepEqual(found('<svg aria-hidden="true" viewBox="0 0 9 9"><text x="1" y="2">100</text><text x="1" y="5">250</text></svg>'), [])
+  assert.deepEqual(found('<svg aria-hidden="true" viewBox="0 0 9 9"><text x="1" y="2">5,000원</text><text x="1" y="5">EST. 2012</text><text x="1" y="7">08:00</text></svg>').sort(), ['08:00', '2012', '5,000원'])
+  assert.deepEqual(found('<p>100</p>'), ['100'], 'visible text outside a hidden drawing is still audited')
+  assert.deepEqual(addedSentences(parseDesignHtml('<svg role="img" aria-label="Hand drawn illustration of a potter at her wheel in the studio" viewBox="0 0 9 9"><path d="M0 0"/></svg>').tree, owner), [])
+})
+
+test('browser: the pieces work on a real page: today is marked, tabs switch, the priced list keeps a running total', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const ir = composeSiteIRFromBrief(pieceBrief(pieceHtml))
+  const probe = '<script>addEventListener("load",function(){setTimeout(function(){var r=document.querySelectorAll("[data-today]").length,tabs=document.querySelectorAll("[role=tab]"),p=document.querySelectorAll("[role=tabpanel]");' +
+    'tabs[1].click();var shown=[].map.call(p,function(x){return x.hidden?0:1}).join("");var plus=document.querySelectorAll(".order button")[1];plus.click();plus.click();document.querySelectorAll(".order button")[3].click();' +
+    'document.title="R"+JSON.stringify({today:r,shown:shown,list:document.querySelector("[role=tablist]").hidden,total:document.querySelector("[data-order-total] output").textContent})},50)})</script>'
+  const dir = mkdtempSync(join(tmpdir(), 'sb-piece-'))
+  try {
+    const file = join(dir, 'p.html')
+    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
+    const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
+    const result = JSON.parse(/<title>R(\{.*?\})<\/title>/.exec(run.stdout)?.[1] ?? 'null')
+    assert.deepEqual(result, { today: 1, shown: '01', list: false, total: '12,100원' })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('compiled site: a piece host is left alone by React hydration, so what the page script sets up survives', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { readFile } = await import('node:fs/promises')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const { contentCore } = pieceBrief(pieceHtml + '<a href="tel:{{facts.phone}}">call</a>')
+    const page = { design: { pages: { '/': pieceHtml.replace('</main>', '<a href="tel:{{facts.phone}}">call</a></main>') }, css: 'p{color:#222}', fonts: ['Gowun Batang'] } }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false,
+      contentCore: { ...contentCore, candidates: { a: page, b: { design: { ...page.design, css: 'p{color:#123}', fonts: ['Do Hyeon'] } }, c: { design: { ...page.design, css: 'p{color:#321}', fonts: ['Black Han Sans'] } } } } }, registry)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: composed.data.revision, outputMode: 'static', acceptDefaultCandidate: true }, registry)
+    const renderer = await readFile(compiled.data.outputDir + '/components/sitebrew/SiteRenderer.tsx', 'utf8')
+    assert.match(renderer, /'data-sb-piece' in node\.attributes/)
+    assert.match(renderer, /suppressHydrationWarning: true, dangerouslySetInnerHTML/)
+    assert.match(await readFile(compiled.data.outputDir + '/components/sitebrew/node-html.mjs', 'utf8'), /export function nodeHtml/)
+  })
+})

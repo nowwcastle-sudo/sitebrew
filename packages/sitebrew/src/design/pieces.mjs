@@ -1,6 +1,11 @@
+import { hoursWeek } from './pieces/hours-week.mjs'
+import { orderTotal } from './pieces/order-total.mjs'
+import { tabs } from './pieces/tabs.mjs'
+
 // Small live behaviours the agent may place but not write: sitebrew owns the code and the data they read.
 // A piece is only placed when the owner's facts are clear enough to be true; otherwise it stays out.
-export const PIECES = ['open-now']
+const EXTRA = [hoursWeek, tabs, orderTotal]
+export const PIECES = ['open-now', ...EXTRA.map(({ name }) => name)]
 
 const RANGE = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?\s*(?:[–—~-]|to|bis)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?/gi
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
@@ -90,20 +95,45 @@ export function openNowPlan(facts, locale) {
 export const openNowConfig = (facts, locale) => openNowPlan(facts, locale).config ?? null
 
 // What the dry run tells the agent about each piece: usable for this owner or not, and why.
-export const pieceAvailability = (facts, locale) => ({
-  'open-now': (({ config, reason }) => config ? { available: true } : { available: false, reason })(openNowPlan(facts, locale)),
-})
+export function pieceAvailability(view) {
+  const plan = openNowPlan(view.verifiedFacts, view.locale)
+  return {
+    'open-now': plan.config ? { available: true } : { available: false, reason: plan.reason },
+    'hours-week': hoursWeek.available(plan), tabs: tabs.available(), 'order-total': orderTotal.available(view),
+  }
+}
 
 // Fills the placed pieces. The page shows the owner's hours as plain text first, so it is true without script.
-export function applyPieces(tree, view) {
+// `problems` collects pieces that were placed wrongly (a tabs box without headings, a priced list that is not priced).
+export function applyPieces(tree, view, problems = []) {
   const config = openNowConfig(view.verifiedFacts, view.locale)
+  const plan = openNowPlan(view.verifiedFacts, view.locale)
+  const state = {}
   const walk = (node) => {
     if (typeof node === 'string') return node
+    const name = node.attributes?.['data-sb-piece']
+    const extra = EXTRA.find((piece) => piece.name === name)
+    if (extra) {
+      const built = extra.name === 'hours-week' ? (plan.config ? extra.build(node, plan, view.locale) : { hidden: plan.reason })
+        : extra.name === 'order-total' ? extra.build(node, view, view.locale) : extra.build({ ...node, children: node.children.map(walk) }, plan, view.locale, state)
+      if (built.problem || built.hidden) {
+        problems.push({ piece: name, detail: built.problem ?? built.hidden })
+        const { 'data-sb-piece': _piece, ...rest } = node.attributes
+        return built.hidden ? { ...node, attributes: { ...node.attributes, hidden: true }, children: [] } : { ...node, attributes: rest, children: node.children.map(walk) }
+      }
+      return built
+    }
     const children = node.children.map(walk)
-    if (node.attributes?.['data-sb-piece'] !== 'open-now') return { ...node, children }
+    if (name !== 'open-now') return { ...node, children }
     if (!config) return { ...node, attributes: { ...node.attributes, hidden: true }, children: [] }
     return { ...node, attributes: { ...node.attributes, 'data-sb-open-config': JSON.stringify(config), role: 'status' },
       children: [String(view.verifiedFacts.hours)] }
   }
   return tree.map(walk)
+}
+
+export function pieceProblems(tree, view) {
+  const problems = []
+  applyPieces(tree, view, problems)
+  return problems
 }

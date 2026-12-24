@@ -1,6 +1,6 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
 import { addedSentences, auditDesignClaims, literalTexts, sentenceRisk } from './claims.mjs'
-import { applyPieces } from './pieces.mjs'
+import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
 import { bindDesignTree, bindingsIn, imageSources, parseDesignHtml } from './html.mjs'
@@ -98,7 +98,7 @@ export function factsNotShown(view) {
     const walk = (node) => {
       if (typeof node === 'string') return shown.push(node)
       if (node.attributes?.href) shown.push(node.attributes.href)
-      if (node.attributes?.['data-sb-piece'] === 'open-now') shown.push(String(view.verifiedFacts?.hours ?? ''))
+      if (['open-now', 'hours-week'].includes(node.attributes?.['data-sb-piece'])) shown.push(String(view.verifiedFacts?.hours ?? ''))
       node.children.forEach(walk)
     }
     tree.forEach(walk)
@@ -162,6 +162,7 @@ export function designBlockers(view) {
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
+    for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
   for (const { route, sentences, high, low } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low,

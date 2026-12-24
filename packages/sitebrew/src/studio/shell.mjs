@@ -6,26 +6,11 @@ import { handleWidgetEvent } from '../compiler/widgets.mjs'
 import { designHead } from '../design/head.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT, THEME_TOGGLE_RUNTIME_SCRIPT } from '../compiler/theme-script.mjs'
 
-export function escapeHtml(str) {
-  return String(str).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
-}
+import { escapeHtml, nodeHtml } from '../compiler/node-html.mjs'
+
+export { escapeHtml }
 
 export const scriptJson = (value) => JSON.stringify(value).replace(/</g, '\\u003c')
-
-function html(node) {
-  if (typeof node === 'string') return escapeHtml(node)
-  const { tag, attributes, children } = node
-  const attrs = Object.entries(attributes).map(([key, value]) => {
-    const name = { className: 'class', colSpan: 'colspan', rowSpan: 'rowspan', maxLength: 'maxlength',
-      autoComplete: 'autocomplete', tabIndex: 'tabindex', htmlFor: 'for', dateTime: 'datetime',
-      strokeWidth: 'stroke-width', strokeLinecap: 'stroke-linecap', strokeLinejoin: 'stroke-linejoin', strokeDasharray: 'stroke-dasharray',
-      fillOpacity: 'fill-opacity', strokeOpacity: 'stroke-opacity', stopColor: 'stop-color', stopOpacity: 'stop-opacity',
-      clipPath: 'clip-path', textAnchor: 'text-anchor', fontSize: 'font-size', fontWeight: 'font-weight' }[key] ?? key
-    return ' ' + name + (value === true ? '' : '="' + escapeHtml(value) + '"')
-  }).join('')
-  if (['path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'stop'].includes(tag) && !children.length) return '<' + tag + attrs + ' />'
-  return '<' + tag + attrs + '>' + (['img', 'input', 'br', 'hr'].includes(tag) ? '' : children.map(html).join('') + '</' + tag + '>')
-}
 
 function pinScript({ controlOrigin, pinNonce, candidateId, pageId, revision }) {
   return `<style>.sb-pin [data-sb-section][data-sb-element]:hover { outline: 2px solid #267cf3; outline-offset: -2px; cursor: crosshair; }</style>
@@ -98,7 +83,7 @@ ${(enablePinScript && controlOrigin) || document.design ? '' : '<script' + nonce
 ${fonts}
 ${document.design ? '<style>' + designHead(document.design).css + (markProposals ? '.sbd-proposal{background:#fff3c4!important;color:#1f2937!important;outline:2px dashed #b45309;outline-offset:2px;border-radius:2px}.sbd-proposal::before{content:attr(data-sb-proposal) " · ";font:700 11px system-ui,sans-serif;color:#b45309}' : '') + '</style>' : '<style>' + buildThemeCss(tokens) + '</style>'}
 <style>:root { --sb-grain-light: url(${escapeHtml(textureBase + 'glass-grain-light.webp')}); --sb-grain-dark: url(${escapeHtml(textureBase + 'glass-grain-dark.webp')}); }</style></head>
-<body${document.design ? '' : ' class="sb-body"'} data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(html).join('\n')}
+<body${document.design ? '' : ' class="sb-body"'} data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(nodeHtml).join('\n')}
 ${document.design ? '<script' + nonce + '>' + designHead(document.design, { preview: Boolean(enablePinScript) }).script + '</script>' : '<script' + nonce + '>' + THEME_TOGGLE_RUNTIME_SCRIPT + '</script>'}
 ${enablePinScript && controlOrigin && pinNonce ? pinScript({ controlOrigin, pinNonce,
     candidateId: view.candidateId, pageId: document.page.id, revision: ir.revision }) : ''}

@@ -17,6 +17,7 @@ import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
+import { takeDraftShots } from '../qa/shots.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
@@ -232,7 +233,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           return success('Dry run: nothing was saved.', 'compose_candidates', {
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
               assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
-              pieces: pieceAvailability(draft.verifiedFacts, draft.locale),
+              pieces: pieceAvailability(resolveCandidate(draft, 'a')),
               suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
             // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
@@ -255,6 +256,9 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
+        const screenshots = await takeDraftShots({ renderedByCandidate: finalReport.renderedByCandidate ?? renderCandidates(state.ir), ir: state.ir,
+          chromePath: runPreflight({ env }).data.browser.path, projectRoot })
+        if (screenshots) result.data.screenshots = screenshots
         result.data.inputReport = designFormReport(normalized.report, state.ir)
         if (Object.keys(adoptions).length) result.data.adoptionReport = adoptions
         result.data.missingMediaSlots = missingMediaSlots(state.ir)
@@ -296,7 +300,15 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const saved = draftResult(state, 'L1 revision saved.', false)
         // An edited design is measured again, so the agent sees contrast, text size and overflow before the owner does.
-        if (patch.design) saved.data.qaReport = qaSummary(await measureInBrowser({ ir: state.ir }, context.env ?? process.env))
+        if (patch.design) {
+          const env = context.env ?? process.env
+          const measured = await measureInBrowser({ ir: state.ir }, env)
+          saved.data.qaReport = qaSummary(measured)
+          const named = Object.keys(patch.design).filter((id) => CANDIDATE_IDS.includes(id))
+          const screenshots = await takeDraftShots({ renderedByCandidate: measured.renderedByCandidate, ir: state.ir,
+            chromePath: runPreflight({ env }).data.browser.path, projectRoot, only: patch.design.all ? undefined : named })
+          if (screenshots) saved.data.screenshots = screenshots
+        }
         return saved
       }
       case 'sitebrew_extract_reference': {
