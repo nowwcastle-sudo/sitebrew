@@ -90,3 +90,10 @@ test('a connected form is reported as connected and publishing waits for the pri
   assert.ok(result.data.ir.sections.contact)
   assert.deepEqual(result.blockers.map(({ code }) => code), ['TRUTH_PRIVACY_POLICY_MISSING'])
 }))
+
+test('the owner\'s own words and a social handle given on its own become facts the page may repeat', () => {
+  const { brief } = normalizeBrief({ brief: { businessName: '달빛 베이커리', mainAction: '예약 픽업 주문은 전화나 문의 양식으로 받아요', purpose: '동네 손님 모으기', instagram: '@dalbit', tone: 'warm' }, contentCore: {} })
+  assert.equal(brief.verifiedFacts['context-mainAction'], '예약 픽업 주문은 전화나 문의 양식으로 받아요')
+  assert.equal(brief.verifiedFacts['social-instagram'], '@dalbit')
+  assert.equal(brief.verifiedFacts['context-tone'], undefined, 'mood words are not claims to repeat')
+})

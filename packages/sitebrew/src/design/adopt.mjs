@@ -14,11 +14,14 @@ function fontsFromLinks(html, report) {
   for (const [, href] of html.matchAll(/<link\b[^>]*href=["']([^"']*fonts\.googleapis\.com[^"']*)["'][^>]*>/gi)) {
     for (const [, raw] of href.matchAll(/family=([^&:]+)/g)) names.add(decodeURIComponent(raw.replace(/\+/g, ' ')))
   }
-  for (const [, family] of html.matchAll(/font-family\s*:\s*["']?([^;"',}]+)/gi)) names.add(family.trim())
+  // Every family of every font-family list, not only the first: a second catalog family must be listed too.
+  for (const [, list] of html.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
+    for (const family of list.split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').replace(/\s*!important$/i, '').trim(); if (name) names.add(name) }
+  }
   const fonts = []
   for (const name of names) {
     if (known.has(name.toLowerCase())) fonts.push(known.get(name.toLowerCase()))
-    else if (!/^(serif|sans-serif|monospace|cursive|system-ui|inherit|-apple-system|arial|helvetica|georgia|var\()/i.test(name)) {
+    else if (!/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|inherit|initial|unset|-apple-system|blinkmacsystemfont|apple sd gothic neo|malgun gothic|segoe ui|arial|helvetica|georgia|times new roman|courier new|var\()/i.test(name)) {
       report.notTakenIn.push({ kind: 'font', item: name, why: 'not in the font catalog; the page falls back to a system font. Pick a catalog family.' })
     }
   }
@@ -98,7 +101,10 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     html = bindFacts(html, facts, brandName, report)
     // A form with an email or message field becomes the built-in contact form.
     html = html.replace(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi, (all, attrs, inner) => {
-      if (/data-sb-form/.test(attrs) || !/type=["']?email|<textarea/i.test(inner)) return all
+      // Any form that collects something (a field and a button) becomes the built-in form: an order form with a name,
+      // a phone and a pickup time has no email or message box, and without the swap it would do nothing when sent.
+      const collects = /<(?:textarea|select)\b|<input\b(?![^>]*type=["']?(?:hidden|search)["']?)/i.test(inner) && /<button\b|type=["']?submit/i.test(inner)
+      if (/data-sb-form/.test(attrs) || !collects) return all
       report.swapped.push({ route, kind: 'form', to: 'built-in contact form (opens the mail app or posts to a form service); class and id kept' })
       const keep = [/\sclass\s*=\s*("[^"]*"|'[^']*')/i.exec(attrs)?.[0], /\sid\s*=\s*("[^"]*"|'[^']*')/i.exec(attrs)?.[0]].filter(Boolean).join('')
       return '<form data-sb-form="contact"' + keep + '>' + inner + '</form>'

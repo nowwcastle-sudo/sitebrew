@@ -166,6 +166,9 @@ export const bindingsIn = (tree) => {
 
 const lookup = (data, path) => path.split('.').reduce((value, key) => value == null ? undefined : value[key], data)
 
+// A text with its {{bindings}} filled from the record (an empty string where a value is missing).
+export const fillBindings = (text, data) => String(text).replace(BIND, (_, path) => { const found = lookup(data, path); return typeof found === 'string' || typeof found === 'number' ? String(found) : '' })
+
 // Replace {{facts.hours}}, {{brand.name}}, {{sections.menu.items.0.meta}} with the single recorded value.
 export function bindDesignTree(tree, data) {
   const missing = []

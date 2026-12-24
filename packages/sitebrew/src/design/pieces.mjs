@@ -16,8 +16,8 @@ const KO_DAY = '[월화수목금토일]'
 const EN_DAYS = 'mon|tue|wed|thu|fri|sat|sun'
 const DE_DAYS = 'montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so'
 const dayPattern = (german) => german ? `(?:${DE_DAYS}|${EN_DAYS})` : `(?:${EN_DAYS})`
-const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*[~\\-–—]\\s*(${KO_DAY})(?:요일)?|\\b(${dayPattern(german)})[a-zä]*\\.?\\s*(?:[~\\-–—]|to|through|thru|bis)\\s*(${dayPattern(german)})[a-zä]*`
-const oneOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일|(?![가-힣]))|\\b(${dayPattern(german)})[a-zä]*`
+const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*[~\\-–—]\\s*(${KO_DAY})(?:요일(?:은|는|도|만)?)?|\\b(${dayPattern(german)})[a-zä]*\\.?\\s*(?:[~\\-–—]|to|through|thru|bis)\\s*(${dayPattern(german)})[a-zä]*`
+const oneOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일(?:은|는|도|만)?|(?![가-힣]))|\\b(${dayPattern(german)})[a-zä]*`
 const CLOSED = /휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag/i
 // Holidays are not here on purpose: a note about them changes what is true on those days, so it is not read.
 const FILLER = /연중무휴|매주|매일|연중|평일|주말|휴무|휴진|쉬어요|쉽니다|영업|진료|운영|시간|\bon\b|every ?week|\beach\b|every ?day|daily|7 days|weekdays?|weekends?|closed|open|hours?|from|and|am|pm|uhr|täglich|geschlossen|ruhetag|von|bis|through|thru|to/gi
@@ -56,8 +56,22 @@ function daysOf(segment, german) {
 
 // A weekly schedule from plain hours ("평일 09:00 – 18:00, 토 09:00 – 13:00", "Tue – Sat 10:00 – 18:00").
 // Breaks, lunch, odd words or overlapping days are not guessed at: the piece stays out and says why.
+// "매일 오전 7시부터 오후 7시까지" is read as "매일 07:00 – 19:00". Only a time with 오전/오후 (or 24-hour numbers over 12) is
+// converted; a bare "7시" stays as written, because it does not say morning or evening.
+export function koreanClockWords(source) {
+  const at = (meridiem, hour, minute) => {
+    let value = Number(hour)
+    if (meridiem === '오후' && value < 12) value += 12
+    if (meridiem === '오전' && value === 12) value = 0
+    return String(value).padStart(2, '0') + ':' + String(minute ?? 0).padStart(2, '0')
+  }
+  return String(source)
+    .replace(/(오전|오후)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/g, (all, meridiem, hour, minute) => at(meridiem, hour, minute))
+    .replace(/(\d{1,2}:\d{2})\s*부터\s*(\d{1,2}:\d{2})\s*까지/g, '$1 – $2')
+}
+
 export function openNowPlan(facts, locale) {
-  const text = typeof facts?.hours === 'string' ? facts.hours : ''
+  const text = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours) : ''
   const ko = /^ko/i.test(locale ?? '')
   const timeZone = typeof facts?.timezone === 'string' && /^[A-Za-z_]+\/[A-Za-z_]+$/.test(facts.timezone) ? facts.timezone : ko ? 'Asia/Seoul' : null
   if (!text) return { reason: 'no hours fact' }

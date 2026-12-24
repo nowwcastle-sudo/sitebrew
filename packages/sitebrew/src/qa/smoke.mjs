@@ -62,8 +62,8 @@ function collectMeasurements() {
     if (extra && extra.layout.pageCount > 1 && extra.layout.navLinks < extra.layout.pageCount - 1) shape.push('NO_NAV')
     if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
     if (extra && width >= 1280 && extra.layout.visualArea < 20000) shape.push('NO_VISUAL')
-    // The home page must say enough to be worth a visit; blind judges called under about 600 characters a thin draft.
-    if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < 600) shape.push('THIN_PAGE')
+    // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600).
+    if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < 1000) shape.push('THIN_PAGE')
     reasons.push(...shape)
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
@@ -161,7 +161,8 @@ export function stopTree(child, exited) {
         ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 5000, stdio: 'ignore' })
     }
   } else {
-    try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
+    // The group may already be gone (ESRCH) or, on macOS, be a defunct process Chrome left behind (EPERM): both mean nothing is left to stop.
+    try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (!['ESRCH', 'EPERM'].includes(error.code)) throw error }
   }
   if (!exited) child.kill('SIGKILL')
 }

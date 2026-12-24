@@ -10,7 +10,7 @@ import { stopTree } from './smoke.mjs'
 // A picture is one real screen of the page, moved up by the offset (a scroll does not paint in a headless screenshot): heights stay as a visitor sees them (100vh is one screen)
 // and each file stays small enough to read without being shrunk.
 export const SHOT_SIZES = [{ name: 'desktop', width: 1280, height: 900, slices: 3 }, { name: 'phone', width: 375, height: 1000, slices: 5 }]
-const MAX_ROUTES = 2
+const MAX_ROUTES = 5
 const probe = '<script>addEventListener("load",function(){var y=Number(new URLSearchParams(location.search).get("y"))||0;if(y)document.documentElement.style.marginTop=(-y)+"px";setTimeout(function(){document.title="H"+Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0)},50)})</script>'
 
 function runChrome(chromePath, args, { timeoutMs = 20000, collect = false } = {}) {

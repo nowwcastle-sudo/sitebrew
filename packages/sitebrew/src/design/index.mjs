@@ -1,9 +1,9 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims, literalTexts, sentenceRisk } from './claims.mjs'
+import { addedSentences, auditDesignClaims, literalTexts, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
-import { bindDesignTree, bindingsIn, imageSources, parseDesignHtml } from './html.mjs'
+import { bindDesignTree, bindingsIn, fillBindings, imageSources, parseDesignHtml } from './html.mjs'
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u
 
@@ -120,10 +120,14 @@ export function addedTextOf(view) {
   if (!view.design) return []
   const accepted = new Set(reviewOf(view.design).accepted)
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
-    const found = addedSentences(designTree(view, source), briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
+    const tree = designTree(view, source)
+    const found = addedSentences(tree, briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
     const high = found.filter((sentence) => sentenceRisk(sentence) === 'high')
     const low = found.filter((sentence) => sentenceRisk(sentence) === 'low')
-    return found.length ? [{ route, sentences: [...high, ...low], high, low }] : []
+    // `sentences` are the keys the owner's decision names; `shown` is the same sentence with the owner's values filled in.
+    const displays = sentenceDisplays(tree, (text) => fillBindings(text, designData(view)))
+    const shown = Object.fromEntries(found.map((sentence) => [sentence, displays.get(sentenceKey(sentence)) ?? sentence]))
+    return found.length ? [{ route, sentences: [...high, ...low], high, low, shown }] : []
   })
 }
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
@@ -165,7 +169,7 @@ export function designBlockers(view) {
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
-  for (const { route, sentences, high, low } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low,
+  for (const { route, sentences, high, low, shown } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown,
       note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers
 }
