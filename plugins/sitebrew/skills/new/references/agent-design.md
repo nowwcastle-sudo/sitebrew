@@ -86,6 +86,8 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `DESKTOP_EMPTY_SIDES` (1440 px) | Content uses under 60% of the width: a narrow column with empty sides | Use two columns, a wide band, a side visual |
 | `NO_VISUAL` (1440 px) | No drawn scene, illustration or image of at least about 160 x 125 px | Draw one substantial SVG scene or device that belongs to this concept |
 | `THIN_PAGE` (home page, 1440 px) | Under about 600 characters of visible text: a thin draft | Write fuller copy (what to expect, how it works, more answers). Sentences beyond the owner's words become proposals the owner settles; that is fine |
+| `TEXT_CRUSHED` | A block of text squeezed into a sliver on a phone (a word or two per line, four or more rows) | Let the text column be at least about 8 characters wide at 375: stack the row, wrap the label |
+| `TEXT_AT_EDGE` (375 px) | Text touches the screen edge (under 6 px of padding) | Pad the page: `padding-inline: 20px` on `main` and header |
 | `CONTROL_CLIPPED` | A field or button is cut off by a box that hides overflow (often a form on a phone) | Let the field shrink: `width: 100%; min-width: 0` |
 | `TEXT_OVERLAP` | Two pieces of text are drawn over each other | Separate them or hide pure decoration from readers with `aria-hidden` |
 | `H1_BELOW_FOLD`, `CTA_BELOW_FOLD`, `H1_TOO_MANY_LINES` | At 1440 x 900 and 375 x 812 the page title (the `h1`) must be inside the first screen on every page; the home page also needs one real action in the first screen (a link or button in `main`, a form button, or a `tel:`/`mailto:` link). A subpage may start with reading. `h1` may use at most 4 lines at 375 | Shorten the hero, move the action up, put long text below |
@@ -109,6 +111,18 @@ Warnings: `truthByCandidate.<id>.warnings` may hold `DESIGN_REPEATED_TEXT { rout
 
 `DESIGN_` blockers and `TRUTH_PLACEHOLDER_TEXT` stop publishing, not preview. `TRUTH_PLACEHOLDER_TEXT` lists `found: [{ path, text }]`: a value like `example.com`, `TBD` or `010-0000-0000` in the owner's facts or your copy. If it is the owner's own sample value, tell the owner to replace it; do not remove the fact or invent a real one.
 
+## Another way in: design as an ordinary website, then adopt
+
+If you design better as a plain website (full HTML documents with `<style>`, `style=""`, Google Fonts, even a little script), send that instead of the restricted dialect: in the first compose, give each candidate `adopt: { concept, pages: { route: "<!doctype html>…" } }` where you would give `design` (same command, `dryRun` works too). List every page of the site as a route; send the same routes for all three candidates. Sitebrew then:
+
+- moves `<style>` and inline styles into one scoped stylesheet and maps fonts to the catalog;
+- replaces the owner's own values (phone, email, address, hours, business name) with bindings;
+- turns a form with an email or message field into the built-in contact form (mail-app fallback, says so);
+- strips scripts and event handlers, external stylesheets and unknown fonts, and lists every such item in `data.adoptionReport.<id>.notTakenIn` with a hint (`open-now` piece, CSS-only alternative). Nothing is dropped silently;
+- then runs every check on this page as on a designed one.
+
+Use it when the design needs freedom (many inline styles, custom structure); tabs, filters and steppers must become CSS-only (radio, `:has`, `details`) because scripts are not taken in. Adopted pages tend to carry more text, so expect more proposals; keep high-risk sentences few and check the page on a phone, where rich pages break most (see `TEXT_CRUSHED`, `TEXT_AT_EDGE`).
+
 ## Revise
 
 `sitebrew_revise` with `mode: "L1"` and `expectedRevision` set to the current revision (`data.revision` of the last answer; after compose it is 1):
@@ -116,6 +130,7 @@ Warnings: `truthByCandidate.<id>.warnings` may hold `DESIGN_REPEATED_TEXT { rout
 - Edit one page: `payload: { design: { a: { pages: { "/menu": "<main>…</main>" } } } }`. Pages merge by route; `css`, `fonts`, `concept` replace when sent.
 - Change a fact: `payload: { verifiedFacts: { … } }` (full replacement object, as for recipe sites).
 - Choose the candidate: `payload: { selectedCandidate: "a" }`, then `sitebrew_compile`.
+- Change a shared colour in every candidate at once: `payload: { design: { all: { vars: { "accent": "#0b6e4f" } } } }`. The names become `--accent` on `body` in each designed candidate's CSS, so your CSS must read its colours from `var(--accent)` for this to reach them. Names are letters, digits, `-`; values are plain CSS colours or lengths.
 - A design patch needs a candidate that already has a design (`INVALID_INPUT` otherwise). Send designs with the first compose.
 
 ## Compile

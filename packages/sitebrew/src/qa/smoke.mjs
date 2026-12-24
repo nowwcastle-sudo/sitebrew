@@ -54,6 +54,8 @@ function collectMeasurements() {
     if (extra?.covered.length) reasons.push('CONTROL_COVERED')
     if (extra?.clipped.length) reasons.push('CONTROL_CLIPPED')
     if (extra?.overlaps.length) reasons.push('TEXT_OVERLAP')
+    if (extra?.crushed.length) reasons.push('TEXT_CRUSHED')
+    if (extra?.edgeText.length) reasons.push('TEXT_AT_EDGE')
     // A finished page names the business at the top, links to its other pages, uses the screen and draws something.
     const shape = []
     if (extra && !extra.layout.brandInHeader) shape.push('BRAND_NOT_IN_HEADER')
@@ -119,6 +121,8 @@ function collectMeasurements() {
         clipped: [...(row.design?.clipped ?? []), ...extra.clipped].slice(0, 8),
         overlaps: [...(row.design?.overlaps ?? []), ...extra.overlaps].slice(0, 8),
         shape: [...(row.design?.shape ?? []), ...(shape.length ? [{ scope: extra.scope, ...extra.layout, reasons: shape }] : [])].slice(0, 8),
+        crushed: [...(row.design?.crushed ?? []), ...extra.crushed].slice(0, 8),
+        edgeText: [...(row.design?.edgeText ?? []), ...extra.edgeText].slice(0, 8),
         covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]

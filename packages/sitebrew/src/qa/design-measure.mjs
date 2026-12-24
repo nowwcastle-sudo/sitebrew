@@ -94,6 +94,9 @@ export function designMeasure(doc, host) {
       return []
     })
   // Two pieces of text drawn on top of each other. Decoration hidden from readers is left out.
+  const crushed = []
+  const edgeText = []
+  const edge2 = doc.documentElement.clientWidth
   const lines = []
   const reader = doc.createTreeWalker(doc.body, win.NodeFilter.SHOW_TEXT)
   for (let node = reader.nextNode(); node && lines.length < 500; node = reader.nextNode()) {
@@ -103,6 +106,12 @@ export function designMeasure(doc, host) {
     range.selectNodeContents(node)
     const box = range.getBoundingClientRect()
     if (box.width > 2 && box.height > 2) lines.push({ owner, box, text: node.nodeValue.trim().slice(0, 24) })
+    // Text squeezed into a sliver (a word per line) or pressed against the screen edge reads as broken on a phone.
+    const rects = [...range.getClientRects()].filter((rect) => rect.width > 1)
+    const rows = new Set(rects.map((rect) => Math.round(rect.top / 4))).size
+    const length = node.nodeValue.trim().length
+    if (length >= 24 && rows >= 4 && length / rows < 6) crushed.push({ scope, text: node.nodeValue.trim().slice(0, 30), charsPerLine: Math.round(length / rows) })
+    if (edge2 <= 480 && length >= 4 && (box.left < 6 || box.right > edge2 - 6) && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
   }
   const overlaps = []
   for (let i = 0; i < lines.length && overlaps.length < 5; i++) {
@@ -118,7 +127,6 @@ export function designMeasure(doc, host) {
   const rootNode = doc.querySelector('.sbd-root')
   const brand = (rootNode?.getAttribute('data-sb-brand') ?? '').trim().toLowerCase()
   const pageCount = Number(rootNode?.getAttribute('data-sb-pages') ?? 1)
-  const edge2 = doc.documentElement.clientWidth
   let left = edge2, right = 0, visual = 0
   for (const node of doc.body.querySelectorAll('*')) {
     if (!visible(node)) continue
@@ -148,7 +156,7 @@ export function designMeasure(doc, host) {
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), crushed: crushed.slice(0, 5), edgeText: edgeText.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }

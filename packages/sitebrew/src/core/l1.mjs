@@ -74,8 +74,29 @@ function addPages(ir, entries) {
 
 // patch.design: { a: { pages: { '/': html }, css?, fonts?, concept? } } edits an agent-written candidate in place.
 // Pages merge by route, so one page can change without resending the others. Safety checks run in the truth gate and at render.
+// patch.design.all = { vars: { '--accent': '#2a6' } } sets named CSS custom properties on every designed candidate at once
+// (a main-colour request must reach all three, not one). Each candidate keeps its colours as variables on body for this to bite.
+function sharedVars(ir, vars) {
+  if (!isRecord(vars) || !Object.keys(vars).length) throw errorWithCode('INVALID_INPUT', 'design.all.vars is { "--name": "value" }.')
+  const declarations = Object.entries(vars).map(([name, value]) => {
+    if (!/^--[\w-]{1,40}$/.test(name) || typeof value !== 'string' || !/^[#\w\s.,%()/-]{1,60}$/.test(value)) {
+      throw errorWithCode('INVALID_INPUT', `Invalid custom property ${name}.`)
+    }
+    return name + ':' + value
+  }).join(';')
+  const candidates = Object.fromEntries(Object.entries(ir.candidates ?? {}).map(([id, candidate]) => [id, candidate?.design
+    ? { ...candidate, design: { ...candidate.design, css: (candidate.design.css ?? '') + '\nbody{' + declarations + '}' } } : candidate]))
+  return candidates
+}
+
 function designPatch(ir, patch) {
   let candidates = ir.candidates ?? {}
+  if (patch.all !== undefined) {
+    if (!isRecord(patch.all)) throw errorWithCode('INVALID_INPUT', 'design.all is { vars: { "--name": "value" } }.')
+    candidates = sharedVars({ ...ir, candidates }, patch.all.vars)
+    const { all: _all, ...others } = patch
+    patch = others
+  }
   for (const [id, edit] of Object.entries(patch)) {
     const current = candidates[id]?.design
     if (!CANDIDATE_IDS.includes(id) || !current) {

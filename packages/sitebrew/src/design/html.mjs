@@ -10,7 +10,7 @@ const VOID = new Set(['br', 'hr', 'img', 'input'])
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
 const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
 // Any human text (Korean included) except markup characters; used for aria-* and data-*.
-const token = /^[^<>"'`\\]{1,120}$/
+const token = /^[^<>"`\\]{0,120}$/
 const SVG_ATTRS = {
   viewBox: /^-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?){3}$/, preserveAspectRatio: /^x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?$|^none$/,
   d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,-]{1,6000}$/, points: /^[\d\s.,-]{1,3000}$/,
@@ -18,7 +18,7 @@ const SVG_ATTRS = {
   fill: color, stroke: color, 'stop-color': color, 'clip-path': color,
   'stroke-width': num, 'stroke-linecap': /^(?:butt|round|square)$/, 'stroke-linejoin': /^(?:miter|round|bevel)$/,
   'stroke-dasharray': /^[\d\s.,]{1,40}$/, opacity: num, 'fill-opacity': num, 'stroke-opacity': num, 'stop-opacity': num, offset: num,
-  'text-anchor': /^(?:start|middle|end)$/, 'font-size': num, 'font-weight': /^\d{3}$/, gradientUnits: /^(?:userSpaceOnUse|objectBoundingBox)$/,
+  'text-anchor': /^(?:start|middle|end)$/, 'font-family': /^[\w\s,'-]{1,80}$/, 'font-size': num, 'font-weight': /^\d{3}$/, gradientUnits: /^(?:userSpaceOnUse|objectBoundingBox)$/,
   gradientTransform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/, focusable: /^false$/,
   ...Object.fromEntries(['cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2', 'fx', 'fy'].map((key) => [key, num])),
 }

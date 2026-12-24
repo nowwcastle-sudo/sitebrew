@@ -43,13 +43,15 @@ test('a brief with no usable content is refused with the accepted fields', () =>
   assert.match(JSON.stringify(result), /Accepted fields/)
 }))
 
-test('explicit pages and sections win over alias lists', () => {
+test('explicit pages win: the owner lists still become sections to bind, but no page shows them', () => {
   const { brief, report } = normalizeBrief({
     brief: { name: 'A', services: ['x'], pages: [{ id: 'home', route: '/', title: 'A', sectionIds: ['hero'] }], sections: { hero: { id: 'hero', kind: 'block', props: {} } } },
   })
   assert.equal(brief.pages.length, 1)
-  assert.deepEqual(Object.keys(brief.sections), ['hero'])
-  assert.ok(report.ignored.some((entry) => entry.path === 'services'))
+  assert.deepEqual(brief.pages[0].sectionIds, ['hero'])
+  assert.deepEqual(Object.keys(brief.sections).sort(), ['hero', 'services'])
+  assert.ok(report.mapped.some((entry) => entry.from === 'services' && /available to bind/.test(entry.note)))
+  assert.ok(!report.ignored.some((entry) => entry.path === 'services'))
 })
 
 test('the existing minimal brief is unchanged and an invalid language keeps ko with a warning', () => {

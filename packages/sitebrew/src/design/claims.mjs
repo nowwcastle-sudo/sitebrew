@@ -2,11 +2,11 @@
 // text that comes from {{bindings}} is the owner's own value and is not audited here.
 const RISK = [
   '결제', '카드', '현금', '배송', '택배', '환불', '교환', '보증', '보장', '무료', '최저가', '인증', '수상', '1위', '무첨가', '유기농',
-  '알레르기', '할인', '쿠폰', '예약금', '픽업', '마감', '당일', '포장', '주차', '와이파이', '반려',
-  'refund', 'guarantee', 'warranty', 'free ', 'certified', 'award', 'organic', 'delivery', 'shipping', 'discount', 'coupon', 'deposit',
+  '알레르기', '할인', '쿠폰', '예약금', '픽업', '당일', '포장', '주차', '와이파이', '반려',
+  'refund', 'guarantee', 'warranty', 'free delivery', 'free shipping', 'free trial', 'free consultation', 'free quote', 'free estimate', 'free parking', 'free wifi', 'free class', 'free of charge', 'for free', 'complimentary', 'certified', 'award', 'organic', 'delivery', 'shipping', 'discount', 'coupon', 'deposit',
   'insured', 'licensed', 'best price', 'cheapest', 'no hidden', 'same-day', 'parking', 'wifi', 'pet-friendly', 'allerg',
 ]
-const FIGURES = /\d{1,2}[:시]\d{0,2}|\d[\d,.]*\s*(?:원|%|명|개|분|시간|km|m|kg|g|ml|년|am|pm|a\.m\.|p\.m\.|min|hours?|years?|\$|usd|won)|[$₩€]\s*\d[\d,.]*|\d{3,}/gi
+const FIGURES = /\d{1,2}[:시]\d{0,2}|\d[\d,.]*\s*(?:원|%|명|개|분|시간|년|(?:km|m|kg|g|ml|am|pm|a\.m\.|p\.m\.|min|hours?|years?|usd|won)(?![a-z])|\$)|[$₩€]\s*\d[\d,.]*|\d{3,}/gi
 const norm = (text) => String(text).toLowerCase().replace(/[,\s]/g, '')
 
 // Numbers as whole tokens, so "30" is not found inside "20:30", and 18:00 may be written "6시" (12-hour clock).
