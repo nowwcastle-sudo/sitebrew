@@ -7,6 +7,9 @@ on:
   pull_request:
     paths:
       - 'ci/v2-journey.mjs'
+      - 'ci/first-use.mjs'
+      - 'ci/first-use/**'
+      - 'packages/sitebrew/**'
       - 'packages/create-sitebrew/**'
       - 'install.ps1'
       - '.github/workflows/windows-clean-install.yml'
@@ -19,6 +22,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  linux:
+    name: linux first-use node 22.12.0
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.12.0'
+      - name: first-use journey from a packed install (Chrome as found on the runner)
+        run: node ci/first-use.mjs --out "$RUNNER_TEMP/first-use.json"
+      - name: first-use journey without Chrome
+        run: node ci/first-use.mjs --no-chrome --out "$RUNNER_TEMP/first-use-nochrome.json"
   windows:
     name: windows-latest node 22.12.0
     runs-on: windows-latest
@@ -39,14 +57,12 @@ jobs:
       - name: v2 journey with site build
         shell: pwsh
         run: node ci/v2-journey.mjs --build --out "$env:RUNNER_TEMP\journey.json"
-      - name: npm install variants (minimal brief)
+      - name: first-use journey from a packed install (Chrome as found on the runner)
         shell: pwsh
-        run: |
-          foreach ($v in @(@('plain',''), @('noaudit','--no-audit --no-fund'), @('ignore','--no-audit --no-fund --ignore-scripts'), @('offline','--no-audit --no-fund --prefer-offline --ignore-scripts'))) {
-            $out = Join-Path $env:RUNNER_TEMP ("variant-" + $v[0] + ".json")
-            node ci/v2-journey.mjs --build --brief minimal --npm-args "$($v[1])" --out $out
-            "variant $($v[0]) done"
-          }
+        run: node ci/first-use.mjs --out "$env:RUNNER_TEMP\first-use.json"
+      - name: first-use journey without Chrome
+        shell: pwsh
+        run: node ci/first-use.mjs --no-chrome --out "$env:RUNNER_TEMP\first-use-nochrome.json"
       - name: show timings
         if: always()
         shell: pwsh
@@ -57,5 +73,5 @@ jobs:
           name: journey-windows
           path: |
             ${{ runner.temp }}/journey.json
-            ${{ runner.temp }}/variant-*.json
+            ${{ runner.temp }}/first-use*.json
           if-no-files-found: ignore
