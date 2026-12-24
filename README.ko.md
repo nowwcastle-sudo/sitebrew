@@ -38,17 +38,17 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 
 ### 필요한 것
 
-가장 짧은 길은 플러그인(아래 1번)입니다. Claude Code 또는 Codex와 Node >=22.12.0이 필요합니다. 전체 키트를 설치하지 않고 API 키도 필요 없습니다. 표는 전체 키트와 Windows 설치 프로그램에 필요한 것입니다.
+가장 짧은 길은 플러그인(아래 1번)입니다. Claude Code 또는 Codex와 Node >=22.12.0이 필요하고 API 키는 필요 없습니다. 설치 프로그램도 Node >=22.12.0에서 돌아갑니다. 표는 전체 키트와 Windows 설치 프로그램에 필요한 것입니다.
 
 | 항목 | 버전 | 필수 | Windows 설치 |
 |---|---|---|---|
 | Claude Code 또는 Codex | 최신 | 둘 중 하나 | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | 예 | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 권장, >=22.12.0 최소 | 예 | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | 예 | Node와 함께 설치됨 |
 | Git | 최신 | 예 | `winget install Git.Git` |
 | Chrome | 최신 | 아니오 | `winget install Google.Chrome` |
 
-플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. Launch Add-on 서버 출력에는 Node >=24.13.0이 필요합니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
+플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. 전체 키트에는 Node >=24.13.0을 권장하고, 서버 출력과 Launch Add-on에는 필수입니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
 
 ### 다섯 가지 중 하나를 고르세요
 

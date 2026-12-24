@@ -38,17 +38,17 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 
 ### 需要什么
 
-最短的路径是插件（下面的第 1 种）。它需要 Claude Code 或 Codex，以及 Node >=22.12.0。不会安装完整套件，也不需要 API 密钥。下表列出完整套件和 Windows 安装程序所需的内容。
+最短的路径是插件（下面的第 1 种）。它需要 Claude Code 或 Codex，以及 Node >=22.12.0，不需要 API 密钥。安装程序同样可在 Node >=22.12.0 上运行。下表列出完整套件和 Windows 安装程序所需的内容。
 
 | 项目 | 版本 | 必需 | 在 Windows 上安装 |
 |---|---|---|---|
 | Claude Code 或 Codex | 最新 | 二选一 | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | 是 | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 推荐，>=22.12.0 最低 | 是 | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | 是 | 随 Node 一起安装 |
 | Git | 最新 | 是 | `winget install Git.Git` |
 | Chrome | 最新 | 否 | `winget install Google.Chrome` |
 
-插件无需克隆仓库即可启动 `sitebrew@2.0.0` MCP 运行时。Launch Add-on 的服务器输出需要 Node >=24.13.0。请以普通用户身份运行 PowerShell 安装程序。
+插件无需克隆仓库即可启动 `sitebrew@2.0.0` MCP 运行时。完整套件推荐使用 Node >=24.13.0，服务器输出和 Launch Add-on 则必须使用。请以普通用户身份运行 PowerShell 安装程序。
 
 ### 五种方式任选其一
 
