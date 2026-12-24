@@ -42,7 +42,7 @@ export const TOOLS = [
   ['pins_ack', 'Acknowledge applied pins and mark older open pins stale.', projectSchema({
     pinIds: arrayOf(string), appliedRevision: revision,
   }, ['pinIds', 'appliedRevision'])],
-  ['revise', 'Apply L1 changes, import media, stage or verify an isolated L2 revision, or restore a snapshot.', projectSchema({
+  ['revise', 'Apply L1 changes (payload.patch fields: brand, sections, sectionOverrides, copyDelta, pages, verifiedFacts, forms, addSections [{ section: { id, componentId, props }, pageId?, afterSectionId? }]), import media, stage or verify an isolated L2 revision, or restore a snapshot.', projectSchema({
     expectedRevision: revision, mode: enumString('L1', 'L2_prepare', 'L2_verify', 'undo', 'media_import'), payload: object, targetRevision: revision,
   }, ['expectedRevision', 'mode'])],
   ['compile', 'Compile the project into owned Next.js code.', projectSchema({
@@ -55,7 +55,7 @@ export const TOOLS = [
     target, visibility, expectedRevision: revision,
   }, ['target', 'expectedRevision'])],
   ['deploy_execute', 'Execute after Studio approval or explicit user confirmation of target, visibility and artifactHash.',
-    projectSchema({ approvalId: string, target, visibility, artifactHash: string }, ['approvalId'])],
+    projectSchema({ approvalId: string, target, visibility, artifactHash: string, retryUnresolved: boolean }, ['approvalId'])],
 ].map(([name, description, inputSchema]) => ({ name: 'sitebrew_' + name, description, inputSchema }))
 
 const toolByName = new Map(TOOLS.map((tool) => [tool.name, tool]))
@@ -255,7 +255,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
       }
       case 'sitebrew_deploy_execute': {
         const result = await executeDeploy({ ...context.deploy, projectRoot, projectId, approvalId: args.approvalId,
-          confirmation: args, registry, env: context.env, session: context.deploySession })
+          confirmation: args, retryUnresolved: args.retryUnresolved === true, registry, env: context.env, session: context.deploySession })
         studio?.refresh('approval', {})
         return result
       }

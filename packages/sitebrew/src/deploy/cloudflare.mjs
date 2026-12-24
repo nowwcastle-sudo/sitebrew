@@ -14,6 +14,8 @@ function pagesReceipt(path, cwd, name) {
 }
 
 export const cloudflare = {
+  // One upload makes one deployment of identical content, so a retry after an interruption cannot publish anything new.
+  redeploySafe: true,
   async deploy(options) {
     const { cwd, env, runner, visibility, dryRun } = options
     if (dryRun) return { status: 'deployed' }

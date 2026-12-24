@@ -238,3 +238,34 @@ test('instant-share owns only the exported site and closes its origin and tunnel
     assert.equal(tunnelClosed, true)
     await assertPortClosed(origin)
   }))
+
+function interrupted(extra = {}) {
+  let attempts = 0
+  return { ...extra, deploy: async (options) => {
+    options.markRemoteStarted('remote-site')
+    if (attempts++ === 0) throw new Error('Connection closed during upload.')
+    return { status: 'deployed', remoteProjectId: 'remote-site', url: 'https://site.pages.dev' }
+  } }
+}
+
+test('an interrupted upload to a provider that keeps one deployment per upload can simply be retried', () => withTemp(async (root) => {
+  const options = fixture(root)
+  const adapters = { 'cloudflare-pages': interrupted({ redeploySafe: true }) }
+  const first = prepareDeploy({ ...options, target: 'cloudflare-pages' })
+  assert.equal((await executeDeploy({ ...options, ...receipt(first), adapters })).ok, false)
+  assert.equal(options.registry.readProject(root).manifest.lastDeploy.status, 'pending')
+  const retry = prepareDeploy({ ...options, target: 'cloudflare-pages' })
+  const done = await executeDeploy({ ...options, ...receipt(retry), adapters })
+  assert.equal(done.data.status, 'deployed')
+}))
+
+test('an unverifiable interrupted deployment stays blocked until the owner checks the provider and says so', () => withTemp(async (root) => {
+  const options = fixture(root)
+  const adapters = { vercel: interrupted() }
+  assert.equal((await executeDeploy({ ...options, ...receipt(prepareDeploy({ ...options, target: 'vercel' })), adapters })).ok, false)
+  const blocked = await executeDeploy({ ...options, ...receipt(prepareDeploy({ ...options, target: 'vercel' })), adapters })
+  assert.equal(firstBlocker(blocked), 'DEPLOY_RECOVERY_REQUIRED')
+  assert.match(blocked.summary, /retryUnresolved true/)
+  const done = await executeDeploy({ ...options, ...receipt(prepareDeploy({ ...options, target: 'vercel' })), adapters, retryUnresolved: true })
+  assert.equal(done.data.status, 'deployed')
+}))
