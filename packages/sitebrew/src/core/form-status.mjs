@@ -4,7 +4,7 @@ export const HOW_TO_CONNECT_FORM =
   'Create a form endpoint (Formspree https://formspree.io, Web3Forms https://web3forms.com, or your own Cloudflare Worker), ' +
   'then save forms.submitForm { provider, enabled: true, endpoint } with sitebrew_revise mode L1 payload { patch: { forms: { ... } } }, ' +
   'or give formProvider and formEndpoint in the brief. The form collects an email and a message. ' +
-  'A site that collects email addresses needs a privacy policy page (the law depends on where your visitors live: PIPA in Korea, GDPR in the EU), or publishing is blocked.'
+  'A site that collects email addresses needs a privacy policy page (which law applies depends on where your visitors live, for example GDPR in the EU, CCPA in California, PIPA in Korea), or publishing is blocked.'
 
 export function formStatus(forms = {}) {
   const submit = forms.submitForm

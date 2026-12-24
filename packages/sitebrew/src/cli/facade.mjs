@@ -144,7 +144,8 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
 function designFormReport(report, ir) {
   const withForm = CANDIDATE_IDS.filter((id) => Object.values(ir.candidates?.[id]?.design?.pages ?? {}).some((html) => /data-sb-form\s*=/.test(html)))
   if (!withForm.length || report.forms?.status === 'connected') return report
-  return { ...report, forms: { ...report.forms, status: 'mail-app', candidates: withForm,
+  // A brief that asked for a form said "no form service is connected"; a form that opens the mail app is what the page now has.
+  return { ...report, warnings: (report.warnings ?? []).filter((warning) => !/^The brief asks for a form/.test(warning)), forms: { ...report.forms, status: 'mail-app', candidates: withForm,
     message: 'The contact form on candidate ' + withForm.join(', ') + ' opens the visitor\'s mail app; nothing is collected on the site. ' + HOW_TO_CONNECT_FORM } }
 }
 

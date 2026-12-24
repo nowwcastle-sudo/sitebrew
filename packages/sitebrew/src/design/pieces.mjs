@@ -67,20 +67,44 @@ export function koreanClockWords(source) {
   }
   return String(source)
     .replace(/(오전|오후)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/g, (all, meridiem, hour, minute) => at(meridiem, hour, minute))
+    // "8시–18시" and "8시부터 18시까지": a closing hour above 12 says it is the 24-hour clock.
+    .replace(/(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?\s*(?:부터|~|–|—|-)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?(?:\s*까지)?/g, (all, h1, m1, h2, m2) =>
+      Number(h2) > 12 && Number(h1) <= 24 ? at('', h1, m1) + ' – ' + at('', h2, m2) : all)
     .replace(/(\d{1,2}:\d{2})\s*부터\s*(\d{1,2}:\d{2})\s*까지/g, '$1 – $2')
+}
+
+const german0 = (text, locale) => /^de/i.test(locale ?? '') || GERMAN.test(text)
+
+// "Monday to Friday, 9 am to 5 pm" is two comma-separated parts that say one thing: days, then times (or the other way round).
+function joinDaysAndTimes(parts, german) {
+  const kind = (part) => {
+    const hasTime = new RegExp(RANGE.source, 'i').test(part)
+    const { days, leftover } = daysOf(part, german)
+    return { hasTime, hasDays: days.size > 0, clean: !leftover, closed: CLOSED.test(part) }
+  }
+  const out = []
+  for (let at = 0; at < parts.length; at++) {
+    const now = kind(parts[at]), next = parts[at + 1] === undefined ? null : kind(parts[at + 1])
+    const pair = next && !now.closed && !next.closed && now.clean && next.clean &&
+      ((now.hasDays && !now.hasTime && next.hasTime && !next.hasDays) || (now.hasTime && !now.hasDays && next.hasDays && !next.hasTime))
+    if (pair) { out.push(parts[at] + ' ' + parts[at + 1]); at += 1 } else out.push(parts[at])
+  }
+  return out
 }
 
 export function openNowPlan(facts, locale) {
   const text = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours) : ''
   const ko = /^ko/i.test(locale ?? '')
-  const timeZone = typeof facts?.timezone === 'string' && /^[A-Za-z_]+\/[A-Za-z_]+$/.test(facts.timezone) ? facts.timezone : ko ? 'Asia/Seoul' : null
+  const timeZone = typeof facts?.timezone === 'string' && /^[A-Za-z_]+(?:\/[A-Za-z_+-]+){1,2}$/.test(facts.timezone) ? facts.timezone : ko ? 'Asia/Seoul' : null
   if (!text) return { reason: 'no hours fact' }
-  if (!timeZone) return { reason: 'the shop time zone is unknown; add a timezone fact such as Europe/London' }
+  if (timeZone && !(() => { try { new Intl.DateTimeFormat('en', { timeZone }); return true } catch { return false } })()) return { reason: `"${timeZone}" is not a time zone name (use one like Europe/London)` }
+  if (!timeZone) return { reason: 'the shop time zone is unknown; give the brief a timezone such as Europe/London (from the owner, or from the address, and tell the owner which)' }
   const week = Array(7).fill(null)
   // "/" and "·" and "|" separate parts the way a comma does: "화–일 07:00 – 19:00 / 월요일 휴무" is two statements.
-  const segments = text.split(/[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
+  const parts = text.split(/[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
+  const segments = joinDaysAndTimes(parts, german0(text, locale))
   let timed = 0
-  const german = /^de/i.test(locale ?? '') || GERMAN.test(text)
+  const german = german0(text, locale)
   const closedDays = new Set(), explicitOpen = new Set()
   for (const segment of segments) {
     const ranges = [...segment.matchAll(RANGE)]

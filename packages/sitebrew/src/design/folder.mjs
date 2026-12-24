@@ -100,6 +100,7 @@ export function designFolderPatch(ir, projectRoot, patch) {
   const known = new Set((ir.pages ?? []).map(({ route }) => route))
   const addPages = [...(Array.isArray(rest.addPages) ? rest.addPages : [])]
   const adoptionReport = {}
+  const titles = {}
   for (const [id, { adopt }] of Object.entries(folder.candidates)) {
     if (!ir.candidates?.[id]?.design) continue
     const adopted = adoptSite({ pages: adopt.pages, concept: adopt.concept, facts: ir.verifiedFacts ?? {}, brandName: ir.brand?.name ?? '' })
@@ -107,10 +108,14 @@ export function designFolderPatch(ir, projectRoot, patch) {
       css: adopted.design.css, fonts: adopted.design.fonts, pages: adopted.design.pages }
     adoptionReport[id] = adopted.report
     for (const [route, title] of Object.entries(adopted.titles)) {
+      if (title && titles[route] === undefined) titles[route] = title
       if (known.has(route)) continue
       known.add(route)
       addPages.push({ id: route === '/' ? 'home' : route.slice(1).replace(/[^\w-]+/g, '-'), route, title: title || ir.brand?.name || 'Sitebrew' })
     }
   }
-  return { patch: { ...rest, design, ...(addPages.length ? { addPages } : {}) }, adoptionReport, folder }
+  // A page title written in a page's <title> reaches the site's page list, so a revise by files updates it too.
+  const pages = rest.pages ?? (ir.pages ?? []).map((page) => titles[page.route] && titles[page.route] !== page.title ? { ...page, title: titles[page.route] } : page)
+  const retitled = (ir.pages ?? []).some((page, at) => pages[at] !== page)
+  return { patch: { ...rest, design, ...(retitled || rest.pages ? { pages } : {}), ...(addPages.length ? { addPages } : {}) }, adoptionReport, folder }
 }
