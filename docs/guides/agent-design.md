@@ -85,6 +85,8 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `DESIGN_*_NOT_IN_BRIEF` | A figure or promise the owner never gave | See "Facts come from one record" |
 | `STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES` | Editor text or filler on the page | Remove it |
 
+**Read the warnings too.** `data.truthByCandidate.<id>.warnings` may hold `DESIGN_ADDED_TEXT { route, sentences[] }`: sentences you wrote that share little with anything the owner said. Description is fine. A policy, procedure, promise or price pairing in ordinary words ("call first", "send us a photo and we do the rest", "pick yours and see the cost") is not. For each listed sentence either find it in the owner's words, remove it, or ask the owner. Tell the owner the list before they choose.
+
 `DESIGN_` blockers and `TRUTH_PLACEHOLDER_TEXT` stop publishing, not preview. `TRUTH_PLACEHOLDER_TEXT` lists `found: [{ path, text }]`: a value like `example.com`, `TBD` or `010-0000-0000` in the owner's facts or your copy. If it is the owner's own sample value, tell the owner to replace it; do not remove the fact or invent a real one.
 
 ## Revise

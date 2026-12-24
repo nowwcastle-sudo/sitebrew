@@ -1,5 +1,5 @@
 
-import { designBlockers } from '../design/index.mjs'
+import { designBlockers, designWarnings } from '../design/index.mjs'
 import { resolveCandidate } from './ir.mjs'
 import { legalRequirements } from './legal-gate.mjs'
 
@@ -61,7 +61,7 @@ export function runTruthGate(ir, extraTexts = [], { env = process.env, candidate
   blockers.push(...designBlockers(view))
   const legal = legalRequirements(ir, view)
   blockers.push(...legal.blockers)
-  warnings.push(...legal.warnings)
+  warnings.push(...legal.warnings, ...designWarnings(view))
   const ok = blockers.length === 0
   return { ok, allowPreview: blockers.every(({ code }) => PREVIEW_OK.has(code) || code.startsWith('DESIGN_')),
     allowExternalPublish: ok, blockers, warnings }

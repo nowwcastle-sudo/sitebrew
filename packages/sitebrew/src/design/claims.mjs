@@ -79,3 +79,27 @@ export function auditDesignClaims(tree, brief) {
   }
   return findings
 }
+
+// Sentences the designer wrote that share little with anything the owner said. Not an error: description is allowed.
+// But a policy or promise in ordinary words ("call first", "we reply the same day") looks exactly like this, so the
+// owner gets the list to read. Compared by Korean letter pairs and Latin words, ignoring bound values.
+const tokensOf = (text) => {
+  const lower = String(text).toLowerCase()
+  const pairs = [...lower.matchAll(/[가-힣]+/g)].flatMap(([run]) => run.length === 1 ? [run] : [...run].slice(1).map((char, at) => run[at] + char))
+  const words = (lower.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?:ing|ed|es|s)$/, ''))
+  return [...pairs, ...words]
+}
+export function addedSentences(tree, brief, { limit = 12 } = {}) {
+  const known = new Set(tokensOf(corpusOf(brief).join(' ')))
+  const found = []
+  for (const text of literalTexts(tree)) {
+    for (const sentence of text.split(/(?<=[.!?。])\s+|\n/).map((part) => part.trim()).filter(Boolean)) {
+      const tokens = tokensOf(sentence)
+      // Short labels and headings are not statements; a full sentence (or a long line) is.
+      if (tokens.length < 4 || (tokens.length < 8 && !/[.!?。]$/.test(sentence))) continue
+      const shared = tokens.filter((token) => known.has(token)).length / tokens.length
+      if (shared < 0.55 && !found.includes(sentence)) found.push(sentence)
+    }
+  }
+  return found.slice(0, limit)
+}

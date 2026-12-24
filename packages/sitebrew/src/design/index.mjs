@@ -1,5 +1,5 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { auditDesignClaims } from './claims.mjs'
+import { addedSentences, auditDesignClaims } from './claims.mjs'
 import { applyPieces } from './pieces.mjs'
 import { scopeDesignCss } from './css.mjs'
 import { bindDesignTree, bindingsIn, imageSources, parseDesignHtml } from './html.mjs'
@@ -81,6 +81,15 @@ export function fontProblems(design) {
     ...used.filter((name) => known.has(name) && !listed.has(name)).map((font) => ({ code: 'DESIGN_FONT_NOT_LISTED', font })),
     ...used.filter((name) => !known.has(name)).map((font) => ({ code: 'DESIGN_FONT_UNKNOWN', font })),
   ].map((item) => JSON.stringify(item)))].map((item) => JSON.parse(item))
+}
+
+// Not blockers: text the designer wrote that the owner never said, for a human to read before publishing.
+export function designWarnings(view) {
+  if (!view.design) return []
+  return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
+    const sentences = addedSentences(parseDesignHtml(source).tree, briefOf(view))
+    return sentences.length ? [{ code: 'DESIGN_ADDED_TEXT', route, sentences }] : []
+  })
 }
 
 // Blockers for publishing: broken or unsafe markup, unknown bindings, and claims the brief never made.

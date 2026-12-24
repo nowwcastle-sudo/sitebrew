@@ -246,3 +246,16 @@ test('lessons from fresh agents: Korean aria labels, ".5" numbers, spaced phone 
   assert.equal(blocker.allowPreview, true)
   assert.equal(blocker.allowExternalPublish, false)
 })
+
+test('added text review: sentences the owner never said are listed as warnings, the owner\'s own words are not', async () => {
+  const { addedSentences } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const owner = { bio: '대표 세무사 한 명과 직원 두 명이 일하는 작은 사무소입니다. 어려운 세법 용어는 쉬운 말로 바꿔서 설명합니다.', faq: [{ a: 'Walk-ins are welcome for punctures. Tune-ups are booked by phone.' }] }
+  const list = (html) => addedSentences(parseDesignHtml(html).tree, owner)
+  assert.deepEqual(list('<p>대표 세무사 한 명과 직원 두 명이 일하는 작은 사무소입니다.</p><p>Walk-ins are welcome for punctures.</p><h2>이런 일을 맡습니다</h2>'), [])
+  assert.ok(list('<p>아이가 아플 때 먼저 전화 주세요. 접수 전에 꼭 확인합니다.</p>').includes('아이가 아플 때 먼저 전화 주세요.'))
+  assert.equal(list('<p>We always call you back within the hour with a written quote.</p>').length, 1)
+  const ir = composeSiteIRFromBrief(brief('<main><p>매일 아침 직접 굽는 빵이에요. 우리 빵은 하루 안에 모두 팔아요 정말로.</p></main>'))
+  const warnings = gate({ ...ir, selectedCandidate: 'a' }).warnings.filter(({ code }) => code === 'DESIGN_ADDED_TEXT')
+  assert.equal(warnings.length, 1)
+})
