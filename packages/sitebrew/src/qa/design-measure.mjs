@@ -114,6 +114,28 @@ export function designMeasure(doc, host) {
       if (w > 2 && h > 2 && (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height) > 0.25) { overlaps.push({ scope, a: a.text, b: b.text }); break }
     }
   }
+  // Page shape: how much of the width the content uses, whether anything is drawn, and whether the page names itself and links onward.
+  const rootNode = doc.querySelector('.sbd-root')
+  const brand = (rootNode?.getAttribute('data-sb-brand') ?? '').trim().toLowerCase()
+  const pageCount = Number(rootNode?.getAttribute('data-sb-pages') ?? 1)
+  const edge2 = doc.documentElement.clientWidth
+  let left = edge2, right = 0, visual = 0
+  for (const node of doc.body.querySelectorAll('*')) {
+    if (!visible(node)) continue
+    const box = node.getBoundingClientRect()
+    if (box.width < 2 || box.height < 2) continue
+    const own = [...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim())
+    const media = /^(IMG|SVG|CANVAS|INPUT|TEXTAREA|SELECT|BUTTON)$/i.test(node.tagName)
+    if (own || media) { left = Math.min(left, box.left); right = Math.max(right, box.right) }
+    if (/^(IMG|svg)$/i.test(node.tagName) && !node.parentElement.closest('svg')) visual = Math.max(visual, box.width * box.height)
+  }
+  const top = (node) => node.getBoundingClientRect().top < 200
+  const inHeader = [...doc.querySelectorAll('header *, nav *, a, h1, strong, span, p, div')].some((node) => visible(node) && top(node) &&
+    [...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.toLowerCase().includes(brand)) && brand)
+  const here = win.location.pathname
+  const links = new Set([...doc.querySelectorAll('nav a[href], header a[href], a[href]')]
+    .filter((link) => link.closest('nav, header') || (visible(link) && top(link)))
+    .map((link) => link.getAttribute('href')).filter((href) => /^\/(?!\/)/.test(href)))
   if (frame) frame.style.height = heightBefore
   const inSentence = (link) => /^(P|LI|SPAN|TD|DD|LABEL|BLOCKQUOTE|EM|STRONG)$/.test(link.parentElement?.tagName ?? '') &&
     link.parentElement.textContent.replace(link.textContent, '').trim().length >= 12
@@ -126,7 +148,7 @@ export function designMeasure(doc, host) {
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, covered: covered.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }

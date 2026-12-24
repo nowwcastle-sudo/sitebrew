@@ -271,7 +271,9 @@ test('added text review: sentences the owner never said block publishing until t
   assert.equal(added(ir).length, 1)
   // The owner reads the list and accepts it: the blocker goes; a new sentence asks again.
   const { l1Patch } = await import('../src/core/l1.mjs')
-  const accepted = l1Patch(ir, { design: { a: { acknowledgeAddedText: true } } })
+  assert.throws(() => l1Patch(ir, { design: { a: { review: { action: 'accept-all' } } } }), /ownerQuote/)
+  const accepted = l1Patch(ir, { design: { a: { review: { action: 'accept-all', ownerQuote: '네 그 문장들 괜찮아요' } } } })
+  assert.equal(accepted.candidates.a.design.review.log[0].by, 'chat')
   assert.equal(added(accepted).length, 0)
   const changed = l1Patch(accepted, { design: { a: { pages: { '/': '<main><p>{{facts.hours}} {{facts.phone}}</p><p>우리 빵은 하루 안에 모두 팔아요 정말로 그래요.</p><p>전화로 먼저 말씀해 주셔야 접수가 됩니다 꼭 지켜 주세요.</p></main>' } } } })
   assert.deepEqual(added(changed).flatMap(({ sentences }) => sentences), ['전화로 먼저 말씀해 주셔야 접수가 됩니다 꼭 지켜 주세요.'])
@@ -311,4 +313,94 @@ test('Studio describes a designed candidate by its concept and shows the sentenc
   const card = describeCandidateDesign(resolveCandidate(ir, 'a'))
   assert.deepEqual([card.designed, card.recipeName], [true, '동네 간판'])
   assert.deepEqual(card.addedText.map(({ text }) => text), ['아이가 아플 때 먼저 전화 주세요'])
+})
+
+test('the owner settles each proposal: accept, edit or remove; a removal leaves no empty box and the owner\'s own text is never a proposal', async () => {
+  const { l1Patch } = await import('../src/core/l1.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { prepareDesign, addedTextOf } = await import('../src/design/index.mjs')
+  const html = '<main><h1>{{brand.name}}</h1><section class="promise"><h2>먼저 전화로 접수해 주세요 꼭 지켜 주세요.</h2></section><ul><li>전 직원이 항상 친절하게 안내합니다 약속드려요.</li></ul><p>{{facts.hours}}</p></main>'
+  const ir = composeSiteIRFromBrief(brief(html))
+  const pending = () => addedTextOf(resolveCandidate(ir2, 'a')).flatMap(({ sentences }) => sentences)
+  let ir2 = ir
+  assert.equal(pending().length, 2)
+  const first = pending()[0]
+  ir2 = l1Patch(ir2, { design: { a: { review: { action: 'remove', sentence: first, ownerQuote: '그 문장은 빼 주세요' } } } })
+  const tree = prepareDesign(resolveCandidate(ir2, 'a'), '/').tree
+  assert.equal(JSON.stringify(tree).includes('promise'), false, 'the emptied section is gone')
+  const second = pending()[0]
+  ir2 = l1Patch(ir2, { design: { a: { review: { action: 'edit', sentence: second, text: '직원이 안내해 드립니다.', ownerQuote: '이렇게 고쳐 주세요' } } } })
+  assert.equal(pending().length, 0, 'the owner\'s own wording is not a proposal')
+  assert.match(JSON.stringify(prepareDesign(resolveCandidate(ir2, 'a'), '/').tree), /직원이 안내해 드립니다/)
+  assert.throws(() => l1Patch(ir2, { design: { a: { review: { action: 'accept', sentence: '없는 문장입니다 정말로 없어요.', ownerQuote: '네 맞아요' } } } }), /waiting/)
+  // The review view marks what is still waiting.
+  const marked = prepareDesign(resolveCandidate(ir, 'a'), '/', { markProposals: true }).tree
+  assert.match(JSON.stringify(marked), /sbd-proposal/)
+})
+
+test('Studio: the owner settles a sentence with a button; the preview marks waiting text; the page loses it', async () => {
+  const { startStudioServer } = await import('../src/studio/server.mjs')
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (extra) => `<main><h1>{{brand.name}}</h1><p>{{facts.hours}}</p>${extra}</main>`
+    const candidates = {
+      a: { design: { pages: { '/': page('<section class="p"><p>먼저 전화로 접수해 주셔야 합니다 꼭 지켜 주세요.</p></section>') }, css: '.p{color:#333}', fonts: ['Gowun Batang'] } },
+      b: { design: { pages: { '/': page('<aside>{{facts.phone}}</aside>') }, css: 'aside{color:#222;background:#fee}', fonts: ['Black Han Sans'] } },
+      c: { design: { pages: { '/': page('<div>{{facts.phone}}</div>') }, css: 'div{color:#112;background:#cfe}', fonts: ['Do Hyeon'] } },
+    }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates } }, registry)
+    assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 300))
+    const studio = await startStudioServer({ projectId, registry })
+    try {
+      const auth = { 'X-Sitebrew-Token': studio.sessionToken }
+      const launch = await fetch(studio.launchUrl); await launch.arrayBuffer()
+      const cookie = launch.headers.get('set-cookie').split(';')[0]
+      const headers = { ...auth, Cookie: cookie, 'Content-Type': 'application/json', 'X-Sitebrew-Nonce': studio.csrfNonce, Origin: studio.controlOrigin }
+      const html = await (await fetch(studio.previewOrigin + '/preview/a/')).text()
+      assert.match(html, /<mark class="sbd-proposal"/)
+      const sentence = '먼저 전화로 접수해 주셔야 합니다 꼭 지켜 주세요.'
+      const res = await fetch(studio.controlOrigin + '/api/design/review', { method: 'POST', headers,
+        body: JSON.stringify({ expectedRevision: 1, candidateId: 'a', review: { action: 'remove', sentence } }) })
+      assert.equal(res.status, 200, await res.clone().text())
+      const after = await (await fetch(studio.previewOrigin + '/preview/a/')).text()
+      assert.doesNotMatch(after, /<mark class="sbd-proposal"|먼저 전화로 접수/)
+      assert.doesNotMatch(after, /class="p"/)
+    } finally {
+      await studio.close()
+    }
+  })
+})
+
+test('browser: a narrow text-only desktop page with no name or visual is flagged; a page that uses the width, names itself and draws something is not', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[1440]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem;font-family:serif}'
+  const narrow = await run(page(base + 'main{width:620px;margin:0 auto}', '<main><h1>우리 가게 이야기</h1><p>매일 아침 직접 굽는 빵을 팝니다 오늘도 열었어요.</p></main>'))
+  for (const code of ['DESKTOP_EMPTY_SIDES', 'NO_VISUAL', 'BRAND_NOT_IN_HEADER']) assert.ok(narrow.reasons.includes(code), code)
+  const wide = await run(page(base + 'header,section{max-width:1200px;margin:0 auto;padding:16px}section{display:flex;gap:24px;align-items:center}svg{width:260px;height:200px;flex:none}section>div{flex:1}',
+    '<header><strong>하루 제과점</strong></header><main><section><div><h1>매일 아침 직접 굽는 빵</h1><p>오늘도 새벽부터 반죽을 시작했어요 천천히 둘러보세요.</p></div><svg viewBox="0 0 10 10" role="img" aria-label="빵"><circle cx="5" cy="5" r="4" fill="#c0762b"/></svg></section></main>'))
+  assert.deepEqual(wide.reasons.filter((code) => ['DESKTOP_EMPTY_SIDES', 'NO_VISUAL', 'BRAND_NOT_IN_HEADER', 'NO_NAV'].includes(code)), [])
+})
+
+test('dry run suggests pages from the owner\'s own lists, and Studio forms say they send nothing from the preview', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const result = await callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: { name: 'Tidepool Tea', phone: '020 5550 0100', address: '1 Quay St', hours: 'Daily 09:00 – 17:00', menu: [{ name: 'A' }, { name: 'B' }, { name: 'C' }], faq: [{ q: '1?', a: 'a' }] }, contentCore: {} }, registry)
+    assert.deepEqual(result.data.bindable.suggestedPages.map(({ route }) => route), ['/menu', '/visit'])
+  })
+  const ir = composeSiteIRFromBrief(brief('<main><form data-sb-form="contact"><input name="a" aria-label="a"><button type="submit">x</button></form></main>'))
+  assert.match(renderPreviewHtml(ir, { candidateId: 'a', pinNonce: 'n', controlOrigin: 'http://127.0.0.1:1', enablePinScript: true }), /"preview":true/)
+  assert.match(renderPreviewHtml(ir, { candidateId: 'a' }), /"preview":false/)
 })

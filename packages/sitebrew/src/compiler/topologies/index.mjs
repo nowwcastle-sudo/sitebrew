@@ -82,7 +82,8 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
     const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img' && /^\/media\//.test(node.attributes.src ?? '')
       ? { ...node, attributes: { ...node.attributes, src: assetUrl(node.attributes.src.slice(7).split('/').map(decodeURIComponent).join('/')) } }
       : { ...node, children: node.children.map(mapImages) }
-    return [{ tag: 'div', attributes: { className: 'sbd-root', 'data-sbd': document.design.scope, 'data-sb-page': document.page.id },
+    return [{ tag: 'div', attributes: { className: 'sbd-root', 'data-sbd': document.design.scope, 'data-sb-page': document.page.id,
+      'data-sb-brand': document.brandName ?? '', 'data-sb-pages': String(document.navLinks?.length ?? 1) },
       children: document.design.tree.map(mapImages) }]
   }
   const { page, header, footer, brandName, navLinks, contactLink, footerContactLink, submitForm, labels } = document

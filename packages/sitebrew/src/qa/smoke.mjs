@@ -54,6 +54,13 @@ function collectMeasurements() {
     if (extra?.covered.length) reasons.push('CONTROL_COVERED')
     if (extra?.clipped.length) reasons.push('CONTROL_CLIPPED')
     if (extra?.overlaps.length) reasons.push('TEXT_OVERLAP')
+    // A finished page names the business at the top, links to its other pages, uses the screen and draws something.
+    const shape = []
+    if (extra && !extra.layout.brandInHeader) shape.push('BRAND_NOT_IN_HEADER')
+    if (extra && extra.layout.pageCount > 1 && extra.layout.navLinks < extra.layout.pageCount - 1) shape.push('NO_NAV')
+    if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
+    if (extra && width >= 1280 && extra.layout.visualArea < 20000) shape.push('NO_VISUAL')
+    reasons.push(...shape)
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
     const h1 = (hero ?? doc).querySelector('h1')
@@ -105,6 +112,7 @@ function collectMeasurements() {
         smallText: [...(row.design?.smallText ?? []), ...(extra.bodyMedianPx !== null && extra.bodyMedianPx < 16 ? [{ scope: extra.scope, bodyMedianPx: extra.bodyMedianPx }] : [])].slice(0, 8),
         clipped: [...(row.design?.clipped ?? []), ...extra.clipped].slice(0, 8),
         overlaps: [...(row.design?.overlaps ?? []), ...extra.overlaps].slice(0, 8),
+        shape: [...(row.design?.shape ?? []), ...(shape.length ? [{ scope: extra.scope, ...extra.layout, reasons: shape }] : [])].slice(0, 8),
         covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]

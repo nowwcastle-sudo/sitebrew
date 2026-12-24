@@ -14,6 +14,6 @@ export const DESIGN_RESET_CSS = [
   '@media (prefers-reduced-motion:reduce){.sbd-root *,.sbd-root *::before,.sbd-root *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}',
 ].join('\n')
 
-export function designHead(design) {
-  return { fonts: design.fonts, css: DESIGN_RESET_CSS + '\n' + design.css, script: designRuntime(design.runtime) }
+export function designHead(design, { preview = false } = {}) {
+  return { fonts: design.fonts, css: DESIGN_RESET_CSS + '\n' + design.css, script: designRuntime({ ...design.runtime, preview }) }
 }

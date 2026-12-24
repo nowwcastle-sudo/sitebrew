@@ -1,6 +1,7 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
 import { addedSentences, auditDesignClaims, literalTexts } from './claims.mjs'
 import { applyPieces } from './pieces.mjs'
+import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
 import { bindDesignTree, bindingsIn, imageSources, parseDesignHtml } from './html.mjs'
 
@@ -28,8 +29,11 @@ export function checkDesign(design) {
   return issues
 }
 
-const briefOf = (view) => [view.verifiedFacts, view.brand?.name, view.pages.map(({ title, description }) => [title, description]),
+const briefOf = (view) => [Object.values(reviewOf(view.design).edited), view.verifiedFacts, view.brand?.name, view.pages.map(({ title, description }) => [title, description]),
   Object.values(view.sections).map(({ props }) => props), view.forms]
+
+// The page as the owner has settled it: removed sentences gone, edited ones replaced.
+export const designTree = (view, source) => applyReview(parseDesignHtml(source).tree, reviewOf(view.design))
 
 export function designData(view) {
   return {
@@ -39,15 +43,14 @@ export function designData(view) {
 }
 
 // What the renderer needs for one route: safe bound tree, scoped CSS, font links. null when the candidate has no design.
-export function prepareDesign(view, route) {
+export function prepareDesign(view, route, { markProposals: mark = false } = {}) {
   const source = view.design?.pages?.[route]
   if (typeof source !== 'string') return null
   const scope = view.candidateId
-  const { tree } = parseDesignHtml(source)
-  const { tree: bound } = bindDesignTree(tree, designData(view))
+  const { tree: bound } = bindDesignTree(designTree(view, source), designData(view))
   const contact = view.forms?.contactLink
   return { scope, concept: view.design.concept ?? '', css: scopeDesignCss(view.design.css, scope).css,
-    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(bound, view), assets: designAssets(view, route).used,
+    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
       endpoint: view.forms?.submitForm?.endpoint ?? null, locale: view.locale, brandName: view.brand?.name ?? '' } }
 }
@@ -60,7 +63,7 @@ export function designAssets(view, route) {
   const source = view.design?.pages?.[route]
   const found = new Map(Object.values(view.assets ?? {}).filter(({ source: kind }) => kind !== 'empty')
     .map((asset) => [assetPath(asset.path), asset]))
-  const sources = typeof source === 'string' ? imageSources(parseDesignHtml(source).tree) : []
+  const sources = typeof source === 'string' ? imageSources(designTree(view, source)) : []
   return { used: sources.flatMap((src) => found.has(mediaPath(src)) ? [found.get(mediaPath(src))] : []),
     unknown: sources.filter((src) => !found.has(mediaPath(src))) }
 }
@@ -91,7 +94,7 @@ const squash = (value) => String(value).toLowerCase().replace(/[\s·,.\-–—()
 export function factsNotShown(view) {
   const shown = []
   for (const source of Object.values(view.design?.pages ?? {})) {
-    const { tree } = bindDesignTree(parseDesignHtml(source).tree, designData(view))
+    const { tree } = bindDesignTree(designTree(view, source), designData(view))
     const walk = (node) => {
       if (typeof node === 'string') return shown.push(node)
       if (node.attributes?.href) shown.push(node.attributes.href)
@@ -112,26 +115,24 @@ export function factsNotShown(view) {
   ]
 }
 
-// Text the designer wrote that the owner never said, per route, minus what the owner already accepted.
+// Sentences the designer wrote that the owner never said and has not settled yet, per route.
 export function addedTextOf(view) {
   if (!view.design) return []
-  const reviewed = new Set(view.design.reviewedText ?? [])
+  const accepted = new Set(reviewOf(view.design).accepted)
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
-    const sentences = addedSentences(parseDesignHtml(source).tree, briefOf(view)).filter((sentence) => !reviewed.has(sentence))
+    const sentences = addedSentences(designTree(view, source), briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
     return sentences.length ? [{ route, sentences }] : []
   })
 }
-
-// Sentences the owner is shown and accepts. Stored on the design, so a changed or new sentence asks again.
-export const allAddedSentences = (view) => Object.values(view.design?.pages ?? {})
-  .flatMap((source) => addedSentences(parseDesignHtml(source).tree, briefOf(view), { limit: 200 }))
+export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
+export const allPendingSentences = (view) => [...new Set(addedTextOf(view).flatMap(({ sentences }) => sentences))]
 
 // Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
     const seen = new Map()
-    for (const text of literalTexts(bindDesignTree(parseDesignHtml(source).tree, designData(view)).tree)) {
+    for (const text of literalTexts(bindDesignTree(designTree(view, source), designData(view)).tree)) {
       const key = text.replace(/\s+/g, ' ').trim()
       if (key.length >= 40) seen.set(key, (seen.get(key) ?? 0) + 1)
     }
@@ -153,7 +154,7 @@ export function designBlockers(view) {
   }
   const data = designData(view)
   for (const [route, source] of Object.entries(view.design.pages ?? {})) {
-    const { tree } = parseDesignHtml(source)
+    const tree = designTree(view, source)
     const { missing, unsafe } = bindDesignTree(tree, data)
     for (const path of missing) blockers.push({ code: 'DESIGN_BINDING_MISSING', route, path })
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
@@ -166,3 +167,16 @@ export function designBlockers(view) {
 }
 
 export { bindingsIn }
+
+// Pages a site like this one could have, read from the owner's own content. Lets an agent make a real site, not one long page.
+export function suggestPages(view) {
+  const skip = new Set([view.globals?.headerSectionId, view.globals?.footerSectionId, 'hero', 'contact'])
+  const listed = Object.entries(view.sections).filter(([id, { props }]) => !skip.has(id) &&
+    Object.values(props ?? {}).some((value) => Array.isArray(value) && value.length >= 3))
+  const pages = listed.slice(0, 3).map(([id, { props }]) => ({ route: '/' + id, title: props.title ?? id, sectionIds: [id] }))
+  const facts = view.verifiedFacts ?? {}
+  if ((facts.address || facts.hours) && (facts.phone || facts.email)) {
+    pages.push({ route: '/visit', title: view.locale?.startsWith('ko') ? '오시는 길' : 'Visit', sectionIds: view.sections.contact ? ['contact'] : [] })
+  }
+  return pages.filter(({ route }) => !view.pages.some((page) => page.route === route)).slice(0, 4)
+}

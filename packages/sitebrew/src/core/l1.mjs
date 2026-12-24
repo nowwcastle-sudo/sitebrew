@@ -1,4 +1,5 @@
-import { allAddedSentences } from '../design/index.mjs'
+import { allPendingSentences } from '../design/index.mjs'
+import { settle } from '../design/review.mjs'
 import { CANDIDATE_IDS, isRecord, mergeBrand, mergeSections, resolveCandidate } from './ir.mjs'
 import { errorWithCode } from './project.mjs'
 
@@ -82,14 +83,35 @@ function designPatch(ir, patch) {
     if (!isRecord(edit) || (edit.pages !== undefined && (!isRecord(edit.pages) || Object.values(edit.pages).some((page) => typeof page !== 'string')))) {
       throw errorWithCode('INVALID_INPUT', 'Design edit needs { pages: { route: html }, css?, fonts?, concept? }.')
     }
-    const { pages, acknowledgeAddedText, reviewedText: _ignored, ...rest } = edit
-    let design = { ...current, ...rest, pages: { ...current.pages, ...pages } }
+    const { pages, review, acknowledgeAddedText: _old, reviewedText: _older, ...rest } = edit
+    const design = { ...current, ...rest, pages: { ...current.pages, ...pages } }
     candidates = { ...candidates, [id]: { ...candidates[id], design } }
-    // The owner has read the sentences the designer added and accepts them. Only the sentences standing now are accepted.
-    if (acknowledgeAddedText === true) {
-      design = { ...design, reviewedText: allAddedSentences(resolveCandidate({ ...ir, candidates }, id)) }
-      candidates = { ...candidates, [id]: { ...candidates[id], design } }
-    }
+    if (review !== undefined) candidates = reviewDesign({ ...ir, candidates }, id, review, 'chat').candidates
   }
   return { ...ir, candidates }
+}
+
+const REVIEW_ACTIONS = ['accept', 'accept-all', 'remove', 'remove-all', 'edit']
+
+// The owner settles text the designer added. From chat the owner's own words are required, so an agent cannot quietly
+// confirm for them; Studio passes by 'studio' because there a person pressed the button.
+export function reviewDesign(ir, id, input, by) {
+  const design = ir.candidates?.[id]?.design
+  if (!design) throw errorWithCode('INVALID_INPUT', `Candidate ${id} has no agent-written design to review.`)
+  if (!isRecord(input) || !REVIEW_ACTIONS.includes(input.action)) {
+    throw errorWithCode('INVALID_INPUT', 'review.action is one of ' + REVIEW_ACTIONS.join(', ') + '.')
+  }
+  if (by === 'chat' && !(typeof input.ownerQuote === 'string' && input.ownerQuote.trim().length >= 3)) {
+    throw errorWithCode('INVALID_INPUT', 'review.ownerQuote must quote the owner\'s own words that settle this. Never settle text for the owner.')
+  }
+  const pending = allPendingSentences(resolveCandidate(ir, id))
+  const sentence = typeof input.sentence === 'string' ? input.sentence.replace(/\s+/g, ' ').trim() : ''
+  if (!input.action.endsWith('-all') && !pending.includes(sentence)) {
+    throw errorWithCode('INVALID_INPUT', 'review.sentence must be one of the waiting sentences.', { waiting: pending })
+  }
+  if (input.action === 'edit' && !(typeof input.text === 'string' && input.text.trim() && input.text.length <= 400)) {
+    throw errorWithCode('INVALID_INPUT', 'review.text is the owner\'s replacement sentence (up to 400 characters).')
+  }
+  const next = settle(design, { ...input, sentence, by, quote: input.ownerQuote }, pending)
+  return { ...ir, candidates: { ...ir.candidates, [id]: { ...ir.candidates[id], design: next } } }
 }

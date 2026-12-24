@@ -18,7 +18,8 @@ const ko = {
   mediaPrompt: '빈 사진 자리 채워줘', mediaSecurity: '보안상 이 화면에는 키 입력칸이 없습니다. 발급받은 키는 대화창에도 붙여넣지 마세요.',
   keySetup: '선택 사항 · 환경 변수로 API 키 설정', pexelsLimit: '신규 발급 제한 가능',
   keyHelp: 'Studio를 실행할 터미널에서 발급받은 키로 예시 값을 바꿔 설정해 주세요.',
-  addedTitle: '디자이너가 새로 쓴 문장 — 사업주가 한 말이 아닙니다', addedHelp: '고르기 전에 읽고, 사실과 다르거나 약속처럼 읽히는 문장이 있으면 채팅에서 알려 주세요.',
+  addedTitle: '디자이너가 새로 쓴 문장 — 사업주가 한 말이 아닙니다', addedHelp: '문장마다 맞으면 「맞아요」, 다르면 「고치기」, 필요 없으면 「빼기」를 눌러 주세요. 모두 처리해야 공개할 수 있습니다. 미리보기에서는 노란 점선으로 표시됩니다.',
+  reviewAccept: '맞아요', reviewEdit: '고치기', reviewRemove: '빼기',
   debug: '진단 정보', revision: '버전', requestFailed: '요청을 처리하지 못했습니다.',
 }
 
@@ -42,7 +43,8 @@ const en = {
   mediaPrompt: 'Fill the empty image slots', mediaSecurity: 'For security, there are no key fields here. Keep issued keys out of your chat as well.',
   keySetup: 'Optional · Configure API keys with environment variables', pexelsLimit: 'New key issuance may be limited',
   keyHelp: 'In the terminal where you start Studio, replace the example value with your issued key.',
-  addedTitle: 'Sentences the designer added; you did not say these', addedHelp: 'Read them before you choose. If one is untrue or reads like a promise, tell the agent in chat.',
+  addedTitle: 'Sentences the designer added; you did not say these', addedHelp: 'For each sentence press Correct, Edit or Remove. All must be settled before publishing. The preview shows them with a dashed yellow mark.',
+  reviewAccept: 'Correct', reviewEdit: 'Edit', reviewRemove: 'Remove',
   debug: 'Diagnostics', revision: 'Revision', requestFailed: 'Studio could not complete the request.',
 }
 
