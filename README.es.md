@@ -4,7 +4,7 @@
 
 **Responde unas pocas preguntas. Recibe tres sitios web terminados. Quédate con el que te guste.**
 
-Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos distintos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas escribir código ni una clave de API para empezar. Sí necesitas Claude Code o Codex y Node.js, porque Sitebrew funciona dentro de ellos. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
+Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas escribir código ni una clave de API para empezar. Sí necesitas Claude Code o Codex y Node.js, porque Sitebrew funciona dentro de ellos. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
 
 Versión actual `v2.0.0` · licencia MIT · Windows, macOS y Linux
 
@@ -18,7 +18,7 @@ Los tres ejemplos de arriba usan contenido ficticio en coreano. Sitebrew crea si
 
 ## Por qué Sitebrew
 
-- **Tres opciones reales, no una suposición.** Comparas tres candidatos terminados uno al lado del otro en lugar de reescribir el mismo prompt una y otra vez.
+- **Tres candidatos, no una suposición.** Comparas tres candidatos terminados uno al lado del otro en lugar de reescribir el mismo prompt una y otra vez.
 - **Código que es tuyo.** El resultado es un proyecto de Next.js y shadcn/ui en tu carpeta. No hay un constructor alojado ni dependencia de un proveedor.
 - **Nada inventado.** Un dato que no diste, como un número de teléfono, queda como un hueco marcado. Las páginas legales siguen marcadas hasta que se revisan.
 - **Funciona sin claves.** Sin claves, el sitio se crea en modo de vista previa. Las claves opcionales añaden fotos reales, páginas legales revisadas y enlaces de vista previa.

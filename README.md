@@ -4,7 +4,7 @@
 
 **Answer a few questions. Get three finished websites. Keep the one you like.**
 
-Sitebrew is a plugin for Claude Code and Codex. You describe your site in plain words. It builds three different candidates, you pick one, you adjust it in the conversation, and you take the code into your own folder. You do not need to write code, and you do not need an API key to start. You do need Claude Code or Codex and Node.js, because Sitebrew runs inside them. Open Sitebrew Studio to compare the three designs in your browser. Choose from seven deployment targets and hand the site off to `optbrew` for search and AI discovery audits.
+Sitebrew is a plugin for Claude Code and Codex. You describe your site in plain words. It builds three candidates, you pick one, you adjust it in the conversation, and you take the code into your own folder. You do not need to write code, and you do not need an API key to start. You do need Claude Code or Codex and Node.js, because Sitebrew runs inside them. Open Sitebrew Studio to compare the three designs in your browser. Choose from seven deployment targets and hand the site off to `optbrew` for search and AI discovery audits.
 
 Current version `v2.0.0` · MIT license · Windows, macOS, and Linux
 
@@ -18,7 +18,7 @@ The three samples above use fictional Korean-language content. Sitebrew builds s
 
 ## Why Sitebrew
 
-- **Three real options, not one guess.** You compare three finished candidates side by side instead of rewriting one prompt again and again.
+- **Three candidates, not one guess.** You compare three finished candidates side by side instead of rewriting one prompt again and again.
 - **Code you own.** The result is a Next.js and shadcn/ui project in your folder. There is no hosted builder and no lock-in.
 - **Nothing made up.** A fact you did not give, such as a phone number, stays a marked blank. Legal pages stay marked until they are checked.
 - **Works without keys.** Without keys the site is made in preview mode. Optional keys add real photos, checked legal pages and preview links.
