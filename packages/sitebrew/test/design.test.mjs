@@ -408,3 +408,45 @@ test('dry run suggests pages from the owner\'s own lists, and Studio forms say t
   assert.match(renderPreviewHtml(ir, { candidateId: 'a', pinNonce: 'n', controlOrigin: 'http://127.0.0.1:1', enablePinScript: true }), /"preview":true/)
   assert.match(renderPreviewHtml(ir, { candidateId: 'a' }), /"preview":false/)
 })
+
+test('proposals are sorted by risk and the plain rest is settled in one action', async () => {
+  const { l1Patch } = await import('../src/core/l1.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { addedTextOf } = await import('../src/design/index.mjs')
+  const html = '<main><h1>{{brand.name}}</h1><p>{{facts.hours}}</p><p>우리는 천천히 구운 빵을 가까운 이웃과 나누는 작은 가게입니다.</p><p>접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.</p><p>이곳에서 2시간 동안 머무르며 쉬어 가셔도 좋습니다 편하게 오세요.</p></main>'
+  const ir = composeSiteIRFromBrief(brief(html))
+  const [first] = addedTextOf(resolveCandidate(ir, 'a'))
+  assert.equal(first.high.length, 2, 'the rule and the figure come first')
+  assert.equal(first.low.length, 1)
+  assert.deepEqual(first.sentences.slice(0, 2), first.high)
+  const next = l1Patch(ir, { design: { a: { review: { action: 'accept-low', ownerQuote: '평범한 문장은 괜찮아요' } } } })
+  const [left] = addedTextOf(resolveCandidate(next, 'a'))
+  assert.deepEqual(left.high, first.high)
+  assert.equal(left.low.length, 0)
+})
+
+test('proposals waiting for the owner are a normal end of drafting: success reply, no blocking reason, listed for the owner; publishing still waits', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const page = (extra) => `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p>${extra}</main>`
+    const candidates = {
+      a: { design: { pages: { '/': page('<p>접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.</p>') }, css: 'p{color:#222}', fonts: ['Gowun Batang'] } },
+      b: { design: { pages: { '/': page('<aside>x</aside>') }, css: 'aside{color:#222;background:#fee}', fonts: ['Black Han Sans'] } },
+      c: { design: { pages: { '/': page('<div>y</div>') }, css: 'div{color:#112;background:#cfe}', fonts: ['Do Hyeon'] } },
+    }
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false, contentCore: { ...brief('x').contentCore, candidates } }, registry)
+    assert.equal(composed.ok, true)
+    assert.equal(composed.nextAction, 'confirm_with_owner')
+    assert.match(composed.summary, /to confirm with the owner/)
+    assert.equal(composed.blockers.some(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED'), false)
+    assert.equal(composed.data.awaitingOwner[0].high.length, 1)
+    assert.equal(composed.data.qaReport.blockingReasons.some(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED'), false)
+    assert.equal(composed.data.qaReport.awaitingOwner.length, 1)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 1, outputMode: 'static', acceptDefaultCandidate: true }, registry)
+    assert.equal(compiled.blockers.some(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED'), true, 'publishing still waits')
+  })
+})

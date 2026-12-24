@@ -1,6 +1,7 @@
 import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
 import { resolveDesignTokens } from '../core/tokens.mjs'
+import { splitOwnerPending } from '../core/truth.mjs'
 import { renderPreviewHtml } from '../studio/shell.mjs'
 import { evaluateHardGates, themeContrast } from './gates.mjs'
 
@@ -39,7 +40,7 @@ export function scoreDraft({ hardGates, ...options }) {
   const blockingReasons = gates.flatMap(([gate, result]) => {
     if (result.status !== 'fail') return []
     const issues = gate === 'truthGate' ? Object.entries(result.byCandidate).flatMap(([candidateId, truth]) =>
-      truth.blockers.map((blocker) => ({ candidateId, ...blocker }))) : result.issues
+      splitOwnerPending(truth.blockers).blocking.map((blocker) => ({ candidateId, ...blocker }))) : result.issues
     return issues?.length ? issues.map((item) => ({ gate, ...item })) :
       [{ gate, ...(result.assetIds ? { assetIds: result.assetIds } : {}), ...(result.pairs ? { pairs: result.pairs } : {}) }]
   })
