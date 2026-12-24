@@ -105,7 +105,7 @@ const ratio = (img: ContentImage) => {
   return m[3] ? `${m[1]} / ${Math.round((Number(m[2]) + Number(m[3])) / 2)}` : `${m[1]} / ${m[2]}`
 }
 
-/** 콘텐츠 이미지 칸. src 가 없으면 비율을 지킨 빈 틀 — 실사 필수 칸은 「실제 사진 필요」, 그 밖은 「이미지 준비 중」. 깨진 그림이나 스톡으로 대신하지 않는다. */
+/** 콘텐츠 이미지 칸. src 가 없으면 비율을 지킨 빈 틀 — 실사 필수 칸은 「실제 사진 필요」 글을 보이고, 그 밖은 바탕 무늬만 그린다(접근 이름은 「이미지 준비 중」). 깨진 그림이나 스톡으로 대신하지 않는다. */
 export function ContentFigure({ img, units, className, eager = false }: { img: ContentImage; units: ContentUnits; className?: string; eager?: boolean }) {
   const label = img.source === "real-required" ? units.photoNeeded : units.imagePending
   return (
@@ -113,9 +113,13 @@ export function ContentFigure({ img, units, className, eager = false }: { img: C
       {img.src ? (
         <img src={img.src} alt={img.alt ?? ""} width={img.width} height={img.height} loading={eager ? "eager" : "lazy"} decoding="async" className="size-full object-cover" />
       ) : (
-        <span role="img" aria-label={img.alt ? `${img.alt} — ${label}` : label} data-photo-needed={img.source === "real-required" ? "" : undefined} className="absolute inset-0 flex flex-col items-center justify-center gap-2 border border-dashed border-border p-4 text-center text-base leading-[1.4] text-muted-foreground">
-          <ImageIcon aria-hidden="true" className="size-6" />
-          <span aria-hidden="true">{label}</span>
+        <span role="img" aria-label={img.alt ? `${img.alt} — ${label}` : label} data-photo-needed={img.source === "real-required" ? "" : undefined} className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-base leading-[1.4] text-muted-foreground data-photo-needed:border data-photo-needed:border-dashed data-photo-needed:border-border data-photo-needed:bg-background/80 [background:radial-gradient(circle_at_80%_24%,color-mix(in_oklch,var(--primary)_20%,transparent)_0_18%,transparent_18.4%),repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_7%,transparent)_0_0.0625rem,transparent_0.0625rem_0.875rem),color-mix(in_oklch,var(--primary)_10%,var(--muted))]">
+          {img.source === "real-required" ? (
+            <>
+              <ImageIcon aria-hidden="true" className="size-6" />
+              <span aria-hidden="true">{label}</span>
+            </>
+          ) : null}
         </span>
       )}
     </span>

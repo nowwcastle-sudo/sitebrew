@@ -168,6 +168,8 @@ export const PROOF_UI = {
 export const EVIDENCE_SLOT = { recognition: 'award', 'client-roster': 'client' }
 // 요금제 행동 버튼 글(FINAL-WF2 AB10): 금액이 0 이면 「무료로 시작」, 문의형(금액 없음)이면 문의, 그 밖(유료)은 고르기 — 유료 요금제 버튼에 「무료로 시작」을 쓰지 않는다.
 export const PRICING_UI = { ko: { matrixCaption: '요금제별 월 금액과 포함 기능', ctaFree: '무료로 시작', ctaPaid: '선택하기', ctaContact: '문의하기' }, en: { matrixCaption: 'Monthly price and included features by plan', ctaFree: 'Start for free', ctaPaid: 'Choose this plan', ctaContact: 'Contact us' } }
+// 한 쪽 랜딩(landing)의 이용권·참가권은 「요금제」가 아니라 신청한다 — 무료·유료 모두 같은 동사로 신청 버튼을 단다(「선택하기」는 구독 요금제 말투다).
+export const PRICING_UI_LANDING = { ko: { ctaFree: '무료로 신청하기', ctaPaid: '신청하기' }, en: { ctaFree: 'Reserve a free spot', ctaPaid: 'Reserve a spot' } }
 // 가격 곁 한 줄(5.13): 부가세 표기와 합계 안내 — 사실(부가세 포함/별도, 배송비 유무)에서 고르는 문장이고 숫자는 적지 않는다(금액은 콘텐츠 값이 따로 보인다).
 // 가격 글 판정(FINAL-WF B7): 「13,000원」·「$9」뿐 아니라 한국어 단위 「9천원」·「1만원대」·「3만 5천원」도 가격이다.
 export const PRICE_TEXT = /\d[\d,]*(?:\.\d+)?\s?(?:(?:만(?:\s?\d[\d,]*\s?천)?|천|억)\s?)?(?:원|₩|KRW|USD|달러|€)|[₩$€]\s?\d/
@@ -739,7 +741,8 @@ function bindPricing(ctx) {
   const cta = ctx.primaryCta()
   if (cta && isObj(p.copy.cta)) p.copy.cta = { ...p.copy.cta, href: cta.href }
   if (isObj(p.copy.cta)) {
-    const ui = PRICING_UI[ctx.locale === 'en' ? 'en' : 'ko']
+    const lang = ctx.locale === 'en' ? 'en' : 'ko'
+    const ui = { ...PRICING_UI[lang], ...(ctx.content.archetype === 'landing' ? PRICING_UI_LANDING[lang] : {}) }
     const prices = plans.map((pl) => pl[priceKey])
     p.copy.planCtas = prices.map((price) => ({ label: price === 0 ? ui.ctaFree : price == null ? ui.ctaContact : ui.ctaPaid, href: p.copy.cta.href }))
     if (prices.every((price) => typeof price === 'number' && price > 0)) p.copy.cta = { ...p.copy.cta, label: ui.ctaPaid }

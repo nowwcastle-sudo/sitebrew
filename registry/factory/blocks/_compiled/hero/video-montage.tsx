@@ -89,7 +89,7 @@ export function HeroVideoMontage({ copy, locale, id = "hero", className, clips, 
           {/* 컷 무대(장식 — 영상 속 글자는 없다). 첫 칠·LCP 는 첫 컷 포스터 하나. 서버 렌더 첫 화면에서는 스크롤 등장을 끝 상태로 둔다(keep). */}
           <div aria-hidden="true" data-enter="keep" className="absolute inset-0 -z-10 vm-stage-s">
             {n === 0 ? (
-              <span className="block size-full bg-muted" />
+              <span className="block size-full [background:radial-gradient(circle_at_80%_24%,color-mix(in_oklch,var(--primary)_20%,transparent)_0_18%,transparent_18.4%),repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_7%,transparent)_0_0.0625rem,transparent_0.0625rem_0.875rem),color-mix(in_oklch,var(--primary)_10%,var(--muted))]" />
             ) : reduced ? (
               <div className="absolute inset-0 not-data-[active]:invisible not-data-[active]:not-data-[near]:hidden" data-wf-cut="" data-active="">
                 <MediaImage locale={locale} m={posterOf(cuts[0])} sizes="100vw" priority badge={false} />

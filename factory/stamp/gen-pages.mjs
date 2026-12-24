@@ -1329,6 +1329,8 @@ export async function generateSite(runDir, cand, opts = {}) {
     try { footerHrefs = new Set(leaves(resolveRefs(sections['global/footer']?.props ?? {}, siteJson)).filter((l) => /(?:^|\.)href$/.test(l.path) && typeof l.value === 'string').map((l) => l.value)) } catch { /* 못 푸는 ref 는 아래 검사가 이미 사유로 낸다 */ }
     const legalRoutes = new Set(sitemap.pages.filter((p) => p.legal).map((p) => p.route))
     siteJson.shell.nav = siteJson.shell.nav.filter((l) => !(legalRoutes.has(l.href) && footerHrefs.has(l.href)))
+    // 한 쪽짜리 사이트의 메뉴는 「홈」 하나뿐이라 갈 곳이 없다 — 메뉴 항목이 홈 하나면 그리지 않는다(머리글은 로고 + 행동만).
+    if (siteJson.shell.nav.length === 1 && siteJson.shell.nav[0].href === '/') siteJson.shell.nav = []
   }
 
   // 6. 공개 불가 사유
