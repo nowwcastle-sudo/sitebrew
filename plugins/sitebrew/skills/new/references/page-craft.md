@@ -23,6 +23,12 @@ Body text 1rem or more. Line length about 60 to 75 characters. A visible scale b
 
 Text against its real background at 4.5:1, large text 3:1. Pick the pair by measuring, not by feel. A decoration that fails contrast gets `aria-hidden="true"`.
 
+Keep each concept's main colours as CSS variables on `body` (`--accent`, `--ink`, `--paper`) and read them with `var(--accent)` everywhere. One revise call can then recolour all three concepts (revise skill, L1 patches: a shared colour); a hard-coded hex cannot be reached.
+
+## Phone width
+
+At 375 px pad the page: `padding-inline: 20px` on `main` and the header (`TEXT_AT_EDGE` fires under 6 px). Give text a column of at least about 8 characters: stack rows, wrap labels, never squeeze a paragraph beside a fixed-width block (`TEXT_CRUSHED`). Check these in the 375 screenshot before you send.
+
 ## Fill the desktop width
 
 At 1440 px the page uses the screen. Content sits in a frame of about 1100 to 1280 px; text and a visual sit side by side, cards run in rows of three or four, and a band of colour may run edge to edge. A single column of 350 to 420 px centred on a wide screen is the lowest-ranked layout in blind tests. Look at the 1440 screenshot: if more than a third of each side is empty and nothing sits there, redesign the layout. Line length rules still hold for paragraphs, so put the second column next to the text instead of widening it.
@@ -47,6 +53,10 @@ Write fuller copy than the owner did: warm, specific sentences that describe wha
 - Proposals: every sentence that states a promise, procedure, number, policy or fact the owner did not give ("we order it in a week", "no need to book", a founding year). Put each in its own element so removing it leaves no hole.
 
 Waiting proposals are not blockers and the draft is not unfinished because of them. Never delete a proposal to get a clean report; only the owner removes one. Before the owner picks a candidate, show them the full list once (important first, the plain ones as one group), in their language, with each sentence and its page. The owner settles each one: accept, edit or remove. In Studio they press the buttons; in chat you relay their decision as `review` in a design patch, with their own words as `ownerQuote` (`agent-design.md`, "Draft richly"). Never accept for them, never invent the quote, never treat silence as yes. If they confirm nothing, `remove-all` quoting the owner who said so, then check the page still holds together.
+
+## Designing as a plain website
+
+Optional. If you design better as ordinary HTML, give `adopt: { concept, pages: { route: "<!doctype html>…" } }` instead of `design`, for every candidate and every route (`agent-design.md`, "Another way in"). Sitebrew imports it and lists what it could not take in `data.adoptionReport.<id>.notTakenIn`: read that list, rebuild each item CSS-only, and tell the owner when something was dropped. Adopted pages carry more text, so expect more proposals. `design` stays the default; use `adopt` only when the dialect holds the design back.
 
 ## Without photos
 

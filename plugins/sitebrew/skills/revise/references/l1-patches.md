@@ -37,6 +37,8 @@ A candidate with `design` in `.sitebrew/site.ir.json` (`candidates.<id>.design`:
 - Each candidate has its own `css` and `pages`. A colour or font change the owner wants on every candidate is sent once per candidate that should change; a patch to `a` leaves `b` and `c` as they were.
 - A sentence you add or rewrite that states a promise, procedure, number or fact the owner did not give is a proposal (`DESIGN_ADDED_TEXT_UNREVIEWED`). Publishing waits; the draft does not: it sits in `data.awaitingOwner`, not in `blockers`, so never delete it to clear a report. The owner settles it in Studio, or in chat you send `{ "design": { "a": { "review": { "action": "accept|edit|remove|accept-all|remove-all", "sentence": "...", "text": "owner's wording (edit only)", "ownerQuote": "the owner's own words, 3+ characters" } } } }`. Never settle for the owner; the call is refused without the quote. A changed sentence is a new proposal.
 - A colour or font request goes to all three candidates, one patch each. Keep each design's colours as CSS custom properties at the top of its `css`, so one line changes it.
+- A shared colour ("make the accent green"): `{ "design": { "all": { "vars": { "accent": "#0b6e4f" } } } }` sets `--accent` on `body` in every designed candidate, one call. It reaches only CSS that reads `var(--accent)`; a hard-coded hex stays, so edit that candidate's `css` too. Names: letters, digits, `-`. Values: plain CSS colours or lengths. Check contrast again after the change.
+- New TEXT_CRUSHED or TEXT_AT_EDGE after a patch: pad `main` and the header with `padding-inline: 20px` at 375 px and widen the squeezed text column (`agent-design.md` table).
 
 ## Replace keys (the whole value is replaced, so send the complete value)
 
