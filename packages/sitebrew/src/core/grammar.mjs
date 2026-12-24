@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { CANDIDATE_IDS, isRecord, mergeBrand } from './ir.mjs'
 import { errorWithCode } from './project.mjs'
+import { layoutFor } from './layout-profiles.mjs'
 import { HERO_TOPOLOGIES, TOPOLOGY_FAMILIES } from '../compiler/topologies/index.mjs'
 
 export const WIDGET_REGISTRY = Object.freeze(Object.fromEntries([
@@ -31,7 +32,6 @@ const axisGroups = new Set(['button', 'display', 'header', 'input', 'radius', 's
 const generalHeroes = ['hero/banded-full-bleed', 'hero/editorial-statement', 'hero/centered-proof-panel']
 const productHeroes = ['hero/screenshot-window', 'hero/twin-panels', 'hero/illustration-scene']
 const technicalHeroes = ['hero/narrow-title-wide-window', 'hero/crop-marks-typed-title', 'hero/layered-landscape-logotype']
-const featureTopologies = ['features/zigzag-split', 'features/spec-ledger', 'features/bento-asymmetric']
 
 export function computeCandidateDistance(c1, c2, { recipesMap = recipeMap() } = {}) {
   const axesFor = (candidate) => {
@@ -136,9 +136,12 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
   const darkCandidate = supplied.c?.brandOverrides?.mode === undefined ? 'c'
     : CANDIDATE_IDS.some((id) => modeFor(id) === 'dark') ? undefined
       : ['b', 'a'].find((id) => supplied[id]?.brandOverrides?.mode === undefined)
-  const feature = Object.values({ ...brief.sections, ...contentCore.sections }).find((section) =>
-    section?.kind === 'block' && !section.hidden && !section.topologyId && !section.props?.topology &&
-    /^(?:features\/|content\/cards$)/i.test(section.componentId))
+  const layoutSections = { ...brief.sections, ...contentCore.sections }
+  const layoutDelta = (id) => {
+    const { sectionOverrides, sectionOrder } = layoutFor(id, { pages: contentCore.pages ?? brief.pages ?? [], sections: layoutSections })
+    return { ...(Object.keys(sectionOverrides).length ? { sectionOverrides } : {}),
+      ...(Object.keys(sectionOrder).length ? { sectionOrder } : {}) }
+  }
   const build = (id, recipe) => {
     const patch = supplied[id] ?? {}
     const brand = id === 'b' ? referenceBrand : {}
@@ -147,8 +150,7 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
     return {
       label: { a: 'Proven Craft', b: 'Reference-Synthesized', c: 'Bespoke Frontier' }[id],
       ...(id === 'c' ? { widget: { kind: 'widget', componentId, props: widgetProps ?? {} } } : {}),
-      ...(feature && patch.sectionOverrides === undefined
-        ? { sectionOverrides: { [feature.id]: { topologyId: featureTopologies[CANDIDATE_IDS.indexOf(id)] } } } : {}),
+      ...(patch.sectionOverrides === undefined ? layoutDelta(id) : {}),
       ...patch, recipeId: recipe.id,
       heroTopology: heroByCandidate[id],
       axes: { ...(id === 'c' ? { surface: recipe.axes.surface === 'C3' ? 'C2' : 'C3', display: frontierDisplay } : {}), ...patch.axes },

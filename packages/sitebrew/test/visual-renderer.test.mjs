@@ -213,7 +213,7 @@ function richIR(projectId, selectedCandidate = 'a') {
 
 const allAttributes = (node) => typeof node === 'string' ? [] : [node.attributes, ...node.children.flatMap(allAttributes)]
 
-test('all 22 topologies keep text in VDOM nodes and preserve component identities', () => {
+test('all 29 topologies keep text in VDOM nodes and preserve component identities', () => {
   const base = richIR('topology-audit')
   const input = '<script data-topology-probe>ignored()</script>'
   const theme = buildThemeCss(resolveDesignTokens(resolveCandidate(base)))
@@ -229,7 +229,7 @@ test('all 22 topologies keep text in VDOM nodes and preserve component identitie
     node.children.forEach((child) => check(child, region, topology))
   }
   assert.equal(Object.keys(HERO_TOPOLOGIES).length, 9)
-  assert.equal(Object.keys(SECTION_TOPOLOGIES).length, 13)
+  assert.equal(Object.keys(SECTION_TOPOLOGIES).length, 20)
   assert.equal(new Set(Object.values(TOPOLOGY_FAMILIES)).size, 6)
   for (const topology of [...Object.keys(HERO_TOPOLOGIES), ...Object.keys(SECTION_TOPOLOGIES)]) {
     const ir = structuredClone(base)
