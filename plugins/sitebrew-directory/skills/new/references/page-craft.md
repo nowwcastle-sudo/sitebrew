@@ -60,7 +60,7 @@ Optional. If you design better as ordinary HTML, give `adopt: { concept, pages: 
 
 ## Without photos
 
-An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG with `role="img"` and an `aria-label` when it means something, `aria-hidden="true"` when it decorates. Draw from the business's own things. Do not caption an illustration as if it were a photo.
+An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG with `role="img"` and an `aria-label` when it means something, `aria-hidden="true"` when it decorates. Draw from the business's own things. Do not caption an illustration as if it were a photo. SVG may use `pattern`, `mask`, `symbol`, `use` and filters (blur, grain, shadow). Three or four digit numbers drawn inside an `aria-hidden` drawing (a scale, seat numbers) are decoration; prices, times and years stay audited. A label that only names the drawing is not a proposal.
 
 ## Words
 
@@ -74,6 +74,7 @@ Short sentences, owner's wording. Anything with a figure (time, price, count, ye
 
 - The legal warnings and the privacy-page publish block cite Korean law whatever the site language. For a German or English site, tell the owner it needs its own legal review (Impressum, Datenschutz) and do not claim a German page is compliant.
 - The `open-now` piece reads Korean hour strings only. For other languages type the hours as the owner gave them.
+- Built-in pieces, set by an attribute (`agent-design.md`, pieces): `hours-week` (`ul`/`ol`, one row per weekday, today marked `data-today`), `tabs` (a `div` holding 2 to 6 boxes that each start with an `h2`-`h4`), `order-total` (a `div` with `data-sb-from=<section id>`, for a section with priced `items` or `plans`). Check `dryRun` `bindable.pieces` first: it says which can work for this project. A piece placed where it cannot work is `DESIGN_PIECE_INVALID` and blocks publishing: fix the markup or remove it.
 - A link inside running text under 44 px high raises `TAP_TARGET_TOO_SMALL`: give it `display:inline-flex; min-height:44px`.
 - An inline SVG whose `aria-label` holds words counts as added text. Use `aria-hidden="true"` for decoration.
 - Every family in `fonts` and in the CSS fallback stack must be on the font list in `agent-design.md` (`DESIGN_FONT_UNKNOWN` for "Impact").
@@ -92,7 +93,7 @@ Blind judges repeat these. Each one is yours to prevent; no gate sees most of th
 
 ## Before you send
 
-Look at a screenshot of every candidate at 375 px: the gates do not see crowding or a title pushed under a card.
+Look at your own draft once. After the first compose, open `data.screenshots.files` (Read shows images: desktop 1280x900, phone 375x1000 slices) for all three candidates. For each candidate write down the two or three weakest things on desktop and on phone, fix them in one design revise per candidate, look at the new pictures once, then stop. Keep every fact binding and everything the owner said; improve the look, not the claims. `status: skipped` means no browser: rely on the checks. The gates do not see crowding or a title pushed under a card; you do.
 
 For each candidate: one `h1` per page, `lang` handled by Sitebrew, every field labelled, every `img` with alt, no `style` attribute, no script, fonts named in `design.fonts` and in the allowed list.
 

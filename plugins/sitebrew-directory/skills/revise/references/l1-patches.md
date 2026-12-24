@@ -87,3 +87,4 @@ Studio's theme button switches light and dark, but it saves a new revision that 
 ## Pins in the same revision
 
 A `locked` pin guards its section: changing it fails with `PIN_CONFLICT` unless the pin's ID is in `ackPinIds` of the same L1 call (`"ackPinIds": ["<pinId>"]` next to the patch keys). Show the pin to the user and get a yes first, because this also marks it done. That call needs no later `sitebrew_pins_ack`. Photo imports and custom code cannot carry `ackPinIds`; see `undo-and-errors.md`.
+- A design revise answers with new pictures in `data.screenshots.files` for the candidates it changed. Open them once to be sure nothing broke; do not start another round unless something is broken. If a built-in piece (`hours-week`, `tabs`, `order-total`) reports `DESIGN_PIECE_INVALID`, fix its markup or section or remove it: it blocks publishing.
