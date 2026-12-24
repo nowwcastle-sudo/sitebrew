@@ -67,6 +67,15 @@ const mcpPin = (file) => ({
   write: (t, v) => t.replace(pinPattern, 'sitebrew@' + v),
 })
 
+// AGENT_INSTALL.md is the guide an AI agent follows to install a release, so every release number in it must move with the release.
+const guidePin = /(sitebrew@|#v|--ref v|version: `v)(\d+\.\d+\.\d+)/g
+const agentGuidePin = (file) => ({
+  file,
+  label: 'agent install guide',
+  actual: (t) => [...new Set([...t.matchAll(guidePin)].map((match) => match[2]))].join(' / ') || undefined,
+  write: (t, v) => t.replace(guidePin, (_m, before) => before + v),
+})
+
 export const SITES = [
   jsonVersion('package.json', 'web-factory (repository root)'),
   lockVersion('package-lock.json', 'web-factory lock file'),
@@ -82,6 +91,7 @@ export const SITES = [
   marketVersion('.claude-plugin/marketplace.json', 'marketplace (Claude Code)', false),
   marketVersion('.agents/plugins/marketplace.json', 'marketplace (Codex)', true),
   jsonVersion('packages/create-sitebrew/package.json', 'npx package'),
+  agentGuidePin('AGENT_INSTALL.md'),
   taggedVersion('get.ps1', /(\$tag\s*=\s*')(v\d+\.\d+\.\d+)(')/),
   taggedVersion('install.ps1', /(\[string\]\$Tag\s*=\s*')(v\d+\.\d+\.\d+)(')/),
   taggedVersion('packages/create-sitebrew/lib/constants.mjs', /(export const TAG = ')(v\d+\.\d+\.\d+)(')/),
