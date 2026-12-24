@@ -68,6 +68,11 @@ const decode = (text) => text.replace(/&(?:#(\d{2,6})|#x([\da-f]{2,5})|([a-z]{2,
   return Object.hasOwn(NAMED, name.toLowerCase()) ? NAMED[name.toLowerCase()] : match
 })
 const CLASS = /^[\w -]{1,200}$/
+// Namespace attributes a standalone .svg file carries. React does not need them, so they are dropped instead of refused;
+// only the real W3C values are dropped, and xlink:href stays blocked below.
+const SVG_NAMESPACE = {
+  xmlns: /^https?:\/\/www\.w3\.org\/2000\/svg$/, 'xmlns:xlink': /^https?:\/\/www\.w3\.org\/1999\/xlink$/, version: /^1\.[01]$/,
+}
 
 function cleanAttrs(tag, svg, raw, issue) {
   const attributes = {}
@@ -78,6 +83,7 @@ function cleanAttrs(tag, svg, raw, issue) {
       issue('DESIGN_ATTR_BLOCKED', where)
       continue
     }
+    if (tag === 'svg' && SVG_NAMESPACE[name]?.test(value.trim())) continue
     let rule
     let key = name
     if (name === 'class') rule = CLASS
