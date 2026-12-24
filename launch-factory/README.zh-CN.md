@@ -4,7 +4,7 @@
 
 这是与 web-factory（界面区块仓库）配套的上线套件，后端的认证、数据、支付、邮件、埋点和任务由本仓库负责。产品从复制 `template/` 开始，只需升级 `@launch-factory/*` 包版本，就能获得安全补丁。
 
-当前版本 `v2.0.0` · web-factory 固定 `v0.2.8` · 区块 `bc19ef84` · contract `bc19ef84`（区块和 contract 固定到第 1 部分的安全修复回移提交）
+当前版本 `v2.1.0` · web-factory 固定 `v0.2.8` · 区块 `492b7f2b` · contract `492b7f2b`（区块和 contract 固定到 2.1.0 发布准备提交中的 web-factory 源码）
 
 - 区块不了解具体的服务商，由适配器实现 web-factory 的端口。同一套一致性测试用来检查适配器能否复现与 mock 相同的场景。
 - 功能包（适配器、Server Action、Webhook 路由、schema、迁移）由 `registry.json` 中的一个条目打包。版本固定的记录见 [`docs/versions.md`](docs/versions.md)。
@@ -125,6 +125,7 @@ git diff template/package.json
 
 | 标签 | 日期 | 内容 | 记录 |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-25 | 与 Sitebrew 2.1.0 对齐的 Launch Add-on 版本。模板区块和契约跟随 web-factory(首屏区块与基础样式);依赖已更新,esbuild 安全例外延期至 2027-03-31。附加模块本身没有变化。 | — |
 | `v2.0.0` | 2026-12-09 | Launch Add-on 随 Sitebrew 2.0.0 发布，模板区块和 contract 延续原有的固定版本。 | — |
 | `v1.0.0` | 2026-12-08 | Launch Add-on 随 Sitebrew 1.0.0 发布。 | — |
 | `v0.2.9` | 2026-11-27 | 新增仅供测试的 Toss Payments 订阅组装和模拟付款流程；尚不支持生产付款，也未完成官方测试商店验证。 | — |

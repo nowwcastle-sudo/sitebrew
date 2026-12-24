@@ -6,7 +6,7 @@
 
 Sitebrew は Claude Code と Codex で使うプラグインです。作りたいサイトをふだんの言葉で説明すると、違う候補を三つ作ります。一つを選び、会話で直して、コードを自分のフォルダーに持ち帰ります。自分でコードを書く必要も、始めるときの API キーもいりません。ただし Sitebrew は Claude Code か Codex の中で動くため、どちらかと Node.js は必要です。 Sitebrew Studio を開き、ブラウザーで三つの案を比較できます。七つのデプロイ先から選び、検索や AI 検索での見つけやすさの監査を `optbrew` に引き継げます。
 
-現在のバージョン `v2.0.0` · MIT ライセンス · Windows、macOS、Linux
+現在のバージョン `v2.1.0` · MIT ライセンス · Windows、macOS、Linux
 
 ## レシピのショーケース
 
@@ -67,14 +67,14 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 Claude Code で:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex で:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -142,8 +142,8 @@ npm run dev
 部品だけを別の Next.js プロジェクトに入れることもできます。アドレスには必ずタグを付けてください。
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
 ```
 
 ## コントリビュート
@@ -158,6 +158,7 @@ MIT。[LICENSE](LICENSE) と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) �
 
 | タグ | 日付 | 変更点 | 記録 |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-25 | エージェントが、フォルダ内の通常のファイル(`design/a`、`b`、`c`)としてページ全体を設計できるようになりました。通常のウェブサイトを渡して Sitebrew に取り込ませることもできます。Sitebrew はすべての事実を一つの記録に結び付け、実際のブラウザでページを検査し(スマートフォン幅、欠けた事実、内容の薄いページ)、デザイナーが加えた文をオーナーが一つずつ確定してからでなければ公開しません。Studio は整ったプレビューで開き、確定待ちの文の数を表示します。接続済みのフォームにプライバシーポリシーのページがない場合や、禁止された医療広告表現がある場合は公開が止まり、compile はどの候補を選んだかを確認します。インストーラー、プラグインのランタイム、静的サイトは Node.js 22.12 で動作し、サーバー出力と Launch Add-on は引き続き 24.13 が必要です。見た目は素の Claude に近く、Sitebrew の違いはリスクのある主張を作り出さない点です。 | — |
 | `v2.0.0` | 2026-12-09 | 6 系統のヒーローに対応する純粋な AST レイアウト 22 種。各レシピに WCAG AA 準拠のライト・ダーク配色があり、すぐに切り替えられます。Studio の操作は 5 つに絞り、編集ポップオーバーは選択した要素のそばに開きます。画像がない枠は空のまま示し、キー設定の案内ダイアログからチャットに秘密情報を出さずに設定できます。実ブラウザーの DOM と韓国語組版の検査を拡充し、簡潔なスキルを更新して Gemini・OpenAI・xAI のキーに対応しました。 | — |
 | `v1.0.0` | 2026-12-08 | Windows、macOS、Linux でクローン不要の `sitebrew` MCP ランタイム、Sitebrew Studio、七つのデプロイ先、三つのスキル、`optbrew` への引き継ぎ。インストーラーのコミットを固定し、キットのダイジェストを検証します。認証情報の受け渡し範囲を制限し、レシピ画像を三つ追加しました。 | — |
 | `v0.2.9` | 2026-11-27 | Toss Payments のテスト専用サブスクリプション組み立てと模擬決済フローを追加。本番決済には未対応で、公式テスト店舗での検証も未完了。 | — |

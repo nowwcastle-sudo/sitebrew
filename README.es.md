@@ -6,7 +6,7 @@
 
 Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos distintos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas escribir código ni una clave de API para empezar. Sí necesitas Claude Code o Codex y Node.js, porque Sitebrew funciona dentro de ellos. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
 
-Versión actual `v2.0.0` · licencia MIT · Windows, macOS y Linux
+Versión actual `v2.1.0` · licencia MIT · Windows, macOS y Linux
 
 ## Galería de recetas
 
@@ -67,14 +67,14 @@ La opción del plugin inicia el entorno desde npm. Los instaladores de npm, npx 
 En Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
 /plugin install sitebrew@sitebrew
 ```
 
 En Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -142,8 +142,8 @@ La comprobación antes de una fusión es `npm run ci:verify`. La guía para agen
 También puedes añadir las piezas a otro proyecto de Next.js. Fija siempre la etiqueta:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
 ```
 
 ## Contribuir
@@ -158,6 +158,7 @@ MIT. Consulta [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.
 
 | Etiqueta | Fecha | Cambios | Registro |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-25 | Los agentes ahora diseñan páginas completas como archivos normales en una carpeta (`design/a`, `b`, `c`), o entregan un sitio web normal para que Sitebrew lo adopte. Sitebrew mantiene cada dato vinculado a un único registro, revisa las páginas en un navegador real (ancho de móvil, datos que faltan, páginas con poco contenido) y solo publica cuando el titular ha resuelto cada frase que añadió el diseñador. Studio se abre con una vista previa limpia y muestra cuántas frases esperan. La publicación también se detiene si un formulario conectado no tiene página de privacidad o si hay afirmaciones médicas prohibidas, y compile ahora pregunta qué candidato elegiste. El instalador, el entorno del plugin y los sitios estáticos funcionan con Node.js 22.12; la salida de servidor y el Launch Add-on siguen necesitando 24.13. El aspecto se acerca al de Claude sin más; la diferencia de Sitebrew es que no inventa afirmaciones arriesgadas. | — |
 | `v2.0.0` | 2026-12-09 | 22 diseños en AST puro repartidos en seis familias de portadas. Cada receta tiene paletas clara y oscura que cumplen WCAG AA, con cambio instantáneo. Studio reúne cinco controles y paneles de edición anclados al elemento seleccionado. Los espacios sin imagen quedan señalados y el diálogo de configuración mantiene las claves fuera del chat. Se amplían las pruebas del DOM en un navegador real y de tipografía coreana. Se actualizan las habilidades compactas y se admiten claves de Gemini, OpenAI y xAI. | — |
 | `v1.0.0` | 2026-12-08 | Entorno MCP `sitebrew` sin clonar el repositorio en Windows, macOS y Linux, Sitebrew Studio, siete destinos de despliegue, tres habilidades e integración con `optbrew`. Los instaladores usan un commit inmutable y verifican los resúmenes criptográficos del kit. Se limita el alcance de las credenciales y se añaden tres capturas de recetas. | — |
 | `v0.2.9` | 2026-11-27 | Se añaden el ensamblaje de suscripciones de prueba de Toss Payments y flujos de pago simulados; los pagos de producción y la verificación en la tienda de prueba oficial aún no están disponibles. | — |

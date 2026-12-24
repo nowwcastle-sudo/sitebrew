@@ -4,7 +4,7 @@
 
 Kit de lanzamiento que acompaña a web-factory (el repositorio de bloques de pantalla). Este repositorio se encarga de la parte de servidor: autenticación, datos, pagos, correo, medición y tareas. Cada producto empieza copiando `template/` y recibe los parches de seguridad con solo subir la versión de los paquetes `@launch-factory/*`.
 
-Versión actual `v2.0.0` · web-factory fijado `v0.2.8` · bloques `bc19ef84` · contract `bc19ef84` (los bloques y contract quedan fijados al commit de retroportación de seguridad de la parte 1)
+Versión actual `v2.1.0` · web-factory fijado `v0.2.8` · bloques `492b7f2b` · contract `492b7f2b` (los bloques y contract quedan fijados a las fuentes de web-factory del commit de preparación de la versión 2.1.0)
 
 - Los bloques no conocen al proveedor: los adaptadores implementan los puertos de web-factory. Un mismo conjunto de pruebas de conformidad comprueba que cada adaptador reproduce los mismos escenarios que el mock.
 - Cada paquete de funcionalidad (adaptador, acciones de servidor, rutas de webhook, esquema y migraciones) se agrupa en una sola entrada de `registry.json`. Las versiones fijadas se detallan en [`docs/versions.md`](docs/versions.md).
@@ -125,6 +125,7 @@ Se siguen los pasos de [`docs/RELEASING.md`](docs/RELEASING.md). Actualizar el R
 
 | Etiqueta | Fecha | Contenido | Registro |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-25 | Versión del Launch Add-on alineada con Sitebrew 2.1.0. Los bloques de plantilla y el contrato siguen a web-factory (bloques de héroe y estilos base); dependencias actualizadas y la excepción de seguridad de esbuild renovada hasta 2027-03-31. Los módulos del add-on no cambian. | — |
 | `v2.0.0` | 2026-12-09 | Launch Add-on se publica junto con Sitebrew 2.0.0. Se mantienen las versiones fijadas de los bloques de la plantilla y del contrato. | — |
 | `v1.0.0` | 2026-12-08 | Lanzamiento de Launch Add-on junto con Sitebrew 1.0.0. | — |
 | `v0.2.9` | 2026-11-27 | Se añaden el ensamblaje de suscripciones de prueba de Toss Payments y flujos de pago simulados; los pagos de producción y la verificación en la tienda de prueba oficial aún no están disponibles. | — |

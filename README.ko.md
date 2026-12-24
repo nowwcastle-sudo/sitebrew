@@ -6,7 +6,7 @@
 
 Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코드를 직접 쓸 필요는 없고, 처음 시작할 때 API 키도 필요 없습니다. 다만 Sitebrew는 Claude Code나 Codex 안에서 돌아가므로 둘 중 하나와 Node.js는 필요합니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
 
-현재 버전 `v2.0.0` · MIT 라이선스 · Windows, macOS, Linux
+현재 버전 `v2.1.0` · MIT 라이선스 · Windows, macOS, Linux
 
 ## 레시피 쇼케이스
 
@@ -67,14 +67,14 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 Claude Code에서:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex에서:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -142,8 +142,8 @@ npm run dev
 부품만 다른 Next.js 프로젝트에 넣을 수도 있습니다. 주소에는 늘 태그를 붙이세요.
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
 ```
 
 ## 기여하기
@@ -158,6 +158,7 @@ MIT. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 �
 
 | 태그 | 날짜 | 바뀐 것 | 기록 |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-25 | 에이전트가 폴더 안의 일반 파일(`design/a`, `b`, `c`)로 페이지 전체를 직접 설계하거나, 일반 웹사이트를 넘기면 Sitebrew가 받아들입니다. Sitebrew는 모든 사실을 한 기록에 묶어 두고, 실제 브라우저에서 페이지를 검사하며(폰 폭, 빠진 사실, 얇은 페이지), 디자이너가 덧붙인 문장을 주인이 하나씩 정한 뒤에만 게시합니다. Studio는 깨끗한 미리보기로 열리고 기다리는 문장 수를 보여 줍니다. 연결된 폼에 개인정보 처리방침 쪽이 없거나 금지된 의료 광고 표현이 있으면 게시가 멈추고, compile은 어느 후보를 골랐는지 되묻습니다. 설치기·플러그인 런타임·정적 사이트는 Node.js 22.12에서 돌아가며, 서버 출력과 Launch Add-on은 계속 24.13이 필요합니다. 겉모습은 일반 Claude에 가깝고, Sitebrew의 차이는 위험한 주장을 지어내지 않는다는 점입니다. | — |
 | `v2.0.0` | 2026-12-09 | 6개 히어로 계열의 순수 AST 레이아웃 22종을 제공합니다. 레시피별 라이트·다크 팔레트는 WCAG AA를 충족하며 즉시 전환할 수 있습니다. Studio는 조작부 5개와 선택한 요소에 붙는 편집창을 제공합니다. 이미지가 없으면 빈칸으로 표시하고, 키 설정 안내창은 키를 채팅에 노출하지 않습니다. 실제 브라우저의 DOM과 한글 타이포그래피 검사를 확대하고, 간결한 스킬을 갱신했으며 Gemini·OpenAI·xAI 키를 지원합니다. | — |
 | `v1.0.0` | 2026-12-08 | Windows, macOS, Linux에서 저장소 복제 없이 쓰는 `sitebrew` MCP 런타임, Sitebrew Studio, 배포 대상 7종, 스킬 3개, `optbrew` 인계. 설치 커밋을 고정하고 키트 해시를 검증합니다. 자격 증명 전달 범위를 제한하고 레시피 화면 3종을 추가했습니다. | — |
 | `v0.2.9` | 2026-11-27 | 토스페이먼츠 시험 전용 구독 조립과 모의 결제 흐름 추가; 운영 결제 및 공식 테스트 상점 검증은 아직 지원하지 않음. | — |
