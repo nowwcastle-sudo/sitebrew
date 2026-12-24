@@ -7,7 +7,7 @@ Read `agent-design.md` first: it is the exact interface, the markup and CSS rule
 1. Decide the route set once, from the facts (see "Pages"). Extra routes come from the brief's `pages` and `sections` or from L1 `addPages` and `addSections`; each concept then needs an HTML page for every route (`DESIGN_PAGE_MISSING`).
 2. Put owner facts in `verifiedFacts` (the brief fields do this) and any section copy you want to bind in `contentCore.sections`. Write `{{facts.phone}}`, `{{facts.address}}`, `{{facts.email}}`, `{{facts.hours}}`, `{{sections.<id>.props.<name>}}`, `{{brand.name}}` in the HTML instead of typing the value, so a later fact edit reaches all three concepts. `facts.hours` is one string, days joined by ` / ` (`평일 8시–19시 / 토요일 9시–17시 / 일요일 휴무`). For one row per day, type the days and times exactly as the owner gave them; the audit accepts a figure that matches the brief. Say a closed day in the owner's word.
 3. Write `fonts`, `css`, `pages` for `a`, `b`, `c`. Start with `dryRun: true` in `sitebrew_compose_candidates`: it lists what a page can bind (`bindable`) and checks the designs (`designBlockers`) without saving. Then send the real call once; compose runs once per folder.
-4. Read `data.qaReport.blockingReasons` and `blockers`. Fix with one `sitebrew_revise` L1 call that carries `design` patches for the candidates that need it. Repeat at most three times, then tell the owner what is left and why.
+4. Read `data.qaReport.blockingReasons` and `blockers`. They hold real defects only; sentences waiting for the owner are in `data.awaitingOwner` and `qaReport.awaitingOwner` (`nextAction: confirm_with_owner`), and a draft with proposals waiting is finished. Fix the defects with one `sitebrew_revise` L1 call that carries `design` patches for the candidates that need it. Repeat at most three times, then tell the owner what is left and why.
 
 ## First screen
 
@@ -41,12 +41,12 @@ Explicit routes: `contentCore.pages` replaces the brief's `services` list, and t
 
 ## Fuller copy and the owner's yes
 
-You may write fuller copy than the owner did: warm, specific sentences that describe what they gave. Keep two lists as you write.
+Write fuller copy than the owner did: warm, specific sentences that describe what they gave. A thin page is marked down; an empty one is worse. Keep two lists as you write.
 
 - Facts: stated by the owner. Bind them.
 - Proposals: every sentence that states a promise, procedure, number, policy or fact the owner did not give ("we order it in a week", "no need to book", a founding year). Put each in its own element so removing it leaves no hole.
 
-Before the owner picks a candidate, show them the full list once, in their language, with each sentence and its page. The owner settles each one: accept, edit or remove. In Studio they press the buttons; in chat you relay their decision as `review` in a design patch, with their own words as `ownerQuote` (`agent-design.md`, "Draft richly"). Never accept for them, never invent the quote, never treat silence as yes. If they confirm nothing, `remove-all` quoting the owner who said so, then check the page still holds together.
+Waiting proposals are not blockers and the draft is not unfinished because of them. Never delete a proposal to get a clean report; only the owner removes one. Before the owner picks a candidate, show them the full list once (important first, the plain ones as one group), in their language, with each sentence and its page. The owner settles each one: accept, edit or remove. In Studio they press the buttons; in chat you relay their decision as `review` in a design patch, with their own words as `ownerQuote` (`agent-design.md`, "Draft richly"). Never accept for them, never invent the quote, never treat silence as yes. If they confirm nothing, `remove-all` quoting the owner who said so, then check the page still holds together.
 
 ## Without photos
 
