@@ -1,0 +1,71 @@
+# L1 patches
+
+Call: `sitebrew_revise`, `mode: "L1"`, `expectedRevision`, `payload` = the patch (or `{ patch: {...} }`). The patch must not be empty. Any key not listed here fails with `INVALID_INPUT` ("Invalid L1 patch field").
+
+## Read first
+
+Open `<project>/.sitebrew/site.ir.json` (read only, never write into `.sitebrew/`). It holds:
+- `revision`, `selectedCandidate`
+- `sections.<id>.props`: current text and values. Use these exact prop names.
+- `pages[]`: `id`, `route`, `title`, `sectionIds` (the order on the page)
+- `brand`, `verifiedFacts`, `assets`, `forms`
+- `candidates.<a|b|c>`: each can carry its own `copyDelta`, `sectionOverrides` and `brandOverrides`. For that candidate they win over the shared values. If a patch seems to have no effect on the picked candidate, look there.
+
+## Merge keys (give only what changes)
+
+| Request | Payload |
+|---|---|
+| Change a section's text or settings | `{ "sectionOverrides": { "<sectionId>": { "props": { "<prop>": "<value>" } } } }`. Other props of that section stay. The section must already exist. |
+| Hero headline, subheadline or button text | `{ "copyDelta": { "headline": "...", "subheadline": "...", "ctaLabel": "..." } }`. Applies to the picked candidate only. Only hero (`headline`, `subheadline`, `ctaLabel`) and call-to-action (`ctaLabel`) sections take it. |
+| Colours | `{ "brand": { "colors": { "light": { "primary": "..." }, "dark": { "primary": "..." } } } }`. Names: `primary`, `primary-foreground`, `secondary`, `accent`, `ink`, `surface`. Change light and dark together. Turn plain words ("warmer green") into a concrete colour yourself; never ask the user for a colour code. |
+| Fonts | `{ "brand": { "fonts": { "display": "...", "body": "..." } } }` |
+| Look and feel | `{ "brand": { "radius": "none\|sm\|md\|lg\|full", "density": "compact\|balanced\|airy", "mode": "light\|dark\|system" } }` |
+| Hide or show a section | `{ "sectionOverrides": { "<sectionId>": { "hidden": true } } }`, `false` shows it again |
+
+`sections` works like `sectionOverrides`. Both throw `INVALID_INPUT` for an ID that does not exist.
+
+## Replace keys (the whole value is replaced, so send the complete value)
+
+`locale`, `locales`, `archetypePreset`, `verifiedFacts`, `sampleFactPaths`, `globals`, `pages`, `assets`, `candidates`, `selectedCandidate`, `forms`.
+
+**Sending part of a value deletes the rest**: a `pages` array with one page removes the other pages, a `verifiedFacts` with one fact removes the other facts. Read the current value, change only what the user asked, send all of it.
+
+- **A fact the user confirmed** (`verifiedFacts`): values are plain text, a number, true/false or null, never nested. Send every existing fact plus the change, with the key names already in the file. A fact reaches the page only through a section's `factRefs`. Text typed into `sections.<id>.props` is not linked: search the props for the old value and change it too.
+- **Reorder, move or remove a section on a page**: send the full `pages` array. Edit only `sectionIds` of the page concerned and copy every page's `id`, `route`, `title`, `description` and `legal` as read. Every ID must exist in `sections`. Example, moving `faq` above `services`:
+  `{ "pages": [ { "id": "home", "route": "/", "title": "...", "sectionIds": ["hero", "faq", "services", "contact"] }, <every other page exactly as read> ] }`
+  To keep the section but not show it, hide it instead (merge table). It is reversible.
+- **Settings of one candidate**: `candidates` replaces all of it. Send `a`, `b` and `c`, copying the two you do not change.
+- **Forms**: `forms.contactLink` is `{ "type": "mailto" or "tel", "value": "..." }`. `forms.submitForm` is `{ "provider": "cf-worker\|formspree\|web3forms\|launch-addon", "endpoint": "...", "enabled": true }`.
+
+## A pin on another candidate
+
+Pins name a `candidateId`. Studio and `copyDelta` follow `selectedCandidate`. Shared edits (`sectionOverrides`, `brand`) reach every candidate that has no override of its own for that value. For a pin on a candidate that is not selected, ask the user: switch to it, or change that one only.
+- Switch and edit together: `{ "selectedCandidate": "b", "copyDelta": { "headline": "..." } }`. The copy applies to `b`.
+- Change one candidate only: send the whole `candidates` object with that candidate's `sectionOverrides`, `brandOverrides` or `copyDelta` edited.
+
+## Vague requests
+
+For taste words, pull one lever, show it, and offer one alternative if the user hesitates. Do not change several levers at once.
+
+| The user says | First lever |
+|---|---|
+| warmer, friendlier | `brand.colors` toward orange or red hues, light and dark together |
+| calmer, more premium | `brand.density: "airy"`, then quieter colours; fonts only if asked |
+| bolder, louder | stronger `primary`, then `brand.radius`; headline text through `copyDelta` |
+| more modern, softer | `brand.radius: "lg"` or `"full"` |
+| shorter, less text | the section's `props`, one section at a time |
+| darker, lighter | ask: the whole site (`brand.mode`) or one colour? |
+
+After changing `primary`, check that `primary-foreground` still reads on it: dark text on a light colour, light text on a dark colour. Do the same for `ink` on `surface`. Set the pair together.
+
+## Cannot do with L1
+
+Adding a brand-new section. `sections` and `sectionOverrides` only address sections that exist. Say that plainly. Offer: put the content into an existing section's props, or custom code on an existing section (it replaces how that section looks; see `media-and-l2.md`).
+
+## Checking colours
+
+Studio's theme button switches light and dark, but it saves a new revision that sets the site's default mode. After checking, set it back to the mode the file showed in `brand.mode`. The button's revision makes the number you hold stale: re-read `revision` from the file before the next call.
+
+## Pins in the same revision
+
+A pin with `locked: true` guards its section. Changing that section fails with `PIN_CONFLICT` unless the pin's ID is in `ackPinIds` of the same call. Show the pin to the user first and get their yes: acknowledging it also marks it done, even if your edit did not address its note. Then add `"ackPinIds": ["<pinId>", ...]` next to the patch keys. That call saves the change and acknowledges the pin at the new revision, so skip `sitebrew_pins_ack` for it. Photo imports and custom code have no `ackPinIds`; use `sitebrew_pins_ack` after them. Other pins: `sitebrew_pins_ack` after the change succeeded.
