@@ -39,6 +39,14 @@ jobs:
       - name: v2 journey with site build
         shell: pwsh
         run: node ci/v2-journey.mjs --build --out "$env:RUNNER_TEMP\journey.json"
+      - name: npm install variants (minimal brief)
+        shell: pwsh
+        run: |
+          foreach ($v in @(@('plain',''), @('noaudit','--no-audit --no-fund'), @('ignore','--no-audit --no-fund --ignore-scripts'), @('offline','--no-audit --no-fund --prefer-offline --ignore-scripts'))) {
+            $out = Join-Path $env:RUNNER_TEMP ("variant-" + $v[0] + ".json")
+            node ci/v2-journey.mjs --build --brief minimal --npm-args "$($v[1])" --out $out
+            "variant $($v[0]) done"
+          }
       - name: show timings
         if: always()
         shell: pwsh
@@ -47,5 +55,7 @@ jobs:
         if: always()
         with:
           name: journey-windows
-          path: ${{ runner.temp }}/journey.json
+          path: |
+            ${{ runner.temp }}/journey.json
+            ${{ runner.temp }}/variant-*.json
           if-no-files-found: ignore
