@@ -502,8 +502,9 @@ html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
 .sb-theme-toggle .sb-theme-moon::before { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 .sb-theme-toggle .sb-theme-sun::before { background: currentColor; box-shadow: 0 0 0 .22rem color-mix(in srgb, currentColor 25%, transparent); }
 @media (max-width: 47.99rem) {
-  .sb-header .sb-nav-anchors { display: flex; flex-wrap: nowrap; overflow-x: auto; order: 3; inline-size: 100%; padding-block-end: .35rem; scrollbar-width: none; }
-  .sb-header .sb-nav-anchors a { white-space: nowrap; }
+  .sb-header .sb-nav-anchors { display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: .25rem 1.25rem; overflow-x: auto; order: 3; inline-size: 100%; padding-block-end: .35rem; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); }
+  .sb-header .sb-nav-anchors a { white-space: nowrap; flex: 0 0 auto; padding-inline: .1rem; }
 }
 .sb-contact-layout > a.sb-cta, .sb-contact-layout > .sb-contact-panel .sb-contact-details .sb-cta, .sb-contact-details .sb-cta { justify-self: start; align-self: start; width: auto; }
 .sb-section[data-sb-topology="contact/split-form"] .sb-contact-layout > .sb-contact-panel { justify-items: start; }
