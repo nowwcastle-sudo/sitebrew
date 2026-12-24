@@ -110,3 +110,9 @@ export function addedSentences(tree, brief, { limit = 12 } = {}) {
   }
   return found.slice(0, limit)
 }
+
+// What a wrong sentence could cost the owner. High: a rule, promise, risky word or any figure. Low: plain wording of the business.
+export function sentenceRisk(sentence) {
+  const lower = String(sentence).toLowerCase()
+  return PROCEDURE.test(sentence) || /\d/.test(sentence) || RISK.some((word) => lower.includes(word)) ? 'high' : 'low'
+}

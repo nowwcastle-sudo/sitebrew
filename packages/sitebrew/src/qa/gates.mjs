@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
-import { runTruthGate } from '../core/truth.mjs'
+import { runTruthGate, splitOwnerPending } from '../core/truth.mjs'
 import { resolveDesignTokens } from '../core/tokens.mjs'
 import { inspectAiSlop } from './ai-slop.mjs'
 import { attribute, hasClass, htmlBody, htmlCss, htmlText, openingTags, pageSections } from './markup.mjs'
@@ -186,7 +186,7 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
       ...(code === 'LOW_CONTRAST' && detail ? { samples: detail.contrastFails } : {}),
       ...(['H1_BELOW_FOLD', 'CTA_BELOW_FOLD', 'H1_TOO_MANY_LINES'].includes(code) && browserResult.viewports[width]?.firstScreen
         ? { samples: browserResult.viewports[width].firstScreen.filter((item) => item.code === code) } : {}),
-      ...(['BRAND_NOT_IN_HEADER', 'NO_NAV', 'DESKTOP_EMPTY_SIDES', 'NO_VISUAL'].includes(code) && detail ? { samples: detail.shape.filter((item) => item.reasons.includes(code)) } : {}),
+      ...(['BRAND_NOT_IN_HEADER', 'NO_NAV', 'DESKTOP_EMPTY_SIDES', 'NO_VISUAL', 'THIN_PAGE'].includes(code) && detail ? { samples: detail.shape.filter((item) => item.reasons.includes(code)) } : {}),
       ...(code === 'CONTROL_COVERED' && detail ? { samples: detail.covered } : {}),
       ...(code === 'CONTROL_CLIPPED' && detail ? { samples: detail.clipped } : {}),
       ...(code === 'TEXT_OVERLAP' && detail ? { samples: detail.overlaps } : {}),
@@ -200,7 +200,10 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
   const allowPreview = Object.values(truth).every((value) => value.allowPreview)
   const allowExternalPublish = Object.values(truth).every((value) => value.allowExternalPublish)
   return {
-    truthGate: { status: status(allowExternalPublish), allowPreview, allowExternalPublish, byCandidate: truth },
+    // Text waiting for the owner is not a failure of the draft: the gate passes and says what the owner has to settle.
+    truthGate: { status: status(allowExternalPublish || Object.values(truth).every((value) => value.allowExternalPublish || (value.allowPreview && !splitOwnerPending(value.blockers).blocking.length))),
+      allowPreview, allowExternalPublish, byCandidate: truth,
+      awaitingOwner: Object.entries(truth).flatMap(([candidateId, value]) => splitOwnerPending(value.blockers).awaiting.map((item) => ({ candidateId, ...item }))) },
     a11y: { status: a11yIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', issues: a11yIssues },
     mobileOverflow: { status: staticIssues.length || browserMeasurement === 'fail' ? 'fail'
       : hasMarkup && (!requireBrowser || browserMeasurement === 'pass') ? 'pass' : 'unmeasured',

@@ -148,7 +148,7 @@ export function designMeasure(doc, host) {
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }

@@ -100,28 +100,36 @@ export function studioApp(config, normalizeCtaHref) {
       button.setAttribute('aria-pressed', String(brand[button.dataset.brand] === button.value)))
     const added = state.designs[candidateId].addedText ?? []
     get('added-text').hidden = !added.length
-    get('added-text-list').replaceChildren(...added.map(({ route, text }) => {
+    const decideItem = (text, action, extra = {}) => mutate('design/review', 'POST', { candidateId, review: { action, sentence: text, ...extra } })
+    const row = ({ route, text }) => {
       const item = document.createElement('li')
       const label = document.createElement('span')
       label.textContent = text + (route === '/' ? '' : ' (' + route + ')')
-      const decide = (action, extra = {}) => mutate('design/review', 'POST', { candidateId, review: { action, sentence: text, ...extra } })
-      const accept = document.createElement('button')
-      accept.type = 'button'; accept.textContent = t.reviewAccept
-      accept.addEventListener('click', () => decide('accept'))
-      const edit = document.createElement('button')
-      edit.type = 'button'; edit.textContent = t.reviewEdit
-      const remove = document.createElement('button')
-      remove.type = 'button'; remove.textContent = t.reviewRemove
-      remove.addEventListener('click', () => decide('remove'))
+      const button = (name, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', run); return b }
       const field = document.createElement('input')
       field.value = text; field.hidden = true; field.setAttribute('aria-label', t.reviewEdit)
-      const save = document.createElement('button')
-      save.type = 'button'; save.textContent = t.save; save.hidden = true
-      edit.addEventListener('click', () => { field.hidden = false; save.hidden = false; field.focus() })
-      save.addEventListener('click', () => { if (field.value.trim()) decide('edit', { text: field.value }) })
-      item.append(label, ' ', accept, ' ', edit, ' ', remove, ' ', field, save)
+      const save = button(t.save, () => { if (field.value.trim()) decideItem(text, 'edit', { text: field.value }) })
+      save.hidden = true
+      const edit = button(t.reviewEdit, () => { field.hidden = false; save.hidden = false; field.focus() })
+      item.append(label, ' ', button(t.reviewAccept, () => decideItem(text, 'accept')), ' ', edit, ' ', button(t.reviewRemove, () => decideItem(text, 'remove')), ' ', field, save)
       return item
-    }))
+    }
+    const high = added.filter((item) => item.risk === 'high')
+    const low = added.filter((item) => item.risk !== 'high')
+    const lowBox = document.createElement('li')
+    if (low.length) {
+      const details = document.createElement('details')
+      const summary = document.createElement('summary')
+      summary.textContent = t.reviewLow + ' (' + low.length + ')'
+      const inner = document.createElement('ul')
+      inner.replaceChildren(...low.map(row))
+      const all = document.createElement('button')
+      all.type = 'button'; all.textContent = t.reviewAcceptLow
+      all.addEventListener('click', () => mutate('design/review', 'POST', { candidateId, review: { action: 'accept-low' } }))
+      details.append(summary, inner, all)
+      lowBox.append(details)
+    }
+    get('added-text-list').replaceChildren(...high.map(row), ...(low.length ? [lowBox] : []))
     get('style-toggle').hidden = Boolean(state.designs[candidateId].designed)
     loadFrame(themeRevision)
   }
