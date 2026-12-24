@@ -1,4 +1,5 @@
 import { widgetTree, widgetHasData } from '../widgets.mjs'
+import { heroArt } from './art.mjs'
 import { HERO_TOPOLOGIES } from './heroes.mjs'
 import { SECTION_TOPOLOGIES, richGroups, text } from './sections.mjs'
 import { HEADER_TOPOLOGY, FOOTER_TOPOLOGY, headerTree, footerTree } from './chrome.mjs'
@@ -86,9 +87,16 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
     return suffix === -1 ? routeUrl(href) : routeUrl(href.slice(0, suffix)) + href.slice(suffix)
   }
   // One entry only repeats the brand link, so a one-page site gets no nav.
-  const nav = (n) => navLinks.length < 2 ? null : n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
-    navLinks.map(({ route, label, active }, index) => n('a', 'nav-' + index,
-      { href: routeUrl(route), ...(active ? { 'aria-current': 'page' } : {}) }, label)))
+  // A one-page site gets jump links to its own sections instead of a lone link to itself.
+  const anchors = navLinks.length < 2 ? sections.filter((region, index) => index > 0 && !isHeroRegion(region) &&
+    resolveSectionTopology(region) !== 'contact/split-form' && resolveSectionTopology(region) !== 'contact/centered-band' &&
+    typeof region.props?.headline === 'string' && [...region.props.headline].length <= 14).slice(0, 4) : []
+  const nav = (n) => navLinks.length >= 2
+    ? n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
+      navLinks.map(({ route, label, active }, index) => n('a', 'nav-' + index,
+        { href: routeUrl(route), ...(active ? { 'aria-current': 'page' } : {}) }, label)))
+    : anchors.length >= 2 ? n('nav', 'nav', { className: 'sb-nav', 'aria-label': labels.nav },
+      anchors.map((region) => n('a', 'nav-' + region.id, { href: '#s-' + region.id }, region.props.headline))) : null
   const brand = (n) => n('a', 'brand', { className: 'sb-brand', href: routeUrl(home) }, brandName)
   const telHref = (value) => /^\+?[\d\s().-]{6,20}$/.test(String(value).trim()) ? 'tel:' + String(value).replace(/[^\d+]/g, '') : null
   const facts = (region, n) => Object.entries(region.facts).map(([key, value]) => {
@@ -137,11 +145,13 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
         asset.previewOnly && asset.slotType === 'real-required'
           ? n('figcaption', id + '-badge', { className: 'sb-preview-badge' }, 'PREVIEW ONLY') : null)
     })
+    const art = isHeroRegion(region) && document.heroMotif && !region.assets.some(({ source }) => source !== 'empty')
+      ? heroArt(n, document.heroMotif) : null
     const factItems = facts(region, n)
     const factsStrip = factItems.length ? n('div', 'facts', { className: 'sb-facts-strip' }, factItems) : null
     const groups = index < 0 ? {} : richGroups(region, n, linkHref, topologyId)
     const rich = Object.values(groups).some(Boolean) ? n('div', 'rich', { className: 'sb-rich' }, Object.values(groups)) : null
-    return { lead: copy, actions, facts: factsStrip, groups, rich, widget, custom, media,
+    return { lead: copy, actions, facts: factsStrip, groups, rich, widget, custom, media: art ? [art, ...media] : media,
       head: n('div', 'section-head', { className: 'sb-section-head' }, copy, actions) }
   }
   const contactRegion = sections.find((section) => resolveSectionTopology(section) === 'contact/split-form')
@@ -179,6 +189,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
   return [
     header.hidden !== true ? headerTree(headerNode, {
       design, mode: document.mode, locale: document.locale, brand: brand(headerNode), nav: nav(headerNode),
+      call: document.callLink ? headerNode('a', 'header-call', { className: 'sb-header-call', href: document.callLink.href }, document.callLink.label) : null,
       content: [...chromeContent(header, headerNode), ...facts(header, headerNode)],
     }) : null,
     {
@@ -193,10 +204,12 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
         const contactNode = contact(region, n)
         const body = hero ? [HERO_TOPOLOGIES[topologyId](n, content), content.rich, contactNode]
           : [SECTION_TOPOLOGIES[topologyId](n, { ...content, contact: contactNode })]
-        return n('section', 'section', { className: hero ? 'sb-section sb-hero' : 'sb-section', ...design },
+        return n('section', 'section', { id: 's-' + region.id, className: hero ? 'sb-section sb-hero' : 'sb-section', ...design },
           ...body, content.widget, content.custom)
       }) : [{ tag: 'h1', attributes: { 'data-sb-page': page.id }, children: [page.title] }],
     },
+    document.callLink ? footerNode('a', 'callbar', { className: 'sb-callbar', href: document.callLink.href },
+      (/^ko/i.test(document.locale) ? '전화하기 · ' : 'Call · ') + document.callLink.label) : null,
     footer.hidden !== true ? footerTree(footerNode, {
       design, brand: brand(footerNode), nav: nav(footerNode), content: chromeContent(footer, footerNode),
       facts: facts(footer, footerNode), footerContact, contact: contact(footer, footerNode),

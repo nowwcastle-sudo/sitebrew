@@ -8,6 +8,7 @@ html, body { margin: 0; overflow-x: clip; }
   --sb-rule: color-mix(in srgb, var(--sb-fg) 22%, var(--sb-bg));
   --sb-elevation: 0 .3rem .8rem #0002, 0 .85rem 1.75rem #0001;
   --sb-tint: color-mix(in srgb, var(--sb-primary) 8%, var(--sb-bg));
+  --sb-tint2: color-mix(in srgb, var(--sb-primary) 17%, var(--sb-bg));
   --sb-title-font: var(--sb-font-display);
   --sb-title-weight: var(--sb-weight-display);
   background: var(--sb-bg); color: var(--sb-fg); word-break: var(--sb-word-break); overflow-wrap: anywhere;
@@ -356,10 +357,10 @@ html, body { margin: 0; overflow-x: clip; }
 .sb-zigzag-accent {
   display: grid; align-content: end; padding: clamp(.65rem, 2vw, 1.5rem); min-block-size: clamp(7rem, 16vw, 12rem);
   background:
-    radial-gradient(circle at 82% 22%, color-mix(in srgb, var(--sb-accent-fg) 20%, transparent) 0 17%, transparent 17.4%),
-    repeating-linear-gradient(135deg, color-mix(in srgb, var(--sb-accent-fg) 9%, transparent) 0 1px, transparent 1px 14px),
-    var(--sb-grain), var(--sb-accent);
-  color: var(--sb-accent-fg);
+    radial-gradient(circle at 82% 22%, color-mix(in srgb, var(--sb-primary) 22%, transparent) 0 17%, transparent 17.4%),
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--sb-primary) 12%, transparent) 0 1px, transparent 1px 14px),
+    var(--sb-tint2);
+  color: var(--sb-fg);
 }
 .sb-zigzag-accent .sb-card-index { padding: 0; background: transparent; color: inherit; font-size: clamp(1.6rem, 3.4vw, 3rem); letter-spacing: .02em; line-height: 1; }
 .sb-card-meta { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.05rem; color: inherit; box-shadow: inset 0 -.38em color-mix(in srgb, var(--sb-primary) 28%, transparent); width: fit-content; }
@@ -434,6 +435,39 @@ html, body { margin: 0; overflow-x: clip; }
 .sb-section[data-sb-topology="stats/metric-strip"] .sb-metric-card:first-child { border-inline-start: 0; }
 .sb-section[data-sb-topology="content/editorial"] > .sb-section-head { max-inline-size: 52rem; }
 
+/* Hero art: trade illustration used when the hero has no photo. */
+.sb-art { margin: 0; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--sb-radius); border: 1px solid var(--sb-rule); }
+.sb-art svg { display: block; width: 100%; height: 100%; }
+.sb-art .a-bg { fill: var(--sb-tint); }
+.sb-art .a-tint { fill: color-mix(in srgb, var(--sb-primary) 16%, var(--sb-bg)); }
+.sb-art .a-p { fill: var(--sb-primary); }
+.sb-art .a-a { fill: color-mix(in srgb, var(--sb-accent) 70%, var(--sb-primary)); }
+.sb-art .a-s { fill: color-mix(in srgb, var(--sb-primary) 30%, var(--sb-bg)); }
+.sb-art .a-f { fill: var(--sb-fg); }
+.sb-art .a-hi { fill: color-mix(in srgb, var(--sb-bg) 55%, var(--sb-primary)); opacity: .55; }
+.sb-art .a-card { fill: var(--sb-card); stroke: var(--sb-fg); stroke-width: 4; stroke-linejoin: round; }
+.sb-art .a-line { fill: none; stroke: var(--sb-fg); stroke-width: 6; stroke-linecap: round; }
+.sb-art .a-line-light { fill: none; stroke: var(--sb-bg); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.sb-hero[data-sb-topology="hero/banded-full-bleed"] .sb-art,
+.sb-hero[data-sb-topology="hero/editorial-statement"] .sb-art,
+.sb-hero[data-sb-topology="hero/centered-proof-panel"] .sb-art { aspect-ratio: 16 / 6; max-height: 26rem; }
+.sb-hero[data-sb-topology="hero/centered-proof-panel"] .sb-art { width: min(100%, 56rem); margin-inline: auto; }
+.sb-hero-aside .sb-art { height: 100%; min-height: 14rem; }
+
+/* Header call button and the phone bar on small screens */
+.sb-body a.sb-header-call { background: var(--sb-button-bg); color: var(--sb-button-fg); border-radius: var(--sb-button-radius, var(--sb-radius)); padding: .5rem 1rem; font-weight: 650; text-decoration: none; white-space: nowrap; }
+@media (max-width: 47.99rem) { .sb-body a.sb-header-call { display: none; } }
+.sb-body a.sb-callbar { display: none; }
+@media (max-width: 47.99rem) {
+  .sb-body a.sb-callbar { display: flex; position: fixed; inset: auto 0 0 0; z-index: 20; justify-content: center; padding: .9rem 1rem; text-decoration: none; font-weight: 700;
+    background: var(--sb-button-bg); color: var(--sb-button-fg); box-shadow: 0 -.4rem 1.2rem #0002; }
+  .sb-body:has(.sb-callbar) { padding-block-end: 4rem; }
+}
+.sb-hero[data-sb-topology="hero/centered-proof-panel"] .sb-facts-strip { margin-inline: auto; justify-self: center; }
+.sb-hero[data-sb-topology="hero/centered-proof-panel"] .sb-facts-strip > * { text-align: center; }
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
 /* Candidate layout variants (see core/layout-profiles.mjs) */
 .sb-section[data-sb-topology="features/price-list"] .sb-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); column-gap: clamp(2rem, 6vw, 5rem); row-gap: 0; }
 .sb-price-row { display: grid; grid-template-columns: auto minmax(1rem, 1fr) auto; align-items: baseline; column-gap: .75rem; padding-block: 1.1rem; border-block-end: 1px solid var(--sb-rule); }
@@ -476,10 +510,9 @@ html, body { margin: 0; overflow-x: clip; }
 /* Full-bleed colour bands break the page into clear stripes. */
 .sb-section[data-sb-topology="features/price-list"],
 .sb-section[data-sb-topology="social-proof/quote-cards"] { background: var(--sb-tint); box-shadow: 0 0 0 100vmax var(--sb-tint); clip-path: inset(0 -100vmax); border-top-color: transparent; }
-.sb-section[data-sb-topology="social-proof/editorial-quote"],
-.sb-section[data-sb-topology="social-proof/quote-columns"] { background: var(--sb-accent); color: var(--sb-accent-fg); box-shadow: 0 0 0 100vmax var(--sb-accent); clip-path: inset(0 -100vmax); border-top-color: transparent; }
-.sb-section[data-sb-topology="social-proof/editorial-quote"] .sb-quote-card,
-.sb-section[data-sb-topology="social-proof/quote-columns"] .sb-quote-card { border-color: var(--sb-accent-fg); }
+.sb-section[data-sb-topology="social-proof/editorial-quote"] { background: var(--sb-button-bg); color: var(--sb-button-fg); box-shadow: 0 0 0 100vmax var(--sb-button-bg); clip-path: inset(0 -100vmax); border-top-color: transparent; }
+.sb-section[data-sb-topology="social-proof/quote-columns"] { background: var(--sb-tint2); box-shadow: 0 0 0 100vmax var(--sb-tint2); clip-path: inset(0 -100vmax); border-top-color: transparent; }
+.sb-section[data-sb-topology="social-proof/editorial-quote"] .sb-quote-card { border-color: var(--sb-button-fg); }
 .sb-section[data-sb-topology="social-proof/editorial-quote"] .sb-quote-card blockquote { font-size: clamp(1.4rem, 1rem + 2vw, 2.8rem); }
 .sb-section + .sb-section[data-sb-topology="features/price-list"],
 .sb-section + .sb-section[data-sb-topology="social-proof/quote-cards"],

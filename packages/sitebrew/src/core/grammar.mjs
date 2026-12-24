@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { CANDIDATE_IDS, isRecord, mergeBrand } from './ir.mjs'
 import { errorWithCode } from './project.mjs'
 import { layoutFor } from './layout-profiles.mjs'
+import { inferTrade, tradeProfile } from './trade.mjs'
 import { HERO_TOPOLOGIES, TOPOLOGY_FAMILIES } from '../compiler/topologies/index.mjs'
 
 export const WIDGET_REGISTRY = Object.freeze(Object.fromEntries([
@@ -80,7 +81,6 @@ function widgetPropsFor(componentId, contentCore) {
   const props = Object.values(contentCore.sections ?? {}).map((section) => section?.props ?? {})
   const first = (...keys) => props.map((p) => keys.map((k) => p[k]).find((v) => Array.isArray(v) && v.length)).find(Boolean)
   const derived = {
-    'widget-faq-search': { faqs: first('faqs') },
     'widget-pricing-calculator': { plans: first('plans', 'tiers')?.filter((plan) => plan?.monthly ?? plan?.monthlyPrice) },
     'widget-menu-filter': { items: first('items', 'features', 'cards')?.filter((item) => item?.category)
       .map((item) => ({ ...item, name: item.name ?? item.title })) },
@@ -94,7 +94,14 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
   const map = new Map(active.map((recipe) => [recipe.id, recipe]))
   const mode = contentCore.brand?.mode ?? brief.brand?.mode ?? 'light'
   const frontierDisplay = ['dashboard', 'public'].includes(archetype) ? 'D1' : 'D2'
+  const profile = tradeProfile(inferTrade({ brief, contentCore }))
+  // Monospace display faces read as developer tools; only technical archetypes keep them.
+  const monoDisplay = new Set(['r1-measure', 'r10-console', 'r6-civic'])
+  const tradeRank = (recipe) => { const at = profile?.recipes.indexOf(recipe.id) ?? -1; return at === -1 ? 99 : at }
   const ranked = active.sort((x, y) => Number(Boolean(y.dashboardOnly)) - Number(Boolean(x.dashboardOnly)) ||
+    tradeRank(x) - tradeRank(y) ||
+    (profile || !['saas', 'dashboard', 'public', 'docs'].includes(archetype)
+      ? Number(monoDisplay.has(x.id)) - Number(monoDisplay.has(y.id)) : 0) ||
     Number(y.archetypes.includes(archetype)) - Number(x.archetypes.includes(archetype)))
   const componentId = Object.keys(WIDGET_REGISTRY).find((id) => WIDGET_REGISTRY[id].archetypes.includes(archetype))
     ?? 'widget-faq-search'
@@ -133,7 +140,8 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
   }))
   const referenceBrand = referenceOverrides(referenceDna)
   const modeFor = (id) => supplied[id]?.brandOverrides?.mode ?? (id === 'b' ? referenceBrand.mode : undefined) ?? mode
-  const darkCandidate = supplied.c?.brandOverrides?.mode === undefined ? 'c'
+  const darkCandidate = profile?.allowDark === false && supplied.c?.brandOverrides?.mode === undefined ? undefined
+    : supplied.c?.brandOverrides?.mode === undefined ? 'c'
     : CANDIDATE_IDS.some((id) => modeFor(id) === 'dark') ? undefined
       : ['b', 'a'].find((id) => supplied[id]?.brandOverrides?.mode === undefined)
   const layoutSections = { ...brief.sections, ...contentCore.sections }

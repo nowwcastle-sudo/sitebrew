@@ -5,6 +5,8 @@ export const SCHEMA_VERSION = '2.0.0'
 export const CANDIDATE_IDS = ['a', 'b', 'c']
 export const ASSET_SOURCES = ['user-file', 'custom-media', 'ai-gen', 'agent-gen', 'pexels', 'empty']
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+import { inferTrade } from './trade.mjs'
+
 export const nonempty = (value) => typeof value === 'string' && value.trim() !== ''
 export const isRevision = (value) => Number.isSafeInteger(value) && value > 0
 
@@ -257,7 +259,7 @@ export function resolveCandidate(ir, candidateId = ir.selectedCandidate ?? 'a') 
   return structuredClone({
     candidateId: id, recipeId: delta?.recipeId, axes: delta?.axes ?? {},
     ...(delta?.heroTopology ? { heroTopology: delta.heroTopology } : {}),
-    locale: ir.locale, ...(ir.locales === undefined ? {} : { locales: ir.locales }), verifiedFacts: ir.verifiedFacts,
+    locale: ir.locale, ...(ir.trade === undefined ? {} : { trade: ir.trade }), ...(ir.locales === undefined ? {} : { locales: ir.locales }), verifiedFacts: ir.verifiedFacts,
     brand: mergeBrand(ir.brand, delta?.brandOverrides), globals: ir.globals, pages,
     sections,
     assets: ir.assets, forms: ir.forms, customModules: ir.customModules,
@@ -321,6 +323,7 @@ export function composeSiteIRFromBrief({ projectId, brief = {}, contentCore = {}
     locale: input.locale ?? 'ko', ...(input.locales === undefined ? {} : { locales: input.locales }),
     ...(input.siteUrl === undefined ? {} : { siteUrl: input.siteUrl }),
     archetypePreset: input.archetypePreset ?? 'general', brand,
+    ...(inferTrade({ brief, contentCore }) ? { trade: inferTrade({ brief, contentCore }) } : {}),
     verifiedFacts: { ...brief.verifiedFacts, ...contentCore.verifiedFacts },
     sampleFactPaths: input.sampleFactPaths ?? [],
     globals, pages: input.pages ?? [{ id: 'home', route: '/', title: brand.name, sectionIds: ['hero'] }],

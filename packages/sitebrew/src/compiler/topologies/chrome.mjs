@@ -2,9 +2,9 @@
 export const HEADER_TOPOLOGY = 'nav/topbar-theme'
 export const FOOTER_TOPOLOGY = 'footer/editorial-columns'
 
-export function headerTree(h, { design, mode, locale, brand, nav, content }) {
+export function headerTree(h, { design, mode, locale, brand, nav, call, content }) {
   return h('header', 'header', { className: 'sb-header', ...design },
-    h('div', 'header-content', { className: 'sb-container sb-header-inner' }, brand, nav,
+    h('div', 'header-content', { className: 'sb-container sb-header-inner' }, brand, nav, call,
       h('button', 'theme-toggle', { className: 'sb-theme-toggle', type: 'button',
         'data-sb-theme-toggle': 'true', 'aria-label': /^ko(?:-|$)/i.test(locale) ? '어두운 테마' : 'Dark theme',
         'aria-keyshortcuts': 'D', 'aria-pressed': String(mode === 'dark') },

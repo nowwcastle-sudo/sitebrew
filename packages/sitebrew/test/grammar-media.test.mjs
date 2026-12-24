@@ -48,7 +48,8 @@ test('auto candidates span hero families, keep structural distance and reserve N
     const styles = Object.values(candidates)
     assert.equal(new Set(styles.map(({ heroTopology }) => heroTopology)).size, 3)
     assert.ok(new Set(styles.map(({ heroTopology }) => TOPOLOGY_FAMILIES[heroTopology])).size >= 2)
-    assert.equal(candidates.c.brandOverrides.mode, 'dark')
+    // Food, care, wellness and professional trades stay light: dark reads as tech there.
+    assert.equal(candidates.c.brandOverrides?.mode, archetypePreset === 'restaurant' ? undefined : 'dark')
     assert.equal(styles.some(({ recipeId }) => recipeId === 'r11-nocturne'), archetypePreset === 'dashboard')
     for (const { diffAxes } of Object.values(candidateDistances(candidates))) {
       assert.ok(diffAxes.filter((axis) => axis !== 'mode').length >= 2)

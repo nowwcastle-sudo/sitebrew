@@ -1,3 +1,4 @@
+import { tradeProfile } from '../core/trade.mjs'
 import { CANDIDATE_IDS, resolveCandidate } from '../core/ir.mjs'
 import { errorWithCode } from '../core/project.mjs'
 import { WIDGET_REGISTRY } from '../core/grammar.mjs'
@@ -5,6 +6,9 @@ import { normalizeL2Tree } from '../core/l2-markup.mjs'
 import { resolveDesignTokens, resolveLayoutSkeleton } from '../core/tokens.mjs'
 import { localizedRoute, routeAlternates } from './og-i18n.mjs'
 import { studioStrings } from '../studio/i18n.mjs'
+
+const callLinkOf = (phone) => typeof phone === 'string' && /^\+?[\d\s().-]{6,24}$/.test(phone.trim())
+  ? { href: 'tel:' + phone.replace(/[^\d+]/g, ''), label: phone.trim() } : null
 
 export function buildRenderDocument(view, route = '/', { locale = view.locale, includeAlternates = false, includeEmptyMedia = false } = {}) {
   const page = view.pages.find((item) => item.route === route)
@@ -40,7 +44,7 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
   return {
     candidateId: view.candidateId, locale, brandName: view.brand.name,
     recipeId: tokens.recipeId, layoutSkeleton: resolveLayoutSkeleton(view, tokens), axes: tokens.axes,
-    ...(view.heroTopology ? { heroTopology: view.heroTopology } : {}), mode: tokens.mode,
+    ...(view.heroTopology ? { heroTopology: view.heroTopology } : {}), ...(tradeProfile(view.trade) ? { heroMotif: tradeProfile(view.trade).motif } : {}), callLink: callLinkOf(view.verifiedFacts?.phone), mode: tokens.mode,
     designMeta: { recipeName: tokens.recipeName, mood: tokens.mood, colorLogic: tokens.colorLogic, motion: tokens.motion },
     page: locale === view.locale ? page : { ...page, route: localize(route) },
     ...(includeAlternates ? { alternates: routeAlternates(route, view) } : {}),
