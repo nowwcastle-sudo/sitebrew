@@ -28,7 +28,7 @@ test('design css is scoped to its page and refuses imports and remote urls', () 
 })
 
 test('facts come from the one record, so an edit reaches the page; invented figures and promises block publishing', () => {
-  const ok = composeSiteIRFromBrief(brief('<main><h1>{{sections.hero.props.headline}}</h1><p>{{facts.hours}}</p><a href="tel:{{facts.phone}}">call</a></main>'))
+  const ok = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}: {{sections.hero.props.headline}}</h1><p>{{facts.hours}}</p><a href="tel:{{facts.phone}}">{{facts.phone}}</a></main>'))
   assert.match(renderPreviewHtml(ok, { candidateId: 'a' }), /07:00 – 20:00/)
   const edited = structuredClone(ok)
   edited.verifiedFacts.hours = '매일 08:00 – 18:00'
@@ -218,7 +218,7 @@ test('the agent guide lists every catalog font and every design blocker it can r
   if (!existsSync(doc)) return
   const text = readFileSync(doc, 'utf8')
   for (const { family } of catalogFamilies()) assert.ok(text.includes(family), family)
-  const sources = ['index', 'html', 'css'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
+  const sources = ['index', 'html', 'css', 'home'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
   for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
     if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
   }
@@ -687,7 +687,7 @@ test('hours are read only when the text says one thing: a closed day stays close
   assert.equal(week('Daily 9am-5pm, closed Mondays', 'en', 'Europe/London').split(' ')[1], 'x')
   assert.equal(week('월~금 09:00-18:00 · 토 10:00-14:00 · 일 휴무').split(' ')[0], 'x')
   // Not certain: the piece must not guess.
-  for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 휴무', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
+  for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 10:00-14:00', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
     assert.match(week(text), /^NO /, text)
   }
   // Korean clock words and particles as owners write them.
@@ -805,4 +805,67 @@ test('a time zone the pieces count in is shown to the owner to confirm, only whe
   assert.match(timezoneAssumption(ir(page)).note, /inferred/)
   assert.equal(timezoneAssumption(ir('<p>Hours</p>')), null, 'no piece, nothing to confirm')
   assert.equal(timezoneAssumption({ verifiedFacts: {}, candidates: { a: { design: { pages: { '/': page } } } } }), null, 'no zone, no note')
+})
+
+test('an owner\'s own limit said again is not a proposal; a real claim next to it, and a rule about calling first, still are', async () => {
+  const { addedSentences, sentenceRisk } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const owner = { notes: 'Please do not promise refunds or specific savings. 환불이나 절세 금액은 약속하지 않아요.', bio: '반려동물 진료를 하는 작은 병원입니다.' }
+  const list = (html) => addedSentences(parseDesignHtml(html).tree, owner)
+  assert.deepEqual(list('<p>We do not promise refunds or specific savings on this page.</p><p>환불은 약속하지 않아요.</p>'), [])
+  // The same words as a claim, or with another claim in the same sentence, are not the owner's limit.
+  assert.equal(list('<p>We guarantee refunds on every order, never mind the fine print.</p>').length, 1)
+  assert.equal(list('<p>We do not promise refunds, but we offer a free trial for everyone.</p>').length, 1)
+  assert.equal(list('<p>환불을 약속해요 그리고 누구나 이용해요.</p>').length, 1)
+  // A limit the owner never set is not restated by anyone else.
+  assert.equal(addedSentences(parseDesignHtml('<p>We do not promise refunds or specific savings on this page.</p>').tree, { bio: 'A small advisory firm.' }).length, 1)
+  // Plain description of a vet's work is not a promise: pets, "first" in a treatment, "truly necessary".
+  const vet = '반려동물의 상태를 먼저 살펴보고 꼭 필요한 검사만 권해요.'
+  assert.equal(sentenceRisk(vet), 'low')
+  assert.equal(sentenceRisk('아이가 아플 때 먼저 전화 주세요.'), 'high')
+})
+
+test('hours with a holiday note still draw the week: the owner\'s holiday words sit beside it, "open now" stays out, holiday hours are not guessed', async () => {
+  const { openNowPlan, openNowConfig, pieceAvailability } = await import('../src/design/pieces.mjs')
+  const facts = { hours: '평일 09:00 – 18:00, 토 09:00 – 13:00, 일요일·공휴일 휴무' }
+  const plan = openNowPlan(facts, 'ko')
+  assert.deepEqual(plan.config.week.map((range) => range ? range.join('-') : 'x'), ['x', ...Array(5).fill('540-1080'), '540-780'])
+  assert.equal(plan.config.holiday, '공휴일 휴무')
+  assert.equal(openNowConfig(facts, 'ko'), null, '"open now" cannot know a holiday')
+  assert.equal(pieceAvailability({ verifiedFacts: facts, locale: 'ko' })['open-now'].available, false)
+  assert.equal(pieceAvailability({ verifiedFacts: facts, locale: 'ko' })['hours-week'].available, true)
+  const html = renderPreviewHtml(composeSiteIRFromBrief({ ...brief('<main><h1>{{brand.name}}</h1><ul class="week" data-sb-piece="hours-week"></ul></main>'),
+    contentCore: { ...brief('').contentCore, verifiedFacts: facts, candidates: { a: { design: { pages: { '/': '<main><h1>{{brand.name}}</h1><ul class="week" data-sb-piece="hours-week"></ul></main>' }, css: 'h1{color:red}' } } } } }), { candidateId: 'a' })
+  assert.equal((html.match(/<li data-day="/g) ?? []).length, 7)
+  assert.match(html, /<li data-sb-holiday="">공휴일 휴무<\/li>/)
+  for (const [text, locale, zone] of [['Mon–Fri 9am–5pm, Sundays & public holidays closed', 'en', 'Europe/London'], ['평일 09:00–18:00 (공휴일 제외)', 'ko'], ['평일 09:00-18:00, 공휴일 휴무', 'ko']]) {
+    const read = openNowPlan({ hours: text, ...(zone ? { timezone: zone } : {}) }, locale)
+    assert.ok(read.config?.holiday, text)
+  }
+  assert.match(openNowPlan({ hours: '평일 09:00-18:00, 공휴일 10:00-14:00' }, 'ko').reason, /holidays have their own hours/)
+})
+
+test('home page checks: who this is, no caveat as the headline, a way to get in touch, the owner\'s facts on the page itself, no cartoon in a trust trade', async () => {
+  const { headlineIssues, contactRouteIssues, cartoonIssues } = await import('../src/design/home.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (html) => parseDesignHtml(html).tree
+  const codes = (list) => list.map(({ code }) => code)
+  assert.deepEqual(headlineIssues(tree('<header>하루 동물병원</header><h1>예약 없이 오셔도 돼요</h1>'), '하루 동물병원'), [])
+  assert.deepEqual(codes(headlineIssues(tree('<p>예약 없이 오셔도 돼요. 다만 기다릴 수 있어요.</p><h1>진료 안내</h1>'), '하루 동물병원')), ['DESIGN_HEADLINE_CAVEAT', 'DESIGN_HOME_NO_IDENTITY'])
+  assert.deepEqual(headlineIssues(tree('<header>Haru</header><h1>Small but mighty bakery</h1>'), 'Haru'), [], 'a "but" inside a headline is not a caveat')
+  const facts = { phone: '02-3446-8821' }
+  assert.deepEqual(contactRouteIssues(tree('<a href="tel:02-3446-8821">전화</a>'), { facts }), [])
+  assert.deepEqual(contactRouteIssues(tree('<p>02-3446-8821</p>'), { facts }), [])
+  assert.deepEqual(contactRouteIssues(tree('<a href="/visit">오시는 길</a>'), { facts, contactRoutes: ['/', '/visit'] }), [])
+  assert.deepEqual(codes(contactRouteIssues(tree('<p>빵을 구워요</p><a href="/menu">메뉴</a>'), { facts, contactRoutes: ['/', '/visit'] })), ['DESIGN_HOME_NO_CONTACT'])
+  assert.deepEqual(contactRouteIssues(tree('<p>빵을 구워요</p>'), { facts: {} }), [], 'nothing to reach the owner by, nothing to demand')
+  const face = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40"/><circle cx="35" cy="42" r="4"/><circle cx="65" cy="42" r="4"/><path d="M32 62 Q50 78 68 62" fill="none" stroke="#000"/></svg>'
+  assert.deepEqual(codes(cartoonIssues(tree(face), 'care')), ['DESIGN_CARTOON_IN_TRUST_TRADE'])
+  assert.deepEqual(codes(cartoonIssues(tree('<img src="/media/a.png" alt="귀여운 캐릭터가 인사하는 그림">'), 'professional')), ['DESIGN_CARTOON_IN_TRUST_TRADE'])
+  assert.deepEqual(cartoonIssues(tree(face), 'food'), [], 'a bakery may have a friendly face')
+  assert.deepEqual(cartoonIssues(tree('<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40"/><path d="M10 90 L90 10" fill="none"/></svg>'), 'care'), [], 'a plain circle and a line is not a face')
+  // Through the gate: a home page that leaves out what the owner gave blocks publishing and says which.
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>매일 굽는 빵</p></main>'))
+  const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_HOME_INCOMPLETE')
+  assert.deepEqual(blocker.missing.sort(), ['hours', 'phone'])
 })

@@ -3,6 +3,7 @@ import { addedSentences, auditDesignClaims, literalTexts, sentenceDisplays, sent
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
+import { cartoonIssues, contactRouteIssues, headlineIssues } from './home.mjs'
 import { bindDesignTree, bindingsIn, fillBindings, imageSources, parseDesignHtml } from './html.mjs'
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u
@@ -91,9 +92,10 @@ const squash = (value) => String(value).toLowerCase().replace(/[\s·,.\-–—()
 
 // How a visitor reaches the business: if the owner gave a phone, email, address or hours, the site must show each one
 // somewhere on the candidate (as text or a tel:/mailto: link). A site that hides them is not finished.
-export function factsNotShown(view) {
+export function factsNotShown(view, { routes } = {}) {
   const shown = []
-  for (const source of Object.values(view.design?.pages ?? {})) {
+  for (const [route, source] of Object.entries(view.design?.pages ?? {})) {
+    if (routes && !routes.includes(route)) continue
     const { tree } = bindDesignTree(designTree(view, source), designData(view))
     const walk = (node) => {
       if (typeof node === 'string') return shown.push(node)
@@ -133,6 +135,18 @@ export function addedTextOf(view) {
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
 export const allPendingSentences = (view) => [...new Set(addedTextOf(view).flatMap(({ sentences }) => sentences))]
 
+// The home page on its own: who this is, a way to get in touch, and every fact the owner gave about reaching the business.
+export function homeIssues(view) {
+  const source = view.design?.pages?.['/']
+  if (typeof source !== 'string') return []
+  const { tree } = bindDesignTree(designTree(view, source), designData(view))
+  const contactRoutes = view.pages.filter(({ legal }) => !legal).map(({ route }) => route)
+  const missing = factsNotShown(view, { routes: ['/'] })
+  return [...headlineIssues(tree, view.brand?.name), ...contactRouteIssues(tree, { facts: view.verifiedFacts, forms: view.forms, contactRoutes }),
+    ...(missing.length ? [{ code: 'DESIGN_HOME_INCOMPLETE', missing, detail: 'The visitor should finish the main task on the home page. Show these here too (not only on another page).' }] : []),
+    ...cartoonIssues(tree, view.trade)]
+}
+
 // Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
@@ -169,6 +183,7 @@ export function designBlockers(view) {
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
+  for (const issue of homeIssues(view)) blockers.push({ ...issue, route: '/' })
   for (const { route, sentences, high, low, shown } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown,
       note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers

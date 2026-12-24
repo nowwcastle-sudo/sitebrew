@@ -1,8 +1,10 @@
+import { restatesOwnerLimit } from './limits.mjs'
+
 // Finds promises and figures an agent wrote into a design that the owner never gave. Literal text only:
 // text that comes from {{bindings}} is the owner's own value and is not audited here.
 const RISK = [
   '결제', '카드', '현금', '배송', '택배', '환불', '교환', '보증', '보장', '무료', '최저가', '인증', '수상', '1위', '무첨가', '유기농',
-  '알레르기', '할인', '쿠폰', '예약금', '픽업', '당일', '포장', '주차', '와이파이', '반려',
+  '알레르기', '할인', '쿠폰', '예약금', '픽업', '당일', '포장', '주차', '와이파이', '반려견 동반', '반려동물 동반', '반려동물 출입',
   'refund', 'guarantee', 'warranty', 'free delivery', 'free shipping', 'free trial', 'free consultation', 'free quote', 'free estimate', 'free parking', 'free wifi', 'free class', 'free of charge', 'for free', 'complimentary', 'certified', 'award', 'organic', 'delivery', 'shipping', 'discount', 'coupon', 'deposit',
   'insured', 'licensed', 'best price', 'cheapest', 'no hidden', 'same-day', 'parking', 'wifi', 'pet-friendly', 'allerg',
 ]
@@ -118,16 +120,19 @@ const tokensOf = (text) => {
 }
 // Words that turn a sentence into a rule for the visitor or a promise by the business. Reusing the owner's vocabulary in a
 // new order ("call first" from "call to confirm") passes the overlap test, so these are checked on their own.
-const PROCEDURE = /먼저|꼭|반드시|미리|항상|언제나|즉시|바로|무조건|당일|\b(?:first|always|never|must|immediately|same[- ]day|guarantee[sd]?|promise[sd]?|within|only)\b/i
+// "먼저" is a rule only when it tells the visitor to get in touch first; "꼭 필요한" (truly necessary) describes, it does not promise.
+const PROCEDURE = /먼저(?=\s*(?:전화|연락|문의|예약|문자))|꼭(?!\s*필요)|반드시|미리|항상|언제나|즉시|바로|무조건|당일|\b(?:first|always|never|must|immediately|same[- ]day|guarantee[sd]?|promise[sd]?|within|only)\b/i
 const letters = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 export function addedSentences(tree, brief, { limit = 12 } = {}) {
-  const corpusText = letters(corpusOf(brief).join(' '))
-  const known = new Set(tokensOf(corpusOf(brief).join(' ')))
+  const ownerText = corpusOf(brief).join(' ')
+  const corpusText = letters(ownerText)
+  const known = new Set(tokensOf(ownerText))
   const found = []
   // What only names a drawing ("illustration of a wheel") is not a statement about the business.
   for (const { text } of textEntries(tree).filter((entry) => !entry.drawingLabel)) {
     for (const sentence of text.split(/(?<=[.!?。])\s+|\n/).map((part) => part.trim()).filter(Boolean)) {
+      if (restatesOwnerLimit(sentence, RISK, ownerText, PROCEDURE)) continue
       const tokens = tokensOf(sentence)
       if (tokens.length >= 3 && PROCEDURE.test(sentence) && !corpusText.includes(letters(sentence).replace(/[.!?。]+$/, '')) && !found.includes(sentence)) { found.push(sentence); continue }
       // Short labels and headings are not statements; a full sentence (or a long line) is.

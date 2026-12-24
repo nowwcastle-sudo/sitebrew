@@ -16,6 +16,8 @@ export const hoursWeek = {
       ] }
     }
     return { ...node, attributes: { ...node.attributes, 'data-sb-hours-config': JSON.stringify({ timeZone: plan.config.timeZone }) },
-      children: [1, 2, 3, 4, 5, 6, 0].map(row) }
+      children: [...[1, 2, 3, 4, 5, 6, 0].map(row),
+        // The owner's own words about holidays, beside the week. No data-day, so the page script never marks it as today.
+        ...(plan.config.holiday ? [{ tag: 'li', attributes: { 'data-sb-holiday': '' }, children: [plan.config.holiday] }] : [])] }
   },
 }

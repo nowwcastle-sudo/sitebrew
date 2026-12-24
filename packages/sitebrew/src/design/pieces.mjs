@@ -1,6 +1,7 @@
 import { hoursWeek } from './pieces/hours-week.mjs'
 import { orderTotal } from './pieces/order-total.mjs'
 import { tabs } from './pieces/tabs.mjs'
+import { splitHoliday } from './pieces/holiday.mjs'
 
 // Small live behaviours the agent may place but not write: sitebrew owns the code and the data they read.
 // A piece is only placed when the owner's facts are clear enough to be true; otherwise it stays out.
@@ -19,7 +20,7 @@ const dayPattern = (german) => german ? `(?:${DE_DAYS}|${EN_DAYS})` : `(?:${EN_D
 const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*[~\\-–—]\\s*(${KO_DAY})(?:요일(?:은|는|도|만)?)?|\\b(${dayPattern(german)})[a-zä]*\\.?\\s*(?:[~\\-–—]|to|through|thru|bis)\\s*(${dayPattern(german)})[a-zä]*`
 const oneOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일(?:은|는|도|만)?|(?![가-힣]))|\\b(${dayPattern(german)})[a-zä]*`
 const CLOSED = /휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag/i
-// Holidays are not here on purpose: a note about them changes what is true on those days, so it is not read.
+// Holidays are not here on purpose: pieces/holiday.mjs takes them out first and keeps the owner's words beside the week.
 const FILLER = /연중무휴|매주|매일|연중|평일|주말|휴무|휴진|쉬어요|쉽니다|영업|진료|운영|시간|\bon\b|every ?week|\beach\b|every ?day|daily|7 days|weekdays?|weekends?|closed|open|hours?|from|and|am|pm|uhr|täglich|geschlossen|ruhetag|von|bis|through|thru|to/gi
 const GERMAN = /uhr|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|\bbis\b|täglich|geschlossen|ruhetag|\b(?:mo|di|mi|do|fr|sa|so)\b\.?\s*[–-]/i
 
@@ -93,10 +94,13 @@ function joinDaysAndTimes(parts, german) {
 }
 
 export function openNowPlan(facts, locale) {
-  const text = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours) : ''
+  const written = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours) : ''
+  const split = splitHoliday(written)
+  if (split.problem) return { reason: split.problem }
+  const text = split.rest
   const ko = /^ko/i.test(locale ?? '')
   const timeZone = typeof facts?.timezone === 'string' && /^[A-Za-z_]+(?:\/[A-Za-z_+-]+){1,2}$/.test(facts.timezone) ? facts.timezone : ko ? 'Asia/Seoul' : null
-  if (!text) return { reason: 'no hours fact' }
+  if (!written) return { reason: 'no hours fact' }
   if (timeZone && !(() => { try { new Intl.DateTimeFormat('en', { timeZone }); return true } catch { return false } })()) return { reason: `"${timeZone}" is not a time zone name (use one like Europe/London)` }
   if (!timeZone) return { reason: 'the shop time zone is unknown; set the brief timezone (such as Europe/London) only when the owner said it or the owner\'s own address settles it (one zone for the whole country or state); otherwise leave the pieces out and ask the owner' }
   const week = Array(7).fill(null)
@@ -144,7 +148,7 @@ export function openNowPlan(facts, locale) {
     ? { open: '지금 영업 중 · {time}까지', before: '곧 열어요 · {time}부터', closed: '오늘 영업은 끝났어요 · {day} {time}에 열어요', dayoff: '오늘은 쉬어요 · {day} {time}에 열어요', tomorrow: '내일' }
     : de ? { open: 'Jetzt geöffnet · bis {time} Uhr', before: 'Öffnet gleich · ab {time} Uhr', closed: 'Heute geschlossen · öffnet {day} um {time} Uhr', dayoff: 'Heute geschlossen · öffnet {day} um {time} Uhr', tomorrow: 'morgen' }
       : { open: 'Open now · until {time}', before: 'Opening soon · from {time}', closed: 'Closed for today · opens {day} at {time}', dayoff: 'Closed today · opens {day} at {time}', tomorrow: 'tomorrow' }
-  return { config: { week, timeZone, days, text: labels } }
+  return { config: { week, timeZone, days, text: labels, ...(split.notes.length ? { holiday: split.notes.join(' · ') } : {}) } }
 }
 
 // The open-now and week pieces count in one time zone. Say which, so the owner can check it is the shop's own.
@@ -154,13 +158,18 @@ export function timezoneAssumption(ir) {
   const placed = Object.values(ir.candidates ?? {}).some((candidate) => Object.values(candidate?.design?.pages ?? {}).some((html) => /data-sb-piece\s*=\s*["'](?:open-now|hours-week)/.test(html)))
   return placed ? { timezone: zone, note: `"Open now" and the week table count in ${zone}. Show this to the owner and ask whether it is the shop's own time zone; if the owner never said it, it was inferred.` } : null
 }
-export const openNowConfig = (facts, locale) => openNowPlan(facts, locale).config ?? null
+// "Open now" cannot know a holiday, so hours that mention one are shown as the owner wrote them; the week table still works.
+export const openNowConfig = (facts, locale) => {
+  const { config } = openNowPlan(facts, locale)
+  return config && !config.holiday ? config : null
+}
 
 // What the dry run tells the agent about each piece: usable for this owner or not, and why.
 export function pieceAvailability(view) {
   const plan = openNowPlan(view.verifiedFacts, view.locale)
   return {
-    'open-now': plan.config ? { available: true } : { available: false, reason: plan.reason },
+    'open-now': plan.config?.holiday ? { available: false, reason: 'the hours mention holidays and "open now" cannot know them; use hours-week, which shows the holiday note beside the week' }
+      : plan.config ? { available: true } : { available: false, reason: plan.reason },
     'hours-week': hoursWeek.available(plan), tabs: tabs.available(), 'order-total': orderTotal.available(view),
   }
 }
