@@ -62,6 +62,10 @@ codex plugin add sitebrew@sitebrew
 
 Continue at Step 6. The plugin starts `npx -y sitebrew@2.0.0 mcp` and needs no repository clone.
 
+## Steps 3 to 5 — full kit only
+
+Steps 3, 4 and 5 install the full repository kit and use PowerShell commands on Windows. Skip them for the plugin-only installation and go to Step 6.
+
 ## Step 3 — Choose the folder
 
 Use `$HOME\sitebrew` unless the person asks for another place. Run the installer **from the home folder**, not from inside a copy of the `create-sitebrew` package (npm then looks for the command in the wrong place).
@@ -120,6 +124,17 @@ claude plugin list
 ```
 
 - **Works:** the list contains `sitebrew@sitebrew`.
+
+### If your agent cannot run the MCP tools or slash commands
+
+Use the same runtime from a normal shell. Run these in an empty folder. They need Node `>=22.12.0` and no clone.
+
+```sh
+npx -y sitebrew@2.0.0 --help
+npx -y sitebrew@2.0.0 preflight --json
+```
+
+`--help` lists every subcommand (`preflight`, `new`, `revise`, `media-import`, `deliver`, `studio`, `deploy`). `preflight --json` prints the same check as the `sitebrew_preflight` tool. Tell the person that `new` needs a brief, and that Studio and the plugin skills give the better path.
 
 ## Step 7 — Tell the person what to do next
 
