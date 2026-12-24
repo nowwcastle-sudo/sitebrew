@@ -672,3 +672,52 @@ test('hours are read only when the text says one thing: a closed day stays close
   assert.match(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), /^NO /)
   assert.match(week('Closed on Sundays and public holidays', 'en', 'Europe/London'), /^NO /)
 })
+
+test('design folder: ordinary files in design/a|b|c are read as the candidates, one folder at a time, with the linked stylesheet and drawings taken in', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const write = (id, tint) => {
+      const dir = join(root, 'design', id)
+      mkdirSync(join(dir, 'visit'), { recursive: true })
+      writeFileSync(join(dir, 'style.css'), `body{background:${tint};color:#222;font-family:'Gowun Batang',serif}main{padding:0 20px}`)
+      writeFileSync(join(dir, 'loaf.svg'), '<?xml version="1.0"?><svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="#c60"/></svg>')
+      writeFileSync(join(dir, 'concept.txt'), 'Concept ' + id)
+      const head = '<!doctype html><html><head><title>하루</title><link rel="stylesheet" href="style.css"></head><body>'
+      writeFileSync(join(dir, 'index.html'), head + '<main><h1>하루 제과점</h1><img src="loaf.svg" alt="빵 그림"><p>매일 07:00 – 20:00 02-3446-8821</p><a href="/visit">오시는 길</a></main></body></html>')
+      writeFileSync(join(dir, 'visit', 'index.html'), head + '<main><h1>오시는 길</h1><p>02-3446-8821</p></main></body></html>')
+    }
+    write('a', '#fee')
+    const base = brief('x').contentCore
+    const only = await callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: {}, designFolder: 'design', contentCore: { ...base, candidates: undefined, pages: undefined } }, registry, noBrowser)
+    assert.equal(only.ok, true, JSON.stringify(only).slice(0, 400))
+    assert.deepEqual(only.data.designFolder.found.a.pages.sort(), ['/', '/visit'])
+    assert.ok(only.data.designBlockers.a, 'candidate a is checked on its own')
+    assert.equal(Object.keys(only.data.designBlockers).join(), 'a')
+    write('b', '#efe'); write('c', '#eef')
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, designFolder: 'design', contentCore: { ...base, candidates: undefined, pages: undefined } }, registry, noBrowser)
+    assert.equal(composed.ok, true, JSON.stringify(composed).slice(0, 400))
+    const design = composed.data.ir.candidates.a.design
+    assert.match(design.css, /Gowun Batang/, 'the linked stylesheet is part of the design')
+    assert.match(design.pages['/'], /<svg role="img" aria-label="빵 그림"/, 'a local drawing is inlined with its label')
+    assert.match(design.pages['/'], /\{\{facts\.hours\}\}|\{\{facts\.phone\}\}/, 'owner values became bindings')
+    assert.equal(composed.data.ir.candidates.a.design.concept, 'Concept a')
+    // Editing the files and asking again replaces the pages; a new page becomes a page of the site.
+    writeFileSync(join(root, 'design', 'a', 'style.css'), "body{background:#ffd;color:#222;font-family:'Gowun Batang',serif}")
+    mkdirSync(join(root, 'design', 'a', 'about'), { recursive: true })
+    writeFileSync(join(root, 'design', 'a', 'about', 'index.html'), '<!doctype html><html><head><title>소개</title></head><body><main><h1>소개</h1><p>02-3446-8821</p></main></body></html>')
+    const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { designFolder: 'design' } }, registry, noBrowser)
+    assert.equal(revised.ok, true, JSON.stringify(revised).slice(0, 400))
+    assert.match(revised.data.ir.candidates.a.design.css, /#ffd/)
+    assert.ok(revised.data.ir.candidates.a.design.pages['/about'])
+    assert.ok(revised.data.ir.pages.some(({ route }) => route === '/about'))
+    for (const bad of ['../outside', '/etc', 'nothing-here']) {
+      await assert.rejects(callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: {}, contentCore: base, designFolder: bad }, registry, noBrowser).then((r) => { if (!r.ok) throw new Error(r.blockers?.[0]?.code ?? 'failed') }))
+    }
+  })
+})

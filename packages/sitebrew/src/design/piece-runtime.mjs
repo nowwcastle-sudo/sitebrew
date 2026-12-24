@@ -25,8 +25,9 @@ function make(tag,text){var e=document.createElement(tag);if(text!==undefined)e.
 var total=make('output',fmt(0));
 function sum(){var s=0;qty.forEach(function(q,k){s+=q*c.rows[k].cents});total.textContent=fmt(s)}
 [].forEach.call(ul.children,function(li,k){var row=c.rows[k],box=make('span');box.setAttribute('role','group');box.setAttribute('aria-label',c.text.quantity+': '+row.title);
-function step(by,label,sign){var b=make('button',sign);b.type='button';b.setAttribute('aria-label',label+': '+row.title);b.addEventListener('click',function(){qty[k]=Math.max(0,Math.min(99,qty[k]+by));outs[k].textContent=qty[k];sum()});return b}
+function step(by,label,sign){var b=make('button',sign);b.type='button';b.setAttribute('aria-label',label+': '+row.title);b.addEventListener('click',function(){qty[k]=Math.max(0,Math.min(99,qty[k]+by));outs[k].textContent=qty[k];li.setAttribute('data-qty',qty[k]);sum()});return b}
 var out=make('output','0');outs[k]=out;box.appendChild(step(-1,c.text.less,'\u2212'));box.appendChild(out);box.appendChild(step(1,c.text.more,'+'));li.appendChild(box)});
 var line=make('p');line.setAttribute('data-order-total','');line.appendChild(make('span',c.text.total));line.appendChild(document.createTextNode(' '));total.setAttribute('aria-live','polite');line.appendChild(total);
-host.appendChild(line);host.appendChild(make('p',c.text.note))}
+host.appendChild(line);host.appendChild(make('p',host.closest('form[data-sb-form]')?c.text.noteForm:c.text.note))}
+function orderSummary(form){var o=form.querySelector('[data-sb-order-config]');if(!o)return '';var L=[];[].forEach.call(o.querySelectorAll('li[data-qty]'),function(li){if(+li.getAttribute('data-qty')>0)L.push(li.firstChild.textContent+' x '+li.getAttribute('data-qty'))});var t=o.querySelector('[data-order-total] output');return L.length?L.join(', ')+' / '+(t?t.textContent:''):''}
 function pieces(){each('[data-sb-open-config]',openNow);each('[data-sb-hours-config]',hoursWeek);each('[data-sb-piece="tabs"]',tabs);each('[data-sb-order-config]',order)}`

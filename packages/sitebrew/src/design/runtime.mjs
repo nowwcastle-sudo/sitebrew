@@ -15,7 +15,7 @@ ${PIECE_RUNTIME}
 try{pieces()}catch(e){}
 document.addEventListener('submit',function(e){var f=e.target.closest&&e.target.closest('form[data-sb-form]');if(!f)return;e.preventDefault();
 if(C.preview){status(f,C.text.preview);return}
-var d={};new FormData(f).forEach(function(v,k){d[k]=String(v)});
+var d={};new FormData(f).forEach(function(v,k){d[k]=String(v)});var os=orderSummary(f);if(os)d.order=os;
 if(C.endpoint){fetch(C.endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)}).then(function(r){status(f,r.ok?C.text.sent:C.text.fail)},function(){status(f,C.text.fail)});return}
 if(!C.to){status(f,C.text.none);return}
 var body=Object.keys(d).map(function(k){return k+': '+d[k]}).join('\\n');

@@ -80,7 +80,7 @@ async function execute(command, { input, ...options }, registry, context) {
   const projectDir = args.projectDir ?? process.cwd()
   if (command === 'preflight') return callTool('sitebrew_preflight', { ...args, projectDir }, registry)
   if (command === 'new') {
-    const { brief = {}, contentCore = {}, deltas = {}, referenceDna, runBrowserSmoke, dryRun,
+    const { brief = {}, contentCore = {}, deltas = {}, referenceDna, runBrowserSmoke, dryRun, designFolder,
       create = true, projectId: _projectId, ...preflight } = args
     const result = await callTool('sitebrew_preflight', { ...preflight, projectDir, create }, registry)
     if (!result.ok) return result
@@ -89,6 +89,7 @@ async function execute(command, { input, ...options }, registry, context) {
       ...(referenceDna === undefined ? {} : { referenceDna }),
       ...(runBrowserSmoke === undefined ? {} : { runBrowserSmoke }),
       ...(dryRun === undefined ? {} : { dryRun }),
+      ...(designFolder === undefined ? {} : { designFolder }),
     }, registry)
   }
 
