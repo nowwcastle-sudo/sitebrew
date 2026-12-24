@@ -8,7 +8,7 @@ Sitebrew version: `v2.0.0` · core MCP runtime: `sitebrew@2.0.0` · full-kit ins
 
 - **Ask the person before you install any program** (Node, Git, Claude Code, Codex, Chrome). Show the exact command first.
 - **Ask the person which agent to set up**: `claude`, `codex` or `both`. Do not pick for them.
-- **Offer the plugin-only installation first.** It needs only Node `>=22.12.0` and no clone. Install the full kit only when the person asks for it, or when they need Launch Add-on server output. The installer also runs on Node `>=22.12.0`; below `24.13.0` it prints a one-line note, and `24.13.0` is recommended for the full kit.
+- **Offer the plugin-only installation first.** It needs only Node `>=22.12.0` and no clone. Install the full kit only when the person asks for it, or when they need Launch Add-on server output. If Node is older than `24.13.0`, the full-kit installer stops, so do not start it; say so and offer the plugin-only installation.
 - **Never ask for, read or print an API key or token.** Sitebrew works without keys. Keys are added later by the person with `/plugin configure sitebrew@sitebrew`, not in chat.
 - **Do not run anything as administrator.** The installer refuses to start in an administrator window.
 - **Pin the version.** Use `create-sitebrew@2.0.0` for the full kit. The published package records the immutable commit for that release. Use the pinned release in the marketplace commands below for the plugin installation.
@@ -34,7 +34,7 @@ codex --version
 
 | Tool | Works when | Windows install command (ask first) |
 |---|---|---|
-| Node | `>=22.12.0` for the plugin runtime, the installer and static output. `>=24.13.0` is recommended for the full kit and required for server output and the Launch Add-on | `winget install --id OpenJS.NodeJS.LTS -e` |
+| Node | `>=22.12.0` for the core runtime. `>=24.13.0` for the full kit and Launch Add-on server output | `winget install --id OpenJS.NodeJS.LTS -e` |
 | npm | `npx` is available. The full kit requires npm `>=11.6.2` | comes with Node |
 | Git (full kit) | any version prints | `winget install --id Git.Git -e` |
 | Claude Code | prints a version (only if the person chose `claude` or `both`) | `winget install --id Anthropic.ClaudeCode -e` |

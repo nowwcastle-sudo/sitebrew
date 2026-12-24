@@ -38,17 +38,17 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 
 ### 必要なもの
 
-いちばん短い方法はプラグイン（下の 1）です。Claude Code または Codex と Node >=22.12.0 が必要で、API キーは不要です。インストーラーも Node >=22.12.0 で動きます。下表はフルキットと Windows インストーラーに必要なものです。
+いちばん短い方法はプラグイン（下の 1）です。Claude Code または Codex と Node >=22.12.0 が必要です。フルキットはインストールされず、API キーも不要です。下表はフルキットと Windows インストーラーに必要なものです。
 
 | 項目 | バージョン | 必須 | Windows でのインストール |
 |---|---|---|---|
 | Claude Code または Codex | 最新 | どちらか一つ | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 推奨、>=22.12.0 最低 | はい | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 | はい | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | はい | Node と一緒に入ります |
 | Git | 最新 | はい | `winget install Git.Git` |
 | Chrome | 最新 | いいえ | `winget install Google.Chrome` |
 
-プラグインはリポジトリをクローンせずに `sitebrew@2.0.0` MCP ランタイムを起動します。フルキットには Node >=24.13.0 を推奨し、サーバー出力と Launch Add-on では必須です。PowerShell インストーラーは一般ユーザーとして実行してください。
+プラグインはリポジトリをクローンせずに `sitebrew@2.0.0` MCP ランタイムを起動します。Launch Add-on のサーバー出力には Node >=24.13.0 が必要です。PowerShell インストーラーは一般ユーザーとして実行してください。
 
 ### 五つの方法から一つを選ぶ
 
