@@ -4,6 +4,7 @@ import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { runTruthGate } from '../src/core/truth.mjs'
 import { scopeDesignCss } from '../src/design/css.mjs'
 import { parseDesignHtml } from '../src/design/html.mjs'
+import { timezoneAssumption } from '../src/design/pieces.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
 
@@ -244,15 +245,6 @@ test('lessons from fresh agents: Korean aria labels, ".5" numbers, spaced phone 
   assert.deepEqual(issues, [])
   assert.equal(tree[0].attributes['aria-label'], '영수증 그림, 세무 안내')
   assert.match(parseDesignHtml('<svg viewBox="0 0 1 1"><rect opacity="x"/></svg>').issues.map((item) => item.detail).join(), /expected/)
-  // A page title written with bindings is saved as plain text, so publishing never reads it as a leftover placeholder.
-  const { adoptSite } = await import('../src/design/adopt.mjs')
-  const titled = adoptSite({ pages: { '/visit': '<html><head><title>오시는 길 · {{brand.name}}</title></head><body><main><h1>길</h1></main></body></html>',
-    '/menu': '<html><head><title>{{facts.nope}} 메뉴</title></head><body><main><h1>메뉴</h1></main></body></html>' }, facts: {}, brandName: '하늘빵집' })
-  assert.deepEqual(titled.titles, { '/visit': '오시는 길 · 하늘빵집', '/menu': '메뉴' })
-  // A drawing saved as its own file carries xmlns; it is dropped without a report, a made-up namespace is still refused.
-  const own = parseDesignHtml('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>')
-  assert.deepEqual([own.issues, Object.keys(own.tree[0].attributes)], [[], ['viewBox']])
-  assert.match(parseDesignHtml('<svg xmlns="http://evil.test/x" viewBox="0 0 1 1"><rect/></svg>').issues.map((item) => item.detail).join(), /xmlns/)
   const bound = bindDesignTree(parseDesignHtml('<a href="tel:{{facts.phone}}">call</a>').tree, { facts: { phone: '+1 555 0134' } })
   assert.equal(bound.tree[0].attributes.href, 'tel:+15550134')
   assert.deepEqual(bound.unsafe, [])
@@ -594,6 +586,25 @@ test('svg: patterns, masks, symbols, clean filters are allowed; a filter cannot 
   assert.deepEqual(addedSentences(parseDesignHtml('<svg role="img" aria-label="Hand drawn illustration of a potter at her wheel in the studio" viewBox="0 0 9 9"><path d="M0 0"/></svg>').tree, owner), [])
 })
 
+test('svg: namespace attributes of a standalone .svg file are dropped, other values and xlink:href are still refused', () => {
+  const ok = parseDesignHtml('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>')
+  assert.deepEqual(ok.issues, [])
+  assert.deepEqual(Object.keys(ok.tree[0].attributes), ['viewBox'])
+  const bad = parseDesignHtml('<svg xmlns="http://evil.example/svg" xmlns:xlink="http://evil.example/x"><use xlink:href="#a"/></svg>')
+  assert.equal(bad.issues.filter(({ code }) => code === 'DESIGN_ATTR_REJECTED').length, 2)
+  assert.ok(bad.issues.some(({ code, detail }) => code === 'DESIGN_ATTR_BLOCKED' && /xlink:href/.test(detail)))
+})
+
+test('adopt: a page <title> with bindings is filled from the record and never keeps braces', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = (title) => `<html><head><title>${title}</title></head><body><main><h1>x</h1></main></body></html>`
+  const { titles } = adoptSite({ pages: { '/visit': page('오시는 길 · {{brand.name}}'), '/menu': page('Menu | {{facts.phone}}'), '/x': page('Hours · {{facts.nothing}}') },
+    facts: { phone: '02-555-0142' }, brandName: '달빛 베이커리' })
+  assert.equal(titles['/visit'], '오시는 길 · 달빛 베이커리')
+  assert.equal(titles['/menu'], 'Menu | 02-555-0142')
+  assert.equal(titles['/x'], 'Hours')
+})
+
 test('compiled site: a piece host is left alone by React hydration, so what the page script sets up survives', async () => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { ProjectRegistry } = await import('../src/core/project.mjs')
@@ -683,7 +694,12 @@ test('hours are read only when the text says one thing: a closed day stays close
   for (const text of ['매일 오전 7시부터 오후 7시까지, 매주 월요일은 쉬어요', '매일 오전 7시 – 오후 7시 / 월요일 휴무', '화~일 07:00부터 19:00까지, 월요일은 쉬어요']) {
     assert.equal(week(text), [tueSun, 'x', tueSun, tueSun, tueSun, tueSun, tueSun].join(' '), text)
   }
-  assert.match(week('매일 7시 – 19시'), /^NO /, 'a bare 7시 does not say morning or evening')
+  assert.equal(week('매일 7시 – 19시'), Array(7).fill('420-1140').join(' '), '19시 says 24-hour, so 7시 to 19시 is read')
+  assert.equal(week('월요일–토요일 8시–18시, 일요일 휴무'), ['x', ...Array(6).fill('480-1080')].join(' '))
+  // Days and times written as two comma-separated parts, in either order.
+  assert.equal(week('Monday to Friday, 9 am to 5 pm', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
+  assert.equal(week('9 am to 5 pm, Monday to Friday', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
+  assert.match(week('매일 7시 – 7시'), /^NO /, 'two bare hours that could be either clock are not read')
   assert.match(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), /^NO /)
   assert.match(week('Closed on Sundays and public holidays', 'en', 'Europe/London'), /^NO /)
 })
@@ -724,11 +740,13 @@ test('design folder: ordinary files in design/a|b|c are read as the candidates, 
     assert.equal(composed.data.ir.candidates.a.design.concept, 'Concept a')
     // Editing the files and asking again replaces the pages; a new page becomes a page of the site.
     writeFileSync(join(root, 'design', 'a', 'style.css'), "body{background:#ffd;color:#222;font-family:'Gowun Batang',serif}")
+    writeFileSync(join(root, 'design', 'a', 'visit', 'index.html'), '<!doctype html><html><head><title>오시는 길</title></head><body><main><h1>오시는 길</h1><p>02-3446-8821</p></main></body></html>')
     mkdirSync(join(root, 'design', 'a', 'about'), { recursive: true })
     writeFileSync(join(root, 'design', 'a', 'about', 'index.html'), '<!doctype html><html><head><title>소개</title></head><body><main><h1>소개</h1><p>02-3446-8821</p></main></body></html>')
     const revised = await callTool('sitebrew_revise', { projectId, mode: 'L1', expectedRevision: composed.data.revision, payload: { designFolder: 'design' } }, registry, noBrowser)
     assert.equal(revised.ok, true, JSON.stringify(revised).slice(0, 400))
     assert.match(revised.data.ir.candidates.a.design.css, /#ffd/)
+    assert.equal(revised.data.ir.pages.find(({ route }) => route === '/visit').title, '오시는 길', 'the page title follows the <title> in the files')
     assert.ok(revised.data.ir.candidates.a.design.pages['/about'])
     assert.ok(revised.data.ir.pages.some(({ route }) => route === '/about'))
     for (const bad of ['../outside', '/etc', 'nothing-here']) {
@@ -765,4 +783,26 @@ test('adopt: a form that collects something (an order form with no email or mess
   assert.match(adopted('<form class="order" id="o" action="/x"><input name="name"><input type="tel" name="phone"><input type="date" name="day"><button>주문</button></form>'), /<form data-sb-form="contact" class="order" id="o">/)
   assert.doesNotMatch(adopted('<form><input type="search" name="q"><button>찾기</button></form>'), /data-sb-form/)
   assert.doesNotMatch(adopted('<form><button>닫기</button></form>'), /data-sb-form/)
+})
+
+test('order list: a row that says "from" or "extra" is shown but not counted; the brief can carry a time zone', async () => {
+  const { orderTotal } = await import('../src/design/pieces/order-total.mjs')
+  const { normalizeBrief } = await import('../src/core/brief.mjs')
+  const view = { sections: { menu: { props: { items: [{ title: 'A', meta: '$4.50' }, { title: 'B', meta: '$6.00' }, { title: 'C', meta: '$50 extra' }, { title: 'D', meta: 'from $9' }, { title: 'E', meta: '€5' }] } } } }
+  const host = { tag: 'div', attributes: { 'data-sb-piece': 'order-total', 'data-sb-from': 'menu' }, children: [] }
+  const built = orderTotal.build(host, view, 'en')
+  const config = JSON.parse(built.attributes['data-sb-order-config'])
+  assert.deepEqual(config.rows.map(({ cents }) => cents), [450, 600, null, null, null], 'a currency different from the common one is shown, not counted')
+  assert.equal(built.children[0].children.length, 5, 'every row stays on the list as written')
+  assert.ok(orderTotal.available({ sections: { menu: { props: { items: [{ title: 'A', meta: '$4.50' }, { title: 'B', meta: 'from $9' }] } } } }, host).reason.includes('at least two rows'))
+  assert.equal(normalizeBrief({ brief: { businessName: 'x', timezone: 'America/Chicago' }, contentCore: {} }).brief.verifiedFacts.timezone, 'America/Chicago')
+})
+
+test('a time zone the pieces count in is shown to the owner to confirm, only when a piece uses it', () => {
+  const page = '<p data-sb-piece="open-now"></p>'
+  const ir = (html) => ({ verifiedFacts: { timezone: 'America/Chicago' }, candidates: { a: { design: { pages: { '/': html } } } } })
+  assert.equal(timezoneAssumption(ir(page)).timezone, 'America/Chicago')
+  assert.match(timezoneAssumption(ir(page)).note, /inferred/)
+  assert.equal(timezoneAssumption(ir('<p>Hours</p>')), null, 'no piece, nothing to confirm')
+  assert.equal(timezoneAssumption({ verifiedFacts: {}, candidates: { a: { design: { pages: { '/': page } } } } }), null, 'no zone, no note')
 })

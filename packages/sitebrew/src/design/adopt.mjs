@@ -4,7 +4,12 @@
 // What it cannot take in is listed in the report; nothing is dropped silently.
 import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss } from './css.mjs'
+import { fillBindings } from './html.mjs'
 
+// A page <title> written with bindings ("오시는 길 · {{brand.name}}") must not reach the page title as braces:
+// bindings are filled from the same record the page gets, unknown ones are dropped with the separator they leave behind.
+const fillTitle = (text, facts, brandName) => fillBindings(text, { facts, brand: { name: brandName } })
+  .replace(/\s+/g, ' ').replace(/^[\s·|–—-]+|[\s·|–—-]+$/g, '')
 const clip = (text, n = 90) => String(text).replace(/\s+/g, ' ').trim().slice(0, n)
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -60,13 +65,6 @@ function bindFacts(html, facts, brandName, report) {
   if (facts.email) out = out.replace(new RegExp('mailto:' + escapeRe(String(facts.email)), 'gi'), 'mailto:{{facts.email}}')
   bind(brandName, 'brand.name', 'brand name')
   return out
-}
-
-// A page <title> becomes the page title in the site record, which has no bindings: fill {{brand.name}} and {{facts.x}} now
-// and drop any other binding, so the saved title is plain text (a leftover {{ }} would be read as a placeholder at publish time).
-function fillTitle(raw, facts, brandName) {
-  return raw.replace(/\{\{\s*(brand\.name|facts\.(\w+))\s*\}\}/g, (match, whole, key) => whole === 'brand.name' ? String(brandName ?? '') : String(facts[key] ?? ''))
-    .replace(/\{\{[^}]*\}\}/g, '').replace(/\s{2,}/g, ' ').replace(/^[\s·|–-]+|[\s·|–-]+$/g, '')
 }
 
 // pages: { route: full HTML document or fragment }. Returns { design, report }.

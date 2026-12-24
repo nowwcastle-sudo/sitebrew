@@ -28,7 +28,7 @@ const SCALAR_ALIASES = {
   siteUrl: ['siteUrl', 'website'],
 }
 const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], address: ['address', 'location'],
-  hours: ['hours', 'openingHours', 'businessHours'] }
+  hours: ['hours', 'openingHours', 'businessHours'], timezone: ['timezone', 'timeZone'] }
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
 const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes']
 const SOCIAL_ALIASES = ['socials', 'social', 'links']

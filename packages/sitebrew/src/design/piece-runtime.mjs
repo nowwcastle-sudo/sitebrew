@@ -24,7 +24,7 @@ function fmt(cents){var p=(cents/100).toFixed(c.decimals).split('.');if(c.groupi
 function make(tag,text){var e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
 var total=make('output',fmt(0));
 function sum(){var s=0;qty.forEach(function(q,k){s+=q*c.rows[k].cents});total.textContent=fmt(s)}
-[].forEach.call(ul.children,function(li,k){var row=c.rows[k],box=make('span');box.setAttribute('role','group');box.setAttribute('aria-label',c.text.quantity+': '+row.title);
+[].forEach.call(ul.children,function(li,k){var row=c.rows[k];if(row.cents===null)return;var box=make('span');box.setAttribute('role','group');box.setAttribute('aria-label',c.text.quantity+': '+row.title);
 function step(by,label,sign){var b=make('button',sign);b.type='button';b.setAttribute('aria-label',label+': '+row.title);b.addEventListener('click',function(){qty[k]=Math.max(0,Math.min(99,qty[k]+by));outs[k].textContent=qty[k];li.setAttribute('data-qty',qty[k]);sum()});return b}
 var out=make('output','0');outs[k]=out;box.appendChild(step(-1,c.text.less,'\u2212'));box.appendChild(out);box.appendChild(step(1,c.text.more,'+'));li.appendChild(box)});
 var line=make('p');line.setAttribute('data-order-total','');line.appendChild(make('span',c.text.total));line.appendChild(document.createTextNode(' '));total.setAttribute('aria-live','polite');line.appendChild(total);

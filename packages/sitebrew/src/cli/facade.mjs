@@ -23,7 +23,7 @@ import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
 import { designBlockers, designData, suggestPages } from '../design/index.mjs'
-import { pieceAvailability } from '../design/pieces.mjs'
+import { pieceAvailability, timezoneAssumption } from '../design/pieces.mjs'
 
 const string = { type: 'string', minLength: 1 }
 const object = { type: 'object' }
@@ -131,6 +131,7 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
     ok, summary: summary + toConfirm, nextAction: !ok ? 'resolve_blockers' : waiting.length && !blockers.length ? 'confirm_with_owner' : 'studio_open',
     data: {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
+      ...(timezoneAssumption(ir) ? { timezoneToConfirm: timezoneAssumption(ir) } : {}),
       ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, plainGroup }]) => [id, { importantOneByOne: n, plainDescriptionInOneAction: plainGroup, total: n + plainGroup }])) } : {}),
       ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}) })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
@@ -144,7 +145,8 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
 function designFormReport(report, ir) {
   const withForm = CANDIDATE_IDS.filter((id) => Object.values(ir.candidates?.[id]?.design?.pages ?? {}).some((html) => /data-sb-form\s*=/.test(html)))
   if (!withForm.length || report.forms?.status === 'connected') return report
-  return { ...report, forms: { ...report.forms, status: 'mail-app', candidates: withForm,
+  // A brief that asked for a form said "no form service is connected"; a form that opens the mail app is what the page now has.
+  return { ...report, warnings: (report.warnings ?? []).filter((warning) => !/^The brief asks for a form/.test(warning)), forms: { ...report.forms, status: 'mail-app', candidates: withForm,
     message: 'The contact form on candidate ' + withForm.join(', ') + ' opens the visitor\'s mail app; nothing is collected on the site. ' + HOW_TO_CONNECT_FORM } }
 }
 
