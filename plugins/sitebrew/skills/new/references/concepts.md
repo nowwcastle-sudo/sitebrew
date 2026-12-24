@@ -34,8 +34,8 @@ Decide each of these and write the reason in a line that names a fact:
 - **Type voice.** A family from the allowed list (see `agent-design.md`), a size scale, a weight. Korean text needs a Korean family.
 - **Colour logic.** Take it from something real in the business: what it makes, where it is, what its name suggests, colours the owner named. Never from a mood word.
 - **Image method.** Photo slots stay empty. Draw with inline SVG from the business's own objects or materials, or let type and space carry the page. Never imitate a photo.
-- **Copy.** The owner's wording, short. The headline answers the moment's question. A sentence you cannot trace to a fact is left out.
-- **Interaction.** What markup and CSS give you: anchors, `details`, hover and focus states. No script.
+- **Copy.** The owner's facts in a warm voice; the headline answers the moment's question. Descriptive lines about each item (taste, look, mood, how it is used) are welcome. A promise, figure, credential or policy you cannot trace to a fact is left out.
+- **Interaction.** Anchors, `details`, hover and focus states, the built-in pieces (tabs, a weekly hours list with today marked, an order list with a total) and the contact form with the fields the visitor's task needs. No other script.
 
 ## 5. Tests before the HTML
 
