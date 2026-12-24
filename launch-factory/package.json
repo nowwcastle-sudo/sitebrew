@@ -55,6 +55,7 @@
   "overrides": {
     "@ts-morph/common": {
       "minimatch": "^11.0.8"
-    }
+    },
+    "htmlparser2": "12.0.0"
   }
 }

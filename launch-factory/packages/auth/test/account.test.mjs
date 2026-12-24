@@ -257,10 +257,19 @@ test("D71 비밀번호 없는 사용자(소셜 전용·카카오 대체 주소, 
   assert.doesNotMatch(done.headers.get("location"), /error=/)
   const row = await userRow(userId)
   assert.equal(row.email, real)
-  assert.equal(row.emailVerified, true)
-  assert.equal(rec.of("changed").length, 0, "대체 주소로 알림을 보냈다")
-  // 이제 session 이 실제 주소를 보인다
+  // Better Auth 1.7.16 preserves the original unverified status after an email change.
+  // Do not promote a placeholder/social account by writing emailVerified ourselves.
+  assert.equal(row.emailVerified, false)
   assert.equal((await port.session()).data.email, real)
+  assert.equal((await port.session()).data.emailVerified, false)
+  assert.deepEqual(await port.sendVerificationEmail({ redirectTo: "/account" }), { ok: true, data: { sent: true } })
+  assert.deepEqual(rec.of("verify").map((m) => m.to), [real, real])
+  const verified = await follow(auth, io, rec.of("verify")[1].url)
+  assert.equal(verified.status, 302)
+  assert.doesNotMatch(verified.headers.get("location"), /error=/)
+  assert.equal((await userRow(userId)).emailVerified, true)
+  assert.equal((await port.session()).data.emailVerified, true)
+  assert.equal(rec.of("changed").length, 0, "대체 주소로 알림을 보냈다")
 })
 
 test("changeOf: 변경 확인 토큰만 옛·새 주소를 돌려준다", () => {
