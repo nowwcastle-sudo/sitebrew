@@ -1,0 +1,95 @@
+# Building each page
+
+Read `agent-design.md` first: it is the exact interface, the markup and CSS rules, the font list and every blocker. This file is the craft around it.
+
+## Order of work
+
+1. Decide the route set once, from the facts (see "Pages"). Extra routes come from the brief's `pages` and `sections` or from L1 `addPages` and `addSections`; each concept then needs an HTML page for every route (`DESIGN_PAGE_MISSING`).
+2. Put owner facts in `verifiedFacts` (the brief fields do this) and any section copy you want to bind in `contentCore.sections`. Write `{{facts.phone}}`, `{{facts.address}}`, `{{facts.email}}`, `{{facts.hours}}`, `{{sections.<id>.props.<name>}}`, `{{brand.name}}` in the HTML instead of typing the value, so a later fact edit reaches all three concepts. `facts.hours` is one string, days joined by ` / ` (`평일 8시–19시 / 토요일 9시–17시 / 일요일 휴무`). For one row per day, type the days and times exactly as the owner gave them; the audit accepts a figure that matches the brief. Say a closed day in the owner's word.
+3. Write `fonts`, `css`, `pages` for `a`, `b`, `c`. Start with `dryRun: true` in `sitebrew_compose_candidates`: it lists what a page can bind (`bindable`) and checks the designs (`designBlockers`) without saving. Then send the real call once; compose runs once per folder.
+4. Read `data.qaReport.blockingReasons` and `blockers`. Fix with one `sitebrew_revise` L1 call that carries `design` patches for the candidates that need it. Repeat at most three times, then tell the owner what is left and why.
+
+## First screen
+
+At 375 and 1440 px the first screen shows the page's one `h1` and the main action the owner named. The h1 answers the moment's question in the owner's words. Contact links bind a fact: `href="tel:{{facts.phone}}"`.
+
+Every page: the `h1` is inside the first screen at 375 x 812 and 1440 x 900. The home page also has one real action in that first screen (a link or button in `main`, a form button, or a `tel:` or `mailto:` link). A subpage may open with reading, but keep its title high. Measure each route, not just `/`. If a route still fails after three rounds, tell the owner and do not publish it.
+
+## Type and space
+
+Body text 1rem or more. Line length about 60 to 75 characters. A visible scale between heading levels. Touch targets at least 24 px high, preferably 44. Korean text uses a Korean family; Sitebrew already sets `word-break: keep-all`.
+
+## Colour
+
+Text against its real background at 4.5:1, large text 3:1. Pick the pair by measuring, not by feel. A decoration that fails contrast gets `aria-hidden="true"`.
+
+## Fill the desktop width
+
+At 1440 px the page uses the screen. Content sits in a frame of about 1100 to 1280 px; text and a visual sit side by side, cards run in rows of three or four, and a band of colour may run edge to edge. A single column of 350 to 420 px centred on a wide screen is the lowest-ranked layout in blind tests. Look at the 1440 screenshot: if more than a third of each side is empty and nothing sits there, redesign the layout. Line length rules still hold for paragraphs, so put the second column next to the text instead of widening it.
+
+Every page carries the business's name (`{{brand.name}}`, linked to `/`), links to the other routes or sections, and a footer with the contact facts that were given.
+
+## A drawn visual for each concept
+
+Each concept has one substantial inline SVG in its first screen or in a full-width band: a scene, an object or a pattern built from this business's own things (its tools, its goods, its street, its name). Not an icon and not a row of small icons. At least a third of the first-screen width at 1440 px; it scales down at 375 px without clipping. It differs in subject and composition from the visuals of the other two concepts. Rules for roles, labels and what must not be drawn are in "Without photos" and "What reviewers mark down". The visual shows the business; it never shows a fact the owner did not give.
+
+## Pages
+
+Count what the owner gave and give each real group its own route: events or news, services or menu with prices, how to find us with hours, about, special orders or FAQ. A shop with events, hours and orders is home plus two to four routes. One page is right only when the brief holds little. A route adds content the home does not hold; it never repeats a block. Every concept gets the same routes; each designs them differently.
+
+Explicit routes: `contentCore.pages` replaces the brief's `services` list, and then every id in `sectionIds` needs a full entry in `contentCore.sections`: `{ "id": "services", "kind": "block", "componentId": "features/cards-grid", "props": {…}, "assetIds": [], "factRefs": [] }`. A contact section uses `"componentId": "contact/split-form"` and lists the facts it shows in `factRefs`. The dry run accepts partial entries, the real compose throws `INVALID_SITE_IR`, so send the full shape in the dry run too. Suggested page titles in `suggestedPages` come in Korean or English whatever the site language: write your own titles in the owner's language.
+
+## Fuller copy and the owner's yes
+
+You may write fuller copy than the owner did: warm, specific sentences that describe what they gave. Keep two lists as you write.
+
+- Facts: stated by the owner. Bind them.
+- Proposals: every sentence that states a promise, procedure, number, policy or fact the owner did not give ("we order it in a week", "no need to book", a founding year). Put each in its own element so removing it leaves no hole.
+
+Before the owner picks a candidate, show them the full list once, in their language, with each sentence and its page. The owner settles each one: accept, edit or remove. In Studio they press the buttons; in chat you relay their decision as `review` in a design patch, with their own words as `ownerQuote` (`agent-design.md`, "Draft richly"). Never accept for them, never invent the quote, never treat silence as yes. If they confirm nothing, `remove-all` quoting the owner who said so, then check the page still holds together.
+
+## Without photos
+
+An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG with `role="img"` and an `aria-label` when it means something, `aria-hidden="true"` when it decorates. Draw from the business's own things. Do not caption an illustration as if it were a photo.
+
+## Words
+
+Short sentences, owner's wording. Anything with a figure (time, price, count, year) or a promise (payment, refund, delivery, pickup, free, parking, awards) must come from the owner's facts, or the audit blocks it (`DESIGN_FIGURE_NOT_IN_BRIEF`, `DESIGN_PROMISE_NOT_IN_BRIEF`). Turnaround ("done today", "when it is ready") is a promise: use it only if the owner said it, otherwise "call to ask". A sentence that states a procedure, policy or promise the owner did not give, even in ordinary words ("call first", "walk-ins welcome"), is a proposal, never a fact: the audit cannot see all of them, you must (see "Fuller copy"). A sample value in the brief (`example.com`, `000` numbers) is the owner's to replace: say so, never invent a real one. Bound text followed by a Korean particle (`{{brand.name}}은`) reads wrong when the ending changes: reword around it. Plain description of the business is fine. No editor wording, no filler (`STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES`).
+
+## Forms
+
+`<form data-sb-form="contact">` with labelled fields and a button. If `inputReport.forms.status` is `not-connected` or `mail-app`, the form opens the visitor's mail app: tell the owner so, and never write "we will reply in a day".
+
+## Other languages and small snags
+
+- The legal warnings and the privacy-page publish block cite Korean law whatever the site language. For a German or English site, tell the owner it needs its own legal review (Impressum, Datenschutz) and do not claim a German page is compliant.
+- The `open-now` piece reads Korean hour strings only. For other languages type the hours as the owner gave them.
+- A link inside running text under 44 px high raises `TAP_TARGET_TOO_SMALL`: give it `display:inline-flex; min-height:44px`.
+- An inline SVG whose `aria-label` holds words counts as added text. Use `aria-hidden="true"` for decoration.
+- Every family in `fonts` and in the CSS fallback stack must be on the font list in `agent-design.md` (`DESIGN_FONT_UNKNOWN` for "Impact").
+- A `.example` address or a 000 phone number is a sample value: the owner replaces it before publishing.
+
+## What reviewers mark down
+
+Blind judges repeat these. Each one is yours to prevent; no gate sees most of them.
+
+- A graphic that implies a fact. A growth chart on a clinic page, a rising arrow on a repair shop, a star row, a map pin on a business with no address: all say something the owner never did. Draw the owner's own things, or draw nothing.
+- Generic clip-art: a gear, a handshake, a lightbulb, a stock leaf. If the picture would fit any business, cut it or replace it with something only this business has.
+- The same block twice. One bio, one price list, one list of services per page; a later section links to it, it does not copy it.
+- A contact fact the owner gave and the page never shows. Phone, email, address and hours each appear on the page, in the first screen or a plain contact block, bound to the fact.
+- Small or grey body text. Body copy at 1rem or more, dark enough to read in daylight; keep grey for captions only.
+- A slogan that promises a mechanism the page lacks: "pick your bike", "get a quote in a minute", "choose your plan". If there is no selector, calculator or process behind it, do not say it. Never put a price next to a job the owner did not price together.
+
+## Before you send
+
+Look at a screenshot of every candidate at 375 px: the gates do not see crowding or a title pushed under a card.
+
+For each candidate: one `h1` per page, `lang` handled by Sitebrew, every field labelled, every `img` with alt, no `style` attribute, no script, fonts named in `design.fonts` and in the allowed list.
+
+## Practical notes
+
+- `projectDir` is a plain folder name such as `./shop`; `../x` gives `UNSAFE_PATH`. CLI `new` exits 1 whenever `ok` is false, even when the drafts are saved.
+- The pages live in `.sitebrew/snapshots`; open them through Studio or compile, not as files.
+- A service area ("Leeds, Harrogate and Wetherby") has no brief field and is not an `address`: write it in the page as the owner said it.
+- A sample `example.com` email or `000` phone in the brief blocks publishing. Leave it out, tell the owner it is a stand-in and ask for the real one; add it later with an L1 `verifiedFacts` patch and `design` patches for the links.
+- If Studio cannot open, describe each concept in words and say how to open it later.

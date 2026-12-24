@@ -1,6 +1,6 @@
-# Layout, candidates and blockers
+# Plain draft, explicit layout, candidates and blockers
 
-`references/brief-fields.md` lists the owner fields that compose maps for you. This file covers what it does not: an explicit layout, how to read the result, the `archetype` words and what the three candidates are.
+Read this only for a quick plain draft without designs (Sitebrew then draws three recipe candidates), for an unknown blocker, or for the explicit `pages` and `sections` shapes. `references/brief-fields.md` lists the owner fields that compose maps for you. With designs, the three candidates are your concepts (`concepts.md`); the recipe notes in "Choosing" do not apply to them.
 
 The hero headline says what the site offers in the visitor's words, not the owner's slogan. The hero button is the one action the owner named. Do not invent testimonials, prices or numbers to fill a layout.
 

@@ -30,11 +30,13 @@ test('three compact skills use only implemented MCP tools', (t) => {
   t.diagnostic('SKILL.md total: ' + size + ' bytes')
 })
 
-test('the skill copies of the brief guide equal docs/guides/brief.md', () => {
-  // The plugin ships without docs/, so the new skill carries a copy. A drift guard keeps the two the same.
-  const guide = readFileSync(new URL('../../../docs/guides/brief.md', import.meta.url), 'utf8')
-  assert.equal(read('skills/new/references/brief-fields.md'), guide)
-  assert.equal(readFileSync(new URL('../../sitebrew-directory/skills/new/references/brief-fields.md', import.meta.url), 'utf8'), guide)
+test('the skill copies of the two agent guides equal docs/guides', () => {
+  // The plugin ships without docs/, so the new skill carries copies. A drift guard keeps them the same.
+  for (const [guide, copy] of [['brief.md', 'brief-fields.md'], ['agent-design.md', 'agent-design.md']]) {
+    const source = readFileSync(new URL('../../../docs/guides/' + guide, import.meta.url), 'utf8')
+    assert.equal(read('skills/new/references/' + copy), source, copy)
+    assert.equal(readFileSync(new URL('../../sitebrew-directory/skills/new/references/' + copy, import.meta.url), 'utf8'), source, copy)
+  }
 })
 
 test('Claude and Codex start the matching pinned runtime', () => {
