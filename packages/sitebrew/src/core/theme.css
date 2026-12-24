@@ -514,6 +514,18 @@ html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
 .sb-art .a-card { stroke-width: 3; }
 .sb-art .a-line { stroke-width: 5; }
 
+/* Calm trades never get black-weight headings; script faces only size up to headings. */
+[data-sb-trade="care"], [data-sb-trade="wellness"], [data-sb-trade="food"], [data-sb-trade="professional"] {
+  --sb-title-weight: clamp(300, var(--sb-weight-display), 700); }
+[data-sb-trade="care"] :lang(ko), [data-sb-trade="wellness"] :lang(ko), [data-sb-trade="food"] :lang(ko), [data-sb-trade="professional"] :lang(ko) {
+  --sb-title-weight: clamp(300, var(--sb-weight-display-ko), 700); }
+[data-sb-script] :is(h2, h3, blockquote, summary, th, .sb-price-row h3, .sb-quote-card blockquote), [data-sb-heavy] :is(h1, h2, h3, blockquote, .sb-brand) { font-family: var(--sb-font-body); font-weight: 600; letter-spacing: 0; }
+[data-sb-script] .sb-card-meta, [data-sb-script] .sb-brand { font-family: var(--sb-font-body); }
+[data-sb-heavy] :is(h1, h2, h3) { font-weight: 700; }
+/* Colour blocks read as info cards: accent edge, top-aligned text, no tall empty photo area. */
+.sb-section[data-sb-topology="features/color-blocks"] .sb-card { min-block-size: 0; align-content: start; border-inline-start: .4rem solid var(--sb-primary); padding-block: clamp(1.4rem, 3vw, 2.2rem); }
+.sb-section[data-sb-topology="features/color-blocks"] .sb-card-meta { margin-block-start: .5rem; }
+
 /* Candidate layout variants (see core/layout-profiles.mjs) */
 .sb-section[data-sb-topology="features/price-list"] .sb-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); column-gap: clamp(2rem, 6vw, 5rem); row-gap: 0; }
 .sb-price-row { display: grid; grid-template-columns: auto minmax(1rem, 1fr) auto; align-items: baseline; column-gap: .75rem; padding-block: 1.1rem; border-block-end: 1px solid var(--sb-rule); }

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { designMeasure } from './design-measure.mjs'
 
 const widths = [1440, 768, 375]
 const viewportHeight = (width) => width === 375 ? 812 : 900
@@ -29,8 +30,11 @@ function collectMeasurements() {
       }
       return false
     }
+    // An agent-written page is judged on what it really draws: real contrast, real text size, 24px WCAG 2.2 targets.
+    const designed = Boolean(doc.querySelector('.sbd-root'))
+    const extra = designed ? designMeasure(doc, document) : null
     let scrollWidth = Math.max(root.scrollWidth, doc.body.scrollWidth)
-    for (const node of doc.body.querySelectorAll('*')) {
+    for (const node of designed ? [] : doc.body.querySelectorAll('*')) {
       const { right } = node.getBoundingClientRect()
       if (right > clientWidth + 1 && visible(node) && !scrollsInside(node)) {
         scrollWidth = Math.max(scrollWidth, Math.ceil(right))
@@ -43,8 +47,12 @@ function collectMeasurements() {
       return Math.min(width, height)
     })))
     const reasons = []
+    if (extra) scrollWidth = Math.max(root.scrollWidth, doc.body.scrollWidth, extra.spill)
     if (scrollWidth > clientWidth) reasons.push('HORIZONTAL_OVERFLOW')
-    if (minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
+    if (extra ? extra.minTarget < 24 : minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
+    if (extra?.fails.length) reasons.push('LOW_CONTRAST')
+    if (extra?.covered.length) reasons.push('CONTROL_COVERED')
+    if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
     const h1 = (hero ?? doc).querySelector('h1')
     let heroFold, h1Lines
@@ -84,6 +92,17 @@ function collectMeasurements() {
       row.clientWidth = clientWidth
     }
     row.minHitTarget = Math.min(row.minHitTarget, minHitTarget)
+    // Say which candidate lost its title or main action on the first screen (the page's own design scope).
+    const lost = reasons.filter((code) => ['H1_BELOW_FOLD', 'CTA_BELOW_FOLD', 'H1_TOO_MANY_LINES'].includes(code))
+    if (lost.length && extra) row.firstScreen = [...(row.firstScreen ?? []), ...lost.map((code) => ({ scope: extra.scope, code }))].slice(0, 8)
+    if (extra) {
+      row.minTarget = Math.min(row.minTarget ?? 10000, 24)
+      row.design = { contrastFails: [...(row.design?.contrastFails ?? []), ...extra.fails].slice(0, 8),
+        unmeasuredText: (row.design?.unmeasuredText ?? 0) + extra.unknown,
+        smallTargets: [...(row.design?.smallTargets ?? []), ...extra.smallTargets].slice(0, 8),
+        smallText: [...(row.design?.smallText ?? []), ...(extra.bodyMedianPx !== null && extra.bodyMedianPx < 16 ? [{ scope: extra.scope, bodyMedianPx: extra.bodyMedianPx }] : [])].slice(0, 8),
+        covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
+    }
     row.reasons = [...new Set([...row.reasons, ...reasons])]
     if (heroFold) {
       row.heroFold ??= heroFold
@@ -104,12 +123,12 @@ function documentFor(htmlByViewport) {
       .map((html) => {
         const csp = '<meta data-sb-smoke http-equiv="Content-Security-Policy" content="' + policy + '">'
         const src = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, '$&' + csp) : csp + html
-        return '<iframe sandbox="allow-same-origin" style="border:0;width:' + width + 'px;height:' +
+        return '<iframe sandbox="allow-same-origin" scrolling="no" style="border:0;width:' + width + 'px;height:' +
           viewportHeight(width) + 'px" data-width="' + width + '" srcdoc="' + escapeAttribute(src) + '"></iframe>'
       })
   })
   return '<!doctype html><meta charset="utf-8"><pre id="sitebrew-smoke"></pre>' +
-    children.join('') + '<script>addEventListener("load", ' + collectMeasurements.toString() + ')</script>'
+    children.join('') + '<script>' + designMeasure.toString() + '\naddEventListener("load", ' + collectMeasurements.toString() + ')</script>'
 }
 
 function stopTree(child, exited) {

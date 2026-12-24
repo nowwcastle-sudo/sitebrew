@@ -15,8 +15,11 @@ import { computeDeltaMetrics } from '../compiler/render-model.mjs'
 import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
 import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
-import { runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
+import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
+import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
+import { designBlockers, designData } from '../design/index.mjs'
+import { pieceAvailability } from '../design/pieces.mjs'
 
 const string = { type: 'string', minLength: 1 }
 const object = { type: 'object' }
@@ -34,8 +37,9 @@ export const TOOLS = [
     projectDir: string, mediaDir: string, checkBrowser: boolean, requireServer: boolean, create: boolean,
   }, ['projectDir'])],
   ['extract_reference', 'Extract design DNA from one URL or local image.', projectSchema({ url: string, imagePath: string })],
-  ['compose_candidates', 'Save revision 1 with three candidates and their QA report. brief accepts: ' + BRIEF_REFERENCE, projectSchema({
-    brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean,
+  ['compose_candidates', 'Save revision 1 with three candidates and their QA report. brief accepts: ' + BRIEF_REFERENCE +
+    ' Agent-written pages: contentCore.candidates.<a|b|c>.design { concept, fonts, css, pages } (see docs/guides/agent-design.md); dryRun: true saves nothing and lists what a page can bind to.', projectSchema({
+    brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean, dryRun: boolean,
   }, ['brief', 'contentCore'])],
   ['studio_open', 'Open Sitebrew Studio on loopback for this session.', projectSchema({ mode: enumString('compare', 'revise') }, ['mode'])],
   ['pins_list', 'List project pins.', projectSchema({ status: enumString(...PIN_STATUSES) })],
@@ -112,6 +116,26 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   }
 }
 
+// A page the agent drew may carry its own contact form. Say what that form really does, whatever the brief asked for.
+function designFormReport(report, ir) {
+  const withForm = CANDIDATE_IDS.filter((id) => Object.values(ir.candidates?.[id]?.design?.pages ?? {}).some((html) => /data-sb-form\s*=/.test(html)))
+  if (!withForm.length || report.forms?.status === 'connected') return report
+  return { ...report, forms: { ...report.forms, status: 'mail-app', candidates: withForm,
+    message: 'The contact form on candidate ' + withForm.join(', ') + ' opens the visitor\'s mail app; nothing is collected on the site. ' + HOW_TO_CONNECT_FORM } }
+}
+
+const hasDesign = (ir) => Object.values(ir.candidates ?? {}).some((candidate) => candidate?.design)
+
+async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir), ...rest }, env) {
+  const chromePath = runPreflight({ env }).data.browser.path
+  const pages = Object.values(renderedByCandidate).flat().map(({ html }) => html)
+  const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages } })
+  return { ...rest, ir, renderedByCandidate, ...scoreDraft({ ir, renderedByCandidate, browserResult, env }), browserResult }
+}
+
+const qaSummary = ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) =>
+  ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, ...(browserResult ? { browserResult } : {}) })
+
 function missingMediaSlots(ir) {
   const views = CANDIDATE_IDS.map((id) => resolveCandidate(ir, id))
   return Object.values(ir.assets).filter(({ source }) => source === 'empty').map((slot) => {
@@ -143,6 +167,13 @@ export async function callTool(name, args, registry = projectRegistry, context =
           throw errorWithCode('REVISION_CONFLICT', `This project already has revision ${error.details?.currentRevision}. ` +
             'Compose runs once per project: use sitebrew_revise to change it, or a new projectId (or projectDir) for a fresh site.', error.details)
         }
+        // A design sent without its `design` wrapper would be ignored and recipe sites made instead, silently.
+        for (const [where, group] of [['contentCore.candidates', args.contentCore?.candidates], ['deltas', args.deltas], ['brief.candidates', args.brief?.candidates]]) {
+          for (const [id, patch] of Object.entries(isRecord(group) ? group : {})) {
+            const loose = ['pages', 'css', 'fonts', 'concept'].filter((key) => isRecord(patch) && patch[key] !== undefined)
+            if (loose.length) throw errorWithCode('INVALID_INPUT', `${where}.${id} has ${loose.join(', ')} at the top. Put them inside a "design" object: { design: { concept, fonts, css, pages } }.`)
+          }
+        }
         const normalized = normalizeBrief(args)
         if (normalized.report.empty) {
           throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +
@@ -158,6 +189,17 @@ export async function callTool(name, args, registry = projectRegistry, context =
           deltas = args.deltas
         }
         const draft = migrateIR(composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas }))
+        // dryRun saves nothing: it shows what an agent-written page can bind to, so the design is written against real names.
+        if (args.dryRun) {
+          return success('Dry run: nothing was saved.', 'compose_candidates', {
+            bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
+              assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
+              pieces: pieceAvailability(draft.verifiedFacts, draft.locale) },
+            // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
+            ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
+              .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
+            inputReport: normalized.report })
+        }
         const env = context.env ?? process.env
         const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
           aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider,
@@ -165,23 +207,16 @@ export async function callTool(name, args, registry = projectRegistry, context =
         const { valid, errors } = validateSiteIR(ir)
         if (!valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(errors), { errors })
         const healed = runSelfHeal({ ir, env })
-        let finalReport = healed
-        if (args.runBrowserSmoke) {
-          const chromePath = runPreflight({ env }).data.browser.path
-          const pages = Object.values(healed.renderedByCandidate).flat().map(({ html }) => html)
-          const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages } })
-          finalReport = { ...healed, ...scoreDraft({ ir: healed.ir, renderedByCandidate: healed.renderedByCandidate, browserResult, env }),
-            browserResult }
-        }
-        const { status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied } = finalReport
-        const qaReport = { status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied,
-          ...(finalReport.browserResult ? { browserResult: finalReport.browserResult } : {}) }
+        // Agent-written pages are judged on what a browser really draws, so the measurement is on unless switched off.
+        const finalReport = (args.runBrowserSmoke ?? hasDesign(healed.ir)) ? await measureInBrowser(healed, env) : healed
+        const qaReport = qaSummary(finalReport)
+        const { hardGates } = finalReport
         const state = registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR: healed.ir,
           filesToWrite, summary: 'Compose candidates' })
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
-        result.data.inputReport = normalized.report
+        result.data.inputReport = designFormReport(normalized.report, state.ir)
         result.data.missingMediaSlots = missingMediaSlots(state.ir)
         if (providerWarnings.length) result.data.providerWarnings = providerWarnings
         return result
@@ -219,7 +254,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
         const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
           summary: 'Apply L1 patch' })
         notifyRevision(state)
-        return draftResult(state, 'L1 revision saved.', false)
+        const saved = draftResult(state, 'L1 revision saved.', false)
+        // An edited design is measured again, so the agent sees contrast, text size and overflow before the owner does.
+        if (patch.design) saved.data.qaReport = qaSummary(await measureInBrowser({ ir: state.ir }, context.env ?? process.env))
+        return saved
       }
       case 'sitebrew_extract_reference': {
         if (Boolean(args.url) === Boolean(args.imagePath)) {

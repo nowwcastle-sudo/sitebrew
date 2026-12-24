@@ -58,7 +58,9 @@ export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, 
   const ids = ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a']
   for (let pass = 0; pass < 2; pass++) {
     const fixes = []
-    if (hardGates.candidateDistance.status === 'fail') {
+    // Agent-written designs are not recipes: regenerating recipe axes cannot make them more different.
+    const designed = (id) => Boolean(ir.candidates?.[id]?.design)
+    if (hardGates.candidateDistance.status === 'fail' && !ids.some(designed)) {
       const preserved = Object.fromEntries(ids.map((id) => {
         const { recipeId, axes, ...rest } = ir.candidates[id]
         return [id, rest]
@@ -78,7 +80,7 @@ export function runSelfHeal({ ir: original, renderedByCandidate, browserResult, 
         fixes.push({ code: 'CANDIDATE_GRAMMAR' })
       }
     }
-    for (const id of ids) {
+    for (const id of ids.filter((id) => !designed(id))) {
       const view = resolveCandidate(ir, id)
       const failures = themeContrast(resolveDesignTokens(view)).filter(({ ratio, minimum }) => ratio === null || ratio < minimum)
       if (failures.length) {

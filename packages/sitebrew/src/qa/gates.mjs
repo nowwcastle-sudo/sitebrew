@@ -6,6 +6,7 @@ import { inspectAiSlop } from './ai-slop.mjs'
 import { attribute, hasClass, htmlBody, htmlCss, htmlText, openingTags, pageSections } from './markup.mjs'
 
 import { contrastRatio } from '../core/contrast.mjs'
+import { designDistance, designFormIssues } from './design-checks.mjs'
 
 export { contrastRatio, htmlBody, htmlCss, htmlText }
 
@@ -44,6 +45,8 @@ const heroFamilies = new Map(Object.entries({
   band: 'band', editorial: 'editorial', framed: 'centered', centered: 'centered', split: 'split',
   bento: 'architectural', architectural: 'architectural', scene: 'scene',
 }))
+// Agent-written candidates are judged on their own page, not on recipe topologies, theme tokens or dark mode.
+const isDesigned = (ir, id) => Boolean(ir.candidates?.[id]?.design)
 const axisGroups = ['button', 'display', 'header', 'input', 'radius', 'shadow', 'surface', 'table', 'texture']
 const recipeAxes = new Map()
 
@@ -90,7 +93,8 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
     const view = resolveCandidate(ir, id)
     truth[id] = runTruthGate(ir, pages.map(({ html }) => htmlText(html)), { env, candidateId: id })
     if (!pages.length) hasMarkup = false
-    const contrast = themeContrast(resolveDesignTokens(view))
+    const designed = isDesigned(ir, id)
+    const contrast = designed ? [] : themeContrast(resolveDesignTokens(view))
     for (const check of contrast) {
       if (check.ratio === null || check.ratio < check.minimum) a11yIssues.push(issue('CONTRAST', { candidateId: id, ...check }))
     }
@@ -112,12 +116,15 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
           heroIssues.push(issue('HERO_TOPOLOGY_MISMATCH', { ...info, ...heroes[id] }))
         }
       }
-      exposesDark ||= attribute(/<html\b[^>]*>/i.exec(html)?.[0] ?? '', 'data-sb-theme') === 'dark' ||
+      exposesDark ||= designed || attribute(/<html\b[^>]*>/i.exec(html)?.[0] ?? '', 'data-sb-theme') === 'dark' ||
         /<button\b[^>]*\sdata-sb-theme-toggle(?:\s|=|>)/i.test(body)
-      const { violations, numberedCardGrids, contentSections } = inspectAiSlop({
+      const slop = inspectAiSlop({
         html, css, locale: ir.locale, outputTarget, strictExport, assets: view.assets,
         sections: (page?.sectionIds ?? []).map((key) => view.sections[key]).filter((section) => !section.hidden),
       })
+      const { numberedCardGrids, contentSections } = designed ? { numberedCardGrids: 0, contentSections: 0 } : slop
+      const violations = designed ? slop.violations.filter(({ code }) => !['DUAL_MODE_CSS', 'NUMBERED_CARD_GRIDS'].includes(code)) : slop.violations
+      if (designed) a11yIssues.push(...designFormIssues(body).map((code) => issue(code, info)))
       // The grid limit applies to the candidate across all of its pages.
       slopIssues.push(...violations.filter(({ code }) => code !== 'NUMBERED_CARD_GRIDS').map((item) => ({ ...item, ...info })))
       themeIssues.push(...violations.filter(({ code }) => code === 'DUAL_MODE_CSS').map((item) => ({ ...item, ...info })))
@@ -137,14 +144,15 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
       if (/<form\b[^>]*\saction\s*=\s*["']?\s*mailto:/i.test(body)) a11yIssues.push(issue('MAILTO_FORM', info))
       if (!hasStaticRoom(css)) staticIssues.push(issue('MOBILE_STATIC', info))
     }
-    if (cardGrids / sectionCount > 0.30) {
+    if (sectionCount && cardGrids / sectionCount > 0.30) {
       const gridIssue = issue('NUMBERED_CARD_GRIDS', { candidateId: id, cardGrids, sectionCount, cardsShare: cardGrids / sectionCount })
       sectionIssues.push(gridIssue)
       slopIssues.push(gridIssue)
     }
     sequences[id] = signatures.sort(([a], [b]) => String(a).localeCompare(String(b)))
   }
-  if (compare && hasMarkup) {
+  const plain = ids.filter((id) => !isDesigned(ir, id))
+  if (compare && hasMarkup && plain.length === ids.length) {
     const rendered = ids.map((id) => heroes[id]?.topology)
     const configured = ids.map((id) => ir.candidates[id]?.heroTopology)
     if (rendered.some((topology) => !topology) || configured.some((topology) => !topology)) {
@@ -156,7 +164,7 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
         { rendered, configured }))
     }
   }
-  if (compare && Object.values(sequences).some((pages) => pages.some(([, topology]) => topology.length)) &&
+  if (compare && plain.length === ids.length && Object.values(sequences).some((pages) => pages.some(([, topology]) => topology.length)) &&
       new Set(Object.values(sequences).map((pages) => JSON.stringify(pages))).size === 1) {
     sectionIssues.push(issue('CLONED_SECTION_TOPOLOGIES', { sequence: sequences[ids[0]] }))
   }
@@ -166,14 +174,21 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
     if (entry === 'fail' || entry?.status === 'fail') return 'fail'
     if (![entry?.scrollWidth, entry?.clientWidth, entry?.minHitTarget].every(Number.isFinite) ||
         entry?.status === 'unmeasured') return 'unmeasured'
-    return status(entry.scrollWidth <= entry.clientWidth && entry.minHitTarget >= 44 &&
+    return status(entry.scrollWidth <= entry.clientWidth && entry.minHitTarget >= (entry.design ? 0 : 44) &&
       entry.heroFold?.h1 !== false && entry.heroFold?.cta !== false && !(entry.h1Lines > 4) && !entry.reasons?.length)
   }
   const dom = widths.map((width) => measuredStatus(browserResult?.viewports?.[width]))
   const browserIssues = widths.flatMap((width, index) => {
     if (dom[index] !== 'fail') return []
     const reasons = browserResult.viewports[width]?.reasons
-    return (reasons?.length ? reasons : ['MOBILE_DOM']).map((code) => issue(code, { width }))
+    const detail = browserResult.viewports[width]?.design
+    return (reasons?.length ? reasons : ['MOBILE_DOM']).map((code) => issue(code, { width,
+      ...(code === 'LOW_CONTRAST' && detail ? { samples: detail.contrastFails } : {}),
+      ...(['H1_BELOW_FOLD', 'CTA_BELOW_FOLD', 'H1_TOO_MANY_LINES'].includes(code) && browserResult.viewports[width]?.firstScreen
+        ? { samples: browserResult.viewports[width].firstScreen.filter((item) => item.code === code) } : {}),
+      ...(code === 'CONTROL_COVERED' && detail ? { samples: detail.covered } : {}),
+      ...(code === 'TAP_TARGET_TOO_SMALL' && detail ? { samples: detail.smallTargets } : {}),
+      ...(code === 'BODY_TEXT_SMALL' && detail ? { samples: detail.smallText } : {}) }))
   })
   const browserMeasurement = dom.includes('fail') ? 'fail' : dom.every((item) => item === 'pass') ? 'pass' : 'unmeasured'
   const media = Object.values(ir.assets).filter((asset) => asset.slotType === 'real-required' && asset.source !== 'empty' &&
@@ -189,7 +204,9 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
     staticCheck: staticIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', browserMeasurement,
     issues: [...staticIssues, ...browserIssues] },
     realRequiredMedia: { status: status(!media.length), assetIds: media },
-    candidateDistance: { status: ir.candidates ? status(Object.values(pairs).every((pair) => pair.minAxesMet)) : 'unmeasured', pairs },
+    candidateDistance: ir.candidates && plain.length < ids.length
+      ? { status: designDistance(ir, ids).issues.length ? 'fail' : 'pass', pairs, issues: designDistance(ir, ids).issues }
+      : { status: ir.candidates ? status(Object.values(pairs).every((pair) => pair.minAxesMet)) : 'unmeasured', pairs },
     heroDiversity: { status: heroIssues.length ? 'fail' : hasMarkup && compare ? 'pass' : 'unmeasured',
       byCandidate: heroes, issues: heroIssues },
     sectionDiversity: { status: sectionIssues.length ? 'fail' : hasMarkup ? 'pass' : 'unmeasured', issues: sectionIssues },

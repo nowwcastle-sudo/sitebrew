@@ -38,12 +38,21 @@ function catalogFonts() {
   return fontsIndex ??= JSON.parse(readFileSync(new URL('design-catalog.json', assets), 'utf8')).fontsIndex
 }
 
+// Catalog families an agent-written design may load: { family, korean }.
+export const catalogFamilies = () => Object.values(catalogFonts()).map(({ family, korean }) => ({ family, korean }))
+
 export function resolveFontLinks(tokens) {
   const index = catalogFonts()
   const families = Object.values(tokens.fonts).flatMap((stack) =>
     stack.split(',').map((name) => name.trim().replace(/^(['"])(.*)\1$/, '$2')))
   return [...new Set(families.map((family) => Object.hasOwn(index, family) ? index[family].cdnUrl : null)
     .filter(isFontCdnUrl))]
+}
+
+// Stylesheet links for catalog families named by an agent-written design; unknown names are ignored.
+export function catalogFontLinks(families) {
+  const index = catalogFonts()
+  return [...new Set((families ?? []).map((family) => Object.hasOwn(index, family) ? index[family].cdnUrl : null).filter(isFontCdnUrl))]
 }
 
 function checked(value, pattern, field) {

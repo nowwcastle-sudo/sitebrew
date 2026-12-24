@@ -9,6 +9,7 @@ import { runTruthGate } from '../core/truth.mjs'
 import { analyzeOwnershipConflicts } from './ownership.mjs'
 import { buildRenderDocument } from './render-model.mjs'
 import { designAttributes } from './render-tree.mjs'
+import { DESIGN_RESET_CSS, designHead } from '../design/head.mjs'
 import { canonicalSiteUrl, ogAndCrawlFiles, optbrewHandoff, routeHref } from './og-i18n.mjs'
 import { formStatus } from '../core/form-status.mjs'
 import { formFiles } from './forms.mjs'
@@ -95,7 +96,8 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens) 
   const isStatic = outputMode === 'static'
   const basePath = siteUrl ? new URL(siteUrl).pathname.replace(/\/$/, '') : ''
   const main = documents.find(({ page }) => page.route === '/')?.page ?? documents[0].page
-  const fonts = resolveFontLinks(tokens)
+  const design = documents.every(({ design: item }) => item) ? designHead(documents[0].design) : null
+  const fonts = design ? design.fonts : resolveFontLinks(tokens)
   const textures = ['light', 'dark'].map((mode) => 'glass-grain-' + mode + '.webp')
   const grainCss = ':root {' + ['light', 'dark'].map((mode, index) =>
     '--sb-grain-' + mode + ': url(' + JSON.stringify(basePath + '/textures/' + textures[index]) + ');').join(' ') + '}'
@@ -124,7 +126,23 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens) 
       exclude: ['node_modules'],
     }),
     'app/globals.css': css,
-    'app/layout.tsx': `import type { ReactNode } from 'react'
+    'app/layout.tsx': design ? `import type { ReactNode } from 'react'
+import './utilities.css'
+import './globals.css'
+
+export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '' })}
+const fontLinks: string[] = ${JSON.stringify(fonts)}
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang={${JSON.stringify(view.locale)}}>
+    <head>
+      {fontLinks.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+      <style>{${JSON.stringify(design.css)}}</style>
+    </head>
+    <body>{children}<script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(design.script)} }} /></body>
+  </html>
+}
+` : `import type { ReactNode } from 'react'
 import './utilities.css'
 import './globals.css'
 
@@ -241,7 +259,7 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
   return {
     ok: true, summary: 'Next.js source written.', nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
     data: { projectId, revision: state.ir.revision, outputMode, routes: handoff.routes,
-      writtenFiles: Object.keys(files), truthGate, forms: formStatus(ir.forms), parityModel: { documents, css } },
+      outputDir: projectRoot, builtCandidate: ir.selectedCandidate ?? 'a', writtenFiles: Object.keys(files), truthGate, forms: formStatus(ir.forms), parityModel: { documents, css } },
     blockers: truthGate.blockers,
   }
 }
@@ -256,12 +274,13 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   const locales = [view.locale, ...(view.locales ?? []).filter((locale) => locale !== view.locale)]
   const documents = locales.flatMap((locale) => view.pages.map(({ route }) =>
     buildRenderDocument(view, route, { locale, includeAlternates: locales.length > 1, includeEmptyMedia: false })))
-  const css = buildThemeCss(tokens)
+  const css = documents.every(({ design }) => design) ? DESIGN_RESET_CSS : buildThemeCss(tokens)
   const crawlFiles = ogAndCrawlFiles({ documents, tokens, siteUrl })
   const custom = customOutput(projectRoot, view, documents)
   const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens), ...crawlFiles, ...formFiles(documents) }
-  for (const { header, sections, footer } of documents) {
-    for (const asset of [header, ...sections, footer].flatMap((section) => section.hidden ? [] : section.assets)) {
+  for (const { header, sections, footer, design } of documents) {
+    const designAssetsUsed = design?.assets ?? []
+    for (const asset of [...designAssetsUsed, ...[header, ...sections, footer].flatMap((section) => section.hidden ? [] : section.assets)]) {
       if (!mediaType(asset.path)) throw errorWithCode('INVALID_INPUT', 'Unsupported media path.', { assetId: asset.id })
       const path = 'public/media/' + asset.path.replaceAll('\\', '/')
       if (!Object.hasOwn(files, path)) {

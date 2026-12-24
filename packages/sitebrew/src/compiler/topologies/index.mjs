@@ -61,8 +61,11 @@ export function normalizeCtaHref(value) {
   return null
 }
 
-export function designAttributes({ layoutSkeleton, axes } = {}) {
+export function designAttributes({ layoutSkeleton, axes, trade, scriptDisplay, heavyDisplay } = {}) {
   return {
+    ...(trade ? { 'data-sb-trade': trade } : {}),
+    ...(scriptDisplay ? { 'data-sb-script': 'true' } : {}),
+    ...(heavyDisplay ? { 'data-sb-heavy': 'true' } : {}),
     ...(layoutSkeleton ? { 'data-sb-layout': layoutSkeleton } : {}),
     ...Object.fromEntries(['header', 'surface', 'button', 'radius', 'shadow', 'texture', 'display', 'table', 'input']
       .filter((axis) => axes?.[axis]).map((axis) => ['data-sb-' + axis, axes[axis]])),
@@ -74,6 +77,14 @@ const h = (tag, attributes, ...children) => ({ tag, attributes, children: childr
 
 // Both surfaces consume the same text nodes, elements and Sitebrew identities.
 export function buildRenderTree(document, { routeUrl = (route) => route, assetUrl = mediaUrl } = {}) {
+  // An agent-written page replaces the recipe layout; the tree was checked and bound before it got here.
+  if (document.design) {
+    const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img' && /^\/media\//.test(node.attributes.src ?? '')
+      ? { ...node, attributes: { ...node.attributes, src: assetUrl(node.attributes.src.slice(7).split('/').map(decodeURIComponent).join('/')) } }
+      : { ...node, children: node.children.map(mapImages) }
+    return [{ tag: 'div', attributes: { className: 'sbd-root', 'data-sbd': document.design.scope, 'data-sb-page': document.page.id },
+      children: document.design.tree.map(mapImages) }]
+  }
   const { page, header, footer, brandName, navLinks, contactLink, footerContactLink, submitForm, labels } = document
   const sections = document.sections.filter(({ hidden }) => hidden !== true)
   const heroIndex = sections.findIndex(isHeroRegion)
