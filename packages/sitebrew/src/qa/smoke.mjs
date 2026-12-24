@@ -76,7 +76,11 @@ function collectMeasurements() {
       const cta = hero?.querySelector('.sb-cta') ?? doc.querySelector('main .sb-cta') ??
         doc.querySelector('main a[href], main button')
       const requiresCta = Boolean(hero) || !doc.querySelector('main > .sb-section')
-      heroFold = { h1: inFold(h1), cta: requiresCta ? inFold(cta) : null }
+      // An agent-written page: the main action is any real link, button, phone or mail link on the first screen,
+      // and only the home page has to offer it; a subpage needs its title in view and may start with reading.
+      const designedAction = [...doc.querySelectorAll('main a[href], main button, form button, a[href^="tel:"], a[href^="mailto:"]')].some(inFold)
+      const isHome = (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/'
+      heroFold = designed ? { h1: inFold(h1), cta: isHome ? designedAction : null } : { h1: inFold(h1), cta: requiresCta ? inFold(cta) : null }
       if (!heroFold.h1) reasons.push('H1_BELOW_FOLD')
       if (heroFold.cta === false) reasons.push('CTA_BELOW_FOLD')
     }

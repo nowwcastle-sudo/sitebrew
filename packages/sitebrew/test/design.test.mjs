@@ -157,6 +157,10 @@ test('open-now piece: placed by the agent, written and driven by sitebrew; it st
   const week = openNowConfig({ hours: '평일 09:00 – 18:00, 토요일 09:00 – 13:00, 일요일 휴무' }, 'ko').week
   assert.deepEqual([week[1], week[5], week[6], week[0]], [[540, 1080], [540, 1080], [540, 780], null])
   assert.deepEqual(openNowConfig({ hours: 'Tue – Sat 10:00 – 18:00' }, 'ko').week.map((range) => range ? range[0] : null), [null, null, 600, 600, 600, 600, 600])
+  const german = openNowConfig({ hours: 'Mo–Fr 9–18 Uhr, Sa 10–14 Uhr', timezone: 'Europe/Berlin' }, 'de')
+  assert.deepEqual([german.week[1], german.week[5], german.week[6], german.week[0]], [[540, 1080], [540, 1080], [600, 840], null])
+  assert.match(german.text.open, /Jetzt geöffnet/)
+  assert.deepEqual(openNowConfig({ hours: 'Mon – Fri 9am – 5:30pm', timezone: 'Europe/London' }, 'en').week[1], [540, 1050])
   for (const hours of ['평일 09:00 – 18:00, 점심 13:00 – 14:00', '평일 09:00 – 18:00, 토 09:00 – 13:00, 토 10:00 – 12:00', '예약제 09:00 – 18:00', 'Mon 22:00 – 02:00']) assert.equal(openNowConfig({ hours }, 'ko'), null, hours)
   assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00' }, 'en'), null)
   assert.equal(openNowConfig({ hours: 'Daily 09:00 – 17:00', timezone: 'Europe/London' }, 'en').timeZone, 'Europe/London')

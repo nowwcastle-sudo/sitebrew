@@ -195,6 +195,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
         const draft = migrateIR(composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas }))
         // dryRun saves nothing: it shows what an agent-written page can bind to, so the design is written against real names.
         if (args.dryRun) {
+          const check = validateSiteIR(draft)
+          if (!check.valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(check.errors), { errors: check.errors })
           return success('Dry run: nothing was saved.', 'compose_candidates', {
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
               assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
