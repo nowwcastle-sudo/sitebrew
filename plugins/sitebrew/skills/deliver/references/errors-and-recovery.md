@@ -20,15 +20,15 @@ Read this when a tool returns an error code or a deploy outcome is unclear. The 
 | `APPROVAL_ALREADY_USED` | spent by an earlier execute | run "After an unclear deploy" |
 | `APPROVAL_CONFIRMATION_REQUIRED`, `APPROVAL_CONFIRMATION_MISMATCH` | chat yes missing or for other values | confirm target, visibility and hash again |
 | `DEPLOY_IN_PROGRESS` | another deploy runs | wait and check again; never start a second |
-| `DEPLOY_RECOVERY_REQUIRED`, `DEPLOY_FAILED`, `DEPLOY_ADAPTER_MISSING` | outcome unclear | run "After an unclear deploy" |
+| `DEPLOY_RECOVERY_REQUIRED`, `DEPLOY_FAILED`, `DEPLOY_ADAPTER_MISSING` | outcome unclear. The message names the deploy id and the steps | run "After an unclear deploy" |
 | `FILE_OWNERSHIP_CONFLICT` | compiled files were edited by hand, or an export would overwrite a local file | ask the user to keep or discard the hand edits, then recompile |
 
 ## After an unclear deploy
 
-Sitebrew spends the approval and writes a pending record (`lastDeploy` in `.sitebrew/project.json`) before the provider starts. Never edit that file.
+Sitebrew spends the approval and writes a pending record (`lastDeploy` in `.sitebrew/project.json`) before the provider starts. Never edit that file. `DEPLOY_RECOVERY_REQUIRED` says what it found and what to do.
 
 1. **Did anything start?** The tool result carries a receipt `status`; `lastDeploy.status` in `.sitebrew/project.json` shows the same (read only). `failed` with an error at once means nothing reached the provider: fix the cause from the table, then retry. Stop here.
-2. **Otherwise check what is live.** Hosted targets: the provider's dashboard shows a deployment from the last minutes (Vercel: `vercel list`). `instant-share`: open the link from the earlier result if you have it; the link is gone once the session closed, and if there was no result, nothing can be checked, so treat it as not live. Exported targets: look for the result's files in the project folder.
+2. **Otherwise check what is live.** Hosted targets: the provider's dashboard shows a deployment from the last minutes, and its id is the record's `deployId` (Vercel: `vercel list`). `instant-share`: open the link from the earlier result; it is gone once the session closed, and with no result treat it as not live. Exported targets: look for the result's files in the project folder.
 3. **Found and complete:** tell the owner the address, or for exported targets the files and what to do with them. Stop. Do not deploy again.
-4. **Not found yet, `vercel`:** retry (fresh prepare, new yes, execute) with the same target, visibility and unchanged files. If Vercel shows that deploy as ready, sitebrew returns its address (`recovered: true`) and deploys nothing twice. If the error stays, the deploy may still be building: wait a few minutes and try once more.
-5. **Not found, or any other target:** first confirm at the provider that the earlier deploy really failed or never ran, so a hand deploy cannot duplicate it. Sitebrew cannot clear a pending record for these targets from chat, and later deploys of this project stay blocked until it is resolved. Say so plainly. The way forward: the compiled Next.js code is in the project folder, so the owner can deploy it by hand with the host's own tools. Offer that and tell the Sitebrew maintainers about the stuck record.
+4. **Not found:** retry (fresh prepare, new yes, execute). `netlify` and `cloudflare-pages` retry freely: one upload is one deployment. `vercel` first looks the deploy up by id and returns it (`recovered: true`) if it is ready. If Vercel shows no deployment with that id, pass `retryUnresolved: true` to `sitebrew_deploy_execute`, only after you checked the dashboard. A different target or version can follow an unfinished deploy the same way.
+5. **Still building:** wait a few minutes, then check again before `retryUnresolved`, so you never publish twice.

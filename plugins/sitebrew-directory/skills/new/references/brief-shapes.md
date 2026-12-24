@@ -1,17 +1,6 @@
-# Layout, planning, candidates and blockers
+# Layout, candidates and blockers
 
-`references/brief-fields.md` lists the owner fields that compose maps for you. This file covers what it does not: what to ask, an explicit layout, how to read the result, and what the three candidates are.
-
-## What to ask, by kind of site
-
-Ask only for facts the site will state. Whatever the owner does not give stays out.
-
-| Kind | Facts worth asking for |
-|---|---|
-| Shop, cafe, clinic | name, address, phone, opening hours, what they offer (prices only if public), the one action (call, visit, book) |
-| Portfolio | name, 3 to 6 works with a line each, a short about, how to get in touch |
-| Product or service pitch | what it does in one sentence, 3 benefits, prices only if the owner gives them, common questions |
-| Event or waitlist | what, when, where, how to reply |
+`references/brief-fields.md` lists the owner fields that compose maps for you. This file covers what it does not: an explicit layout, how to read the result, the `archetype` words and what the three candidates are.
 
 The hero headline says what the site offers in the visitor's words, not the owner's slogan. The hero button is the one action the owner named. Do not invent testimonials, prices or numbers to fill a layout.
 
@@ -52,7 +41,7 @@ Example (runs, saves revision 1, one blocker for the photo):
 
 ## After compose
 
-Revision 1 is saved even when `blockers` lists missing photos. Read `data.inputReport`: tell the owner what is in `ignored` and `warnings`. Open `<project>/.sitebrew/site.ir.json` and compare `pages` and `sections` with what you meant to send. Sections cannot be added by revising, so if some are missing, redo it in a new empty folder. `TRUTH_PLACEHOLDER_TEXT` and `TRUTH_FACT_REF_MISSING` block the preview: clear them with `sitebrew:revise` before Studio.
+Revision 1 is saved even when `blockers` lists missing photos. Read `data.inputReport`: tell the owner what is in `ignored` and `warnings`. Open `<project>/.sitebrew/site.ir.json` and compare `pages` and `sections` with what you meant to send. If a section is missing, add it with `sitebrew:revise` (`addSections`); compose runs once per folder. `TRUTH_PLACEHOLDER_TEXT` and `TRUTH_FACT_REF_MISSING` block the preview: clear them with `sitebrew:revise` before Studio.
 
 ## Choosing
 

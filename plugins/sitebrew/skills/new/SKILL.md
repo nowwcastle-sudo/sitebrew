@@ -5,15 +5,15 @@ description: Use when someone wants a new website, landing page, homepage, shop 
 
 Use plain words in chat. Never mention IR, VDOM, recipe codes, token names, hex codes or CSS.
 
-Ask once, in one round, skipping what the user said: purpose, audience, the one action a visitor should take, language, the business facts the site will state (name, address, phone, hours, prices, licence numbers), and a reference site or image if they like one. Use only facts the user gives; leave the rest empty so the site shows an honest gap. Agree on a new, empty folder.
+Ask once, in one round, skipping what the user said: purpose, audience, the one action a visitor should take, language, a reference site or image if they like one, and the facts the site will state. Facts by kind: shop or clinic, address, phone, hours, offers, public prices; portfolio, 3 to 6 works, about, contact; pitch, one-sentence what, 3 benefits, prices only if given; event, what, when, where, how to reply. Use only facts the user gives; leave the rest empty so the site shows an honest gap. Agree on a new empty folder.
 
-Before composing, settle three things. Which facts did the owner really give? Only those go in. Is one page enough? Several pages or a special layout need an explicit layout (`references/brief-shapes.md`); otherwise pass plain owner fields. Was a reference named? Then step 2, and candidate `b` follows it.
+Before composing, settle three things. Which facts did the owner really give? Only those go in. Is one page enough? Several pages or a special layout need `pages` and `sections` in `contentCore`: read `references/brief-shapes.md`, "Explicit layout", before step 3. Otherwise pass plain owner fields. Reference named? Step 2; candidate `b` follows it.
 
 1. `sitebrew_preflight` with `projectDir` and `create: true`. Keep `projectId`. Blockers: `NODE_VERSION_UNSUPPORTED` (user installs the `minimum` Node), `UNSAFE_PATH` (other folder).
 2. Optional: `sitebrew_extract_reference` with `url` or `imagePath`. Keep `referenceDna`. Borrow mood, rhythm and colour feel only, never text, logo or photos. If it fails, go on without it.
-3. Read `references/brief-fields.md`. `sitebrew_compose_candidates` with `projectId`, `brief` = the owner's facts under their plain names (no renaming, no invented values), `contentCore: {}`, `referenceDna`. Keep `data.revision`.
-4. Read `data.inputReport`. Tell the owner what is in `ignored` and `warnings`. Compare `pages` in `.sitebrew/site.ir.json` with your plan. A missing section cannot be added by revising and compose runs once per folder, so redo it in a new empty folder. Clear `TRUTH_PLACEHOLDER_TEXT` and `TRUTH_FACT_REF_MISSING` with `sitebrew:revise` before Studio; they block the preview. Missing photos do not: revision 1 is saved with them as `blockers`. A thrown error saves nothing; fix and retry.
-5. `data.missingMediaSlots` not empty: follow `references/media-slots.md`, otherwise do not load it. Load `references/brief-shapes.md` only for an explicit layout, an unknown blocker, or to weigh the candidates.
+3. Read `references/brief-fields.md`. `sitebrew_compose_candidates` with `projectId`, `brief` = the owner's facts under their plain names (no renaming, no invented values; headline in the visitor's words), `contentCore` = `{}` unless you build an explicit layout, `referenceDna`. Keep `data.revision`.
+4. Read `data.inputReport` and tell the owner what is in `ignored` and `warnings`. Compare `pages` in `.sitebrew/site.ir.json` with your plan. Add a missing section with `sitebrew:revise` (`addSections`); only a wholly wrong layout needs a new empty folder and preflight. Clear `TRUTH_PLACEHOLDER_TEXT` and `TRUTH_FACT_REF_MISSING` with `sitebrew:revise` before Studio; they block the preview, missing photos do not. A thrown error saves nothing; fix and retry.
+5. `data.missingMediaSlots` not empty: follow `references/media-slots.md`, else do not load it. Load `references/brief-shapes.md` otherwise only for an unknown blocker, the `archetype` words, or to weigh the candidates.
 6. `sitebrew_studio_open` with `mode: "compare"`; share the link. Describe all three by feel, then say which you prefer and why (brief-shapes, "Choosing"). Studio records the pick; in chat use `sitebrew_revise`, `mode: "L1"`, `expectedRevision` = latest, `payload: { selectedCandidate: "a" }`.
 7. Offer `sitebrew:revise` or `sitebrew:deliver`.
 
@@ -21,5 +21,5 @@ NEVER:
 - Say a field is on the site while `inputReport.ignored` lists it. The owner would find it missing.
 - Invent a price, review, address, hour or licence number to clear a blocker. A made-up fact misleads customers.
 - Fill a real-photo slot with a generated or stock image. Visitors would take it for the real place.
-- Ask for API keys in chat. Keys belong in the user's own environment; Studio's image-setup guide shows the safe way.
-- Call `sitebrew_compose_candidates` on a project that has a revision (`REVISION_CONFLICT`). Use a new empty folder.
+- Ask for API keys in chat. They belong in the user's own environment; Studio's image-setup guide shows how.
+- Compose twice in one folder (`REVISION_CONFLICT`).

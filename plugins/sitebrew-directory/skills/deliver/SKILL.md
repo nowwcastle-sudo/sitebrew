@@ -15,8 +15,8 @@ Use connected `sitebrew_*` tools when available; otherwise run the matching loca
 
 Read `references/targets.md` before step 1. Read `references/errors-and-recovery.md` only for an error code, a compile blocker you cannot read, or an unclear deploy; skip it on a clean run.
 
-1. Settle three questions with the owner, then pick `target`, `visibility` and `outputMode` from the targets file and say the pick in one plain sentence. Who may see it: only them, a few people for a while, or everyone? Does it need a permanent address, and do they already have a host account? Do visitors send messages (set up a form path first)? A request for a copy of the site needs no target: compile and stop after step 2.
-2. `sitebrew_compile` at the latest revision. On blockers, fix what you can and recompile. Ask for facts you lack.
+1. Settle three questions with the owner, pick `target`, `visibility` and `outputMode` from the targets file, and say the pick in one sentence. Who may see it: only them, a few people for a while, or everyone? Does it need a permanent address, and do they already have a host account? Do visitors send messages (set up a form path first)? A request for a copy of the site needs no target: compile and stop after step 2.
+2. Confirm which candidate the owner picked (`selectedCandidate` in `.sitebrew/site.ir.json`); if none, ask, because compile otherwise takes `a`. `sitebrew_compile` at the latest revision. On Windows the first build takes 1 to 2 minutes; say so. On blockers, fix what you can and recompile. Ask for facts you lack.
 3. Real photos or facts still missing: name the affected sections plainly and offer only a private preview (`local`, or the Studio preview). Import photos with `sitebrew_revise`, then recompile.
 4. `sitebrew_deploy_prepare` with `target`, `visibility`, `expectedRevision`. Tell the user the target, who can see it, and the version check code (the artifact hash).
 5. Get a clear yes to those three things, in chat or in Studio. "Looks good" about the design is not that yes.
@@ -29,4 +29,4 @@ NEVER:
 - Publish with `production` or `shared-preview` while real photos or facts are missing. Sample content would pass as real.
 - Leave `visibility` out. The default may be public.
 - Call an exported target live. Nothing runs until the owner uploads or pushes the files.
-- Ask for tokens in chat (they stay in chat history), or edit `.sitebrew/project.json` (it guards against deploying twice).
+- Ask for tokens in chat (they stay in history), or edit `.sitebrew/project.json` (it guards against double deploys).

@@ -6,7 +6,7 @@ Match the owner's answers (who sees it, permanent or not, host account or not) t
 |---|---|---|---|
 | A private check on their own computer | `docker` | `local` | Docker, to run the exported `Dockerfile`. Without Docker use the Studio preview. |
 | To show it for a while, no account | `instant-share` | `shared-preview` | `cloudflared` installed. The link works only while this Sitebrew session stays open (`lifetime`), so tell the user not to close it. |
-| A permanent address (default when they have no preference: `vercel`, `production`) | `vercel` | `production` or `shared-preview` | `vercel` CLI logged in, env `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` |
+| A permanent address (default when they have no preference: `vercel`, `production`) | `vercel` | `production` or `shared-preview` | `vercel` CLI logged in, env `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. A generated site's first `npm install` takes 1 to 2 minutes on Windows (63 to 85 seconds measured) |
 | The same on Netlify (static only) | `netlify` | `production` or `shared-preview` | a Netlify site the user created or linked |
 | The same on Cloudflare (static only) | `cloudflare-pages` | `production` or `shared-preview` | `wrangler`, env `SITEBREW_CLOUDFLARE_PROJECT` and `SITEBREW_CLOUDFLARE_PRODUCTION_BRANCH` |
 | Free hosting from a Git repository | `github-pages` | `production` | static only. Sitebrew writes files; the user pushes them. |

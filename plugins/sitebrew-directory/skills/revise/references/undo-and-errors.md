@@ -16,7 +16,7 @@ The code is `blockers[0].code` of the result. Details sit in `data` (`data.curre
 | Code | Do |
 |---|---|
 | `REVISION_CONFLICT` | something else changed the project. `data.currentRevision` is the latest. Re-read `.sitebrew/site.ir.json`, check the request still applies, retry once. If it conflicts again, tell the user someone is editing in Studio, and ask them to finish or close it. |
-| `PIN_CONFLICT` | a locked pin guards that section. Show the pin to the user. If they agree, resend an L1 call with `ackPinIds` listing the `pinIds` from the error (this also marks them done). For a photo or custom code, see "Pins in the same revision" in `l1-patches.md`. |
+| `PIN_CONFLICT` | a locked pin guards that section (`data.pinIds`). Show the pin to the user and get a yes, because acknowledging marks it done. L1: resend with `"ackPinIds": [<those ids>]` in the same payload. Photo import or custom code cannot carry `ackPinIds`: tell the user a locked pin guards the section and ask them to acknowledge or unlock it in Studio, then retry. |
 | `INVALID_INPUT` | the patch key, section ID or value is wrong, or (for a photo) the slot, file type or path. Fix it from `l1-patches.md`, `media-and-l2.md` or the file; never guess a new key. |
 | `INVALID_SITE_IR` | the patch made the site invalid (for example a page lists a section that does not exist). `data.errors` lists the bad paths such as `ir.pages.0.sectionIds`. Fix the patch. |
 | `PROJECT_BUSY` | another change is saving. Wait a moment and retry once. If it stays busy, ask the user to close other Sitebrew windows. |
