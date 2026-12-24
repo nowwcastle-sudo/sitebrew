@@ -38,3 +38,11 @@ Short sentences, owner's wording. Anything with a figure (time, price, count, ye
 Look at a screenshot of every candidate at 375 px: the gates do not see crowding or a title pushed under a card.
 
 For each candidate: one `h1` per page, `lang` handled by Sitebrew, every field labelled, every `img` with alt, no `style` attribute, no script, fonts named in `design.fonts` and in the allowed list.
+
+## Practical notes
+
+- `projectDir` is a plain folder name such as `./shop`; `../x` gives `UNSAFE_PATH`. CLI `new` exits 1 whenever `ok` is false, even when the drafts are saved.
+- The pages live in `.sitebrew/snapshots`; open them through Studio or compile, not as files.
+- A service area ("Leeds, Harrogate and Wetherby") has no brief field and is not an `address`: write it in the page as the owner said it.
+- A sample `example.com` email or `000` phone in the brief blocks publishing. Leave it out, tell the owner it is a stand-in and ask for the real one; add it later with an L1 `verifiedFacts` patch and `design` patches for the links.
+- If Studio cannot open, describe each concept in words and say how to open it later.
