@@ -167,6 +167,13 @@ export async function callTool(name, args, registry = projectRegistry, context =
           throw errorWithCode('REVISION_CONFLICT', `This project already has revision ${error.details?.currentRevision}. ` +
             'Compose runs once per project: use sitebrew_revise to change it, or a new projectId (or projectDir) for a fresh site.', error.details)
         }
+        // A design sent without its `design` wrapper would be ignored and recipe sites made instead, silently.
+        for (const [where, group] of [['contentCore.candidates', args.contentCore?.candidates], ['deltas', args.deltas], ['brief.candidates', args.brief?.candidates]]) {
+          for (const [id, patch] of Object.entries(isRecord(group) ? group : {})) {
+            const loose = ['pages', 'css', 'fonts', 'concept'].filter((key) => isRecord(patch) && patch[key] !== undefined)
+            if (loose.length) throw errorWithCode('INVALID_INPUT', `${where}.${id} has ${loose.join(', ')} at the top. Put them inside a "design" object: { design: { concept, fonts, css, pages } }.`)
+          }
+        }
         const normalized = normalizeBrief(args)
         if (normalized.report.empty) {
           throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +

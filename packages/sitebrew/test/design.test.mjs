@@ -195,10 +195,10 @@ test('a font the page names must be loadable and listed, or the page would quiet
   const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>', 'h1{font-family:"Gowun Batang",serif}p{font-family:"Nonexistent Sans",sans-serif}'))
   ir.candidates.a.design.fonts = ['Gowun Batang', 'Made Up Font']
   const found = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font)
-  assert.deepEqual(found.sort(), ['DESIGN_FONT_UNKNOWN:Made Up Font', 'DESIGN_FONT_UNKNOWN:nonexistent sans'])
+  assert.deepEqual(found.sort(), ['DESIGN_FONT_UNKNOWN:Made Up Font', 'DESIGN_FONT_UNKNOWN:Nonexistent Sans'])
   ir.candidates.a.design.fonts = ['Gowun Batang']
   ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:Pretendard,system-ui}'
-  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font), ['DESIGN_FONT_NOT_LISTED:pretendard'])
+  assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')).map(({ code, font }) => code + ':' + font), ['DESIGN_FONT_NOT_LISTED:Pretendard'])
   ir.candidates.a.design.css = 'h1{font-family:"Gowun Batang",serif}p{font-family:system-ui}'
   assert.deepEqual(gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FONT')), [])
 })
@@ -265,4 +265,19 @@ test('added text review: sentences the owner never said are listed as warnings, 
 test('common HTML entities become their characters and unknown ones stay as written', async () => {
   const { parseDesignHtml } = await import('../src/design/html.mjs')
   assert.deepEqual(parseDesignHtml('<p>A &middot; B &amp; C &#8212; D &hellip; &bogus;</p>').tree[0].children, ['A · B & C — D … &bogus;'])
+})
+
+test('a design sent without its design wrapper is refused, not silently dropped', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const input = brief('<main><h1>x</h1></main>')
+    input.contentCore.candidates = { a: { css: 'h1{color:red}', pages: { '/': '<main><h1>x</h1></main>' } } }
+    const result = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: input.contentCore }, registry)
+    assert.equal(result.ok, false)
+    assert.match(JSON.stringify(result), /inside a \\"design\\" object|design/)
+  })
 })

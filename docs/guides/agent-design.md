@@ -22,7 +22,7 @@ contentCore.candidates.a.design = {
 }
 ```
 
-Send `a`, `b` and `c`. Compose runs once per project folder; if it answers with blockers the drafts are still saved, so fix them with a revise (the answer has `ok: false` only when the draft cannot even be previewed; the revision to use next is `data.revision`). Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
+`concept`, `fonts`, `css` and `pages` go inside a `design` object; the same fields at the top of the candidate are refused (`INVALID_INPUT`). Send `a`, `b` and `c`. Compose runs once per project folder; if it answers with blockers the drafts are still saved, so fix them with a revise (the answer has `ok: false` only when the draft cannot even be previewed; the revision to use next is `data.revision`). Candidates that are copies in new colours are refused (`DESIGN_CLONED`). `pages` must hold every route the site has (`DESIGN_PAGE_MISSING`).
 
 ## Facts come from one record
 
@@ -32,9 +32,9 @@ Write text as `{{path}}` and Sitebrew fills it from the project:
 - `{{sections.<id>.props.<name>}}` — section copy you gave in `contentCore.sections`
 - `{{brand.name}}`, `{{locale}}`
 
-A path that is empty is `DESIGN_BINDING_MISSING`. A later fact edit (`sitebrew_revise` `verifiedFacts`) reaches every candidate with no page edit.
+Lists are reached by index: `{{sections.menu.props.items.0.title}}`, `{{sections.faq.props.faqs.1.answer}}`. Section props use the names `dryRun` shows (an owner's `q`/`a` becomes `question`/`answer`, a menu `price` becomes `meta`). A path that is empty is `DESIGN_BINDING_MISSING`. A later fact edit (`sitebrew_revise` `verifiedFacts`) reaches every candidate with no page edit.
 
-Literal text you type is audited. A figure (time, price, count, year) or a risky promise (payment, refund, delivery, pickup, free, award, parking …) that the owner never gave is `DESIGN_FIGURE_NOT_IN_BRIEF` or `DESIGN_PROMISE_NOT_IN_BRIEF`. Figures must match number and unit; 18:00 may be written 6시. To clear one: ask the owner, add the answer to `verifiedFacts`, or remove the sentence. Plain description of the business is not flagged.
+Literal text you type is audited. A figure (a time such as 7시 or 07:30, a number with a unit such as 5,000원 · 20% · 3명 · 30분, or any number of three digits or more) or a risky promise (payment, refund, delivery, pickup, free, award, parking …) that the owner never gave is `DESIGN_FIGURE_NOT_IN_BRIEF` or `DESIGN_PROMISE_NOT_IN_BRIEF`. Figures must match number and unit; 18:00 may be written 6시. To clear one: ask the owner, add the answer to `verifiedFacts`, or remove the sentence. Plain description of the business is not flagged.
 
 ## HTML
 
