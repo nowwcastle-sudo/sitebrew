@@ -721,3 +721,25 @@ test('design folder: ordinary files in design/a|b|c are read as the candidates, 
     }
   })
 })
+
+test('adopt lists every family of a font-family list; the owner reads a waiting sentence with their values filled in; the summary counts real decisions', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const adopted = adoptSite({ pages: { '/': '<style>body{font-family:"Gowun Batang","Noto Serif KR",ui-serif,serif}</style><main><h1>x</h1></main>' } })
+  assert.deepEqual(adopted.design.fonts.sort(), ['Gowun Batang', 'Noto Serif KR'])
+  assert.equal(adopted.report.notTakenIn.filter(({ kind }) => kind === 'font').length, 0)
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const html = '<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>{{brand.name}}은 이웃과 함께 오래 자라온 작은 빵집이라서 누구나 편하게 들를 수 있어요.</p><p>접수는 반드시 전화로 먼저 하셔야 합니다 부탁드려요.</p></main>'
+    const page = (tint) => ({ design: { pages: { '/': html }, css: `body{background:${tint}}`, fonts: ['Gowun Batang'] } })
+    const composed = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, runBrowserSmoke: false, contentCore: { ...brief('x').contentCore, candidates: { a: page('#fee'), b: page('#efe'), c: page('#eef') } } }, registry, noBrowser)
+    const [first] = composed.data.awaitingOwner
+    const plain = first.low.find((sentence) => /오래 자라온/.test(sentence))
+    assert.ok(plain && !plain.includes('하루 제과점'), 'the key has no value in it')
+    assert.match(first.shown[plain], /^하루 제과점은 이웃과/, 'the owner reads the name')
+    assert.deepEqual(composed.data.ownerDecisions.a, { importantOneByOne: 1, plainDescriptionInOneAction: 1, total: 2 })
+  })
+})

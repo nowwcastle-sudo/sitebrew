@@ -32,6 +32,8 @@ const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], a
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
 const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes']
 const SOCIAL_ALIASES = ['socials', 'social', 'links']
+const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'youtube', 'tiktok', 'threads', 'kakao', 'naverBlog', 'twitter', 'x']
+const OWNER_WORDS = ['purpose', 'audience', 'customers', 'targetAudience', 'goal', 'mainAction', 'notes']
 const FORM_WANTED = ['signup', 'waitlist', 'newsletter', 'subscribe', 'contactForm']
 const FORM_FIELDS = ['formProvider', 'formEndpoint', 'formAccessKey']
 
@@ -243,8 +245,22 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
   if (facts.email && !EMAIL.test(facts.email)) report.warnings.push('email does not look like an address, so no contact link was made.')
   if (facts.phone && !PHONE.test(facts.phone)) report.warnings.push('phone has characters other than digits, spaces, dots, dashes and +, so no tel link was made.')
 
-  // Context that guides the agent but does not render.
-  for (const key of CONTEXT_ONLY) if (source[key] !== undefined) { mark(key); report.contextOnly.push(key) }
+  // Context that guides the agent but does not render. What the owner said in their own words (the main action, the purpose,
+  // who comes) is also kept as a fact named context-<field>, so a page that repeats it is repeating the owner, not inventing.
+  for (const key of CONTEXT_ONLY) {
+    if (source[key] === undefined) continue
+    mark(key)
+    report.contextOnly.push(key)
+    if (OWNER_WORDS.includes(key) && typeof source[key] === 'string' && text(source[key])) facts['context-' + key] = text(source[key])
+  }
+  // A social account given on its own: instagram: "@name" or a link.
+  for (const platform of SOCIAL_PLATFORMS) {
+    const value = source[platform]
+    if (value === undefined) continue
+    mark(platform)
+    if (typeof value === 'string' && text(value) && facts['social-' + platform] === undefined) addFact('social-' + platform, text(value), platform)
+    else if (typeof value !== 'string') report.warnings.push(`${platform} must be a link or @name text. It was not used.`)
+  }
 
   // Content sections. An explicit pages or sections field means the author lays out the site: do not add to it.
   const explicitLayout = has('pages') || has('sections')

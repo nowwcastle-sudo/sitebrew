@@ -14,11 +14,14 @@ function fontsFromLinks(html, report) {
   for (const [, href] of html.matchAll(/<link\b[^>]*href=["']([^"']*fonts\.googleapis\.com[^"']*)["'][^>]*>/gi)) {
     for (const [, raw] of href.matchAll(/family=([^&:]+)/g)) names.add(decodeURIComponent(raw.replace(/\+/g, ' ')))
   }
-  for (const [, family] of html.matchAll(/font-family\s*:\s*["']?([^;"',}]+)/gi)) names.add(family.trim())
+  // Every family of every font-family list, not only the first: a second catalog family must be listed too.
+  for (const [, list] of html.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
+    for (const family of list.split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').replace(/\s*!important$/i, '').trim(); if (name) names.add(name) }
+  }
   const fonts = []
   for (const name of names) {
     if (known.has(name.toLowerCase())) fonts.push(known.get(name.toLowerCase()))
-    else if (!/^(serif|sans-serif|monospace|cursive|system-ui|inherit|-apple-system|arial|helvetica|georgia|var\()/i.test(name)) {
+    else if (!/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-[a-z-]+|inherit|initial|unset|-apple-system|blinkmacsystemfont|apple sd gothic neo|malgun gothic|segoe ui|arial|helvetica|georgia|times new roman|courier new|var\()/i.test(name)) {
       report.notTakenIn.push({ kind: 'font', item: name, why: 'not in the font catalog; the page falls back to a system font. Pick a catalog family.' })
     }
   }

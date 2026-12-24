@@ -45,14 +45,14 @@ function textEntries(tree) {
   const walk = (node, svg = false, decorative = false) => {
     if (typeof node === 'string') {
       const text = literal(node)
-      if (text) entries.push({ text, decorative })
+      if (text) entries.push({ text, raw: node, decorative })
       return
     }
     const inSvg = svg || node.tag === 'svg'
     const hidden = decorative || (inSvg && node.attributes?.['aria-hidden'] === 'true')
     for (const key of ['alt', 'title', 'aria-label', 'placeholder']) {
       const value = node.attributes?.[key]
-      if (typeof value === 'string' && literal(value)) entries.push({ text: literal(value), decorative: hidden, drawingLabel: inSvg })
+      if (typeof value === 'string' && literal(value)) entries.push({ text: literal(value), raw: value, decorative: hidden, drawingLabel: inSvg })
     }
     node.children.forEach((child) => walk(child, inSvg, hidden))
   }
@@ -60,6 +60,20 @@ function textEntries(tree) {
   return entries
 }
 export const literalTexts = (tree) => textEntries(tree).map(({ text }) => text)
+
+// A sentence is known by its words without the {{bindings}}; the owner reads it with the values filled in.
+const SENTENCE_SPLIT = /(?<=[.!?。])\s+|\n/
+export const sentenceKey = (text) => String(text).replace(/\{\{[^}]*\}\}/g, ' ').replace(/\s+/g, ' ').trim()
+export function sentenceDisplays(tree, fill) {
+  const shown = new Map()
+  for (const { raw } of textEntries(tree)) {
+    for (const part of String(raw).split(SENTENCE_SPLIT)) {
+      const key = sentenceKey(part)
+      if (key && !shown.has(key)) shown.set(key, fill(part).replace(/\s+/g, ' ').trim())
+    }
+  }
+  return shown
+}
 
 // A bare number of three or four digits drawn in a hidden SVG (a scale, a gauge, a seat plan) is decoration, unless it
 // reads as a year. Prices, times, percentages, counts with a unit and years are claims wherever they are drawn.

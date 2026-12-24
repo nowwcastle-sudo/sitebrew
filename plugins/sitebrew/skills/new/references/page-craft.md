@@ -41,6 +41,8 @@ Without photos the page is carried by drawing, so draw generously, from this bus
 
 - A hero scene in the first screen or a full-width band: a scene, an object or a pattern built from its tools, goods, street or name. At least a third of the first-screen width at 1440 px; it scales down at 375 px without clipping. It differs in subject and composition from the other two concepts.
 - Every offered thing (each menu item, service, work, product, plan) gets its own small drawing or composition, drawn from that thing (a salt bread, not a generic loaf; a harbour, not a stock wave). A list of bare text rows is a weak page.
+- The first screen is loud, not quiet: a display-size headline (`clamp(2.4rem, 6vw, 5rem)`) and a large hero scene, full-bleed or at least half the width, not a small boxed picture beside a small headline. Alternate section backgrounds (paper, a strong colour band, dark) so the page has rhythm.
+- Cards fit their content: no tall box holding one short line, no gap under a short card in a grid. Show every item when there are few (up to about six); use `tabs` only for long parallel content such as a menu in categories, never to hide a short list.
 - Sections differ in composition: a band, a split, a grid, a timeline, a price board. The same card row repeated reads as a template.
 - The home page carries the whole story in brief. Look at it as a visitor with one question: does it show what they can get, what it costs when the owner gave prices, how to do the one thing they came for, and where and when? If a part of that is on another page only, bring a short version home.
 

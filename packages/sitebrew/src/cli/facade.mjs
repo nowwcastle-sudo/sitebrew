@@ -118,13 +118,21 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
     splitOwnerPending(gate.blockers).awaiting.map((item) => ({ candidateId, ...item })))
   const waiting = awaiting.flatMap(({ route, high = [], low = [] }) => [...high, ...low].map(() => route))
   const important = awaiting.reduce((count, { high = [] }) => count + high.length, 0)
+  // What the owner really decides: each important sentence on its own, and all plain description of a candidate in one action.
+  const decisions = Object.fromEntries(awaiting.reduce((map, { candidateId, high = [], low = [] }) => {
+    const now = map.get(candidateId) ?? { important: 0, plainGroup: 0 }
+    now.important += high.length
+    now.plainGroup = Math.max(now.plainGroup, low.length ? 1 : 0, now.plainGroup)
+    return map.set(candidateId, now)
+  }, new Map()))
   const toConfirm = waiting.length
-    ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner (${important} important) before publishing; leave them in, show them to the owner (data.awaitingOwner).` : ''
+    ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner across the candidates (${important} important, one by one; plain description together, one action per candidate). Leave them in and show them to the owner (data.awaitingOwner, data.ownerDecisions).` : ''
   return {
     ok, summary: summary + toConfirm, nextAction: !ok ? 'resolve_blockers' : waiting.length && !blockers.length ? 'confirm_with_owner' : 'studio_open',
     data: {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
-      ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low }) => ({ candidateId, route, sentences, high, low })) } : {}),
+      ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, plainGroup }]) => [id, { importantOneByOne: n, plainDescriptionInOneAction: plainGroup, total: n + plainGroup }])) } : {}),
+      ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}) })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
       ...(ir.restoredFromRevision === undefined ? {} : { restoredFromRevision: ir.restoredFromRevision }),
     },
