@@ -17,6 +17,7 @@ import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
+import { designData } from '../design/index.mjs'
 
 const string = { type: 'string', minLength: 1 }
 const object = { type: 'object' }
@@ -35,7 +36,7 @@ export const TOOLS = [
   }, ['projectDir'])],
   ['extract_reference', 'Extract design DNA from one URL or local image.', projectSchema({ url: string, imagePath: string })],
   ['compose_candidates', 'Save revision 1 with three candidates and their QA report. brief accepts: ' + BRIEF_REFERENCE, projectSchema({
-    brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean,
+    brief: object, contentCore: object, deltas: object, referenceDna: object, runBrowserSmoke: boolean, dryRun: boolean,
   }, ['brief', 'contentCore'])],
   ['studio_open', 'Open Sitebrew Studio on loopback for this session.', projectSchema({ mode: enumString('compare', 'revise') }, ['mode'])],
   ['pins_list', 'List project pins.', projectSchema({ status: enumString(...PIN_STATUSES) })],
@@ -170,6 +171,13 @@ export async function callTool(name, args, registry = projectRegistry, context =
           deltas = args.deltas
         }
         const draft = migrateIR(composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas }))
+        // dryRun saves nothing: it shows what an agent-written page can bind to, so the design is written against real names.
+        if (args.dryRun) {
+          return success('Dry run: nothing was saved.', 'compose_candidates', {
+            bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
+              assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })) },
+            inputReport: normalized.report })
+        }
         const env = context.env ?? process.env
         const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
           aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider,

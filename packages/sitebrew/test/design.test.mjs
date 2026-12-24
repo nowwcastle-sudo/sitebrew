@@ -206,3 +206,18 @@ test('the agent guide lists every catalog font and every design blocker it can r
     if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
   }
 })
+
+test('dry run saves nothing and lists what a design can bind to', async () => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId, projectRoot } = registry.registerProject({ projectDir: root })
+    const result = await callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: { name: 'Tidepool', hours: 'Daily 09:00 – 17:00', menu: [{ name: 'Tea', price: '4' }] }, contentCore: {} }, registry)
+    assert.equal(result.ok, true, JSON.stringify(result).slice(0, 300))
+    assert.equal(result.data.bindable.facts.hours, 'Daily 09:00 – 17:00')
+    assert.ok(Object.keys(result.data.bindable.sections).some((id) => result.data.bindable.sections[id].props.items))
+    assert.doesNotThrow(() => registry.readProject(projectRoot, 0))
+  })
+})

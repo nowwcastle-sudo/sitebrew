@@ -5,6 +5,10 @@ You design each candidate page yourself. Sitebrew keeps the facts true, checks t
 
 This guide is the interface. How to come up with three different concepts is in the `new` skill. Nothing here is an example to copy.
 
+## Look first (dry run)
+
+Send the same `brief` to `sitebrew_compose_candidates` with `dryRun: true` (in a CLI input file: `{ "dryRun": true, "brief": { … }, "contentCore": {} }`). Nothing is saved. The answer's `data.bindable` lists what a page can bind to: `facts`, `brand`, `locale`, `sections` (every section id with its props, for example `menu.props.items.0.title`), `pages`, and `assets`. Write the design against these names.
+
 ## Hand over (compose)
 
 `sitebrew_compose_candidates` as usual, with a `design` on each candidate inside `contentCore.candidates`:
