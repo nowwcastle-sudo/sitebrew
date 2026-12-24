@@ -2,6 +2,10 @@
 
 A concept is a reason for a page to look and read the way it does. It is not a style. Three concepts are three different reasons, each coming from this owner's facts. Do the steps below before you write any HTML, and keep the notes to yourself until the end.
 
+## 0. Ask the owner once
+
+Before you design, send one message that asks for the few facts that would help this business most. Choose them from what is still missing after the chat, and write the questions in the owner's words; no fixed form. Typical gaps: what customers ask first and worry about, what they are proud of, hours, public prices, how to book or reach them, one thing true only of them. By kind: shop or clinic, address, phone, hours, offers, public prices; portfolio, 3 to 6 works, about, contact; pitch, one sentence of what, 3 benefits, prices only if given; event, what, when, where, how to reply. Ask at most five questions, once. If the owner does not answer, go on with what you have: a missing fact stays a visible gap, and you may draft a sentence only as a proposal (see `page-craft.md`, "Fuller copy").
+
 ## 1. Read the owner, not the category
 
 From the chat, list in the owner's own words:
@@ -12,7 +16,7 @@ From the chat, list in the owner's own words:
 - limits: hours, prices, ways to book or reach them, languages
 - any words they used for the feel they want
 
-A missing item stays missing. If you do not know what customers ask first, ask once; it is the most useful single question.
+A missing item stays missing. It is never filled with an invented fact.
 
 ## 2. Three moments
 

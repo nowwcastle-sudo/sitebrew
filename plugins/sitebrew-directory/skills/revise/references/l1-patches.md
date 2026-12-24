@@ -34,6 +34,8 @@ A candidate with `design` in `.sitebrew/site.ir.json` (`candidates.<id>.design`:
 - Facts: `{ "verifiedFacts": { ...all existing facts, plus the change } }` reaches every candidate that binds `{{facts.<key>}}`, with no page edit. Text typed literally into a page does not move; find and change it in each candidate.
 - The result carries `data.qaReport`. Read `blockingReasons` and fix them in the same way; do not report done while a reason you caused is open.
 - A design patch needs a candidate that already has a design (`INVALID_INPUT` otherwise).
+- Each candidate has its own `css` and `pages`. A colour or font change the owner wants on every candidate is sent once per candidate that should change; a patch to `a` leaves `b` and `c` as they were.
+- A sentence you add or rewrite that states a promise, procedure, number or fact the owner did not give is a proposal. Show it to the owner in their language and wait for their yes before you tell them it can be published; never accept for them. A changed sentence is asked again.
 
 ## Replace keys (the whole value is replaced, so send the complete value)
 

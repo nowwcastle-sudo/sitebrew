@@ -4,7 +4,7 @@ Read `agent-design.md` first: it is the exact interface, the markup and CSS rule
 
 ## Order of work
 
-1. Decide the route set once. One page (`/`) is enough unless the owner has content for more. Extra routes come from the brief's `pages` and `sections` or from L1 `addPages` and `addSections`; each concept then needs an HTML page for every route (`DESIGN_PAGE_MISSING`).
+1. Decide the route set once, from the facts (see "Pages"). Extra routes come from the brief's `pages` and `sections` or from L1 `addPages` and `addSections`; each concept then needs an HTML page for every route (`DESIGN_PAGE_MISSING`).
 2. Put owner facts in `verifiedFacts` (the brief fields do this) and any section copy you want to bind in `contentCore.sections`. Write `{{facts.phone}}`, `{{facts.address}}`, `{{facts.email}}`, `{{facts.hours}}`, `{{sections.<id>.props.<name>}}`, `{{brand.name}}` in the HTML instead of typing the value, so a later fact edit reaches all three concepts. `facts.hours` is one string, days joined by ` / ` (`평일 8시–19시 / 토요일 9시–17시 / 일요일 휴무`). For one row per day, type the days and times exactly as the owner gave them; the audit accepts a figure that matches the brief. Say a closed day in the owner's word.
 3. Write `fonts`, `css`, `pages` for `a`, `b`, `c`. Start with `dryRun: true` in `sitebrew_compose_candidates`: it lists what a page can bind (`bindable`) and checks the designs (`designBlockers`) without saving. Then send the real call once; compose runs once per folder.
 4. Read `data.qaReport.blockingReasons` and `blockers`. Fix with one `sitebrew_revise` L1 call that carries `design` patches for the candidates that need it. Repeat at most three times, then tell the owner what is left and why.
@@ -21,13 +21,36 @@ Body text 1rem or more. Line length about 60 to 75 characters. A visible scale b
 
 Text against its real background at 4.5:1, large text 3:1. Pick the pair by measuring, not by feel. A decoration that fails contrast gets `aria-hidden="true"`.
 
+## Fill the desktop width
+
+At 1440 px the page uses the screen. Content sits in a frame of about 1100 to 1280 px; text and a visual sit side by side, cards run in rows of three or four, and a band of colour may run edge to edge. A single column of 350 to 420 px centred on a wide screen is the lowest-ranked layout in blind tests. Look at the 1440 screenshot: if more than a third of each side is empty and nothing sits there, redesign the layout. Line length rules still hold for paragraphs, so put the second column next to the text instead of widening it.
+
+Every page carries the business's name (`{{brand.name}}`, linked to `/`), links to the other routes or sections, and a footer with the contact facts that were given.
+
+## A drawn visual for each concept
+
+Each concept has one substantial inline SVG in its first screen or in a full-width band: a scene, an object or a pattern built from this business's own things (its tools, its goods, its street, its name). Not an icon and not a row of small icons. At least a third of the first-screen width at 1440 px; it scales down at 375 px without clipping. It differs in subject and composition from the visuals of the other two concepts. Rules for roles, labels and what must not be drawn are in "Without photos" and "What reviewers mark down". The visual shows the business; it never shows a fact the owner did not give.
+
+## Pages
+
+Count what the owner gave and give each real group its own route: events or news, services or menu with prices, how to find us with hours, about, special orders or FAQ. A shop with events, hours and orders is home plus two to four routes. One page is right only when the brief holds little. A route adds content the home does not hold; it never repeats a block. Every concept gets the same routes; each designs them differently.
+
+## Fuller copy and the owner's yes
+
+You may write fuller copy than the owner did: warm, specific sentences that describe what they gave. Keep two lists as you write.
+
+- Facts: stated by the owner. Bind them.
+- Proposals: every sentence that states a promise, procedure, number, policy or fact the owner did not give ("we order it in a week", "no need to book", a founding year). Put each in its own element so removing it leaves no hole.
+
+Before the owner picks a candidate, show them the proposals in their language, quoting each sentence and the page it is on. They accept, change or remove each one in their own words. Publishing waits for their yes. Never accept for them, and never treat silence as yes. If the check lists sentences (`data.truthByCandidate.<id>.warnings` `DESIGN_ADDED_TEXT`), they are part of the same list. If the answer carries a proposal list, use it as the list.
+
 ## Without photos
 
 An empty photo slot is never drawn and `<img>` needs a filled asset. Use inline SVG with `role="img"` and an `aria-label` when it means something, `aria-hidden="true"` when it decorates. Draw from the business's own things. Do not caption an illustration as if it were a photo.
 
 ## Words
 
-Short sentences, owner's wording. Anything with a figure (time, price, count, year) or a promise (payment, refund, delivery, pickup, free, parking, awards) must come from the owner's facts, or the audit blocks it (`DESIGN_FIGURE_NOT_IN_BRIEF`, `DESIGN_PROMISE_NOT_IN_BRIEF`). Turnaround ("done today", "when it is ready") is a promise: use it only if the owner said it, otherwise "call to ask". No sentence may state a procedure, policy or promise the owner did not give, even in ordinary words ("call first", "walk-ins welcome"); the audit cannot see those, you must. A sample value in the brief (`example.com`, `000` numbers) is the owner's to replace: say so, never invent a real one. Bound text followed by a Korean particle (`{{brand.name}}은`) reads wrong when the ending changes: reword around it. Plain description of the business is fine. No editor wording, no filler (`STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES`).
+Short sentences, owner's wording. Anything with a figure (time, price, count, year) or a promise (payment, refund, delivery, pickup, free, parking, awards) must come from the owner's facts, or the audit blocks it (`DESIGN_FIGURE_NOT_IN_BRIEF`, `DESIGN_PROMISE_NOT_IN_BRIEF`). Turnaround ("done today", "when it is ready") is a promise: use it only if the owner said it, otherwise "call to ask". A sentence that states a procedure, policy or promise the owner did not give, even in ordinary words ("call first", "walk-ins welcome"), is a proposal, never a fact: the audit cannot see all of them, you must (see "Fuller copy"). A sample value in the brief (`example.com`, `000` numbers) is the owner's to replace: say so, never invent a real one. Bound text followed by a Korean particle (`{{brand.name}}은`) reads wrong when the ending changes: reword around it. Plain description of the business is fine. No editor wording, no filler (`STUDIO_HINT_LEAK`, `PLACEHOLDER_TEXT`, `SLOP_PHRASES`).
 
 ## Forms
 
