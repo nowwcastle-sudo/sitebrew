@@ -33,6 +33,17 @@ Short sentences, owner's wording. Anything with a figure (time, price, count, ye
 
 `<form data-sb-form="contact">` with labelled fields and a button. If `inputReport.forms.status` is `not-connected`, the form opens the visitor's mail app: tell the owner so, and never write "we will reply in a day".
 
+## What reviewers mark down
+
+Blind judges repeat these. Each one is yours to prevent; no gate sees most of them.
+
+- A graphic that implies a fact. A growth chart on a clinic page, a rising arrow on a repair shop, a star row, a map pin on a business with no address: all say something the owner never did. Draw the owner's own things, or draw nothing.
+- Generic clip-art: a gear, a handshake, a lightbulb, a stock leaf. If the picture would fit any business, cut it or replace it with something only this business has.
+- The same block twice. One bio, one price list, one list of services per page; a later section links to it, it does not copy it.
+- A contact fact the owner gave and the page never shows. Phone, email, address and hours each appear on the page, in the first screen or a plain contact block, bound to the fact.
+- Small or grey body text. Body copy at 1rem or more, dark enough to read in daylight; keep grey for captions only.
+- A slogan that promises a mechanism the page lacks: "pick your bike", "get a quote in a minute", "choose your plan". If there is no selector, calculator or process behind it, do not say it. Never put a price next to a job the owner did not price together.
+
 ## Before you send
 
 Look at a screenshot of every candidate at 375 px: the gates do not see crowding or a title pushed under a card.
