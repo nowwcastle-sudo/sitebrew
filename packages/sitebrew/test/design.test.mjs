@@ -1133,3 +1133,12 @@ test('design folder: a drawing taken in keeps the img\'s class and size, and a s
     assert.match(html, /\.big>:is\(img,svg\)\.hero,:is\(img,svg\)\{max-width:100%\}\.imgbox\{x:1\}/, 'only the element name changes, not class names that contain img')
   })
 })
+
+test('claims about who the staff are (trained, qualified, vetted) wait for the owner, and block unless the owner said them', async () => {
+  const { sentenceRisk, auditDesignClaims } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  for (const claim of ['Our helpers are trained in first aid.', 'Every caregiver is qualified and vetted.', '직원은 모두 훈련받은 전문가예요.', '숙련된 도우미가 방문해요.', '검증된 선생님만 모셔요.']) assert.equal(sentenceRisk(claim), 'high', claim)
+  const blocked = (html, owner) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
+  assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', {}), ['trained'])
+  assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', { bio: 'Our helpers are trained in first aid.' }), [], 'the owner\'s own word passes')
+})

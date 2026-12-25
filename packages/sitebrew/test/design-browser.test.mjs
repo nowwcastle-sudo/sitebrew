@@ -213,3 +213,17 @@ test('browser: the menu piece opens by itself on a wide screen and hides its but
     assert.deepEqual(run(400), { open: false, summary: 'flex' })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('browser: a decorative word hidden from readers is still measured for contrast, as the accessibility audit does', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const run = async (color) => {
+    const html = renderPreviewHtml(composeSiteIRFromBrief(brief('<main><h1>하루 제과점</h1><h2><span class="big" aria-hidden="true">하루</span>체험 클래스</h2></main>',
+      'body{background:#f4f6f0;color:#222;font-size:1.1rem}main{padding:0 20px}.big{font-size:90px;color:' + color + '}')), { candidateId: 'a' })
+    return (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[1440]
+  }
+  assert.ok((await run('#c7dacf')).reasons.includes('LOW_CONTRAST'))
+  assert.ok(!(await run('#3f6b57')).reasons.includes('LOW_CONTRAST'))
+})

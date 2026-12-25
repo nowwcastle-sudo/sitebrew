@@ -112,7 +112,7 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 
 | Code | Meaning | Fix |
 |---|---|---|
-| `LOW_CONTRAST` (`samples` name the text and ratio) | Text under 4.5:1 (3:1 for large text) against its real background | Change the colour pair. Hide decorative figures with `aria-hidden="true"` |
+| `LOW_CONTRAST` (`samples` name the text and ratio) | Text under 4.5:1 (3:1 for large text) against its real background | Change the colour pair. Text hidden from readers with `aria-hidden` is still measured (a big pale decorative word fails like any text): make it 3:1 or darker, or draw it as an SVG shape |
 | `BODY_TEXT_SMALL` | Median body paragraph under 16px | Set the paragraph size to 1rem or more |
 | `HORIZONTAL_OVERFLOW` | Text or a control reaches past the screen edge | Fix widths, wrap text, use `max-width: 100%` |
 | `TAP_TARGET_TOO_SMALL` | A button, checkbox or lone link smaller than 24 px, after Sitebrew's own defaults (checkbox 1.5rem, buttons and fields at least 24 px high, header, nav and footer links at least 24 px, a lone link in a paragraph padded) and your own rules, which win over them | Add padding or `min-height` where your own rule made it smaller |
