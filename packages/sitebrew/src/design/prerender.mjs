@@ -66,10 +66,31 @@ export function mergeRuns(...runs) {
     emptied.add(at)
     return ''
   })
-  // An element whose only content was blanked (a status line with its dot) goes too, so no bare marker is left behind.
+  // An element whose only text was blanked (a status line with its dot) goes too, so no bare marker is left behind.
+  const VOID_TAGS = new Set(['br', 'hr', 'img', 'input', 'wbr', 'meta', 'link'])
+  const KEEPERS = /^<(?:svg|img|input|button|textarea|select|video|canvas)\b/i
   for (const at of emptied) {
-    const open = merged[at - 1], close = merged[at + 1]
-    if (typeof open === 'string' && /^<([a-z][\w-]*)\b/i.test(open) && close === `</${nameOf(open)}>` && !/^<(?:svg|button|textarea|select|a)\b/i.test(open)) { merged[at - 1] = ''; merged[at + 1] = '' }
+    let depth = 0, open = -1
+    for (let k = at - 1; k >= 0; k--) {
+      const token = merged[k]
+      if (typeof token !== 'string' || !token.startsWith('<')) continue
+      const name = nameOf(token)
+      if (VOID_TAGS.has(name) || /\/>$/.test(token)) continue
+      if (token.startsWith('</')) depth++
+      else if (depth === 0) { open = k; break } else depth--
+    }
+    if (open < 0) continue
+    let close = -1
+    for (let k = at + 1, level = 0; k < merged.length; k++) {
+      const token = merged[k]
+      if (typeof token !== 'string' || !token.startsWith('<') || VOID_TAGS.has(nameOf(token)) || /\/>$/.test(token)) continue
+      if (!token.startsWith('</')) level++
+      else if (level === 0) { close = k; break } else level--
+    }
+    if (close < 0 || nameOf(merged[close]) !== nameOf(merged[open])) continue
+    const inside = merged.slice(open + 1, close)
+    if (inside.some((token) => token.startsWith('<') ? KEEPERS.test(token) : token.trim())) continue
+    for (let k = open; k <= close; k++) merged[k] = ''
   }
   return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)] }
 }

@@ -63,6 +63,21 @@ function applyFontAliases(html, report) {
   return out
 }
 
+// Links between the pages of an ordinary website are relative files ("visit.html", "../index.html", "menu/"). Here every page is a route.
+const routeOfHref = (href, route, known) => {
+  if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/|#|\?)/i.test(href)) return null
+  const [path, hash = ''] = href.split('#')
+  const parent = route === '/' ? '/' : route.slice(0, route.lastIndexOf('/') + 1)
+  for (const base of [parent, route === '/' ? '/' : route + '/']) {
+    let target
+    try { target = new URL(path, 'http://x' + base).pathname } catch { return null }
+    const clean = '/' + target.replace(/^\//, '').replace(/\.html?$/i, '').replace(/(^|\/)index$/i, '').replace(/\/$/, '')
+    const candidate = clean === '/' ? '/' : clean
+    if (known.has(candidate)) return candidate + (hash ? '#' + hash : '')
+  }
+  return null
+}
+
 function inlineStylesToClasses(html, css, counter) {
   let count = 0
   const next = html.replace(/<([a-z][\w-]*)([^<>]*?)\sstyle\s*=\s*("([^"]*)"|'([^']*)')([^<>]*)>/gi, (all, tag, before, quoted, a, b, after) => {
@@ -133,6 +148,14 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     const styled = inlineStylesToClasses(html, css, counter)
     html = styled.html
     if (styled.moved) report.moved.push({ route, what: 'inline style attributes', count: styled.moved, to: 'scoped classes' })
+    let relinked = 0
+    html = html.replace(/(<a\b[^>]*?\shref\s*=\s*)("([^"]*)"|'([^']*)')/gi, (all, before, quoted, a, b) => {
+      const next = routeOfHref(a ?? b, route, new Set(Object.keys(pages)))
+      if (next === null) return all
+      relinked += 1
+      return before + '"' + next + '"'
+    })
+    if (relinked) report.moved.push({ route, what: 'links to other pages of the site', count: relinked, to: 'routes' })
     html = bindFacts(html, facts, brandName, report)
     // A form with an email or message field becomes the built-in contact form.
     html = html.replace(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi, (all, attrs, inner) => {

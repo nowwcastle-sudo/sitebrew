@@ -14,6 +14,7 @@ const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line
   'textPath', 'title', 'desc', 'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
   .map((tag) => [tag.toLowerCase(), tag]))
 const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'], menu: ['nav'] }
+const NO_SPACE_PARENTS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup', 'select', 'optgroup', 'dl', 'ul', 'ol', 'datalist', 'svg', 'root'])
 const VOID = new Set(['br', 'hr', 'img', 'input', 'wbr'])
 
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
@@ -50,12 +51,12 @@ const GLOBAL = {
   tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^(?:open-now|hours-week|tabs|order-total|checklist|menu)$/, 'data-sb-from': /^[\w-]{1,40}$/,
 }
 const PER_TAG = {
-  a: { href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
+  a: { rel: /^(?:(?:noopener|noreferrer|nofollow|external|me|author)(?:\s+|$))+$/, target: /^_blank$/, href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
   img: { src: /^\/media\/[^\s"'<>\\]+$/, alt: /^[^<>]{0,200}$/, width: num, height: num, loading: /^lazy$/ },
   input: { name: /^[\w-]{1,40}$/, type: /^(?:text|email|tel|number|date|time|checkbox|radio|submit)$/, required: /^$/, placeholder: /^[^<>]{0,100}$/,
-    value: /^[^<>]{0,100}$/, min: num, max: num, step: num, autocomplete: /^[\w -]{1,40}$/, checked: /^$/, disabled: /^$/, maxlength: num },
-  textarea: { name: /^[\w-]{1,40}$/, required: /^$/, placeholder: /^[^<>]{0,100}$/, rows: num, maxlength: num },
-  select: { name: /^[\w-]{1,40}$/, required: /^$/ }, option: { value: /^[^<>]{0,100}$/, selected: /^$/ },
+    value: /^[^<>]{0,100}$/, min: num, max: num, step: num, autocomplete: /^[\w -]{1,40}$/, inputmode: /^(?:none|text|decimal|numeric|tel|search|email|url)$/, pattern: /^[^<>"'`\\]{1,120}$/, size: num, checked: /^$/, disabled: /^$/, maxlength: num },
+  textarea: { cols: num, name: /^[\w-]{1,40}$/, required: /^$/, placeholder: /^[^<>]{0,100}$/, rows: num, maxlength: num },
+  select: { name: /^[\w-]{1,40}$/, required: /^$/, multiple: /^$/ }, option: { value: /^[^<>]{0,100}$/, selected: /^$/ },
   label: { for: /^[\w-]{1,60}$/ }, button: { type: /^(?:button|submit)$/, disabled: /^$/ }, form: {},
   details: { open: /^$/ }, td: { colspan: num, rowspan: num }, th: { colspan: num, rowspan: num, scope: /^(?:col|row)$/ },
   time: { datetime: /^[\d:TZ.+-]{1,40}$/ }, ol: { start: num },
@@ -116,6 +117,8 @@ function cleanAttrs(tag, svg, raw, issue) {
     attributes[RENAME[key] ?? RENAME[name] ?? key] = value === '' && Object.hasOwn(GLOBAL, name) && name === 'hidden' ? true
       : value === '' && ['required', 'checked', 'disabled', 'selected', 'open', 'hidden'].includes(name) ? true : value
   }
+  // A link that opens a new window never hands the new page control of this one.
+  if (tag === 'a' && attributes.target === '_blank' && !/\bnoopener\b/.test(attributes.rel ?? '')) attributes.rel = ((attributes.rel ?? '') + ' noopener').trim()
   return attributes
 }
 
@@ -137,7 +140,12 @@ export function parseDesignHtml(source) {
     if (stray) { issue('DESIGN_STRAY_BRACKET', '<'); top.node.children.push('<'); continue }
     if (literal !== undefined) {
       const value = decode(literal).replace(/\s+/g, ' ')
+      // A space between two inline things ("dressing," <i>remembering</i>) is content; between rows of a table it is not.
       if (value.trim()) top.node.children.push(value)
+      else if (top.node.children?.length && !NO_SPACE_PARENTS.has(top.name)) {
+        const last = top.node.children.at(-1)
+        if (typeof last !== 'string' || !/\s$/.test(last)) top.node.children.push(' ')
+      }
       continue
     }
     if (whole.startsWith('<!--')) continue
