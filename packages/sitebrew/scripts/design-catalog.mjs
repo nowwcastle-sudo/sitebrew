@@ -159,8 +159,10 @@ function fontsIndex(fonts, used) {
   return Object.fromEntries([...used.keys()].sort(compareText).map((family) => {
     const entry = sources.get(family)
     const google = entry?.delivery?.google
-    const url = koreanFontCdn[family] ?? (entry?.license?.webEmbedding && google
-      ? 'https://fonts.googleapis.com/css2?family=' + google + '&display=swap' : null)
+    // Families with a width axis ask for it, so `font-variation-settings: "wdth" 82` works as the designer wrote it.
+    const widthAxis = { 'Bricolage Grotesque': 'Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800', Anybody: 'Anybody:wdth,wght@50..150,100..900', Archivo: 'Archivo:wdth,wght@62..125,100..900' }[family]
+    const url = koreanFontCdn[family] ?? (entry?.license?.webEmbedding && (widthAxis ?? google)
+      ? 'https://fonts.googleapis.com/css2?family=' + (widthAxis ?? google) + '&display=swap' : null)
     return [family, { family, weights: entry?.weights ?? [...used.get(family)].sort((a, b) => a - b),
       korean: entry?.script?.includes('ko') || knownKorean.has(family),
       cdnUrl: isFontCdnUrl(url) ? url : null, fallbackMetrics: koreanFallbacks[family] ?? entry?.fallbackMetrics ?? null,

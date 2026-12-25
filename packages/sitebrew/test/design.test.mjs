@@ -1209,5 +1209,6 @@ test('a script-built page is frozen only where runs at different times agree: di
   const merged = mergeRuns('<div><h1>Dial</h1><p id="now">Open now</p></div>', '<div><h1>Dial</h1><p id="now">Closed now</p></div>')
   assert.equal(merged.html, '<div><h1>Dial</h1><p id="now"></p></div>')
   assert.deepEqual(merged.blanked, ['Open now'])
-  assert.equal(mergeRuns('<p class="open">x</p>', '<p class="closed">x</p>'), null)
+  assert.equal(mergeRuns('<p class="a open" data-s="yes">x</p>', '<p class="a closed" data-s="no">x</p>').html, '<p class="a">x</p>')
+  assert.equal(mergeRuns('<p>x</p>', '<p>x</p><p>y</p>'), null)
 })

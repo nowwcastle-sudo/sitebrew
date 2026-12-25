@@ -33,19 +33,39 @@ function scriptText(html, folder) {
   }).join('\n')
 }
 
-// Renders at different clock times: text that differs is time-dependent and is left empty; any other difference
-// (structure, attributes) means the page cannot be frozen honestly.
+// Renders at different clock times: text that differs is time-dependent and is left empty; an attribute that differs is dropped
+// (a class keeps only what every run has); a different tag name or number of tags means the page cannot be frozen honestly.
+const attrsOf = (tag) => new Map([...tag.matchAll(/\s([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)].map(([, name, a, b, c]) => [name, a ?? b ?? c ?? '']))
+const nameOf = (tag) => /^<\/?([A-Za-z][\w-]*)/.exec(tag)?.[1]?.toLowerCase()
 export function mergeRuns(...runs) {
   const split = runs.map((run) => run.split(/(<[^>]*>)/))
   if (split.some((tokens) => tokens.length !== split[0].length)) return null
-  const blanked = []
+  const blanked = [], dropped = []
+  let broken = false
   const merged = split[0].map((token, at) => {
-    if (split.every((tokens) => tokens[at] === token)) return token
-    if (split.some((tokens) => tokens[at].startsWith('<'))) return undefined
+    const column = split.map((tokens) => tokens[at])
+    if (column.every((value) => value === token)) return token
+    if (column.some((value) => value.startsWith('<'))) {
+      if (!column.every((value) => value.startsWith('<') && nameOf(value) === nameOf(token))) { broken = true; return token }
+      const maps = column.map(attrsOf)
+      const kept = [...maps[0].keys()].filter((key) => maps.every((map) => map.has(key))).map((key) => {
+        const values = maps.map((map) => map.get(key))
+        if (values.every((value) => value === values[0])) return ` ${key}="${values[0]}"`
+        if (key === 'class') {
+          const common = values[0].split(/\s+/).filter((name) => name && values.every((value) => value.split(/\s+/).includes(name)))
+          dropped.push('class')
+          return common.length ? ` class="${common.join(' ')}"` : ''
+        }
+        dropped.push(key)
+        return ''
+      }).join('')
+      for (const key of new Set(maps.flatMap((map) => [...map.keys()]))) if (!maps.every((map) => map.has(key))) dropped.push(key)
+      return `<${token.startsWith('</') ? '/' : ''}${nameOf(token)}${kept}${/\/>$/.test(token) ? ' /' : ''}>`
+    }
     blanked.push(token.trim().slice(0, 60))
     return ''
   })
-  return merged.includes(undefined) ? null : { html: merged.join(''), blanked: blanked.filter(Boolean) }
+  return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)] }
 }
 
 function dumpDom({ chromePath, file, timeoutMs = 20000 }) {
@@ -97,10 +117,11 @@ export async function prerenderScripted(read, { root, chromePath }) {
       }
       if (runs.some((dom) => !dom || dom.length < html.length / 4)) { note('the page\'s script could not be run once; what it draws is missing'); continue }
       const merged = mergeRuns(...runs.map((dom) => dom.replace(SCRIPT_TAGS, '')))
-      if (!merged) { note('what this page\'s script draws depends on the time of day in more than text (structure or attributes), so it is not frozen into the page; what it draws is missing'); continue }
+      if (!merged) { note('what this page\'s script draws depends on the time of day in its structure, so it is not frozen into the page; what it draws is missing'); continue }
       adopt.pages[route] = merged.html.replace(/^<!doctype[^>]*>/i, '').replace(SCRIPT_TAGS, '').replace(/<noscript\b[\s\S]*?<\/noscript\s*>/gi, '')
       note('the page\'s script was run offline and what it had drawn at load was kept; the script itself is not part of the site (no interaction)' +
-        (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : ''))
+        (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : '') +
+        (merged.dropped.length ? '. Time-dependent attributes were removed (' + merged.dropped.join(', ') + ')' : ''))
     } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {
       try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
     }

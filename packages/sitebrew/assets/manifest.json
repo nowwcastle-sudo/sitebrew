@@ -2096,7 +2096,7 @@
   "files": {
     "components/theme-provider.tsx": "86d9517da24b16ceb107fb922582baba5e4b6ee04f1b6f751dfe6c9fe023d854",
     "content/content-core.ts": "f7be8311f087b7689dc3b38c171b66affbe92560122082c128f843d900ccd5e0",
-    "design-catalog.json": "8b7635bd5931e34408e4a893af1bdb69f8d3f3b50d14f39b8509539cbb032966",
+    "design-catalog.json": "66d69b101727b66029a3578db72b8084f352c9881adaa776d43df771a2562ec2",
     "hooks/use-mobile.ts": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
     "icons/icon.tsx": "323d0e684d359cf529452860f1028935c992c5ee9dc908054ef33fea683db961",
     "icons/index.ts": "5bda2ed2cb83af9fa764fd1f4428427b7632526181bbfe3e8edb046d31b5c3ff",
