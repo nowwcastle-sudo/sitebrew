@@ -33,22 +33,56 @@ export function executable(command, args, env) {
   throw errorWithCode('DEPLOY_CLI_MISSING', 'Install the required CLI before deploying.', { command })
 }
 
+// What went wrong, told from the child's exit and its own words, never by quoting them: provider output can hold secrets.
+const AUTH = /not logged in|log ?in required|please log ?in|unauthori[sz]ed|\b40[13]\b|forbidden|invalid (?:api )?token|token (?:has )?(?:expired|been revoked)|expired token|authentication (?:failed|required)|bad credentials/i
+const NETWORK = /ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EHOSTUNREACH|socket hang up|getaddrinfo|network (?:error|is unreachable)|fetch failed/i
+const LIMIT = /rate.?limit|too many requests|\b429\b|quota|limit (?:exceeded|reached)|usage limit/i
+export function failureKind(error) {
+  if (error?.killed === true || error?.code === 'ETIMEDOUT') return 'timeout'
+  const text = String(error?.stderr ?? '') + '\n' + String(error?.stdout ?? '')
+  if (AUTH.test(text)) return 'auth'
+  if (LIMIT.test(text)) return 'limit'
+  if (NETWORK.test(text)) return 'network'
+  return 'failed'
+}
+const FAILURES = {
+  timeout: ['DEPLOY_COMMAND_TIMEOUT', 'The command did not finish in time and was stopped.'],
+  auth: ['DEPLOY_AUTH_FAILED', 'The provider refused the login or token (wrong, expired or not allowed for this project).'],
+  limit: ['DEPLOY_LIMIT_REACHED', 'The provider says a limit or quota was reached.'],
+  network: ['DEPLOY_NETWORK_FAILED', 'The command could not reach the network or the provider.'],
+  failed: ['DEPLOY_COMMAND_FAILED', 'The deployment command failed.'],
+}
+
 export async function runCommand(command, args, { cwd, env, timeout = 180000 } = {}) {
   const [file, parameters] = executable(command, args, env)
   try {
     return await exec(file, parameters, { cwd, env, windowsHide: true, encoding: 'utf8', timeout, maxBuffer: 2 * 1024 * 1024 })
-  } catch {
-    // Child diagnostics may contain provider secrets.
-    throw errorWithCode('DEPLOY_COMMAND_FAILED', 'The deployment command failed.', { command })
+  } catch (error) {
+    // Child diagnostics may contain provider secrets, so only the kind of failure is reported.
+    const reason = failureKind(error)
+    throw errorWithCode(FAILURES[reason][0], FAILURES[reason][1], { command, reason })
   }
 }
 
+// A failed install or build means the site never left this computer; say so, and which step.
 export async function buildNext({ cwd, env, runner, inspectOutput, outputMode }) {
   const allowed = /^(?:path|systemroot|windir|home|userprofile|appdata|localappdata|temp|tmp|tmpdir|npm_config_cache)$/i
   const buildEnv = Object.fromEntries(Object.entries(env).filter(([name]) => allowed.test(name)))
   buildEnv.NEXT_TELEMETRY_DISABLED = '1'
-  await runner('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd, env: buildEnv })
-  await runner('npm', ['run', 'build'], { cwd, env: buildEnv })
+  const step = async (name, args) => {
+    try {
+      await runner('npm', args, { cwd, env: buildEnv })
+    } catch (error) {
+      if (error.code === 'DEPLOY_CLI_MISSING') throw error
+      const details = { ...error.details, step: name }
+      if (error.code === 'DEPLOY_COMMAND_FAILED' || !error.code) {
+        throw errorWithCode('DEPLOY_BUILD_FAILED', name === 'install' ? 'Installing the site\'s packages failed, so nothing was uploaded.' : 'The site did not build, so nothing was uploaded.', details)
+      }
+      throw errorWithCode(error.code, error.message, details)
+    }
+  }
+  await step('install', ['install', '--ignore-scripts', '--no-audit', '--no-fund'])
+  await step('build', ['run', 'build'])
   if (outputMode === 'static') inspectOutput(join(cwd, 'out'))
   return buildEnv
 }

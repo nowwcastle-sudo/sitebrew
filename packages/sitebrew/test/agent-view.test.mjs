@@ -15,8 +15,9 @@ test('an agent gets the verdicts and what to do next, not the saved model; the u
   const full = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates: { a: page } } }, registry, { env })
   const slim = agentView(full, { SITEBREW_FULL_RESULT: '' })
   for (const key of ['ir', 'candidates', 'truthByCandidate', 'tokenDeltaMetrics']) assert.equal(slim.data[key], undefined, key)
-  assert.equal(slim.data.qaReport.hardGates, undefined)
-  assert.equal(slim.data.qaReport.awaitingOwner, undefined)
+  // The gate tables shrink to one verdict word per gate, the owner list to a pointer at data.awaitingOwner.
+  assert.deepEqual(slim.data.qaReport.hardGates, Object.fromEntries(Object.entries(full.data.qaReport.hardGates).map(([gate, result]) => [gate, result.status])))
+  assert.deepEqual(slim.data.qaReport.awaitingOwner ?? { sameAs: 'data.awaitingOwner' }, { ...(full.data.qaReport.awaitingOwner ? { count: full.data.qaReport.awaitingOwner.length } : {}), sameAs: 'data.awaitingOwner' })
   // What the skills tell the agent to read stays whole.
   for (const key of ['revision', 'awaitingOwner', 'ownerDecisions', 'inputReport', 'missingMediaSlots', 'truthGate']) assert.deepEqual(slim.data[key], full.data[key], key)
   assert.deepEqual(slim.data.qaReport.blockingReasons, full.data.qaReport.blockingReasons)

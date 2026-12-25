@@ -9,7 +9,10 @@ export function agentView(result, env = process.env) {
   if (env.SITEBREW_FULL_RESULT === '1' || !isRecord(result?.data) || !isRecord(result.data.ir)) return result
   const { ir, candidates, truthByCandidate, ...data } = result.data
   delete data.tokenDeltaMetrics
-  const { hardGates: _gates, awaitingOwner: _awaiting, ...qa } = data.qaReport ?? {}
+  // The gate tables keep their verdicts (one word per gate) and the owner list keeps its place as a pointer, so what the skills name still resolves.
+  const { hardGates, awaitingOwner, ...qa } = data.qaReport ?? {}
+  if (hardGates) qa.hardGates = Object.fromEntries(Object.entries(hardGates).map(([gate, result]) => [gate, result?.status]))
+  if (awaitingOwner) qa.awaitingOwner = { count: awaitingOwner.length, sameAs: 'data.awaitingOwner' }
   const designed = Object.fromEntries(Object.entries(ir.candidates ?? {}).filter(([, candidate]) => candidate?.design)
     .map(([id, candidate]) => [id, { concept: candidate.design.concept, pages: Object.keys(candidate.design.pages ?? {}) }]))
   return {

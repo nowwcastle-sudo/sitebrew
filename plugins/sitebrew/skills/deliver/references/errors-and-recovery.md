@@ -26,6 +26,11 @@ Read this when a tool returns an error code or a deploy outcome is unclear. The 
 | `DEPLOY_IN_PROGRESS` | another deploy runs | wait and check again; never start a second |
 | `DEPLOY_RECOVERY_REQUIRED`, `DEPLOY_FAILED`, `DEPLOY_ADAPTER_MISSING` | outcome unclear. The message names the deploy id and the steps | run "After an unclear deploy" |
 | `FILE_OWNERSHIP_CONFLICT` | compiled files were edited by hand, or an export would overwrite a local file | ask the user to keep or discard the hand edits, then recompile |
+| `DEPLOY_BUILD_FAILED` | the site's install or build failed on this computer (`step` says which); nothing was uploaded | nothing is live. Read `step`: `install` usually means no network or a blocked registry, `build` means the compiled site has a defect. Tell the owner, fix or recompile, then prepare again |
+| `DEPLOY_AUTH_FAILED` | the provider refused the login or token (wrong, expired, or not allowed for this project) | the user logs in again in their own terminal (`vercel login`, `wrangler login`) or fixes the token; never ask for the token in chat. Then restart the session and prepare again |
+| `DEPLOY_NETWORK_FAILED`, `DEPLOY_LIMIT_REACHED`, `DEPLOY_COMMAND_TIMEOUT`, `DEPLOY_COMMAND_FAILED` | the command could not reach the provider, hit a limit or quota, ran out of time, or failed for a reason Sitebrew does not repeat (provider output can hold secrets) | read `published` and `next` in the blocker first: `no` means nothing is live, retry after the cause is gone. `unknown` means the upload had started: run "After an unclear deploy" |
+
+Every failed `sitebrew_deploy_execute` carries `published` (`no` or `unknown`), `deployId` and `next` in `blockers[0]`. `no`: nothing reached the provider. `unknown`: the upload had started, the site may be live, check the provider dashboard for `deployId` before you do anything else. Say this to the owner in plain words: what is live, and what you do next.
 
 ## After an unclear deploy
 
