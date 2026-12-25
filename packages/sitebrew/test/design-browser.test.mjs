@@ -192,3 +192,24 @@ test('browser: the checklist counts ticked items and shows its print button', as
     assert.deepEqual(result, { hiddenBefore: false, hiddenAfter: false, count: '2 / 3' })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('browser: the menu piece opens by itself on a wide screen and hides its button', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const ir = composeSiteIRFromBrief(brief('<header><nav data-sb-piece="menu"><a href="/a">소개</a><a href="/b">메뉴</a><a href="/c">오시는 길</a></nav></header><main><h1>x</h1></main>'))
+  const probe = '<script>addEventListener("load",function(){setTimeout(function(){var d=document.querySelector("details[data-sb-menu]"),s=d.querySelector("summary");document.title="R"+JSON.stringify({open:d.open,summary:getComputedStyle(s).display})},50)})</script>'
+  const dir = mkdtempSync(join(tmpdir(), 'sb-menu-'))
+  try {
+    const file = join(dir, 'p.html')
+    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
+    const run = (width) => JSON.parse(/<title>R(\{.*?\})<\/title>/s.exec(spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--window-size=' + width + ',800', '--user-data-dir=' + join(dir, 'u' + width), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 }).stdout)?.[1] ?? 'null')
+    assert.deepEqual(run(1200), { open: true, summary: 'none' })
+    assert.deepEqual(run(400), { open: false, summary: 'flex' })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})

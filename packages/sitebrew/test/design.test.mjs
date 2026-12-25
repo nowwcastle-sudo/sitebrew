@@ -562,7 +562,7 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   assert.match(html, /role="tab"[^>]*aria-selected="true"/)
   assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
   assert.match(html, /data-sb-order-config=/)
-  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['checklist', 'hours-week', 'open-now', 'order-total', 'tabs'])
+  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['checklist', 'hours-week', 'menu', 'open-now', 'order-total', 'tabs'])
   // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
   const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
   const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
@@ -1066,4 +1066,48 @@ test('only a denial of an assurance is harmless; a denial about price, privacy, 
   assert.ok(blocked('<p>주차는 되지 않아요.</p>').includes('주차'))
   // and such a sentence is a proposal the owner must settle.
   assert.equal(addedSentences(parseDesignHtml('<p>첫 방문 비용은 받지 않아요 그래서 걱정 마세요.</p>').tree, { bio: '작은 병원입니다.' }).length, 1)
+})
+
+test('menu piece: the links fold behind one Menu button, written by sitebrew; fewer than three links is refused', async () => {
+  const { pieceProblems } = await import('../src/design/pieces.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const nav = '<header><a href="/">하루</a><nav data-sb-piece="menu"><a href="/a">소개</a><a href="/b">메뉴</a><a href="/c">오시는 길</a></nav></header>'
+  const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>'.replace('<main>', nav + '<main>')))
+  const html = renderPreviewHtml(ir, { candidateId: 'a' })
+  assert.match(html, /<nav data-sb-piece="menu"><details data-sb-menu=""><summary>메뉴<\/summary><div><a href="\/a">소개<\/a>/)
+  const view = resolveCandidate(ir, 'a')
+  assert.deepEqual(pieceProblems(parseDesignHtml(view.design.pages['/']).tree, view), [])
+  const few = parseDesignHtml('<nav data-sb-piece="menu"><a href="/a">a</a><a href="/b">b</a></nav>').tree
+  assert.equal(pieceProblems(few, view).length, 1)
+})
+
+test('a day the hours never mention is closed, unless another fact of the owner names that day; then it is unknown', async () => {
+  const { openNowPlan } = await import('../src/design/pieces.mjs')
+  const { hoursWeek } = await import('../src/design/pieces/hours-week.mjs')
+  const rows = (facts) => {
+    const plan = openNowPlan({ hours: 'Mon–Fri 9am–5pm', timezone: 'America/Chicago', ...facts }, 'en')
+    return { plan, saturday: JSON.stringify(hoursWeek.build({ tag: 'ul', attributes: {}, children: [] }, plan, 'en').children[5]) }
+  }
+  assert.match(rows({}).saturday, /Closed/)
+  assert.equal(rows({}).plan.config.unlisted, undefined)
+  const booked = rows({ notes: 'Saturday inspections are by booking only.' })
+  assert.match(booked.saturday, /—/)
+  assert.doesNotMatch(booked.saturday, /Closed/)
+  assert.deepEqual(booked.plan.config.unlisted, [6])
+  const ko = openNowPlan({ hours: '평일 09:00 – 18:00', timezone: 'Asia/Seoul', notes: '토요일은 예약제로 운영해요.' }, 'ko')
+  assert.deepEqual(ko.config.unlisted, [6])
+})
+
+test('how the owner works is an important sentence; text about how the site is built is a blocker', async () => {
+  const { sentenceRisk, riskReason } = await import('../src/design/claims.mjs')
+  for (const claim of ['We look at the roof up close.', '우리는 지붕을 꼼꼼히 살펴봐요.', 'Our team checks every house.', '어린 아이들이 함께 배워요.']) {
+    assert.equal(sentenceRisk(claim), 'high', claim)
+    assert.equal(riskReason(claim), 'practice', claim)
+  }
+  assert.equal(sentenceRisk('We are a small office near the station.'), 'low')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>This site has no server, so the form opens your mail app.</p></main>'))
+  assert.ok(gate({ ...ir, selectedCandidate: 'a' }).blockers.some(({ code }) => code === 'DESIGN_TECH_TEXT'))
+  const fine = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>Pressing send opens your mail app.</p></main>'))
+  assert.ok(!gate({ ...fine, selectedCandidate: 'a' }).blockers.some(({ code }) => code === 'DESIGN_TECH_TEXT'))
 })

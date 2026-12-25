@@ -20,7 +20,7 @@ const ko = {
   keyHelp: 'Studio를 실행할 터미널에서 발급받은 키로 예시 값을 바꿔 설정해 주세요.',
   addedTitle: '디자이너가 새로 쓴 문장 — 사업주가 한 말이 아닙니다', addedHelp: '문장마다 맞으면 「맞아요」, 다르면 「고치기」, 필요 없으면 「빼기」를 눌러 주세요. 모두 처리해야 공개할 수 있습니다. 미리보기 화면은 깨끗하게 보이고, 아래 버튼을 누르면 문장 위치를 노란 점선으로 보여 줍니다.',
   waiting: '확인 대기 {n}개 (이 후보) · 전체 {all}개 — 모두 처리해야 발행할 수 있어요.', marksShow: '페이지에서 표시해 보기', marksHide: '페이지 표시 끄기',
-  why: { figure: '숫자가 들어 있어요', rule: '손님에게 하는 규칙이에요', advice: '법·의료·돈에 대한 설명이에요', promise: '약속처럼 읽힐 수 있어요' }, reviewLow: '평범한 설명 문장 — 위험이 낮은 것', reviewAcceptLow: '나머지 모두 맞아요', reviewAccept: '맞아요', reviewEdit: '고치기', reviewRemove: '빼기',
+  why: { figure: '숫자가 들어 있어요', rule: '손님에게 하는 규칙이에요', advice: '법·의료·돈에 대한 설명이에요', promise: '약속처럼 읽힐 수 있어요', practice: '일하는 방식을 말해요' }, reviewLow: '평범한 설명 문장 — 위험이 낮은 것', reviewAcceptLow: '나머지 모두 맞아요', reviewAccept: '맞아요', reviewEdit: '고치기', reviewRemove: '빼기',
   debug: '진단 정보', revision: '버전', requestFailed: '요청을 처리하지 못했습니다.',
 }
 
@@ -46,7 +46,7 @@ const en = {
   keyHelp: 'In the terminal where you start Studio, replace the example value with your issued key.',
   addedTitle: 'Sentences the designer added; you did not say these', addedHelp: 'For each sentence press Correct, Edit or Remove. All must be settled before publishing. The page preview is clean; use the button to see where they sit.',
   waiting: '{n} sentences waiting (this candidate) · {all} in all. Publishing needs every one settled.', marksShow: 'Show them in the page', marksHide: 'Hide the marks',
-  why: { figure: 'It contains a figure', rule: 'It is a rule for the visitor', advice: 'It explains law, medicine or money', promise: 'It can read as a promise' }, reviewLow: 'Plain description sentences, low risk', reviewAcceptLow: 'All the rest are correct', reviewAccept: 'Correct', reviewEdit: 'Edit', reviewRemove: 'Remove',
+  why: { figure: 'It contains a figure', rule: 'It is a rule for the visitor', advice: 'It explains law, medicine or money', promise: 'It can read as a promise', practice: 'It says how the business works' }, reviewLow: 'Plain description sentences, low risk', reviewAcceptLow: 'All the rest are correct', reviewAccept: 'Correct', reviewEdit: 'Edit', reviewRemove: 'Remove',
   debug: 'Diagnostics', revision: 'Revision', requestFailed: 'Studio could not complete the request.',
 }
 
