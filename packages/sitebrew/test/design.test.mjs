@@ -1436,3 +1436,22 @@ test('adopt: a button outside a form that only the designer\'s script gave a job
   assert.match(design.pages['/'], /<form><button type="submit">Send<\/button>/)
   assert.deepEqual(report.swapped.filter(({ kind }) => kind === 'dead-button').map(({ count }) => count), [1])
 })
+
+test('one change of the phone or email reaches the visible text, every spelling, the links and the labels of an adopted page', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { parseDesignHtml, bindDesignTree } = await import('../src/design/html.mjs')
+  const { contactLinkIssues } = await import('../src/design/contact-links.mjs')
+  const facts = { phone: '(512) 555-0124', email: 'hello@calderfinch.example' }
+  const page = '<header><a href="tel:+15125550124" aria-label="Call (512) 555-0124">(512) 555-0124</a> <a href="mailto:Hello@CalderFinch.example?subject=Hi">Hello@CalderFinch.example</a></header>' +
+    '<main><p>Call 512.555.0124 or +1 512 555 0124 any weekday. In an emergency call <a href="tel:911">911</a>. Visit since 2012-05-30.</p><a href="tel:5125550199">Second line</a></main>'
+  const { design, report } = adoptSite({ pages: { '/': page }, facts })
+  const tree = parseDesignHtml(design.pages['/']).tree
+  const { tree: filled } = bindDesignTree(tree, { facts: { phone: '(608) 555-0177', email: 'office@new.example' } })
+  const out = JSON.stringify(filled)
+  assert.equal(out.match(/512[\s.)-]*555[\s.-]*0124|5125550124/g)?.length ?? 0, 0, 'no trace of the old number anywhere in the rendered output: ' + out.slice(0, 600))
+  assert.equal(/calderfinch/i.test(out), false, 'no trace of the old address')
+  assert.equal((out.match(/tel:6085550177/g) ?? []).length, 1, 'the tel link carries the new number')
+  assert.ok((out.match(/\(608\) 555-0177/g) ?? []).length >= 4, 'every spelling in the text and the label shows the new number')
+  assert.deepEqual(contactLinkIssues(tree).map(({ href }) => href), ['tel:5125550199'], 'a link to a number that is not the owner\'s is named; 911 is not')
+  assert.ok(report.bound.some(({ fact }) => fact === 'phone'))
+})

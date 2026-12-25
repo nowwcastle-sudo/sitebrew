@@ -115,13 +115,16 @@ export function designMeasure(doc, host) {
   const edge2 = doc.documentElement.clientWidth
   const lines = []
   const reader = doc.createTreeWalker(doc.body, win.NodeFilter.SHOW_TEXT)
-  for (let node = reader.nextNode(); node && lines.length < 500; node = reader.nextNode()) {
+  for (let node = reader.nextNode(); node && lines.length < 900; node = reader.nextNode()) {
     const owner = node.parentElement
     if (!node.nodeValue.trim() || !owner || owner.closest('svg, script, style, [aria-hidden="true"]') || !visible(owner) || hiddenFromSight(owner)) continue
     const range = doc.createRange()
     range.selectNodeContents(node)
     const box = range.getBoundingClientRect()
-    if (box.width > 2 && box.height > 2) lines.push({ owner, box, text: node.nodeValue.trim().slice(0, 24) })
+    // One entry per drawn line, not per text node: a heading broken over three lines has three small boxes, and only the one that
+    // runs into the paragraph below matters (the box of the whole node would dilute it).
+    for (const rect of range.getClientRects()) if (rect.width > 2 && rect.height > 2) lines.push({ owner, box: rect, text: node.nodeValue.trim().slice(0, 24) })
+    if (box.width > 2 && box.height > 2 && !range.getClientRects().length) lines.push({ owner, box, text: node.nodeValue.trim().slice(0, 24) })
     // Text squeezed into a sliver (a word per line) or pressed against the screen edge reads as broken on a phone.
     const rects = [...range.getClientRects()].filter((rect) => rect.width > 1)
     const rows = new Set(rects.map((rect) => Math.round(rect.top / 4))).size
@@ -191,6 +194,19 @@ export function designMeasure(doc, host) {
       const h = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
       if (w > 2 && h > 2 && (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height) > 0.25) { overlaps.push({ scope, a: a.text, b: b.text }); break }
     }
+  }
+  // Letters drawn inside a picture (a dial, a sign, a chart label) that run into the page's own text, or into each other.
+  const drawn = [...doc.querySelectorAll('svg text')].filter((node) => visible(node) && !hiddenFromSight(node.closest('svg'))).slice(0, 80).map((node) => ({ node, box: node.getBoundingClientRect(), text: node.textContent.trim().slice(0, 24) })).filter(({ box, text }) => text && box.width > 4 && box.height > 4)
+  const cover = (a, b) => {
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+    const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+    return w > 2 && h > 2 ? (w * h) / Math.min(a.width * a.height, b.width * b.height) : 0
+  }
+  for (let i = 0; i < drawn.length && overlaps.length < 5; i++) {
+    const line = lines.find((other) => cover(drawn[i].box, other.box) > 0.25)
+    if (line) { overlaps.push({ scope, a: drawn[i].text, b: line.text }); continue }
+    const twin = drawn.slice(i + 1).find((other) => other.node.closest('svg') === drawn[i].node.closest('svg') && cover(drawn[i].box, other.box) > 0.5)
+    if (twin) overlaps.push({ scope, a: drawn[i].text, b: twin.text })
   }
   // Page shape: how much of the width the content uses, whether anything is drawn, and whether the page names itself and links onward.
   const rootNode = doc.querySelector('.sbd-root')

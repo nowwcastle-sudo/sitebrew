@@ -122,6 +122,14 @@ function inlineStylesToClasses(html, css, counter) {
   return { html: next, moved: count }
 }
 
+const digits = (value) => String(value ?? '').replace(/\D/g, '')
+// The same telephone number written two ways: equal digits, or one with a country code in front (the national zero left out).
+const sameNumber = (a, b) => {
+  const x = digits(a).replace(/^0+/, ''), y = digits(b).replace(/^0+/, '')
+  if (x.length < 7 || y.length < 7) return false
+  const [long, short] = x.length >= y.length ? [x, y] : [y, x]
+  return long === short || (long.endsWith(short) && long.length - short.length <= 3)
+}
 function bindFacts(html, facts, brandName, report) {
   let out = html
   const bind = (value, path, label) => {
@@ -130,12 +138,23 @@ function bindFacts(html, facts, brandName, report) {
     const hits = out.match(pattern)?.length ?? 0
     if (hits) { out = out.replace(pattern, '{{' + path + '}}'); report.bound.push({ fact: label, times: hits }) }
   }
-  const digits = (value) => String(value ?? '').replace(/\D/g, '')
+  // The owner's number, however the designer wrote it: "(512) 555-0124", "512.555.0124", "+1 512 555 0124" and tel:+15125550124 are one
+  // number. Every spelling becomes the binding, so one edit of the fact reaches the visible text, the link and the aria-labels.
   if (digits(facts.phone).length >= 6) {
-    out = out.replace(/tel:\+?[\d\s().-]{6,24}/gi, (match) => digits(match) === digits(facts.phone) ? 'tel:{{facts.phone}}' : match)
+    out = out.replace(/tel:\+?[\d\s().-]{6,24}/gi, (match) => sameNumber(match, facts.phone) ? 'tel:{{facts.phone}}' : match)
+    const spelled = /(?<![\w.{}-])\+?\(?\d[\d\s().-]{5,17}\d(?![\w}])/g
+    let spellings = 0
+    // A number inside some other web address (wa.me/15125550124) stays: a filled-in "(512) 555-0124" would break that link.
+    out = out.replace(spelled, (match, at, whole) => match.includes('{{') || !sameNumber(match, facts.phone) || /\shref\s*=\s*["'][^"']*$/i.test(whole.slice(Math.max(0, at - 160), at)) ? match : (spellings += 1, '{{facts.phone}}'))
+    if (spellings) report.bound.push({ fact: 'phone', times: spellings })
   }
-  for (const key of ['hours', 'address', 'email', 'phone']) bind(facts[key], 'facts.' + key, key)
-  if (facts.email) out = out.replace(new RegExp('mailto:' + escapeRe(String(facts.email)), 'gi'), 'mailto:{{facts.email}}')
+  if (facts.email) {
+    const mail = new RegExp(escapeRe(String(facts.email).trim()), 'gi')
+    let mails = 0
+    out = out.replace(mail, () => (mails += 1, '{{facts.email}}'))
+    if (mails) report.bound.push({ fact: 'email', times: mails })
+  }
+  for (const key of ['hours', 'address']) bind(facts[key], 'facts.' + key, key)
   bind(brandName, 'brand.name', 'brand name')
   return out
 }

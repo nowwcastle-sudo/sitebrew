@@ -317,3 +317,18 @@ test('browser: text under a picture or a fixed bar is reported, text laid over a
   const bar = '<main><h1>하루 제과점</h1><p class="last">마지막 줄이에요 마지막 줄이에요</p></main><div class="bar">전화 02-1234-5678</div>'
   assert.ok((await run(page(base + '.last{margin-top:1400px}.bar{position:fixed;bottom:0;left:0;right:0;height:60px;background:#2a1b10;color:#fff}', bar))).reasons.includes('TEXT_COVERED'), 'a fixed bar lands on the last line')
 })
+
+test('browser: drawn letters that run into the page text are reported, a label inside its own drawing is not', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:20px}.wrap{position:relative;height:180px}.dial{position:absolute;left:0;top:0;width:260px;height:120px}'
+  const dial = '<svg class="dial" viewBox="0 0 260 120"><text x="20" y="80" font-size="60">45 min</text></svg>'
+  const onText = '<main><div class="wrap">' + dial + '<p class="lede">첫 방문은 무료이고 사십오 분쯤 걸려요.</p></div></main>'
+  assert.ok((await run(page(base + '.lede{position:absolute;left:10px;top:30px;margin:0}', onText))).reasons.includes('TEXT_OVERLAP'), 'drawn letters over a paragraph')
+  const apart = '<main><div class="wrap">' + dial + '<p class="lede">첫 방문은 무료이고 사십오 분쯤 걸려요.</p></div></main>'
+  assert.ok(!(await run(page(base + '.lede{position:absolute;left:10px;top:140px;margin:0}', apart))).reasons.includes('TEXT_OVERLAP'), 'the same drawing with the paragraph below it')
+})
