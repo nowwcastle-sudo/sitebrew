@@ -233,7 +233,7 @@ export function designBlockers(view) {
     for (const path of missing) blockers.push({ code: 'DESIGN_BINDING_MISSING', route, path })
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src, known: knownImages(view), note: 'This picture does not exist: the page would show an empty frame. Use one of `known` (an asset id or its file path), or remove the picture.' })
-    for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
+    for (const finding of auditDesignClaims(tree, briefOf(view), { hours: view.verifiedFacts?.hours })) blockers.push({ ...finding, route })
     for (const text of literalTexts(bindDesignTree(tree, data).tree)) if (TECH_TEXT.test(text)) { blockers.push({ code: 'DESIGN_TECH_TEXT', route, text: text.slice(0, 80), detail: 'This sentence explains how the site is built. A visitor needs to know what happens when they press send ("your mail app opens"), not that there is no server.' }); break }
     for (const issue of [...formConsentIssues(bindDesignTree(tree, data).tree, view.trade, view.locale), ...emergencyIssues(bindDesignTree(tree, data).tree, view.trade)]) blockers.push({ ...issue, route })
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })

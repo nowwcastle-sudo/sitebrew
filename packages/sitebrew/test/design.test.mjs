@@ -1293,3 +1293,36 @@ test('what the owner told the designer is context: it cannot be bound as public 
   silent.verifiedFacts['context-notes'] = 'Please do not promise results or refunds.'
   assert.ok(designBlockers(resolveCandidate(silent, 'a')).some(({ code }) => code === 'DESIGN_LIMIT_NOT_SHOWN'), 'a page that omits the limit is still blocked')
 })
+
+test('claims: a time-of-day choice inside the stated hours is a slot, one outside them or without hours is still a figure', async () => {
+  const { auditDesignClaims } = await import('../src/design/claims.mjs')
+  const form = (times) => parseDesignHtml('<form><select>' + times.map((time) => '<option>' + time + '</option>').join('') + '</select></form>').tree
+  const found = (times, hours) => auditDesignClaims(form(times), { name: 'x', hours }, { hours }).map(({ text }) => text)
+  const hours = 'Monday to Friday, 9 am to 5 pm'
+  assert.deepEqual(found(['10 AM', '2:00 PM', '4 pm'], hours), [])
+  assert.deepEqual(found(['10 AM', '7 PM'], hours), ['7 PM'])
+  assert.deepEqual(found(['10 AM'], undefined), ['10 AM'])
+})
+
+test('design folder: a plain drawing used as a stylesheet background is taken in, one with script is still refused', async () => {
+  const { readDesignFolder } = await import('../src/design/folder.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const dir = join(root, 'design', 'a')
+    mkdirSync(join(dir, 'css'), { recursive: true })
+    mkdirSync(join(dir, 'img'))
+    writeFileSync(join(dir, 'css', 'style.css'), 'body{background:url(../img/paper.svg)}.x{background:url(../img/bad.svg)}')
+    writeFileSync(join(dir, 'img', 'paper.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 8L8 0" stroke="#ccc"/></svg>')
+    writeFileSync(join(dir, 'img', 'bad.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>')
+    writeFileSync(join(dir, 'concept.txt'), 'c')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head><link rel="stylesheet" href="css/style.css"></head><body><p class="x">x</p></body></html>')
+    const { design } = adoptSite({ pages: readDesignFolder(root, 'design').candidates.a.adopt.pages })
+    const { scopeDesignCss } = await import('../src/design/css.mjs')
+    const { css, issues } = scopeDesignCss(design.css, 'a')
+    assert.match(css, /background:\s*url\("data:image\/svg\+xml,/)
+    assert.equal(issues.length, 1, 'only the drawing with a script is refused: ' + JSON.stringify(issues))
+  })
+})

@@ -97,6 +97,18 @@ export function designMeasure(doc, host) {
       return []
     })
   // Two pieces of text drawn on top of each other. Decoration hidden from readers is left out.
+  // Text kept for screen readers only (a 1px box that hides its overflow, or a clip rectangle of nothing) is not on the page for a sighted visitor.
+  const hiddenFromSight = (owner) => {
+    for (let at = owner; at && at !== doc.body; at = at.parentElement) {
+      const style = win.getComputedStyle(at)
+      if (/inset\(\s*(?:50%|100%)|rect\(\s*0(?:px)?[ ,]+0(?:px)?[ ,]+0(?:px)?[ ,]+0/.test(style.clipPath + ' ' + style.clip)) return true
+      if (/^(?:hidden|clip)$/.test(style.overflowX) || /^(?:hidden|clip)$/.test(style.overflowY)) {
+        const box = at.getBoundingClientRect()
+        if (box.width <= 2 || box.height <= 2) return true
+      }
+    }
+    return false
+  }
   const crushed = []
   const edgeText = []
   const phoneWrapped = []
@@ -105,7 +117,7 @@ export function designMeasure(doc, host) {
   const reader = doc.createTreeWalker(doc.body, win.NodeFilter.SHOW_TEXT)
   for (let node = reader.nextNode(); node && lines.length < 500; node = reader.nextNode()) {
     const owner = node.parentElement
-    if (!node.nodeValue.trim() || !owner || owner.closest('svg, script, style, [aria-hidden="true"]') || !visible(owner)) continue
+    if (!node.nodeValue.trim() || !owner || owner.closest('svg, script, style, [aria-hidden="true"]') || !visible(owner) || hiddenFromSight(owner)) continue
     const range = doc.createRange()
     range.selectNodeContents(node)
     const box = range.getBoundingClientRect()

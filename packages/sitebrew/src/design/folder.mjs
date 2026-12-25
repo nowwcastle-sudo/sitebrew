@@ -37,12 +37,29 @@ function localFile(folder, from, href) {
   return inside.startsWith('..') || isAbsolute(inside) ? null : target
 }
 
+// A drawing the stylesheet uses as a background (url(paper.svg)) becomes the same drawing as an inline data address, which the
+// stylesheet reader accepts when the drawing is plain. A path is read from the stylesheet that names it. A large or unreadable
+// drawing stays as written and is refused by the stylesheet reader as before.
+const SVG_FILE_URL = /url\(\s*(["']?)([^)"'\s]+\.svg)(?:[?#][^)"'\s]*)?\1\s*\)/gi
+function inlineSvgUrls(css, folder, from) {
+  return css.replace(SVG_FILE_URL, (all, quote, href) => {
+    const target = localFile(folder, from, href)
+    if (!target) return all
+    try {
+      const svg = text(target).replace(/<\?xml[^>]*>|<!doctype[^>]*>/gi, '').trim()
+      const payload = encodeURIComponent(svg).replace(/'/g, '%27')
+      return /^<svg\b/i.test(svg) && payload.length <= 4500 ? 'url("data:image/svg+xml,' + payload + '")' : all
+    } catch { return all }
+  })
+}
+
 function inlineLocalFiles(html, folder, file, notes) {
-  let out = html.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi, (tag) => {
+  let out = html.replace(/<style>([\s\S]*?)<\/style>/gi, (all, css) => '<style>' + inlineSvgUrls(css, folder, file) + '</style>')
+  out = out.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi, (tag) => {
     const href = /href=["']([^"']+)["']/i.exec(tag)?.[1]
     const target = localFile(folder, file, href)
     if (!target) return tag
-    try { return '<style>' + text(target).replace(/<\/style/gi, '') + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
+    try { return '<style>' + inlineSvgUrls(text(target).replace(/<\/style/gi, ''), folder, relative(folder, target).replace(/\\/g, '/')) + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
   })
   let inlined = false
   out = out.replace(/<img\b[^>]*\bsrc=["']([^"']+\.svg)["'][^>]*>/gi, (tag, src) => {

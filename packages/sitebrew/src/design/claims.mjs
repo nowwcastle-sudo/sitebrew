@@ -44,10 +44,10 @@ export function corpusOf(value, out = []) {
 function textEntries(tree) {
   const entries = []
   const literal = (value) => value.replace(/\{\{[^}]*\}\}/g, ' ').trim()
-  const walk = (node, svg = false, decorative = false) => {
+  const walk = (node, svg = false, decorative = false, option = false) => {
     if (typeof node === 'string') {
       const text = literal(node)
-      if (text) entries.push({ text, raw: node, decorative })
+      if (text) entries.push({ text, raw: node, decorative, option })
       return
     }
     const inSvg = svg || node.tag === 'svg'
@@ -56,7 +56,7 @@ function textEntries(tree) {
       const value = node.attributes?.[key]
       if (typeof value === 'string' && literal(value)) entries.push({ text: literal(value), raw: value, decorative: hidden, drawingLabel: inSvg })
     }
-    node.children.forEach((child) => walk(child, inSvg, hidden))
+    node.children.forEach((child) => walk(child, inSvg, hidden, option || node.tag === 'option'))
   }
   tree.forEach((node) => walk(node))
   return entries
@@ -81,14 +81,39 @@ export function sentenceDisplays(tree, fill) {
 // reads as a year. Prices, times, percentages, counts with a unit and years are claims wherever they are drawn.
 const decorativeNumber = (figure) => /^\d{3,4}$/.test(figure.trim()) && !(Number(figure) >= 1800 && Number(figure) <= 2099)
 
+// The hours the owner gave as a window of the day, in 24-hour numbers: the earliest opening and the latest closing time named.
+// "9 am to 5 pm", "9:00-17:00", "9시~18시". A time without am/pm that is small after a larger one ("9 to 5") is afternoon.
+const CLOCK = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|a\.m\.|p\.m\.|시)?/gi
+function clockTimes(text) {
+  const times = [...String(text).matchAll(CLOCK)].map(([, hour, minute, mark]) => ({ hour: Number(hour), minute: Number(minute ?? 0), mark: mark?.toLowerCase().replace(/\./g, '') ?? '' }))
+  let before = -1
+  return times.map(({ hour, minute, mark }) => {
+    let value = hour
+    if (mark === 'pm' && hour < 12) value += 12
+    else if (mark === 'am' && hour === 12) value = 0
+    else if (!mark && hour < 7 && before >= 7) value += 12
+    before = value
+    return value + minute / 60
+  }).filter((value) => value >= 0 && value <= 24)
+}
+export function openWindow(hours) {
+  const times = clockTimes(hours)
+  return times.length >= 2 ? [Math.min(...times), Math.max(...times)] : null
+}
+// A choice in a form that is only a time of day ("10 AM", "2:00-3:00 pm") inside the stated hours offers a slot, not a claim.
+const CLOCK_ONLY = /^\s*\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.|시)?(?:\s*(?:-|–|—|to|~|부터|에서)\s*\d{1,2}(?::\d{2})?\s*(?:am|pm|a\.m\.|p\.m\.|시)?)?\s*$/i
+const timeSlotInside = (text, window) => Boolean(window) && CLOCK_ONLY.test(text) && clockTimes(text).every((value) => value >= window[0] && value <= window[1])
+
 // brief: everything the owner supplied (facts, section copy, brand, page titles, forms).
-export function auditDesignClaims(tree, brief) {
+export function auditDesignClaims(tree, brief, { hours } = {}) {
+  const window = openWindow(hours)
   const raw = corpusOf(brief).join(' ')
   const corpus = norm(raw)
   const numbers = numberSet(raw)
   const findings = []
   const seen = new Set()
-  for (const { text, decorative } of textEntries(tree)) {
+  for (const { text, decorative, option } of textEntries(tree)) {
+    if (option && timeSlotInside(text, window)) continue
     for (const [figure] of text.matchAll(FIGURES)) {
       const key = 'f:' + norm(figure)
       if (decorative && decorativeNumber(figure)) continue
