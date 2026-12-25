@@ -148,6 +148,12 @@ function fontsIndex(fonts, used) {
     ['Nunito', 'Nunito:wght@200..900', range(200, 900)],
     ['Nunito Sans', 'Nunito+Sans:wght@200..900', range(200, 900)],
     ['Source Sans 3', 'Source+Sans+3:wght@200..900', range(200, 900)],
+    ['Alegreya Sans', 'Alegreya+Sans:wght@100;300;400;500;700;800;900', [100, 300, 400, 500, 700, 800, 900]],
+    ['Libre Franklin', 'Libre+Franklin:wght@100..900', range(100, 900)],
+    ['Caprasimo', 'Caprasimo', [400]],
+    ['Gabarito', 'Gabarito:wght@400..900', range(400, 900)],
+    ['Sofia Sans', 'Sofia+Sans:wght@100..900', range(100, 900)],
+    ['Sofia Sans Extra Condensed', 'Sofia+Sans+Extra+Condensed:wght@100..900', range(100, 900)],
     ['Gowun Dodum', 'Gowun+Dodum', [400], true],
     ['Jua', 'Jua', [400], true],
   ]
