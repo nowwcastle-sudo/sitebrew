@@ -10,3 +10,19 @@ export function contactLinkIssues(tree) {
     .map((href) => ({ code: 'DESIGN_CONTACT_LINK_UNBOUND', href: href.slice(0, 80),
       detail: 'This link has a literal number or address that is not the owner\'s: use tel:{{facts.phone}} or mailto:{{facts.email}} so a change of the fact reaches it, or remove the link.' }))
 }
+
+const digits = (value) => String(value ?? '').replace(/\D/g, '')
+
+// The owner's address or number spelled out in a sentence instead of bound: one edit of the fact then changes the link and the
+// bound places but leaves this sentence on the old value ("This button opens an email to hello@old.example"). Texts come from the tree
+// before binding, so a {{facts.email}} is not literal text.
+export function contactTextIssues(texts, facts = {}) {
+  const issues = []
+  const email = String(facts.email ?? '').trim().toLowerCase()
+  const phone = digits(facts.phone).replace(/^0+/, '')
+  for (const text of texts) {
+    if (email.length >= 5 && text.toLowerCase().includes(email)) issues.push({ code: 'DESIGN_FACT_SPELLED_OUT', fact: 'email', text: text.slice(0, 80) })
+    else if (phone.length >= 7 && [...text.matchAll(/\+?\(?\d[\d\s().-]{5,17}\d/g)].some(([found]) => { const x = digits(found).replace(/^0+/, ''); return x.length >= 7 && (x === phone || (x.length > phone.length ? x.endsWith(phone) && x.length - phone.length <= 3 : phone.endsWith(x) && phone.length - x.length <= 3)) })) issues.push({ code: 'DESIGN_FACT_SPELLED_OUT', fact: 'phone', text: text.slice(0, 80) })
+  }
+  return issues.slice(0, 6).map((issue) => ({ ...issue, detail: 'This text spells out the owner\'s ' + issue.fact + ' instead of binding it: write {{facts.' + issue.fact + '}} so a change of the fact reaches this sentence too.' }))
+}

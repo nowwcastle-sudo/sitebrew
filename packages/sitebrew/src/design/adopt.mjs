@@ -149,7 +149,10 @@ function bindFacts(html, facts, brandName, report) {
     if (spellings) report.bound.push({ fact: 'phone', times: spellings })
   }
   if (facts.email) {
-    const mail = new RegExp(escapeRe(String(facts.email).trim()), 'gi')
+    // "@" written as an entity or %40, and an address broken up with soft hyphens or <wbr>, are still the same address.
+    out = out.replace(/&#(?:x40|64);|&commat;/gi, '@').replace(/(mailto:[^"'\s>]*?)%40/gi, '$1@')
+    const soft = '(?:<wbr\\s*\\/?>|&shy;|&#173;|\\u00ad|\\u200b)*'
+    const mail = new RegExp([...String(facts.email).trim()].map(escapeRe).join(soft), 'gi')
     let mails = 0
     out = out.replace(mail, () => (mails += 1, '{{facts.email}}'))
     if (mails) report.bound.push({ fact: 'email', times: mails })

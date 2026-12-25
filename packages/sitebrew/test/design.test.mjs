@@ -1457,6 +1457,12 @@ test('one change of the phone or email reaches the visible text, every spelling,
   assert.ok((out.match(/\(608\) 555-0177/g) ?? []).length >= 4, 'every spelling in the text and the label shows the new number')
   assert.deepEqual(contactLinkIssues(tree).map(({ href }) => href), ['tel:5125550199'], 'a link to a number that is not the owner\'s is named; 911 is not')
   assert.ok(report.bound.some(({ fact }) => fact === 'phone'))
+  // The address written as an entity, with %40, or split by <wbr> is bound too; one left spelled out in a sentence is a blocker.
+  const odd = adoptSite({ pages: { '/': '<p>Write to hello&#64;calderfinch.example or hello<wbr>@calderfinch.example</p><a href="mailto:hello%40calderfinch.example">mail</a>' }, facts }).design.pages['/']
+  assert.equal(/calderfinch/i.test(odd), false, odd)
+  const { contactTextIssues } = await import('../src/design/contact-links.mjs')
+  assert.deepEqual(contactTextIssues(['This button opens an email to Hello@CalderFinch.example with your request filled in.', 'Call 512.555.0124'], facts).map(({ fact }) => fact), ['email', 'phone'])
+  assert.deepEqual(contactTextIssues(['Open since 2012-05-30. Call 911.', 'Write to {{facts.email}}'], facts), [], 'bound text and unrelated numbers are fine')
 })
 
 test('prerender: an attribute that only differs between the wide and the narrow runs keeps its wide value, one that differs by time is dropped', async () => {
