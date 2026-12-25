@@ -5,7 +5,7 @@ import { inferTrade } from './trade.mjs'
 
 export const SCHEMA_VERSION = '2.0.0'
 export const CANDIDATE_IDS = ['a', 'b', 'c']
-export const ASSET_SOURCES = ['user-file', 'custom-media', 'ai-gen', 'agent-gen', 'pexels', 'empty']
+export const ASSET_SOURCES = ['user-file', 'custom-media', 'ai-gen', 'agent-gen', 'pexels', 'stock-free', 'empty']
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 // Turns validateSiteIR errors (field paths) into one message the caller can act on.
 export function describeIrErrors(errors) {

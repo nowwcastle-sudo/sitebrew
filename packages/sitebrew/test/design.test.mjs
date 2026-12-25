@@ -949,3 +949,32 @@ test('what the owner said the business will not do must be said on a page; an ur
   assert.deepEqual(emergencyIssues(tree('<p>Urgent? Call 911 or go to the nearest emergency room.</p>'), 'care'), [])
   assert.deepEqual(emergencyIssues(tree('<p>Urgent orders by phone.</p>'), 'food'), [], 'other trades are left alone')
 })
+
+test('a design names a picture by its asset id; the id keeps working after the file is imported and moved', async () => {
+  const { designTree, designAssets } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><img src="/media/hero-photo" alt="desk"><img src="/media/ghost" alt=""></main>'))
+  ir.assets = { 'hero-photo': { id: 'hero-photo', path: 'sitebrew-media/abc123.jpg', source: 'stock-free', slotType: 'decorative', mediaType: 'image/jpeg' } }
+  const view = resolveCandidate(ir, 'a')
+  const srcs = designTree(view, view.design.pages['/'])[0].children.filter((node) => node.tag === 'img').map((node) => node.attributes.src)
+  assert.deepEqual(srcs, ['/media/sitebrew-media/abc123.jpg', '/media/ghost'])
+  assert.deepEqual(designAssets(view, '/').unknown, ['/media/ghost'])
+  assert.equal(designAssets(view, '/').used.length, 1)
+})
+
+test('media import accepts "stock-free" for a free-licensed stock photo and still refuses unknown sources', async () => {
+  const { importMediaSlot } = await import('../src/media/router.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
+    writeFileSync(join(root, 'photo.png'), png)
+    const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>'))
+    ir.assets = { hero: { id: 'hero', kind: 'image', slotType: 'decorative', source: 'empty', alt: 'desk', sectionIds: [], assetIds: [] } }
+    const done = importMediaSlot(ir, root, { slotId: 'hero', filePath: 'photo.png', source: 'stock-free' })
+    assert.equal(done.nextIR.assets.hero.source, 'stock-free')
+    assert.match(done.nextIR.assets.hero.path, /^sitebrew-media\/[0-9a-f]{64}\.png$/)
+    assert.throws(() => importMediaSlot(ir, root, { slotId: 'hero', filePath: 'photo.png', source: 'pexels' }))
+  })
+})

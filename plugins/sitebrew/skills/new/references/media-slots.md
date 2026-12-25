@@ -4,7 +4,7 @@ Read `data.missingMediaSlots`. Each entry has `assetId`, `slotType`, `alt`, `sec
 
 | `slotType` | What it shows | What to do | `source` to import |
 |---|---|---|---|
-| `decorative` | mood, texture, illustration, editorial scene | Use the host's native image generator (such as `image-generator` or `image_gen`) with `promptHint` and `recommendedAspect`. Save a crisp raster file in a safe subfolder of the project, then import it. | `"agent-gen"` |
+| `decorative` | mood, texture, illustration, editorial scene | Use the host's native image generator (such as `image-generator` or `image_gen`) with `promptHint` and `recommendedAspect`. Save a crisp raster file in a safe subfolder of the project, then import it. | `"agent-gen"` (a free-licensed stock photo: `"stock-free"`) |
 | `real-required` | the actual product, premises, staff, certificate | Keep the slot empty. Ask the user to drop real photos into chat. Import each one. | `"user-file"` |
 
 Import call: `sitebrew_revise`, `mode: "media_import"`, `expectedRevision` = latest revision, `payload: { slotId: "<assetId>", filePath: "<project-relative path>", source: "<agent-gen|user-file>", alt: "<optional>" }`. Import one file per call. Each import returns a new revision; use it as `expectedRevision` of the next import.

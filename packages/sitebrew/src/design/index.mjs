@@ -37,7 +37,19 @@ const briefOf = (view) => [Object.values(reviewOf(view.design).edited), view.ver
   Object.values(view.sections).map(({ props }) => props), view.forms]
 
 // The page as the owner has settled it: removed sentences gone, edited ones replaced.
-export const designTree = (view, source) => applyReview(parseDesignHtml(source).tree, reviewOf(view.design))
+// <img src="/media/<assetId>"> names a picture by the id the brief gave it; it is rewritten to the asset's current file path (an import
+// moves the file to sitebrew-media/<hash>), so a page written before the import stays right after it.
+function resolveAssetIds(tree, assets) {
+  const byId = new Map(Object.entries(assets ?? {}).filter(([, asset]) => asset.source !== 'empty' && typeof asset.path === 'string').map(([id, asset]) => [id, assetPath(asset.path)]))
+  const walk = (node) => {
+    if (typeof node === 'string') return node
+    const id = node.tag === 'img' && /^\/media\/[^/]+$/.test(node.attributes?.src ?? '') ? decodeURIComponent(node.attributes.src.slice(7)) : null
+    const attributes = id !== null && byId.has(id) ? { ...node.attributes, src: '/media/' + byId.get(id).split('/').map(encodeURIComponent).join('/') } : node.attributes
+    return { ...node, attributes, children: node.children.map(walk) }
+  }
+  return tree.map(walk)
+}
+export const designTree = (view, source) => resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets)
 
 export function designData(view) {
   return {

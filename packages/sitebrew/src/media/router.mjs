@@ -55,7 +55,7 @@ export function importMediaSlot(ir, projectRoot, payload) {
   const { slotId, filePath, source = 'user-file', alt,
     projectRelative = typeof payload.filePath === 'string' && !isAbsolute(payload.filePath) } = payload
   if (!nonempty(slotId) || !Object.hasOwn(ir.assets, slotId) || !nonempty(filePath) ||
-      !['user-file', 'agent-gen'].includes(source) || (alt !== undefined && typeof alt !== 'string') ||
+      !['user-file', 'agent-gen', 'stock-free'].includes(source) || (alt !== undefined && typeof alt !== 'string') ||
       typeof projectRelative !== 'boolean') throw invalid('Choose an existing media slot and a local image file.')
   if (projectRelative && !isSafeRelativePath(filePath)) throw invalid('Use a safe project-relative file path.')
   const bytes = readAsset(filePath, projectRelative ? projectRoot : undefined)
