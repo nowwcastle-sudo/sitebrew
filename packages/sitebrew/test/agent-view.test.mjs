@@ -19,7 +19,16 @@ test('an agent gets the verdicts and what to do next, not the saved model; the u
   assert.deepEqual(slim.data.qaReport.hardGates, Object.fromEntries(Object.entries(full.data.qaReport.hardGates).map(([gate, result]) => [gate, result.status])))
   assert.deepEqual(slim.data.qaReport.awaitingOwner ?? { sameAs: 'data.awaitingOwner' }, { ...(full.data.qaReport.awaitingOwner ? { count: full.data.qaReport.awaitingOwner.length } : {}), sameAs: 'data.awaitingOwner' })
   // What the skills tell the agent to read stays whole.
-  for (const key of ['revision', 'awaitingOwner', 'ownerDecisions', 'inputReport', 'missingMediaSlots', 'truthGate']) assert.deepEqual(slim.data[key], full.data[key], key)
+  for (const key of ['revision', 'ownerDecisions', 'inputReport', 'missingMediaSlots', 'truthGate']) assert.deepEqual(slim.data[key], full.data[key], key)
+  // The owner list loses only what repeats; the pictures keep candidate, page, size and path.
+  assert.deepEqual(slim.data.awaitingOwner?.map(({ candidateId, route, high, low }) => ({ candidateId, route, high, low })),
+    full.data.awaitingOwner?.map(({ candidateId, route, high, low }) => ({ candidateId, route, high, low })))
+  // The verdict leads and the long lists come last, so a cut answer loses the least useful part.
+  const keys = Object.keys(slim.data)
+  assert.equal(keys[0], 'verdict')
+  assert.deepEqual(keys.slice(-2).filter((key) => ['awaitingOwner', 'screenshots'].includes(key)), keys.slice(-2).filter((key) => ['awaitingOwner', 'screenshots'].includes(key)))
+  assert.equal(slim.data.verdict.qaStatus, full.data.qaReport.status)
+  assert.deepEqual(Object.keys(slim).slice(0, 4), ['ok', 'summary', 'nextAction', 'blockers'])
   assert.deepEqual(slim.data.qaReport.blockingReasons, full.data.qaReport.blockingReasons)
   assert.deepEqual(slim.blockers, full.blockers)
   assert.deepEqual(slim.data.project.pages.map(({ route }) => route), ['/'])

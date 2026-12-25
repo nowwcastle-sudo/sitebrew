@@ -282,3 +282,25 @@ test('dry run pictures: the home page of each drawn concept, and only a concept 
     assert.doesNotThrow(() => registry.readProject(root, 0), 'still nothing saved to the project')
   })
 })
+
+test('dry run: a paragraph repeated on a page is reported as a warning before compose, as compose reports it', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const twice = '<p>We bake the bread early every morning for the street.</p>'
+    const page = { design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p>${twice}<section>${twice}</section></main>` }, css: 'body{color:#222}', fonts: ['Gowun Batang'] } }
+    const input = { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates: { a: page } } }
+    const dry = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true }, registry, { env })
+    const real = await callTool('sitebrew_compose_candidates', input, registry, { env })
+    const code = (warnings) => (warnings?.a ?? []).map((warning) => warning.code)
+    assert.ok(code(dry.data.qaPreview.warnings).includes('DESIGN_REPEATED_TEXT'), JSON.stringify(dry.data.qaPreview.warnings))
+    assert.ok(code(Object.fromEntries(Object.entries(real.data.truthByCandidate).map(([id, truth]) => [id, truth.warnings]))).includes('DESIGN_REPEATED_TEXT'))
+  })
+})
