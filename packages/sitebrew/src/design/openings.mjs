@@ -8,6 +8,13 @@ const BRING = /준비물|가져오|bring|prepare|documents? (?:to|you)|what to b
 const textOf = (value) => typeof value === 'string' ? value : value && typeof value === 'object' ? Object.values(value).map(textOf).join(' ') : ''
 const factEntries = (facts) => Object.entries(facts ?? {}).filter(([key, value]) => !key.startsWith('context-') && typeof value === 'string' && value.trim())
 
+// Candidates that share one section order read as one site in three skins. Three different orders, to hand out one per candidate.
+const ORDERS = [
+  { id: 'answer-first', order: 'first screen answer and how to reach you, then what you do, then how to start, then proof or people, then hours and place' },
+  { id: 'steps-first', order: 'first screen question, then the steps from first contact to done, then what you do, then who you are, then hours and place' },
+  { id: 'list-first', order: 'first screen with the main list (services, menu or prices) already open, then why it is done this way, then how to start, then hours and place' },
+]
+
 export function openingIdeas(view) {
   const facts = factEntries(view.verifiedFacts)
   const named = (pattern) => facts.find(([key]) => pattern.test(key))?.[0]
@@ -26,5 +33,5 @@ export function openingIdeas(view) {
   if (price) add('price-first', 'The first screen shows the real prices as a ruled list, so cost is no surprise. A label such as "fixed price" is allowed only if the owner said it.', ['prices in the record'], ['ruled', 'stamp'])
   if (address) add('find-us', 'The address and how to arrive set as large type with the phone beside it, for a visitor who is already on the way.', [address, phone].filter(Boolean), ['kicker', 'measure'])
   const ranked = ideas.sort((a, b) => b.uses.length - a.uses.length)
-  return ranked.length ? { note: 'Pick a different idea for each candidate, bend it to this business, and keep every sentence to the owner\'s facts.', trade: view.trade ?? null, ideas: ranked.slice(0, 5) } : null
+  return ranked.length ? { note: 'Pick a different idea for each candidate, bend it to this business, and keep every sentence to the owner\'s facts.', trade: view.trade ?? null, ideas: ranked.slice(0, 5), sectionOrders: ORDERS } : null
 }

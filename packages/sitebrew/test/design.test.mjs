@@ -1168,6 +1168,7 @@ test('craft layers are off unless switched on; when on, devices are allowed, the
       const result = await callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: {}, contentCore: brief('x').contentCore }, registry)
       assert.ok(result.data.bindable.craftKit.devices.stamp)
       assert.ok(result.data.bindable.openingIdeas.ideas.some(({ id }) => id === 'plain-answer'))
+      assert.equal(result.data.bindable.openingIdeas.sectionOrders.length, 3)
     })
   } finally {
     if (saved === undefined) delete process.env.SITEBREW_CRAFT
