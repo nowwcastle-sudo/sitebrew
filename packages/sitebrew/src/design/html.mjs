@@ -9,7 +9,7 @@ const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line
   'radialGradient', 'stop', 'clipPath', 'text', 'tspan', 'pattern', 'mask', 'symbol', 'use', 'filter', 'feGaussianBlur', 'feOffset',
   'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
   .map((tag) => [tag.toLowerCase(), tag]))
-const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'], menu: ['nav'] }
+const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'], menu: ['nav'], channels: ['div'], 'map-links': ['div'], 'business-info': ['div', 'footer'] }
 const VOID = new Set(['br', 'hr', 'img', 'input'])
 
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
@@ -40,7 +40,7 @@ const SVG_ATTRS = {
 }
 const GLOBAL = {
   id: /^[\w-]{1,60}$/, title: /^[^<>]{1,200}$/, lang: /^[a-z]{2}(?:-[A-Za-z]{2,4})?$/, role: /^[a-z-]{1,30}$/,
-  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^(?:open-now|hours-week|tabs|order-total|checklist|menu)$/, 'data-sb-from': /^[\w-]{1,40}$/,
+  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^(?:open-now|hours-week|tabs|order-total|checklist|menu|channels|map-links|business-info)$/, 'data-sb-from': /^[\w-]{1,40}$/,
 }
 const PER_TAG = {
   a: { href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },

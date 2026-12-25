@@ -4,11 +4,16 @@ import { tabs } from './pieces/tabs.mjs'
 import { checklist } from './pieces/checklist.mjs'
 import { menu } from './pieces/menu.mjs'
 import { splitHoliday } from './pieces/holiday.mjs'
+import { channels } from './pieces/channels.mjs'
+import { mapLinks } from './pieces/map-links.mjs'
+import { businessInfo } from './pieces/business-info.mjs'
 
 // Small live behaviours the agent may place but not write: sitebrew owns the code and the data they read.
 // A piece is only placed when the owner's facts are clear enough to be true; otherwise it stays out.
 const EXTRA = [hoursWeek, tabs, orderTotal, checklist, menu]
-export const PIECES = ['open-now', ...EXTRA.map(({ name }) => name)]
+// Pieces that read only the owner's facts (channel links, map links, business information): build(node, view, locale).
+const FACT_PIECES = [channels, mapLinks, businessInfo]
+export const PIECES = ['open-now', ...EXTRA.map(({ name }) => name), ...FACT_PIECES.map(({ name }) => name)]
 
 const RANGE = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?\s*(?:[–—~-]|to|bis)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?/gi
 const WEEK = [1, 2, 3, 4, 5, 6, 0]
@@ -182,6 +187,7 @@ export function pieceAvailability(view) {
     'open-now': plan.config?.holiday ? { available: false, reason: 'the hours mention holidays and "open now" cannot know them; use hours-week, which shows the holiday note beside the week' }
       : plan.config ? { available: true } : { available: false, reason: plan.reason },
     'hours-week': hoursWeek.available(plan), tabs: tabs.available(), 'order-total': orderTotal.available(view), checklist: checklist.available(), menu: menu.available(),
+    ...Object.fromEntries(FACT_PIECES.map((piece) => [piece.name, piece.available(view)])),
   }
 }
 
@@ -199,6 +205,8 @@ export function applyPieces(tree, view, problems = []) {
     if (name === 'hours-week' && !plan.config) {
       return ownerHours ? { ...node, children: [{ tag: 'li', attributes: {}, children: [ownerHours] }] } : { ...node, attributes: { ...node.attributes, hidden: true }, children: [] }
     }
+    const factPiece = FACT_PIECES.find((piece) => piece.name === name)
+    if (factPiece) return factPiece.build(node, view, view.locale)
     const extra = EXTRA.find((piece) => piece.name === name)
     if (extra) {
       const built = extra.name === 'hours-week' ? extra.build(node, plan, view.locale)
