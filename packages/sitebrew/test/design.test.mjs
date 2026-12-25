@@ -1184,3 +1184,16 @@ test('a font named in the font: shorthand is checked like font-family, and a sty
   assert.deepEqual(codes('button{font:inherit}p{font:1rem system-ui}', []), [])
   assert.deepEqual(scopeDesignCss('[data-sb-craft="marker"]{color:red}', 'a').issues, [])
 })
+
+test('the dialect takes in plain SVG backgrounds, hex escapes in strings and unknown tags without their text, and still refuses anything that can load or run', () => {
+  const ok = (css) => scopeDesignCss(css, 'a').issues.length === 0
+  const svg = (inner) => `.a{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E${inner}%3C/svg%3E")}`
+  assert.ok(ok(svg('%3Crect width=\'4\' height=\'4\'/%3E')))
+  assert.ok(!ok(svg('%3Cscript%3Ealert(1)%3C/script%3E')) && !ok(svg('%3Cimage href=\'http://x.test/a.png\'/%3E')))
+  assert.ok(!ok('.a{background:url(https://x.test/a.png)}') && !ok('.a{background:url("data:image/png;base64,AAAA")}'))
+  assert.ok(ok('.a::before{content:"\\25C6 "}') && !ok('.a{color:red\\}') && !ok('.a::before{content:"</style>"}'))
+  assert.ok(ok('input{-webkit-appearance:none;-webkit-text-size-adjust:100%}'))
+  const parsed = parseDesignHtml('<h1>Put it in <marquee>writing</marquee></h1><script>alert(1)</script><p>a<sup>1</sup></p>')
+  assert.deepEqual(parsed.tree[0].children, ['Put it in ', 'writing'])
+  assert.equal(JSON.stringify(parsed.tree).includes('alert'), false)
+})

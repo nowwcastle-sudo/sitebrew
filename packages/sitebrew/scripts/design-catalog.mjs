@@ -128,6 +128,19 @@ function fontsIndex(fonts, used) {
     ['Kalam', 'Kalam:wght@300;400;700', [300, 400, 700]],
     ['Patrick Hand', 'Patrick+Hand', [400]],
     ['Permanent Marker', 'Permanent+Marker', [400]],
+    ['Anybody', 'Anybody:wght@100..900', range(100, 900)],
+    ['Albert Sans', 'Albert+Sans:wght@100..900', range(100, 900)],
+    ['Hanken Grotesk', 'Hanken+Grotesk:wght@100..900', range(100, 900)],
+    ['Atkinson Hyperlegible', 'Atkinson+Hyperlegible:wght@400;700', [400, 700]],
+    ['Atkinson Hyperlegible Next', 'Atkinson+Hyperlegible+Next:wght@200..800', range(200, 800)],
+    ['Inter', 'Inter:wght@100..900', range(100, 900)],
+    ['Inter Tight', 'Inter+Tight:wght@100..900', range(100, 900)],
+    ['Schibsted Grotesk', 'Schibsted+Grotesk:wght@400..900', range(400, 900)],
+    ['Onest', 'Onest:wght@100..900', range(100, 900)],
+    ['Red Hat Display', 'Red+Hat+Display:wght@300..900', range(300, 900)],
+    ['Public Sans', 'Public+Sans:wght@100..900', range(100, 900)],
+    ['Lexend', 'Lexend:wght@100..900', range(100, 900)],
+    ['Urbanist', 'Urbanist:wght@100..900', range(100, 900)],
   ]
   const ofl = { type: 'OFL-1.1', webEmbedding: true }
   const supplemental = [

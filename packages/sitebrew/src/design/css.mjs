@@ -1,6 +1,24 @@
 // Agent-written stylesheet: checked, then scoped under one attribute selector so it can only style its own page.
 const BAD_VALUE = /expression\s*\(|javascript:|@import|behavior\s*:|-moz-binding|\\|<|>|url\s*\((?!\s*["']?#[\w-]+["']?\s*\))|image-set\s*\(|\bsrc\s*:/i
-const PROP = /^(?:--[\w-]+|-webkit-(?:text-stroke|text-stroke-width|text-stroke-color|mask|background-clip|text-fill-color|line-clamp|box-orient)|[a-z][a-z-]*)$/
+const PROP = /^(?:--[\w-]+|-webkit-(?:text-stroke|text-stroke-width|text-stroke-color|mask|background-clip|text-fill-color|line-clamp|box-orient|appearance|text-size-adjust|font-smoothing|tap-highlight-color|box-decoration-break)|-moz-(?:appearance|osx-font-smoothing)|[a-z][a-z-]*)$/
+
+// A picture drawn as an SVG data URI (a pattern, a texture, a divider) cannot run script or load anything when it is a CSS
+// background, but only a plain drawing is taken: no script, style, image, use or foreignObject, no link of any kind.
+const SVG_UNSAFE = /<\s*(?:script|foreignobject|image|style|iframe|embed|object|use|a)\b|\bon\w+\s*=|href\s*=|xlink|javascript:|@import|url\s*\(|&#|<!/i
+function safeSvgData(payload, base64) {
+  let svg
+  try { svg = base64 ? Buffer.from(payload, 'base64').toString('utf8') : decodeURIComponent(payload) } catch { return false }
+  return /^\s*<svg\b/i.test(svg) && !SVG_UNSAFE.test(svg) && !/[<>]/.test(payload)
+}
+const SVG_URL = [/url\(\s*"data:image\/svg\+xml(;base64)?(?:;(?:utf8|charset=utf-8))?,([^"]{1,4500})"\s*\)/gi, /url\(\s*'data:image\/svg\+xml(;base64)?(?:;(?:utf8|charset=utf-8))?,([^']{1,4500})'\s*\)/gi]
+// Quoted strings may carry hex escapes (content: "\25C6"), which stand for one character and nothing else.
+const QUOTED = /(["'])((?:\\[0-9a-fA-F]{1,6} ?|[^"'\\<>])*)\1/g
+export function valueAllowed(value) {
+  let rest = value
+  for (const pattern of SVG_URL) rest = rest.replace(pattern, (all, base64, payload) => safeSvgData(payload, Boolean(base64)) ? 'none' : all)
+  rest = rest.replace(QUOTED, '""')
+  return !BAD_VALUE.test(rest)
+}
 const NESTED = new Set(['media', 'keyframes'])
 
 function splitTop(text, delimiter) {
@@ -56,7 +74,7 @@ export function scopeDesignCss(source, scope) {
     if (at < 1) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
     const property = declaration.slice(0, at).trim().toLowerCase()
     const value = declaration.slice(at + 1).trim()
-    if (!PROP.test(property) || BAD_VALUE.test(value) || value.length > 600) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
+    if (!PROP.test(property) || !valueAllowed(value) || value.length > (/data:image\/svg/i.test(value) ? 4800 : 600)) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
     return property + ':' + value
   }).filter(Boolean).join(';')
   const rules = (list, nested) => list.map(({ prelude, body }) => {

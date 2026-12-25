@@ -4,7 +4,9 @@ import { craftDeviceRule } from './craft-base.mjs'
 
 const HTML_TAGS = new Set(('div span section article header footer main nav aside h1 h2 h3 h4 h5 h6 p a ul ol li dl dt dd ' +
   'figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot ' +
-  'tr th td details summary button label input textarea select option fieldset legend output img').split(' '))
+  'tr th td details summary button label input textarea select option fieldset legend output img sup sub del ins abbr code kbd pre wbr bdi').split(' '))
+// A tag that is not allowed is reported and removed, but what it holds stays; only these hold things that must never reach the page.
+const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'title', 'head', 'frame', 'frameset', 'applet', 'xmp', 'math'])
 // Drawing, gradients, patterns, masks and filters. A filter may blur, shift, recolour or add grain; it cannot load a file
 // (no feImage) and `use` may only repeat a shape from the same drawing.
 const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'defs', 'linearGradient',
@@ -12,7 +14,7 @@ const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line
   'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
   .map((tag) => [tag.toLowerCase(), tag]))
 const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'], menu: ['nav'] }
-const VOID = new Set(['br', 'hr', 'img', 'input'])
+const VOID = new Set(['br', 'hr', 'img', 'input', 'wbr'])
 
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
 const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
@@ -147,7 +149,10 @@ export function parseDesignHtml(source) {
     const tag = svgContext ? SVG_TAGS.get(lower) : HTML_TAGS.has(lower) || lower === 'form' ? lower : undefined
     if (!tag) {
       issue('DESIGN_TAG_BLOCKED', '<' + opening + '>')
-      if (!selfClose && !VOID.has(lower)) stack.push({ name: lower, node: { children: [] }, svg: top.svg, dropped: true })
+      if (!selfClose && !VOID.has(lower)) {
+        const keep = !DROP_WITH_CONTENT.has(lower) && !svgContext
+        stack.push({ name: lower, node: keep ? top.node : { children: [] }, svg: top.svg, dropped: keep ? top.dropped : true })
+      }
       continue
     }
     const raw = [...attrSource.matchAll(/([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)]
