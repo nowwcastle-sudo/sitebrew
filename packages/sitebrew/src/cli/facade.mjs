@@ -23,6 +23,8 @@ import { designFolderPatch, readDesignFolder } from '../design/folder.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
+import { craftKit, craftModes } from '../design/craft-base.mjs'
+import { openingIdeas } from '../design/openings.mjs'
 import { designBlockers, designData, suggestPages } from '../design/index.mjs'
 import { pieceAvailability, timezoneAssumption } from '../design/pieces.mjs'
 
@@ -260,6 +262,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
               assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
               pieces: pieceAvailability(resolveCandidate(draft, 'a')),
+              ...(craftKit() ? { craftKit: craftKit() } : {}),
+              ...(craftModes().has('ideas') ? { openingIdeas: openingIdeas(resolveCandidate(draft, 'a')) } : {}),
               suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
             // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)

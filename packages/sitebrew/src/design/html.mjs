@@ -1,5 +1,7 @@
 // Agent-written page markup: a small HTML dialect parsed into the same {tag, attributes, children} tree the
 // renderer already uses. Anything outside the allowlists is dropped and reported, never passed through.
+import { craftDeviceRule } from './craft-base.mjs'
+
 const HTML_TAGS = new Set(('div span section article header footer main nav aside h1 h2 h3 h4 h5 h6 p a ul ol li dl dt dd ' +
   'figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot ' +
   'tr th td details summary button label input textarea select option fieldset legend output img').split(' '))
@@ -87,6 +89,7 @@ function cleanAttrs(tag, svg, raw, issue) {
     let rule
     let key = name
     if (name === 'class') rule = CLASS
+    else if (name === 'data-sb-craft') rule = craftDeviceRule()
     else if (/^aria-[\w-]+$/.test(name)) rule = token
     else if (/^data-(?!sb-)[\w-]+$/.test(name)) rule = token
     else if (svg) { key = rawName; rule = SVG_ATTRS[rawName] ?? SVG_ATTRS[name] ?? GLOBAL[name]; if (SVG_ATTRS[name]) key = name }

@@ -3,6 +3,8 @@ import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDi
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { baseDesignCss, scopeDesignCss } from './css.mjs'
+import { craftBaseCss, craftDevicesCss, craftModes, craftTokensCss } from './craft-base.mjs'
+import { craftWarnings } from './craft-check.mjs'
 import { formConsentIssues } from './form-consent.mjs'
 import { contactRouteIssues, homeFormIssues } from './home.mjs'
 import { emergencyIssues } from './emergency.mjs'
@@ -63,6 +65,11 @@ export function designData(view) {
   }
 }
 
+const craftLayers = (scope) => {
+  const modes = craftModes()
+  return [modes.has('tokens') && craftTokensCss(scope), modes.has('base') && craftBaseCss(scope), modes.has('devices') && craftDevicesCss(scope)].filter(Boolean).map((css) => '\n' + css).join('')
+}
+
 // What the renderer needs for one route: safe bound tree, scoped CSS, font links. null when the candidate has no design.
 export function prepareDesign(view, route, { markProposals: mark = false } = {}) {
   const source = view.design?.pages?.[route]
@@ -70,7 +77,7 @@ export function prepareDesign(view, route, { markProposals: mark = false } = {})
   const scope = view.candidateId
   const { tree: bound } = bindDesignTree(designTree(view, source), designData(view))
   const contact = view.forms?.contactLink
-  return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
+  return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + craftLayers(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
     fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
       endpoint: view.forms?.submitForm?.endpoint ?? null, locale: view.locale, brandName: view.brand?.name ?? '' } }
@@ -186,6 +193,10 @@ export function limitIssues(view) {
 // Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
+  const craft = craftModes().has('check') ? craftWarnings(view.design) : []
+  return [...craft, ...pageWarnings(view)]
+}
+const pageWarnings = (view) => {
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
     const seen = new Map()
     for (const text of literalTexts(bindDesignTree(designTree(view, source), designData(view)).tree)) {

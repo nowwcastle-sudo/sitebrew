@@ -1142,3 +1142,35 @@ test('claims about who the staff are (trained, qualified, vetted) wait for the o
   assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', {}), ['trained'])
   assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', { bio: 'Our helpers are trained in first aid.' }), [], 'the owner\'s own word passes')
 })
+
+test('craft layers are off unless switched on; when on, devices are allowed, their css ships under the agent\'s own, and the dry run lists the kit and opening ideas', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { prepareDesign } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const html = '<main><h1 data-sb-craft="marker">{{brand.name}}</h1><p data-sb-craft="nope">x</p></main>'
+  const issuesOf = () => parseDesignHtml(html).issues.map(({ detail }) => detail.split('>')[0])
+  const css = () => prepareDesign(resolveCandidate(composeSiteIRFromBrief(brief(html, 'h1{color:red}')), 'a'), '/').css
+  const saved = process.env.SITEBREW_CRAFT
+  try {
+    delete process.env.SITEBREW_CRAFT
+    assert.deepEqual(issuesOf(), ['<h1 data-sb-craft', '<p data-sb-craft'])
+    assert.ok(!css().includes('--step-3'))
+    process.env.SITEBREW_CRAFT = 'tokens,devices,ideas'
+    assert.deepEqual(issuesOf(), ['<p data-sb-craft'], 'only the unknown device is refused')
+    const shipped = css()
+    assert.ok(shipped.includes('--step-3') && shipped.includes('data-sb-craft="marker"'))
+    const { callTool } = await import('../src/cli/facade.mjs')
+    const { ProjectRegistry } = await import('../src/core/project.mjs')
+    const { withTemp } = await import('./helpers.mjs')
+    await withTemp(async (root) => {
+      const registry = new ProjectRegistry()
+      const { projectId } = registry.registerProject({ projectDir: root })
+      const result = await callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: {}, contentCore: brief('x').contentCore }, registry)
+      assert.ok(result.data.bindable.craftKit.devices.stamp)
+      assert.ok(result.data.bindable.openingIdeas.ideas.some(({ id }) => id === 'plain-answer'))
+    })
+  } finally {
+    if (saved === undefined) delete process.env.SITEBREW_CRAFT
+    else process.env.SITEBREW_CRAFT = saved
+  }
+})
