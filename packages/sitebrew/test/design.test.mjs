@@ -1175,3 +1175,12 @@ test('craft layers are off unless switched on; when on, devices are allowed, the
     else process.env.SITEBREW_CRAFT = saved
   }
 })
+
+test('a font named in the font: shorthand is checked like font-family, and a stylesheet may select the craft attribute', async () => {
+  const { fontProblems } = await import('../src/design/index.mjs')
+  const codes = (css, fonts) => fontProblems({ css, fonts }).map(({ code }) => code)
+  assert.deepEqual(codes('h1{font:700 2rem/1.1 "Fraunces",serif}', []), ['DESIGN_FONT_NOT_LISTED'])
+  assert.deepEqual(codes('h1{font:700 2rem/1.1 "Fraunces",serif}', ['Fraunces']), [])
+  assert.deepEqual(codes('button{font:inherit}p{font:1rem system-ui}', []), [])
+  assert.deepEqual(scopeDesignCss('[data-sb-craft="marker"]{color:red}', 'a').issues, [])
+})
