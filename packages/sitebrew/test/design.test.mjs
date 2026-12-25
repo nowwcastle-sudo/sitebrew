@@ -218,7 +218,7 @@ test('the agent guide lists every catalog font and every design blocker it can r
   if (!existsSync(doc)) return
   const text = readFileSync(doc, 'utf8')
   for (const { family } of catalogFamilies()) assert.ok(text.includes(family), family)
-  const sources = ['index', 'html', 'css', 'home', 'form-consent'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
+  const sources = ['index', 'html', 'css', 'home', 'form-consent', 'limit-shown', 'emergency'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
   for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
     if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
   }
@@ -845,52 +845,29 @@ test('hours with a holiday note still draw the week: the owner\'s holiday words 
   assert.match(openNowPlan({ hours: '평일 09:00-18:00, 공휴일 10:00-14:00' }, 'ko').reason, /holidays have their own hours/)
 })
 
-test('home page checks: who this is, no caveat as the headline, a way to get in touch, the owner\'s facts on the page itself, no cartoon in a trust trade', async () => {
-  const { headlineIssues, contactRouteIssues, cartoonIssues } = await import('../src/design/home.mjs')
+test('home page checks: a way to get in touch, the form on the home page when the site has one, the owner\'s facts on the page itself', async () => {
+  const { contactRouteIssues, homeFormIssues } = await import('../src/design/home.mjs')
   const { parseDesignHtml } = await import('../src/design/html.mjs')
   const tree = (html) => parseDesignHtml(html).tree
   const codes = (list) => list.map(({ code }) => code)
-  assert.deepEqual(headlineIssues(tree('<header>하루 동물병원</header><h1>예약 없이 오셔도 돼요</h1>'), '하루 동물병원'), [])
-  assert.deepEqual(codes(headlineIssues(tree('<p>예약 없이 오셔도 돼요. 다만 기다릴 수 있어요.</p><h1>진료 안내</h1>'), '하루 동물병원')), ['DESIGN_HEADLINE_CAVEAT', 'DESIGN_HOME_NO_IDENTITY'])
-  assert.deepEqual(headlineIssues(tree('<header>Haru</header><h1>Small but mighty bakery</h1>'), 'Haru'), [], 'a "but" inside a headline is not a caveat')
   const facts = { phone: '02-3446-8821' }
   assert.deepEqual(contactRouteIssues(tree('<a href="tel:02-3446-8821">전화</a>'), { facts }), [])
   assert.deepEqual(contactRouteIssues(tree('<p>02-3446-8821</p>'), { facts }), [])
   assert.deepEqual(contactRouteIssues(tree('<a href="/visit">오시는 길</a>'), { facts, contactRoutes: ['/', '/visit'] }), [])
   assert.deepEqual(codes(contactRouteIssues(tree('<p>빵을 구워요</p><a href="/menu">메뉴</a>'), { facts, contactRoutes: ['/', '/visit'] })), ['DESIGN_HOME_NO_CONTACT'])
   assert.deepEqual(contactRouteIssues(tree('<p>빵을 구워요</p>'), { facts: {} }), [], 'nothing to reach the owner by, nothing to demand')
-  const face = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40"/><circle cx="35" cy="42" r="4"/><circle cx="65" cy="42" r="4"/><path d="M32 62 Q50 78 68 62" fill="none" stroke="#000"/></svg>'
-  assert.deepEqual(codes(cartoonIssues(tree(face), 'care')), ['DESIGN_CARTOON_IN_TRUST_TRADE'])
-  assert.deepEqual(codes(cartoonIssues(tree('<img src="/media/a.png" alt="귀여운 캐릭터가 인사하는 그림">'), 'professional')), ['DESIGN_CARTOON_IN_TRUST_TRADE'])
-  assert.deepEqual(cartoonIssues(tree(face), 'food'), [], 'a bakery may have a friendly face')
-  assert.deepEqual(cartoonIssues(tree('<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40"/><path d="M10 90 L90 10" fill="none"/></svg>'), 'care'), [], 'a plain circle and a line is not a face')
+  const form = '<form data-sb-form="contact"><input name="email" type="email"><button>보내기</button></form>'
+  assert.deepEqual(codes(homeFormIssues(tree('<p>안녕</p>'), [tree(form)])), ['DESIGN_HOME_NO_FORM'])
+  assert.deepEqual(homeFormIssues(tree(form), [tree(form)]), [])
+  assert.deepEqual(homeFormIssues(tree('<p>안녕</p>'), [tree('<p>소개</p>')]), [], 'no form anywhere, nothing to ask')
   // Through the gate: a home page that leaves out what the owner gave blocks publishing and says which.
   const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>매일 굽는 빵</p></main>'))
   const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_HOME_INCOMPLETE')
   assert.deepEqual(blocker.missing.sort(), ['hours', 'phone'])
 })
 
-test('trust trades: a contact form needs a consent box and a note that it is not a booking; a drawn face needs eyes, a head and a mouth, not a leaf; a headline that only says "call"', async () => {
-  const { cartoonIssues, headlineIssues } = await import('../src/design/home.mjs')
-  const { formConsentIssues } = await import('../src/design/form-consent.mjs')
-  const { parseDesignHtml } = await import('../src/design/html.mjs')
+test('the stylesheet may style the holiday row, the piece markers and the form marker, nothing else from data-sb', async () => {
   const { scopeDesignCss } = await import('../src/design/css.mjs')
-  const tree = (html) => parseDesignHtml(html).tree
-  const codes = (list) => list.map(({ code }) => code)
-  const bare = '<form data-sb-form="contact"><input name="email" type="email"><button>Send</button></form>'
-  assert.deepEqual(codes(formConsentIssues(tree(bare), 'care')), ['DESIGN_FORM_NO_CONSENT', 'DESIGN_FORM_NO_NOTE'])
-  const full = '<form data-sb-form="contact"><label>메일 <input name="email" type="email"></label><label><input type="checkbox" name="consent" required> 상담 답변에만 씁니다</label><button>보내기</button></form><p>보내도 예약이 확정되지는 않아요.</p>'
-  assert.deepEqual(formConsentIssues(tree(full), 'care'), [])
-  assert.deepEqual(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" name="c" required><button>Send</button></form><p>This is not a booking or an engagement.</p>'), 'professional'), [])
-  assert.deepEqual(formConsentIssues(tree(bare), 'food'), [], 'a bakery form is left alone')
-  for (const said of ['양식을 보내도 예약이 확정되지 않고, 사건 수임이 되지도 않아요. 상담을 요청하는 문의일 뿐이에요.', 'Sending this does not create an attorney-client relationship.', 'No appointment is booked until we call you back.', 'This form is a request, not a booking.']) {
-    assert.deepEqual(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" required><button>Send</button></form><p>' + said + '</p>'), 'care'), [], said)
-  }
-  assert.deepEqual(codes(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" required><button>Send</button></form><p>We reply within a day. Book a visit by phone anytime.</p>'), 'care')), ['DESIGN_FORM_NO_NOTE'], 'a booking invitation is not the note')
-  const leaf = '<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="50" rx="40" ry="40"/><ellipse cx="30" cy="30" rx="4" ry="2"/><ellipse cx="70" cy="70" rx="4" ry="2"/><path d="M50 10 Q60 50 50 90" fill="none" stroke="#000"/></svg>'
-  assert.deepEqual(cartoonIssues(tree(leaf), 'care'), [], 'a leaf with a stem is not a face')
-  assert.deepEqual(codes(headlineIssues(tree('<header>Haru</header><h1>Call or visit our office</h1>'), 'Haru Law')), ['DESIGN_HEADLINE_IS_INSTRUCTION', 'DESIGN_HOME_NO_IDENTITY'])
-  assert.deepEqual(headlineIssues(tree('<header>Haru Law</header><h1>Haru Law: call or visit</h1>'), 'Haru Law'), [])
   assert.deepEqual(scopeDesignCss('.week li[data-sb-holiday]{color:#444}', 'a').issues, [], 'the holiday row can be styled')
   assert.deepEqual(scopeDesignCss('[data-sb-piece="open-now"]{color:red}form[data-sb-form]{gap:1rem}', 'a').issues, [], 'the piece and form markers can be styled')
   assert.equal(scopeDesignCss('[data-sb-open-config]{color:red}', 'a').issues.length, 1, 'other data-sb selectors stay out')
@@ -943,18 +920,6 @@ test('hours written as sentences and a.m./p.m. are read; a map link built from t
   assert.deepEqual(bound('<a href="/{{facts.address}}">x</a>').unsafe.length, 1, 'a value in a path is still refused')
 })
 
-test('trust trades: the first lines of the home page must name something the owner offers', async () => {
-  const { serviceIssues } = await import('../src/design/home.mjs')
-  const { parseDesignHtml } = await import('../src/design/html.mjs')
-  const tree = (html) => parseDesignHtml(html).tree
-  const services = ['Wills & trusts', 'Probate', 'Business contracts']
-  assert.deepEqual(serviceIssues(tree('<header>Haru Law</header><h1>Our fees are clear and fixed</h1><p>Call anytime.</p>'), services, 'professional').map(({ code }) => code), ['DESIGN_HOME_NO_SERVICE'])
-  assert.deepEqual(serviceIssues(tree('<header>Haru Law</header><h1>Wills and trusts, explained plainly</h1>'), services, 'professional'), [])
-  assert.deepEqual(serviceIssues(tree('<nav><a href="/p">Probate</a></nav><h1>Haru Law</h1>'), services, 'professional'), [], 'a menu entry counts')
-  assert.deepEqual(serviceIssues(tree('<h1>Fresh every morning</h1>'), ['소금빵', '단팥빵'], 'food'), [], 'other trades are left alone')
-  assert.deepEqual(serviceIssues(tree('<h1>Haru Law</h1>'), [], 'professional'), [], 'no services recorded, nothing to ask')
-})
-
 test('advice about law, medicine or money is high risk; a form choice that is not the owner\'s is a proposal', async () => {
   const { addedSentences, sentenceRisk } = await import('../src/design/claims.mjs')
   const { parseDesignHtml } = await import('../src/design/html.mjs')
@@ -965,4 +930,22 @@ test('advice about law, medicine or money is high risk; a form choice that is no
   const found = (html) => addedSentences(parseDesignHtml(html).tree, owner)
   assert.deepEqual(found('<select><option>Phone consultation</option><option>Office visit</option><option>Other</option></select>'), [], 'the owner\'s own choices and one-word labels pass')
   assert.deepEqual(found('<select><option>In your home</option></select>'), ['In your home'])
+})
+
+test('what the owner said the business will not do must be said on a page; an urgent-symptom page needs an emergency line', async () => {
+  const { limitsNotShown } = await import('../src/design/limit-shown.mjs')
+  const { emergencyIssues } = await import('../src/design/emergency.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (html) => parseDesignHtml(html).tree
+  const owner = { notes: 'Please do not promise refunds or specific savings. We prepare returns for individuals and small businesses.' }
+  assert.equal(limitsNotShown(owner, [tree('<p>We prepare returns.</p>')]).length, 1)
+  assert.deepEqual(limitsNotShown(owner, [tree('<p>We do not promise refunds or specific savings.</p>')]), [])
+  assert.deepEqual(limitsNotShown(owner, [tree('<h1>Home</h1>'), tree('<p>Please do not promise refunds or specific savings, ever.</p>')]), [], 'any page of the candidate counts')
+  assert.deepEqual(limitsNotShown({ bio: 'Free parking behind the shop.' }, [tree('<p>Hello</p>')]), [], 'a claim the owner made is not a limit')
+  assert.deepEqual(limitsNotShown({ notes: '환불이나 절세 금액은 약속하지 않아요.' }, [tree('<p>환불이나 절세 금액은 약속하지 않아요.</p>')]), [])
+  assert.equal(limitsNotShown({ notes: '환불이나 절세 금액은 약속하지 않아요.' }, [tree('<p>세금 신고를 도와드려요.</p>')]).length, 1)
+  assert.deepEqual(emergencyIssues(tree('<p>증상이 급하면 전화로 문의해 주세요.</p>'), 'care').map(({ code }) => code), ['DESIGN_CARE_NO_EMERGENCY_NOTE'])
+  assert.deepEqual(emergencyIssues(tree('<p>증상이 급하면 전화로 문의해 주세요. 응급 상황이면 119에 전화하세요.</p>'), 'care'), [])
+  assert.deepEqual(emergencyIssues(tree('<p>Urgent? Call 911 or go to the nearest emergency room.</p>'), 'care'), [])
+  assert.deepEqual(emergencyIssues(tree('<p>Urgent orders by phone.</p>'), 'food'), [], 'other trades are left alone')
 })

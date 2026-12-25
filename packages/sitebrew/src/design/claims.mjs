@@ -2,7 +2,7 @@ import { restatesOwnerLimit } from './limits.mjs'
 
 // Finds promises and figures an agent wrote into a design that the owner never gave. Literal text only:
 // text that comes from {{bindings}} is the owner's own value and is not audited here.
-const RISK = [
+export const RISK = [
   '결제', '카드', '현금', '배송', '택배', '환불', '교환', '보증', '보장', '무료', '최저가', '인증', '수상', '1위', '무첨가', '유기농',
   '알레르기', '할인', '쿠폰', '예약금', '픽업', '당일', '포장', '주차', '와이파이', '반려견 동반', '반려동물 동반', '반려동물 출입',
   'refund', 'guarantee', 'warranty', 'free delivery', 'free shipping', 'free trial', 'free consultation', 'free quote', 'free estimate', 'free parking', 'free wifi', 'free class', 'free of charge', 'for free', 'complimentary', 'certified', 'award', 'organic', 'delivery', 'shipping', 'discount', 'coupon', 'deposit',
@@ -32,7 +32,7 @@ function stated(figure, raw, numbers) {
   return new RegExp(symbol ? escape(symbol) + '\\s*' + value + '(?!\\d)' : '(?<!\\d)' + value + '\\s*' + escape(unit)).test(clean)
 }
 
-function corpusOf(value, out = []) {
+export function corpusOf(value, out = []) {
   if (typeof value === 'string') out.push(value)
   else if (Array.isArray(value)) value.forEach((item) => corpusOf(item, out))
   else if (value && typeof value === 'object') Object.values(value).forEach((item) => corpusOf(item, out))
@@ -112,7 +112,7 @@ export function auditDesignClaims(tree, brief) {
 // Sentences the designer wrote that share little with anything the owner said. Not an error: description is allowed.
 // But a policy or promise in ordinary words ("call first", "we reply the same day") looks exactly like this, so the
 // owner gets the list to read. Compared by Korean letter pairs and Latin words, ignoring bound values.
-const tokensOf = (text) => {
+export const tokensOf = (text) => {
   const lower = String(text).toLowerCase()
   const pairs = [...lower.matchAll(/[가-힣]+/g)].flatMap(([run]) => run.length === 1 ? [run] : [...run].slice(1).map((char, at) => run[at] + char))
   const words = (lower.match(/[a-z]{3,}/g) ?? []).map((word) => word.replace(/(?:ing|ed|es|s)$/, ''))
@@ -121,7 +121,7 @@ const tokensOf = (text) => {
 // Words that turn a sentence into a rule for the visitor or a promise by the business. Reusing the owner's vocabulary in a
 // new order ("call first" from "call to confirm") passes the overlap test, so these are checked on their own.
 // "먼저" is a rule only when it tells the visitor to get in touch first; "꼭 필요한" (truly necessary) describes, it does not promise.
-const PROCEDURE = /먼저(?=\s*(?:전화|연락|문의|예약|문자))|꼭(?!\s*필요)|반드시|미리|항상|언제나|즉시|바로|무조건|당일|\b(?:first|always|never|must|immediately|same[- ]day|guarantee[sd]?|promise[sd]?|within|only)\b/i
+export const PROCEDURE = /먼저(?=\s*(?:전화|연락|문의|예약|문자))|꼭(?!\s*필요)|반드시|미리|항상|언제나|즉시|바로|무조건|당일|\b(?:first|always|never|must|immediately|same[- ]day|guarantee[sd]?|promise[sd]?|within|only)\b/i
 const letters = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 export function addedSentences(tree, brief, { limit = 12 } = {}) {
