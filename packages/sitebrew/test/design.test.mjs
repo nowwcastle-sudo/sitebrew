@@ -1570,6 +1570,8 @@ test('Korean wording from the salon runs: "확정되는 것은 아닙니다" is 
   const tree = (text) => parseDesignHtml('<main><form data-sb-form="contact"><input type="checkbox" name="consent" required><button type="submit">보내기</button></form><p>' + text + '</p></main>').tree
   assert.deepEqual(formConsentIssues(tree('문의를 보내도 예약이 확정되는 것은 아닙니다.'), 'care', 'ko'), [], '아닙니다 is read')
   assert.deepEqual(formConsentIssues(tree('문의를 보내도 예약이 확정되지 않습니다.'), 'care', 'ko'), [])
+  assert.deepEqual(formConsentIssues(tree('날짜와 시간이 정해지지는 않아요.'), 'care', 'ko'), [], '정해지지는 않아요 is read')
+  assert.deepEqual(formConsentIssues(tree('일정이 잡히지 않습니다.'), 'care', 'ko'), [])
   assert.deepEqual(formConsentIssues(tree('감사합니다.'), 'care', 'ko').map(({ code }) => code), ['DESIGN_FORM_NO_NOTE'], 'a form with no such sentence still asks for it')
   for (const plain of ['예약 문의 카드에 적어 주세요.', '상담 카드를 먼저 읽어 보세요.']) assert.notEqual(riskReason(plain), 'promise', plain)
   for (const promise of ['카드 결제 가능합니다.', '신용카드를 받습니다.', '카드 사용이 가능해요.']) assert.equal(riskReason(promise), 'promise', promise)
