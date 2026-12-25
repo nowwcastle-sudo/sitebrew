@@ -4,9 +4,9 @@ import { ASSURANCE_WORDS, occurrences, onlyDenies, restatesOwnerLimit } from './
 // text that comes from {{bindings}} is the owner's own value and is not audited here.
 export const RISK = [
   '결제', '카드', '현금', '배송', '택배', '환불', '교환', '보증', '보장', '무료', '최저가', '인증', '수상', '1위', '무첨가', '유기농',
-  '알레르기', '할인', '쿠폰', '예약금', '픽업', '당일', '포장', '주차', '와이파이', '반려견 동반', '반려동물 동반', '반려동물 출입',
+  '훈련받', '숙련된', '자격을 갖', '자격을 가진', '검증된', '알레르기', '할인', '쿠폰', '예약금', '픽업', '당일', '포장', '주차', '와이파이', '반려견 동반', '반려동물 동반', '반려동물 출입',
   'refund', 'guarantee', 'warranty', 'free delivery', 'free shipping', 'free trial', 'free consultation', 'free quote', 'free estimate', 'free parking', 'free wifi', 'free class', 'free of charge', 'for free', 'complimentary', 'certified', 'award', 'organic', 'delivery', 'shipping', 'discount', 'coupon', 'deposit',
-  'insured', 'licensed', 'best price', 'cheapest', 'no hidden', 'same-day', 'parking', 'wifi', 'pet-friendly', 'allerg',
+  'insured', 'licensed', 'trained', 'qualified', 'vetted', 'background-checked', 'background checked', 'best price', 'cheapest', 'no hidden', 'same-day', 'parking', 'wifi', 'pet-friendly', 'allerg',
 ]
 const FIGURES = /\d{1,2}[:시]\d{0,2}|\d[\d,.]*\s*(?:원|%|명|개|분|시간|년|(?:km|m|kg|g|ml|am|pm|a\.m\.|p\.m\.|min|hours?|years?|usd|won)(?![a-z])|\$)|[$₩€]\s*\d[\d,.]*|\d{3,}/gi
 const norm = (text) => String(text).toLowerCase().replace(/[,\s]/g, '')
@@ -174,6 +174,7 @@ export function riskReason(sentence) {
   if (/\d/.test(sentence)) return 'figure'
   if (REQUIREMENT.test(sentence)) return 'rule'
   if (ASSURANCE.test(sentence)) return 'promise'
+  if (PRACTICE.test(sentence)) return 'practice'
   if (ADVICE.test(sentence)) return 'advice'
   if (PROCEDURE.test(sentence)) return 'rule'
   if (RISK.some((word) => lower.includes(word))) return 'promise'
@@ -182,10 +183,12 @@ export function riskReason(sentence) {
 // What a visitor needs to do, or not to do, before coming: a statement the owner must confirm ("nothing to prepare", "no appointment needed").
 // Claims about price, privacy and what a treatment feels like, said as a denial ("no hidden fees", "it doesn't hurt", "we never share your data").
 const ASSURANCE = /\b(?:doesn't|does not|won't|will not|never|no) (?:hurt|pain|charge|cost|fees?|hidden|extra|share|sell|store|track|collect|side effects?)\b|\bno (?:hidden|extra|additional) (?:fees?|costs?|charges?)\b|\b(?:do not|don't|never) (?:charge|share|sell|store|track|collect)\b|아프지\s*않|통증[^.。!?]{0,6}없|비용[^.。!?]{0,8}(?:없|받지\s*않)|추가\s*(?:비용|요금)|숨은\s*(?:비용|요금)|(?:공유|판매|수집|저장)하지\s*않|안전(?:해요|합니다|하게)/i
+// How the owner works, said as fact ("we look at it up close", "우리는 꼼꼼히 확인해요"): a claim about the business the owner has to confirm.
+const PRACTICE = /\bwe (?:always |carefully |personally )?(?:look|check|inspect|test|review|examine|photograph|walk|measure|take|use|work|teach|treat|visit)\b|\bour (?:team|staff|doctors?|instructors?|teachers?) (?:always |carefully )?(?:look|check|inspect|test|review|examine|teach|treat)|(?:우리|저희)는?[^.。!?]{0,24}(?:살펴|확인|점검|검사|진행|가르|돌봐|치료)|함께\s*(?:배워|배우|어울려)/i
 const REQUIREMENT = /(?:준비|필요|지참|예약|비용|가입)[^.。!?]{0,10}(?:없어요|없습니다|없이|안\s*해도|하지\s*않아도)|\bno (?:need|appointment|fee|charge|deposit|preparation|insurance|referral)\b|\bnothing (?:to (?:bring|prepare)|is (?:needed|required))\b|\b(?:don't|do not|doesn't) (?:need|have to)\b/i
 export function sentenceRisk(sentence) {
   const lower = String(sentence).toLowerCase()
-  if (REQUIREMENT.test(sentence) || ASSURANCE.test(sentence)) return 'high'
+  if (REQUIREMENT.test(sentence) || ASSURANCE.test(sentence) || PRACTICE.test(sentence)) return 'high'
   if (onlyDenies(sentence, RISK, PROCEDURE)) return 'low'
   return PROCEDURE.test(sentence) || /\d/.test(sentence) || ADVICE.test(sentence) || RISK.some((word) => lower.includes(word)) ? 'high' : 'low'
 }

@@ -48,7 +48,7 @@ export function scopeDesignCss(source, scope) {
     const trimmed = selector.trim()
     if (/^(?:html|:root|body)$/i.test(trimmed)) return root
     if (/^(?:html|:root|body)\b[\s>+~]/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
-    if (/\[data-sb(?!-(?:holiday|piece|form)\b)|(?<![\w-])sb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
+    if (/\[data-sb(?!-(?:holiday|piece|form|menu|print|checklist-bar|wide)\b)|(?<![\w-])sb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
     return root + ' ' + trimmed
   }
   const declarations = (body) => splitTop(body, ';').map((declaration) => {
@@ -91,6 +91,17 @@ export const baseDesignCss = (scope) => {
     `${root} input[type=checkbox],${root} input[type=radio]{min-width:24px!important;min-height:24px!important}`,
     `${root} :where(button,select,textarea,summary,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:24px}`,
     `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px;min-width:24px}`,
+    // Links and short facts that sit next to each other in a footer, address or menu must not run together ("phone" "email").
+    `${root} :where(footer,address,nav) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,
+    // The built-in checklist and its print button, plain but finished; any rule the agent writes wins.
+    `${root} :where([data-sb-piece="checklist"]){list-style:none;padding-inline-start:0}`,
+    // The piece draws the real checkbox; a drawn box of the agent's own (li::before) would stand beside it as a second, dead one.
+    `${root} [data-sb-piece="checklist"]>li::before,${root} [data-sb-piece="checklist"]>li::after{content:none!important}`,
+    `${root} :where([data-sb-piece="checklist"] label){display:flex;gap:.6em;align-items:flex-start}`,
+    `${root} :where([data-sb-print]){font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.3em;padding:.35em .9em;cursor:pointer}`,
+    // The built-in menu: one button on a phone, gone on a wide screen (the script marks the nav data-sb-wide and opens it).
+    `${root} :where([data-sb-menu]>summary){cursor:pointer;display:flex;align-items:center;min-height:24px;padding-block:.35em}`,
+    `${root} [data-sb-piece="menu"][data-sb-wide] [data-sb-menu]>summary{display:none}`,
     // A link alone in its paragraph: padding grows its target without changing how lines break.
     `${root} :where(p,div,td,dd)>:where(a:only-child){padding-block:.25rem}`,
   ].join('\n')

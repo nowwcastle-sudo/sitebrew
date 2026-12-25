@@ -180,16 +180,16 @@ test('browser: the checklist counts ticked items and shows its print button', as
   const { pathToFileURL } = await import('node:url')
   const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
   if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
-  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><ul data-sb-piece="checklist"><li>신분증</li><li>검사 결과</li><li>약 목록</li></ul></main>'))
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><ul data-sb-piece="checklist"><li>신분증</li><li>검사 결과</li><li>약 목록</li></ul></main>', 'li::before{content:"";display:block;width:20px;height:20px;border:2px solid #000}'))
   const probe = '<script>addEventListener("load",function(){setTimeout(function(){var b=document.querySelectorAll("input[type=checkbox]");var before=document.querySelector("[data-sb-checklist-bar]").hidden;b[0].click();b[2].click();' +
-    'document.title="R"+JSON.stringify({hiddenBefore:before,hiddenAfter:document.querySelector("[data-sb-checklist-bar]").hidden,count:document.querySelector("[data-sb-checklist-bar] output").textContent})},50)})</script>'
+    'var drawn=getComputedStyle(document.querySelector("[data-sb-piece=checklist] li"),"::before").content;document.title="R"+JSON.stringify({drawn:drawn,hiddenBefore:before,hiddenAfter:document.querySelector("[data-sb-checklist-bar]").hidden,count:document.querySelector("[data-sb-checklist-bar] output").textContent})},50)})</script>'
   const dir = mkdtempSync(join(tmpdir(), 'sb-check-'))
   try {
     const file = join(dir, 'p.html')
     writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
     const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
     const result = JSON.parse(/<title>R(\{.*?\})<\/title>/s.exec(run.stdout)?.[1] ?? 'null')
-    assert.deepEqual(result, { hiddenBefore: false, hiddenAfter: false, count: '2 / 3' })
+    assert.deepEqual(result, { drawn: 'none', hiddenBefore: false, hiddenAfter: false, count: '2 / 3' })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -220,4 +220,39 @@ test('dry run: a drawn page gets the browser verdict before anything is saved, a
     assert.deepEqual(named(dry.data.qaPreview.blockingReasons), named(real.data.qaReport.blockingReasons))
     assert.ok(real.data.qaReport.blockingReasons.some(({ code }) => code === 'THIN_PAGE'), 'the browser verdict the dry run named is the one compose gives')
   })
+})
+
+test('browser: the menu piece opens by itself on a wide screen and hides its button', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const ir = composeSiteIRFromBrief(brief('<header><nav data-sb-piece="menu"><a href="/a">소개</a><a href="/b">메뉴</a><a href="/c">오시는 길</a></nav></header><main><h1>x</h1></main>'))
+  const probe = '<script>addEventListener("load",function(){setTimeout(function(){var d=document.querySelector("details[data-sb-menu]"),s=d.querySelector("summary");document.title="R"+JSON.stringify({open:d.open,summary:getComputedStyle(s).display})},50)})</script>'
+  const dir = mkdtempSync(join(tmpdir(), 'sb-menu-'))
+  try {
+    const file = join(dir, 'p.html')
+    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
+    const run = (width) => JSON.parse(/<title>R(\{.*?\})<\/title>/s.exec(spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--window-size=' + width + ',800', '--user-data-dir=' + join(dir, 'u' + width), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 }).stdout)?.[1] ?? 'null')
+    assert.deepEqual(run(1200), { open: true, summary: 'none' })
+    assert.deepEqual(run(400), { open: false, summary: 'flex' })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('browser: a decorative word hidden from readers is still measured for contrast, as the accessibility audit does', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const run = async (color) => {
+    const html = renderPreviewHtml(composeSiteIRFromBrief(brief('<main><h1>하루 제과점</h1><h2><span class="big" aria-hidden="true">하루</span>체험 클래스</h2></main>',
+      'body{background:#f4f6f0;color:#222;font-size:1.1rem}main{padding:0 20px}.big{font-size:90px;color:' + color + '}')), { candidateId: 'a' })
+    return (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[1440]
+  }
+  assert.ok((await run('#c7dacf')).reasons.includes('LOW_CONTRAST'))
+  assert.ok(!(await run('#3f6b57')).reasons.includes('LOW_CONTRAST'))
 })

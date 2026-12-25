@@ -6,6 +6,7 @@ new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',hour:'2-digit',minu
 function each(sel,fn){var n=document.querySelectorAll(sel);for(var i=0;i<n.length;i++){try{fn(n[i])}catch(e){}}}
 function openNow(el){var c=JSON.parse(el.getAttribute('data-sb-open-config')),x=now(c.timeZone),d=x.d,t=x.t,w=c.week,td=w[d];
 function ck(v){var h=Math.floor(v/60),m=('0'+v%60).slice(-2);if(c.clock12)return(h%12||12)+':'+m+(h>=12&&h<24?' pm':' am');return('0'+h).slice(-2)+':'+m}var s='';
+if(c.unlisted&&c.unlisted.indexOf(d)>=0)return;
 if(td&&t>=td[0]&&t<td[1])s=c.text.open.replace('{time}',ck(td[1]));else if(td&&t<td[0])s=c.text.before.replace('{time}',ck(td[0]));
 else for(var k=1;k<=7;k++){var nd=(d+k)%7;if(w[nd]){s=(td?c.text.closed:c.text.dayoff).replace('{day}',k===1?c.text.tomorrow:c.days[nd]).replace('{time}',ck(w[nd][0]));break}}
 if(s)el.textContent=s}
@@ -33,4 +34,5 @@ function orderSummary(form){var o=form.querySelector('[data-sb-order-config]');i
 function checklist(host){var boxes=host.querySelectorAll('input[type=checkbox]'),bar=host.querySelector('[data-sb-checklist-bar]'),out=bar&&bar.querySelector('output'),print=bar&&bar.querySelector('[data-sb-print]');if(!bar)return;bar.hidden=false;
 function upd(){var n=0;[].forEach.call(boxes,function(b){if(b.checked)n++});out.textContent=n+' / '+boxes.length}
 host.addEventListener('change',upd);if(print)print.addEventListener('click',function(){window.print()})}
-function pieces(){each('[data-sb-open-config]',openNow);each('[data-sb-hours-config]',hoursWeek);each('[data-sb-piece="tabs"]',tabs);each('[data-sb-order-config]',order);each('[data-sb-piece="checklist"]',checklist)}`
+function menu(host){var d=host.querySelector('details[data-sb-menu]');if(!d||!window.matchMedia)return;var m=matchMedia('(min-width:720px)');function s(){d.open=m.matches;host.toggleAttribute('data-sb-wide',m.matches)}s();if(m.addEventListener)m.addEventListener('change',s)}
+function pieces(){each('[data-sb-open-config]',openNow);each('[data-sb-hours-config]',hoursWeek);each('[data-sb-piece="tabs"]',tabs);each('[data-sb-order-config]',order);each('[data-sb-piece="checklist"]',checklist);each('[data-sb-piece="menu"]',menu)}`

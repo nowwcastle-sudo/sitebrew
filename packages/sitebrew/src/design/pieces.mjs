@@ -2,11 +2,12 @@ import { hoursWeek } from './pieces/hours-week.mjs'
 import { orderTotal } from './pieces/order-total.mjs'
 import { tabs } from './pieces/tabs.mjs'
 import { checklist } from './pieces/checklist.mjs'
+import { menu } from './pieces/menu.mjs'
 import { splitHoliday } from './pieces/holiday.mjs'
 
 // Small live behaviours the agent may place but not write: sitebrew owns the code and the data they read.
 // A piece is only placed when the owner's facts are clear enough to be true; otherwise it stays out.
-const EXTRA = [hoursWeek, tabs, orderTotal, checklist]
+const EXTRA = [hoursWeek, tabs, orderTotal, checklist, menu]
 export const PIECES = ['open-now', ...EXTRA.map(({ name }) => name)]
 
 const RANGE = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?\s*(?:[–—~-]|to|bis)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?/gi
@@ -113,7 +114,7 @@ export function openNowPlan(facts, locale) {
   const segments = joinDaysAndTimes(parts, german0(text, locale))
   let timed = 0
   const german = german0(text, locale)
-  const closedDays = new Set(), explicitOpen = new Set()
+  const closedDays = new Set(), explicitOpen = new Set(), mentioned = new Set()
   for (const segment of segments) {
     const ranges = [...segment.matchAll(RANGE)]
     const { days, explicit, leftover } = daysOf(segment, german)
@@ -121,7 +122,7 @@ export function openNowPlan(facts, locale) {
     if (CLOSED.test(segment)) {
       if (ranges.length) return { reason: 'one part has both opening times and a closing word' }
       if (!days.size) return { reason: 'a closing word has no day' }
-      days.forEach((day) => closedDays.add(day))
+      days.forEach((day) => { closedDays.add(day); mentioned.add(day) })
       continue
     }
     if (!ranges.length) return { reason: 'a part of the hours has no times' }
@@ -134,6 +135,7 @@ export function openNowPlan(facts, locale) {
     for (const day of target) {
       if (week[day]) return { reason: 'two ranges cover the same day' }
       week[day] = range
+      mentioned.add(day)
     }
     explicit.forEach((day) => explicitOpen.add(day))
     timed += 1
@@ -152,7 +154,13 @@ export function openNowPlan(facts, locale) {
     ? { open: '지금 영업 중 · {time}까지', before: '곧 열어요 · {time}부터', closed: '오늘 영업은 끝났어요 · {day} {time}에 열어요', dayoff: '오늘은 쉬어요 · {day} {time}에 열어요', tomorrow: '내일' }
     : de ? { open: 'Jetzt geöffnet · bis {time} Uhr', before: 'Öffnet gleich · ab {time} Uhr', closed: 'Heute geschlossen · öffnet {day} um {time} Uhr', dayoff: 'Heute geschlossen · öffnet {day} um {time} Uhr', tomorrow: 'morgen' }
       : { open: 'Open now · until {time}', before: 'Opening soon · from {time}', closed: 'Closed for today · opens {day} at {time}', dayoff: 'Closed today · opens {day} at {time}', tomorrow: 'tomorrow' }
-  return { config: { week, timeZone, days, text: labels, ...(/(?:\d\s*|\b)(?:a\.?m\.?|p\.?m\.?)(?![a-z])/i.test(written) ? { clock12: true } : {}), ...(split.notes.length ? { holiday: split.notes.join(' · ') } : {}) } }
+  // A day the hours never mention is closed, as "Mon–Fri 9–5" says. But when another fact of the owner names that day (a Saturday booking,
+  // a Sunday class), the hours do not settle it: the table shows a dash and "open now" says nothing on that day.
+  const elsewhere = Object.entries(facts ?? {}).filter(([key, value]) => key !== 'hours' && typeof value === 'string').map(([, value]) => value).join(' ')
+  const DAY_WORDS = [/일요일|\bsun(?:day)?s?\b|sonntag/i, /월요일|\bmon(?:day)?s?\b|montag/i, /화요일|\btue(?:s|sday)?s?\b|dienstag/i, /수요일|\bwed(?:nesday)?s?\b|mittwoch/i,
+    /목요일|\bthu(?:r|rs|rsday)?s?\b|donnerstag/i, /금요일|\bfri(?:day)?s?\b|freitag/i, /토요일|\bsat(?:urday)?s?\b|samstag/i]
+  const unlisted = WEEK.filter((day) => !mentioned.has(day) && DAY_WORDS[day].test(elsewhere))
+  return { config: { week, timeZone, days, text: labels, ...(unlisted.length ? { unlisted } : {}), ...(/(?:\d\s*|\b)(?:a\.?m\.?|p\.?m\.?)(?![a-z])/i.test(written) ? { clock12: true } : {}), ...(split.notes.length ? { holiday: split.notes.join(' · ') } : {}) } }
 }
 
 // The open-now and week pieces count in one time zone. Say which, so the owner can check it is the shop's own.
@@ -174,7 +182,7 @@ export function pieceAvailability(view) {
   return {
     'open-now': plan.config?.holiday ? { available: false, reason: 'the hours mention holidays and "open now" cannot know them; use hours-week, which shows the holiday note beside the week' }
       : plan.config ? { available: true } : { available: false, reason: plan.reason },
-    'hours-week': hoursWeek.available(plan), tabs: tabs.available(), 'order-total': orderTotal.available(view), checklist: checklist.available(),
+    'hours-week': hoursWeek.available(plan), tabs: tabs.available(), 'order-total': orderTotal.available(view), checklist: checklist.available(), menu: menu.available(),
   }
 }
 
