@@ -557,7 +557,7 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   assert.deepEqual(designBlockers(view).filter(({ code }) => code === 'DESIGN_PIECE_INVALID'), [])
   const html = renderPreviewHtml(ir, { candidateId: 'a' })
   assert.equal((html.match(/<li data-day="/g) ?? []).length, 7)
-  assert.match(html, /<li data-day="1"><span>Monday<\/span><span>09:00 – 17:00<\/span><\/li>/)
+  assert.match(html, /<li data-day="1"><span>Monday<\/span> <span>09:00 – 17:00<\/span><\/li>/)
   assert.match(html, /role="tablist" hidden/)
   assert.match(html, /role="tab"[^>]*aria-selected="true"/)
   assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
@@ -700,7 +700,9 @@ test('hours are read only when the text says one thing: a closed day stays close
   assert.equal(week('Monday to Friday, 9 am to 5 pm', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.equal(week('9 am to 5 pm, Monday to Friday', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.match(week('매일 7시 – 7시'), /^NO /, 'two bare hours that could be either clock are not read')
-  assert.match(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), /^NO /)
+  assert.equal(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), Array(7).fill('540-1020').join(' '), 'the week is read; the holiday words are kept as a note')
+  assert.equal(openNowPlan({ hours: 'Daily 9am-5pm except public holidays', timezone: 'Europe/London' }, 'en').config.holiday, 'except public holidays')
+  assert.equal(openNowPlan({ hours: 'Mon–Fri 9am–5pm, closed public holidays', timezone: 'Europe/London' }, 'en').config.holiday, 'closed public holidays')
   assert.match(week('Closed on Sundays and public holidays', 'en', 'Europe/London'), /^NO /)
 })
 
@@ -870,6 +872,7 @@ test('the stylesheet may style the holiday row, the piece markers and the form m
   const { scopeDesignCss } = await import('../src/design/css.mjs')
   assert.deepEqual(scopeDesignCss('.week li[data-sb-holiday]{color:#444}', 'a').issues, [], 'the holiday row can be styled')
   assert.deepEqual(scopeDesignCss('[data-sb-piece="open-now"]{color:red}form[data-sb-form]{gap:1rem}', 'a').issues, [], 'the piece and form markers can be styled')
+  assert.deepEqual(scopeDesignCss('[data-sb-menu]>summary{color:red}[data-sb-print]{x:1}[data-sb-checklist-bar]{x:1}', 'a').issues, [], 'the markers of the built-in pieces can be styled')
   assert.equal(scopeDesignCss('[data-sb-open-config]{color:red}', 'a').issues.length, 1, 'other data-sb selectors stay out')
 })
 

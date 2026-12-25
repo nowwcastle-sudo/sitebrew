@@ -15,7 +15,7 @@ export const hoursWeek = {
     const row = (day) => {
       const range = plan.config.week[day]
       return { tag: 'li', attributes: { 'data-day': String(day) }, children: [
-        { tag: 'span', attributes: {}, children: [plan.config.days[day]] },
+        { tag: 'span', attributes: {}, children: [plan.config.days[day]] }, ' ',
         { tag: 'span', attributes: {}, children: [range ? clock(range[0]) + ' – ' + clock(range[1]) : plan.config.unlisted?.includes(day) ? '—' : text.closed] },
       ] }
     }
