@@ -119,6 +119,7 @@ test('browser: sitebrew\'s own defaults keep a bare page from failing tap-target
   assert.ok(!bare.reasons.includes('TAP_TARGET_TOO_SMALL') && !bare.reasons.includes('PHONE_WRAPPED'), bare.reasons.join() + ' ' + JSON.stringify(bare.design?.smallTargets))
   const overridden = await run('a[href^="tel:"]{white-space:normal}')
   assert.ok(overridden.reasons.includes('PHONE_WRAPPED'), 'an agent rule beats the default')
+})
 
 test('browser: after the mail app is opened the visitor can still copy what they wrote', async (t) => {
   const { runPreflight } = await import('../src/core/preflight.mjs')
@@ -142,5 +143,30 @@ test('browser: after the mail app is opened the visitor can still copy what they
     assert.match(result.status, /메일 앱/)
     assert.match(result.box, /hello@haru\.example[\s\S]*message: 안녕하세요/)
     assert.ok(result.label)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('browser: an imported photo shows on a real page whether the page names it by id, by file name or by full path', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withFileMedia } = await import('../src/qa/shot-media.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const dir = mkdtempSync(join(tmpdir(), 'sb-photo-'))
+  try {
+    mkdirSync(join(dir, 'project', 'sitebrew-media'), { recursive: true })
+    writeFileSync(join(dir, 'project', 'sitebrew-media', 'abc123.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64'))
+    const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><img src="/media/hero" alt="a"><img src="/media/abc123.png" alt="b"><img src="/media/sitebrew-media/abc123.png" alt="c"></main>'))
+    ir.assets = { hero: { id: 'hero', kind: 'image', slotType: 'decorative', source: 'stock-free', path: 'sitebrew-media/abc123.png', mediaType: 'image/png', alt: 'a', sectionIds: [], assetIds: [] } }
+    const html = withFileMedia({ a: [{ route: '/', html: renderPreviewHtml(ir, { candidateId: 'a' }) }] }, [join(dir, 'project')]).a[0].html
+    const probe = '<script>addEventListener("load",function(){setTimeout(function(){document.title="R"+[].map.call(document.querySelectorAll("main img"),function(i){return i.complete&&i.naturalWidth>0?1:0}).join("")},50)})</script>'
+    const file = join(dir, 'p.html')
+    writeFileSync(file, html.replace('</body>', probe + '</body>'))
+    const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--allow-file-access-from-files', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
+    assert.match(run.stdout, /<title>R111<\/title>/)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
