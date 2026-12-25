@@ -21,7 +21,7 @@ Body text 1rem or more. Line length about 60 to 75 characters. A visible scale b
 
 ## Colour
 
-Text against its real background at 4.5:1, large text 3:1. Pick the pair by measuring, not by feel. A decoration that fails contrast gets `aria-hidden="true"`.
+Text against its real background at 4.5:1, large text 3:1. Pick the pair by measuring, not by feel. A decorative word or number is measured too (`aria-hidden` does not exempt it): keep it at 3:1 against its background, or draw it as an SVG shape.
 
 Keep each concept's main colours as CSS variables on `body` (`--accent`, `--ink`, `--paper`) and read them with `var(--accent)` everywhere. One revise call can then recolour all three concepts (revise skill, L1 patches: a shared colour); a hard-coded hex cannot be reached.
 
