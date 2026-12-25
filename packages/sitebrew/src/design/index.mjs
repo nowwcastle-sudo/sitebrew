@@ -1,5 +1,5 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims, literalTexts, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
+import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { baseDesignCss, scopeDesignCss } from './css.mjs'
@@ -151,7 +151,9 @@ export function addedTextOf(view) {
     // `sentences` are the keys the owner's decision names; `shown` is the same sentence with the owner's values filled in.
     const displays = sentenceDisplays(tree, (text) => fillBindings(text, designData(view)))
     const shown = Object.fromEntries(found.map((sentence) => [sentence, displays.get(sentenceKey(sentence)) ?? sentence]))
-    return found.length ? [{ route, sentences: [...high, ...low], high, low, shown }] : []
+    // `why` says in one word what makes an important sentence wait: figure, rule, advice or promise.
+    const why = Object.fromEntries(high.map((sentence) => [sentence, riskReason(sentence)]))
+    return found.length ? [{ route, sentences: [...high, ...low], high, low, shown, why }] : []
   })
 }
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
@@ -218,7 +220,7 @@ export function designBlockers(view) {
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
   for (const issue of homeIssues(view)) blockers.push({ ...issue, route: '/' })
   for (const issue of limitIssues(view)) blockers.push(issue)
-  for (const { route, sentences, high, low, shown } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown,
+  for (const { route, sentences, high, low, shown, why } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown, why,
       note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers
 }

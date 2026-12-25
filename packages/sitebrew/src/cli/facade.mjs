@@ -134,7 +134,7 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
       ...(timezoneAssumption(ir) ? { timezoneToConfirm: timezoneAssumption(ir) } : {}),
       ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, plainGroup }]) => [id, { importantOneByOne: n, plainDescriptionInOneAction: plainGroup, total: n + plainGroup }])) } : {}),
-      ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}) })) } : {}),
+      ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown, why }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}), ...(why ? { why } : {}) })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
       ...(ir.restoredFromRevision === undefined ? {} : { restoredFromRevision: ir.restoredFromRevision }),
     },

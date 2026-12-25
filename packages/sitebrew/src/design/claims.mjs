@@ -167,6 +167,15 @@ function optionLabels(tree) {
 // What a wrong sentence could cost the owner. High: a rule, promise, risky word or any figure. Low: plain wording of the business.
 // A sentence that explains the law, a medical matter or money is advice: a wrong one hurts the visitor, so the owner reads it on its own.
 const ADVICE = /power of attorney|\bwills?\b|\btrusts?\b|probate|estate|executor|guardian|liabilit|\btax(?:es)?\b|deduct|statute|\blaw\b|legal(?:ly)?\b|lawsuit|court|insurance coverage|dosage|diagnos|vaccin|prescri|side effect|symptom|위임장|유언|상속|세법|공제|세금|법적|법률|소송|진단|처방|부작용|증상|접종|보험금/i
+// Why a sentence waits for the owner, in one word: a figure, a rule for the visitor, advice about law, medicine or money, or a promise word.
+export function riskReason(sentence) {
+  const lower = String(sentence).toLowerCase()
+  if (/\d/.test(sentence)) return 'figure'
+  if (ADVICE.test(sentence)) return 'advice'
+  if (PROCEDURE.test(sentence)) return 'rule'
+  if (RISK.some((word) => lower.includes(word))) return 'promise'
+  return 'plain'
+}
 export function sentenceRisk(sentence) {
   const lower = String(sentence).toLowerCase()
   return PROCEDURE.test(sentence) || /\d/.test(sentence) || ADVICE.test(sentence) || RISK.some((word) => lower.includes(word)) ? 'high' : 'low'

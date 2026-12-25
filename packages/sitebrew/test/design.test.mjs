@@ -1006,3 +1006,15 @@ test('draft pictures point photos at the real file, so they do not show as broke
     assert.match(out.a[0].html, /<a href="\/menu">/, 'page links are left alone')
   })
 })
+
+test('the owner is told in one word why an important sentence waits', async () => {
+  const { riskReason } = await import('../src/design/claims.mjs')
+  assert.equal(riskReason('We open at 9 and close at 6.'), 'figure')
+  assert.equal(riskReason('A power of attorney lets someone sign for you.'), 'advice')
+  assert.equal(riskReason('Please call us first.'), 'rule')
+  assert.equal(riskReason('We give a refund on request.'), 'promise')
+  assert.equal(riskReason('We are a small shop near the station.'), 'plain')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>우리는 항상 같은 날 답변을 드려요 정말 그래요.</p></main>'))
+  const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED')
+  assert.deepEqual(Object.values(blocker.why), ['rule'])
+})

@@ -108,10 +108,11 @@ export function studioApp(config, normalizeCtaHref) {
     toggle.setAttribute('aria-pressed', String(showMarks))
     toggle.onclick = () => { showMarks = !showMarks; updateView() }
     const decideItem = (text, action, extra = {}) => mutate('design/review', 'POST', { candidateId, review: { action, sentence: text, ...extra } })
-    const row = ({ route, text, shown }) => {
+    const row = ({ route, text, shown, why }) => {
       const item = document.createElement('li')
       const label = document.createElement('span')
       label.textContent = (shown ?? text) + (route === '/' ? '' : ' (' + route + ')')
+      if (why && t.why?.[why]) { const reason = document.createElement('small'); reason.textContent = ' — ' + t.why[why]; label.append(reason) }
       const button = (name, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', run); return b }
       const field = document.createElement('input')
       field.value = text; field.hidden = true; field.setAttribute('aria-label', t.reviewEdit)
