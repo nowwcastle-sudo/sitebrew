@@ -3,7 +3,7 @@
 // scoped stylesheet, owner values become bindings, forms become the built-in form, fonts map to the catalog.
 // What it cannot take in is listed in the report; nothing is dropped silently.
 import { catalogFamilies } from '../core/tokens.mjs'
-import { scopeDesignCss } from './css.mjs'
+import { scopeDesignCss, splitTop } from './css.mjs'
 import { fillBindings } from './html.mjs'
 
 // A page <title> written with bindings ("오시는 길 · {{brand.name}}") must not reach the page title as braces:
@@ -87,13 +87,23 @@ const routeOfHref = (href, route, known) => {
   return null
 }
 
+// An inline style beats every ordinary rule of the page, whatever its selector. As a class it would lose to ".info .v" and
+// the like, so the moved declarations are marked important, which keeps that order. Motion, minimum sizes and generated
+// content stay as they are: Sitebrew's own floors for those are important too, and an inline value must not win over them.
+const FLOORED = /^(?:animation|transition|scroll-behavior|min-width|min-height|content$)/
+const asInlinePriority = (text) => splitTop(text, ';').map((declaration) => {
+  const at = declaration.indexOf(':')
+  const property = declaration.slice(0, at).trim().toLowerCase()
+  return at < 1 || /!\s*important\s*$/i.test(declaration) || FLOORED.test(property) ? declaration.trim() : declaration.trim() + ' !important'
+}).filter(Boolean).join(';')
+
 function inlineStylesToClasses(html, css, counter) {
   let count = 0
   const next = html.replace(/<([a-z][\w-]*)([^<>]*?)\sstyle\s*=\s*("([^"]*)"|'([^']*)')([^<>]*)>/gi, (all, tag, before, quoted, a, b, after) => {
     count += 1
     counter.n += 1
     const name = 'sbx-' + counter.n
-    css.push('.' + name + '{' + (a ?? b) + '}')
+    css.push('.' + name + '{' + asInlinePriority(a ?? b) + '}')
     const rest = (before + after)
     const klass = /\sclass\s*=\s*("([^"]*)"|'([^']*)')/i.exec(rest)
     return klass

@@ -21,7 +21,7 @@ export function valueAllowed(value) {
 }
 const NESTED = new Set(['media', 'keyframes'])
 
-function splitTop(text, delimiter) {
+export function splitTop(text, delimiter) {
   const parts = []
   let depth = 0, quote = '', start = 0
   for (let i = 0; i < text.length; i++) {
