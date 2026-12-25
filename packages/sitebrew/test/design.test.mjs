@@ -1523,4 +1523,19 @@ test('adopt: a type=button inside a form is a dead button, a submit button is no
   const items = report.notTakenIn.filter(({ kind }) => kind === 'button' || kind === 'sentence').map(({ item }) => item)
   assert.ok(items.includes('Flip on what you need.') && items.includes('Your checked items are collected for the call.'), JSON.stringify(items))
   assert.equal(linkAriaIssues(parseDesignHtml('<a href="/x" aria-pressed="true">Mark</a><a href="/y" aria-current="page">Home</a>').tree).length, 1)
+  // The sentences stay on the design and block until they are gone from the page.
+  const { staleInstructionIssues } = await import('../src/design/contact-links.mjs')
+  assert.deepEqual(design.stale, ['Flip on what you need.', 'Your checked items are collected for the call.'])
+  assert.equal(staleInstructionIssues(['Flip on what you need.', 'Open daily'], design.stale).length, 1)
+  assert.deepEqual(staleInstructionIssues(['Open daily'], design.stale), [], 'once removed it no longer blocks')
+})
+
+test('adopt: a button that only ticked a checkbox of the page becomes a label for it, a button that names no checkbox stays a dead button', async () => {
+  const { mapInteractions } = await import('../src/design/script-map.mjs')
+  const html = '<div><button type="button" class="chip">Colour</button><button type="button">Nothing like it</button></div><form><label><input type="checkbox" name="svc" value="Haircut"> Haircut</label><label for="c2">Colour</label><input id="c2" type="checkbox"><button type="submit">Send</button></form>'
+  const { html: out, carried } = mapInteractions(html)
+  assert.match(out, /<label for="c2" class="chip">Colour<\/label>/)
+  assert.match(out, /<button disabled type="button">Nothing like it<\/button>/)
+  assert.match(out, /<button type="submit">Send<\/button>/)
+  assert.deepEqual(carried.map(({ kind, count }) => [kind, count]), [['button-to-label', 1], ['dead-button', 1]])
 })

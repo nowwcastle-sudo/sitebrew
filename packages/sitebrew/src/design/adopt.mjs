@@ -234,5 +234,7 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   const joined = css.join('\n')
   const checked = scopeDesignCss(joined, 'x')
   for (const issue of checked.issues) report.notTakenIn.push({ kind: 'css', item: issue.detail, why: issue.code })
-  return { design: { concept, css: joined, fonts, pages: outPages }, titles, report }
+  // Sentences that describe what a script not carried used to do: kept with the design so they block until they are removed or rewritten.
+  const stale = [...new Set(report.notTakenIn.filter(({ why }) => /^this sentence /.test(why ?? '')).map(({ item }) => item))].slice(0, 12)
+  return { design: { concept, css: joined, fonts, pages: outPages, ...(stale.length ? { stale } : {}) }, titles, report }
 }

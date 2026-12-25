@@ -175,14 +175,57 @@ function deadButtons(html, report, notes) {
   return out
 }
 // Sentences that tell a visitor to use something a script made work ("Tap a word to add it"), or promise what it did ("checked items are collected").
-export const instructionSentences = (visible, extended = false) => [...new Set((String(visible).match(/[^.!?。]*[.!?。]?/g) ?? []).map((sentence) => sentence.trim())
+export const instructionSentences = (visible, extended = false) => [...new Set((String(visible).replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').match(/[^.!?。]*[.!?。]?/g) ?? []).map((sentence) => sentence.trim())
   .filter((sentence) => sentence.length >= 8 && sentence.length <= 160 && (/\b(?:tap|press|click|choose|pick|select|toggle|turn|drag|slide|swipe|replay|flip|move)\b/i.test(sentence) ||
     (extended && /\b(?:tick(?:ed)?|check(?:ed)?|collected|gathered|added to|adds? up|your (?:list|picks?|choices?|selection))\b/i.test(sentence)))))].slice(0, 4)
 const hasDisabled = (tag) => /\sdisabled(?:\s*=|\s|>|\/)/i.test(tag)
 
+// A button that only ticked a checkbox of the same page ("Hair colour" ticks the "Hair colour" box of the booking form) works without a
+// script when it is a label for that checkbox: pressing a label ticks its box. Only a button whose text names exactly one checkbox (by its
+// label or its value) is converted; anything else stays a dead button and is reported as one.
+function buttonsToLabels(html, report) {
+  const root = elementsOf(html)
+  if (!root) return html
+  const nodes = flat(root)
+  const norm = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
+  const labels = nodes.filter((node) => node.name === 'label')
+  const boxes = [...html.matchAll(/<input\b[^>]*>/gi)].filter(([tag]) => /\stype\s*=\s*["']?checkbox\b/i.test(tag)).map(({ 0: tag, index }) => {
+    const node = { start: index, openEnd: index + tag.length, end: index + tag.length }
+    const id = attr(tag, 'id')
+    const wrapper = labels.find((label) => within(label, node))
+    const named = id && labels.find((label) => attr(html.slice(label.start, label.openEnd), 'for') === id)
+    return { node, tag, id, texts: [wrapper && plain(html.slice(wrapper.openEnd, wrapper.closeStart)), named && plain(html.slice(named.openEnd, named.closeStart)), attr(tag, 'value')].filter(Boolean).map(norm) }
+  })
+  if (!boxes.length) return html
+  const edits = []
+  let count = 0
+  for (const button of nodes.filter((node) => node.name === 'button')) {
+    const tag = html.slice(button.start, button.openEnd)
+    if (hasDisabled(tag) || /\stype\s*=\s*["']?submit/i.test(tag) || (!/\stype\s*=\s*["']?button/i.test(tag) && nodes.some((node) => node.name === 'form' && within(node, button)))) continue
+    const text = norm(plain(html.slice(button.openEnd, button.closeStart)))
+    const hits = text ? boxes.filter((box) => box.texts.includes(text)) : []
+    if (hits.length !== 1) continue
+    const box = hits[0]
+    if (!box.id) {
+      box.id = 'sb-opt-' + (count + 1)
+      edits.push({ start: box.node.start, end: box.node.openEnd, text: box.tag.replace(/^<input\b/i, '<input id="' + box.id + '"') })
+    }
+    let open = tag
+    for (const name of ['type', 'aria-pressed', 'aria-expanded', 'aria-controls', 'aria-haspopup', 'tabindex', 'disabled']) open = without(open, name)
+    edits.push({ start: button.start, end: button.openEnd, text: open.replace(/^<button\b/i, '<label for="' + box.id + '"') })
+    edits.push({ start: button.closeStart, end: button.end, text: '</label>' })
+    count += 1
+  }
+  if (!count) return html
+  let out = html
+  for (const edit of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end)
+  report.push({ kind: 'button-to-label', count, as: 'label for the checkbox it ticked: pressing it ticks the box without a script' })
+  return out
+}
+
 export function mapInteractions(html) {
   const carried = [], notes = []
-  const mapped = nativeDisclosures(flattenTabs(String(html), carried), carried)
+  const mapped = buttonsToLabels(nativeDisclosures(flattenTabs(String(html), carried), carried), carried)
   return { html: deadButtons(mapped, carried, notes), carried, notes }
 }
 

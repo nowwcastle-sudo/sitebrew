@@ -153,7 +153,7 @@ export async function designFolderPatch(ir, projectRoot, patch, { chromePath } =
     if (!ir.candidates?.[id]?.design) continue
     const adopted = adoptSite({ pages: adopt.pages, concept: adopt.concept, facts: ir.verifiedFacts ?? {}, brandName: ir.brand?.name ?? '' })
     design[id] = { ...design[id], ...(adopted.design.concept ? { concept: adopted.design.concept } : {}),
-      css: adopted.design.css, fonts: adopted.design.fonts, pages: adopted.design.pages }
+      css: adopted.design.css, fonts: adopted.design.fonts, pages: adopted.design.pages, ...(adopted.design.stale ? { stale: adopted.design.stale } : { stale: undefined }) }
     adoptionReport[id] = adopted.report
     for (const [route, title] of Object.entries(adopted.titles)) {
       if (title && titles[route] === undefined) titles[route] = title

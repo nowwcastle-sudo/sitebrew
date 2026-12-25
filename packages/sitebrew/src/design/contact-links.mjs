@@ -35,3 +35,12 @@ export function linkAriaIssues(tree) {
     .slice(0, 6).map((node) => ({ code: 'DESIGN_LINK_ARIA_NOT_ALLOWED', href: String(node.attributes.href).slice(0, 60), attributes: NOT_ON_LINKS.filter((name) => Object.hasOwn(node.attributes, name)),
       detail: 'A link may not carry these ARIA attributes (axe aria-allowed-attr, critical). Remove them, or make it a real button again; a current-page link uses aria-current.' }))
 }
+
+// A sentence that told visitors to use something a script made work. The script is not carried, so the sentence promises what the page
+// no longer does ("checked items are collected below"): it stays blocked until it is removed or rewritten.
+export function staleInstructionIssues(texts, stale = []) {
+  const flat = texts.map((text) => text.replace(/\s+/g, ' ').trim()).join(' \n ')
+  return (Array.isArray(stale) ? stale : []).filter((sentence) => typeof sentence === 'string' && sentence.length >= 8 && flat.includes(sentence.replace(/\s+/g, ' ').trim()))
+    .map((sentence) => ({ code: 'DESIGN_STALE_INSTRUCTION', text: sentence.slice(0, 120),
+      detail: 'This sentence describes what the designer\'s script did; the script is not carried, so it now promises something the page does not do. Remove it, or rewrite it to what the page really does (a link, a form field, a details/summary).' }))
+}
