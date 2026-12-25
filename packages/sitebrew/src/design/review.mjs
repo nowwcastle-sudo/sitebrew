@@ -64,13 +64,13 @@ export function markProposals(tree, pending, label) {
 // Records one decision. `pending` is the list of sentences waiting now. Throws nothing: the caller validates input.
 export function settle(design, { action, sentence, text, by, quote }, pending) {
   const review = reviewOf(design)
-  const targets = (action.endsWith('-all') || action === 'accept-low' ? pending : [sentence]).map(keyOf)
+  const targets = (action.endsWith('-all') || action.endsWith('-reason') || action === 'accept-low' ? pending : [sentence]).map(keyOf)
   const next = { accepted: [...review.accepted], removed: [...review.removed], edited: { ...review.edited }, log: [...review.log] }
   for (const target of targets) {
     if (action.startsWith('accept')) next.accepted.push(target)
     else if (action.startsWith('remove')) next.removed.push(target)
     else if (action === 'edit') next.edited[target] = squash(text)
-    next.log.push({ action: action.replace('-all', '').replace('-low', ''), sentence: target, by, ...(quote ? { quote: String(quote).slice(0, 300) } : {}),
+    next.log.push({ action: action.replace('-all', '').replace('-low', '').replace('-reason', ''), sentence: target, by, ...(quote ? { quote: String(quote).slice(0, 300) } : {}),
       ...(action === 'edit' ? { text: squash(text) } : {}) })
   }
   next.log = next.log.slice(-200)

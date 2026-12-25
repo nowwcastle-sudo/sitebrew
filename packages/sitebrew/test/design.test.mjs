@@ -775,7 +775,7 @@ test('adopt lists every family of a font-family list; the owner reads a waiting 
     const plain = first.low.find((sentence) => /오래 자라온/.test(sentence))
     assert.ok(plain && !plain.includes('하루 제과점'), 'the key has no value in it')
     assert.match(first.shown[plain], /^하루 제과점은 이웃과/, 'the owner reads the name')
-    assert.deepEqual(composed.data.ownerDecisions.a, { importantOneByOne: 1, plainDescriptionInOneAction: 1, total: 2 })
+    assert.deepEqual(composed.data.ownerDecisions.a, { importantSentences: 1, importantKinds: ['rule'], plainDescriptionInOneAction: 1, decisions: 2 })
   })
 })
 
@@ -1235,4 +1235,19 @@ test('the freeze removes the whole status line when only a dot is left, and the 
   assert.equal(mergeRuns(html('Open'), html('Closed')).html, '<div><p>keep</p></div>')
   const { baseDesignCss } = await import('../src/design/css.mjs')
   assert.match(baseDesignCss('a'), /\[data-sbd="a"\]\{min-height:100vh/)
+})
+
+test('the owner settles important sentences by kind: one decision covers every sentence of that kind and nothing else', async () => {
+  const { reviewDesign } = await import('../src/core/l1.mjs')
+  const { addedTextOf } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const html = '<main><h1>{{brand.name}}</h1><p>We always answer within one hour of your message.</p><p>A will names who carries out your wishes after you die.</p><p>The fee for a first meeting is 120 dollars.</p><p>Our lovely little place sits on a quiet street nearby.</p></main>'
+  const ir = composeSiteIRFromBrief(brief(html, 'h1{color:red}'))
+  const waiting = () => addedTextOf(resolveCandidate(ir, 'a')).flatMap(({ high, low }) => ({ high, low }))
+  const before = waiting()
+  assert.ok(before[0].high.length >= 3, 'rule, advice and figure sentences are important')
+  const after = reviewDesign(ir, 'a', { action: 'accept-reason', reason: 'figure', ownerQuote: 'yes the fee is right' }, 'chat')
+  const left = addedTextOf(resolveCandidate(after, 'a')).flatMap(({ high }) => high)
+  assert.equal(left.length, before[0].high.length - 1, 'only the figure sentence was settled')
+  assert.throws(() => reviewDesign(ir, 'a', { action: 'accept-reason', reason: 'plain', ownerQuote: 'okay fine' }, 'chat'), /review\.reason/)
 })

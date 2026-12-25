@@ -1,5 +1,5 @@
 import { allPendingSentences } from '../design/index.mjs'
-import { sentenceRisk } from '../design/claims.mjs'
+import { riskReason, sentenceRisk } from '../design/claims.mjs'
 import { settle } from '../design/review.mjs'
 import { CANDIDATE_IDS, isRecord, mergeBrand, mergeSections, resolveCandidate } from './ir.mjs'
 import { errorWithCode } from './project.mjs'
@@ -113,7 +113,8 @@ function designPatch(ir, patch) {
   return { ...ir, candidates }
 }
 
-const REVIEW_ACTIONS = ['accept', 'accept-low', 'accept-all', 'remove', 'remove-all', 'edit']
+const REVIEW_ACTIONS = ['accept', 'accept-low', 'accept-all', 'accept-reason', 'remove', 'remove-all', 'remove-reason', 'edit']
+const REASONS = ['figure', 'rule', 'advice', 'promise', 'practice']
 
 // The owner settles text the designer added. From chat the owner's own words are required, so an agent cannot quietly
 // confirm for them; Studio passes by 'studio' because there a person pressed the button.
@@ -128,12 +129,16 @@ export function reviewDesign(ir, id, input, by) {
   }
   const pending = allPendingSentences(resolveCandidate(ir, id))
   const sentence = typeof input.sentence === 'string' ? input.sentence.replace(/\s+/g, ' ').trim() : ''
-  if (!input.action.endsWith('-all') && input.action !== 'accept-low' && !pending.includes(sentence)) {
+  if (input.action.endsWith('-reason') && !REASONS.includes(input.reason)) {
+    throw errorWithCode('INVALID_INPUT', 'review.reason is one of ' + REASONS.join(', ') + ': the owner settles every important sentence of that kind at once.')
+  }
+  if (!input.action.endsWith('-all') && !input.action.endsWith('-reason') && input.action !== 'accept-low' && !pending.includes(sentence)) {
     throw errorWithCode('INVALID_INPUT', 'review.sentence must be one of the waiting sentences.', { waiting: pending })
   }
   if (input.action === 'edit' && !(typeof input.text === 'string' && input.text.trim() && input.text.length <= 400)) {
     throw errorWithCode('INVALID_INPUT', 'review.text is the owner\'s replacement sentence (up to 400 characters).')
   }
-  const next = settle(design, { ...input, sentence, by, quote: input.ownerQuote }, input.action === 'accept-low' ? pending.filter((item) => sentenceRisk(item) === 'low') : pending)
+  const next = settle(design, { ...input, sentence, by, quote: input.ownerQuote }, input.action === 'accept-low' ? pending.filter((item) => sentenceRisk(item) === 'low')
+    : input.action.endsWith('-reason') ? pending.filter((item) => sentenceRisk(item) === 'high' && riskReason(item) === input.reason) : pending)
   return { ...ir, candidates: { ...ir.candidates, [id]: { ...ir.candidates[id], design: next } } }
 }

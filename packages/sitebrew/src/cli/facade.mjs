@@ -23,6 +23,7 @@ import { designFolderPatch, prerenderDesignFolder, readDesignFolder } from '../d
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
+import { riskReason } from '../design/claims.mjs'
 import { compareAdoption } from '../qa/compare-shots.mjs'
 import { renderPreviewHtml } from '../studio/shell.mjs'
 import { craftKit, craftModes } from '../design/craft-base.mjs'
@@ -124,20 +125,21 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   const waiting = awaiting.flatMap(({ route, high = [], low = [] }) => [...high, ...low].map(() => route))
   const important = awaiting.reduce((count, { high = [] }) => count + high.length, 0)
   // What the owner really decides: each important sentence on its own, and all plain description of a candidate in one action.
-  const decisions = Object.fromEntries(awaiting.reduce((map, { candidateId, high = [], low = [] }) => {
-    const now = map.get(candidateId) ?? { important: 0, plainGroup: 0 }
+  const decisions = Object.fromEntries(awaiting.reduce((map, { candidateId, high = [], low = [], why = {} }) => {
+    const now = map.get(candidateId) ?? { important: 0, kinds: new Set(), plainGroup: 0 }
     now.important += high.length
+    for (const sentence of high) now.kinds.add(why[sentence] ?? riskReason(sentence))
     now.plainGroup = Math.max(now.plainGroup, low.length ? 1 : 0, now.plainGroup)
     return map.set(candidateId, now)
   }, new Map()))
   const toConfirm = waiting.length
-    ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner across the candidates (${important} important, one by one; plain description together, one action per candidate). Leave them in and show them to the owner (data.awaitingOwner, data.ownerDecisions).` : ''
+    ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner across the candidates (${important} important, settled by kind: one decision per kind of sentence; plain description together, one action per candidate). Leave them in and show them to the owner (data.awaitingOwner, data.ownerDecisions).` : ''
   return {
     ok, summary: summary + toConfirm, nextAction: !ok ? 'resolve_blockers' : waiting.length && !blockers.length ? 'confirm_with_owner' : 'studio_open',
     data: {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
       ...(timezoneAssumption(ir) ? { timezoneToConfirm: timezoneAssumption(ir) } : {}),
-      ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, plainGroup }]) => [id, { importantOneByOne: n, plainDescriptionInOneAction: plainGroup, total: n + plainGroup }])) } : {}),
+      ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, kinds, plainGroup }]) => [id, { importantSentences: n, importantKinds: [...kinds], plainDescriptionInOneAction: plainGroup, decisions: kinds.size + plainGroup }])) } : {}),
       ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown, why }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}), ...(why ? { why } : {}) })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
       ...(ir.restoredFromRevision === undefined ? {} : { restoredFromRevision: ir.restoredFromRevision }),
