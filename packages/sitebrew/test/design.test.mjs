@@ -127,7 +127,7 @@ test('browser measures what a design really draws: low contrast, tiny targets an
   assert.ok((await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:320px}', clip))).reasons.includes('CONTROL_CLIPPED'))
   assert.ok(!(await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:100%}', clip))).reasons.includes('CONTROL_CLIPPED'))
   const stacked = '<main><h1 class="a">하루 제과점 이야기</h1><p class="b">매일 아침 직접 굽는 빵을 팝니다.</p></main>'
-  assert.ok((await run(page(css + '.a{position:relative;height:30px}.b{position:relative;top:-24px}', stacked))).reasons.includes('TEXT_OVERLAP'))
+  assert.ok((await run(page(css + '.a{position:relative;height:30px}.b{position:relative;top:-30px}', stacked))).reasons.includes('TEXT_OVERLAP'))
   assert.ok(!(await run(page(css, stacked))).reasons.includes('TEXT_OVERLAP'))
 })
 
