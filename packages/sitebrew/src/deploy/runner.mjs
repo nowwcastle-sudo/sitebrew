@@ -6,6 +6,9 @@ import { errorWithCode } from '../core/project.mjs'
 import { isNetworkOrDevicePath, isSafeRelativePath } from '../core/safe-path.mjs'
 
 const exec = promisify(execFile)
+const INSTALL = { vercel: 'Install it with npm install -g vercel, then run vercel login.', wrangler: 'Install it with npm install -g wrangler, then run wrangler login.',
+  netlify: 'Install it with npm install -g netlify-cli, then run netlify login.', cloudflared: 'Install it from https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/.',
+  npm: 'It comes with Node.js: install Node.js from https://nodejs.org.' }
 const packages = { npm: 'npm', netlify: 'netlify-cli', vercel: 'vercel', wrangler: 'wrangler' }
 
 export function executable(command, args, env) {
@@ -30,7 +33,7 @@ export function executable(command, args, env) {
       return [process.execPath, [join(root, script), ...args]]
     }
   }
-  throw errorWithCode('DEPLOY_CLI_MISSING', 'Install the required CLI before deploying.', { command })
+  throw errorWithCode('DEPLOY_CLI_MISSING', `The ${command} command is not installed here. ${INSTALL[command] ?? 'Install it from the provider.'} Then restart this session and prepare a fresh approval.`, { command })
 }
 
 // What went wrong, told from the child's exit and its own words, never by quoting them: provider output can hold secrets.

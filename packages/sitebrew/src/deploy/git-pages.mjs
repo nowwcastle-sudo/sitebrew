@@ -53,7 +53,7 @@ export const netlify = {
     const id = env.NETLIFY_SITE_ID
     if (!id) {
       if (visibility === 'production') return { status: 'exported', files: writeExport(files) }
-      throw errorWithCode('NETLIFY_SITE_REQUIRED', 'Set NETLIFY_SITE_ID to deploy a Netlify preview.')
+      throw errorWithCode('NETLIFY_SITE_REQUIRED', 'Set NETLIFY_SITE_ID to the site id of an existing Netlify site (Site configuration, Site ID), run netlify login, restart this session, and prepare a fresh approval.')
     }
     await buildNext(options)
     atomicWriteFileSafe(cwd, 'netlify.toml', netlifyConfig, 'utf8')
