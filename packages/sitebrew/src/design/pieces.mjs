@@ -148,7 +148,7 @@ export function openNowPlan(facts, locale) {
     ? { open: '지금 영업 중 · {time}까지', before: '곧 열어요 · {time}부터', closed: '오늘 영업은 끝났어요 · {day} {time}에 열어요', dayoff: '오늘은 쉬어요 · {day} {time}에 열어요', tomorrow: '내일' }
     : de ? { open: 'Jetzt geöffnet · bis {time} Uhr', before: 'Öffnet gleich · ab {time} Uhr', closed: 'Heute geschlossen · öffnet {day} um {time} Uhr', dayoff: 'Heute geschlossen · öffnet {day} um {time} Uhr', tomorrow: 'morgen' }
       : { open: 'Open now · until {time}', before: 'Opening soon · from {time}', closed: 'Closed for today · opens {day} at {time}', dayoff: 'Closed today · opens {day} at {time}', tomorrow: 'tomorrow' }
-  return { config: { week, timeZone, days, text: labels, ...(split.notes.length ? { holiday: split.notes.join(' · ') } : {}) } }
+  return { config: { week, timeZone, days, text: labels, ...(/(?:\d\s*|\b)(?:a\.?m\.?|p\.?m\.?)(?![a-z])/i.test(written) ? { clock12: true } : {}), ...(split.notes.length ? { holiday: split.notes.join(' · ') } : {}) } }
 }
 
 // The open-now and week pieces count in one time zone. Say which, so the owner can check it is the shop's own.

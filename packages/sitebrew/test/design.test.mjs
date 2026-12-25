@@ -869,3 +869,35 @@ test('home page checks: who this is, no caveat as the headline, a way to get in 
   const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_HOME_INCOMPLETE')
   assert.deepEqual(blocker.missing.sort(), ['hours', 'phone'])
 })
+
+test('trust trades: a contact form needs a consent box and a note that it is not a booking; a drawn face needs eyes, a head and a mouth, not a leaf; a headline that only says "call"', async () => {
+  const { formConsentIssues, cartoonIssues, headlineIssues } = await import('../src/design/home.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { scopeDesignCss } = await import('../src/design/css.mjs')
+  const tree = (html) => parseDesignHtml(html).tree
+  const codes = (list) => list.map(({ code }) => code)
+  const bare = '<form data-sb-form="contact"><input name="email" type="email"><button>Send</button></form>'
+  assert.deepEqual(codes(formConsentIssues(tree(bare), 'care')), ['DESIGN_FORM_NO_CONSENT', 'DESIGN_FORM_NO_NOTE'])
+  const full = '<form data-sb-form="contact"><label>메일 <input name="email" type="email"></label><label><input type="checkbox" name="consent" required> 상담 답변에만 씁니다</label><button>보내기</button></form><p>보내도 예약이 확정되지는 않아요.</p>'
+  assert.deepEqual(formConsentIssues(tree(full), 'care'), [])
+  assert.deepEqual(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" name="c" required><button>Send</button></form><p>This is not a booking or an engagement.</p>'), 'professional'), [])
+  assert.deepEqual(formConsentIssues(tree(bare), 'food'), [], 'a bakery form is left alone')
+  const leaf = '<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="50" rx="40" ry="40"/><ellipse cx="30" cy="30" rx="4" ry="2"/><ellipse cx="70" cy="70" rx="4" ry="2"/><path d="M50 10 Q60 50 50 90" fill="none" stroke="#000"/></svg>'
+  assert.deepEqual(cartoonIssues(tree(leaf), 'care'), [], 'a leaf with a stem is not a face')
+  assert.deepEqual(codes(headlineIssues(tree('<header>Haru</header><h1>Call or visit our office</h1>'), 'Haru Law')), ['DESIGN_HEADLINE_IS_INSTRUCTION', 'DESIGN_HOME_NO_IDENTITY'])
+  assert.deepEqual(headlineIssues(tree('<header>Haru Law</header><h1>Haru Law: call or visit</h1>'), 'Haru Law'), [])
+  assert.deepEqual(scopeDesignCss('.week li[data-sb-holiday]{color:#444}', 'a').issues, [], 'the holiday row can be styled')
+  assert.equal(scopeDesignCss('[data-sb-piece]{color:red}', 'a').issues.length, 1, 'other data-sb selectors stay out')
+})
+
+test('hours the owner wrote with am/pm are shown with am/pm; 24-hour hours stay 24-hour', async () => {
+  const { openNowPlan } = await import('../src/design/pieces.mjs')
+  const { hoursWeek } = await import('../src/design/pieces/hours-week.mjs')
+  const row = (hours, locale) => {
+    const plan = openNowPlan({ hours, timezone: 'America/Chicago' }, locale)
+    return JSON.stringify(hoursWeek.build({ tag: 'ul', attributes: {}, children: [] }, plan, locale).children[1])
+  }
+  assert.match(row('Mon–Fri 9am–5:30pm', 'en'), /9:00 am – 5:30 pm/)
+  assert.match(row('Mon–Fri 09:00–17:30', 'en'), /09:00 – 17:30/)
+  assert.match(openNowPlan({ hours: 'Mon–Fri 9am–5pm', timezone: 'America/Chicago' }, 'en').config.clock12 ? 'x' : '', /x/)
+})

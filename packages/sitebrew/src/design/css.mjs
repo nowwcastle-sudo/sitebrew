@@ -48,7 +48,7 @@ export function scopeDesignCss(source, scope) {
     const trimmed = selector.trim()
     if (/^(?:html|:root|body)$/i.test(trimmed)) return root
     if (/^(?:html|:root|body)\b[\s>+~]/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
-    if (/\[data-sb|\bsb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
+    if (/\[data-sb(?!-holiday\])|(?<![\w-])sb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
     return root + ' ' + trimmed
   }
   const declarations = (body) => splitTop(body, ';').map((declaration) => {
