@@ -1,7 +1,7 @@
 // Brief normalizer: maps the fields people and agents naturally write (hours, services, staff, ...)
 // onto the canonical Site IR inputs, and reports every field it did not use.
 // Single responsibility: input shape only. No validation of the resulting IR, no file or network access.
-import { FORM_PROVIDERS, HOW_TO_CONNECT_FORM } from './form-status.mjs'
+import { FORM_PROVIDERS, HOW_TO_CONNECT_FORM, formEndpointProblem } from './form-status.mjs'
 import { isRecord } from './ir.mjs'
 import { parseBusinessNumber, parseKakaoChannel, parseNaverBooking, parseNaverPlace, parseNaverTalk, parsePlainFact, parseVerificationCode } from './channels.mjs'
 
@@ -242,6 +242,7 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
       ...(text(source.formAccessKey) ? { accessKey: text(source.formAccessKey) } : {}) }
     if (!FORM_PROVIDERS.includes(provider)) report.warnings.push(`formProvider "${provider}" is not one of ${FORM_PROVIDERS.join(', ')}. The form was not connected.`)
     else if (candidate.endpoint && !/^https:\/\/[^\s\\]+$/i.test(candidate.endpoint)) report.warnings.push('formEndpoint must be an https URL. The form was not connected.')
+    else if (formEndpointProblem(candidate)) report.warnings.push(formEndpointProblem(candidate) + ' The form was not connected.')
     else { submitForm = candidate; report.mapped.push({ from: 'formProvider, formEndpoint', to: 'forms.submitForm' }) }
   }
   const hasSubmit = submitForm !== undefined || (isRecord(source.forms) && source.forms.submitForm?.enabled === true)

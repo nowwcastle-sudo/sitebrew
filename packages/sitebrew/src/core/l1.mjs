@@ -2,6 +2,7 @@ import { allPendingSentences } from '../design/index.mjs'
 import { sentenceRisk } from '../design/claims.mjs'
 import { settle } from '../design/review.mjs'
 import { CANDIDATE_IDS, isRecord, mergeBrand, mergeSections, resolveCandidate } from './ir.mjs'
+import { formEndpointProblem } from './form-status.mjs'
 import { errorWithCode } from './project.mjs'
 
 export function l1Patch(ir, payload = {}) {
@@ -19,6 +20,8 @@ export function l1Patch(ir, payload = {}) {
     else if (['addSections', 'addPages'].includes(key) && Array.isArray(value)) continue
     else if (!merge.includes(key) || !isRecord(value)) throw errorWithCode('INVALID_INPUT', 'Invalid L1 patch field: ' + key)
   }
+  const wrongEndpoint = formEndpointProblem(patch.forms?.submitForm)
+  if (wrongEndpoint) throw errorWithCode('INVALID_INPUT', wrongEndpoint)
   next.brand = mergeBrand(mergeBrand(ir.brand, patch.brand), patch.brandOverrides)
   next.sections = mergeSections(mergeSections(ir.sections, patch.sections), patch.sectionOverrides)
   if (patch.addPages) next = addPages(next, patch.addPages)

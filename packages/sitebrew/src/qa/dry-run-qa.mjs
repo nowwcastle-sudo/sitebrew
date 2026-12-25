@@ -26,6 +26,9 @@ export async function previewDesignQa({ ir, env, chromePath, projectRoot }) {
     status, measuredCandidates: ids, blockingReasons,
     ...(standInsOnly(blockingReasons, ir) ? { standIns: standInsOnly(blockingReasons, ir) } : {}),
     browser: browserResult.status,
+    // Warnings are not blockers but a real compose reports them (the same paragraph twice on a page), so the dry run does too.
+    ...(Object.values(hardGates.truthGate.byCandidate).some((truth) => truth.warnings?.length)
+      ? { warnings: Object.fromEntries(Object.entries(hardGates.truthGate.byCandidate).filter(([, truth]) => truth.warnings?.length).map(([id, truth]) => [id, truth.warnings])) } : {}),
     ...(hardGates.truthGate.awaitingOwner.length ? { awaitingOwner: hardGates.truthGate.awaitingOwner } : {}),
     note: browserResult.status === 'unmeasured'
       ? 'The browser measurement did not run (no browser found or it timed out), so overflow, contrast and first-screen checks were not made. A real compose runs them.'
