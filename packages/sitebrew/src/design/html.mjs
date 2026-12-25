@@ -9,7 +9,7 @@ const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line
   'radialGradient', 'stop', 'clipPath', 'text', 'tspan', 'pattern', 'mask', 'symbol', 'use', 'filter', 'feGaussianBlur', 'feOffset',
   'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
   .map((tag) => [tag.toLowerCase(), tag]))
-const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'] }
+const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'], menu: ['nav'] }
 const VOID = new Set(['br', 'hr', 'img', 'input'])
 
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
@@ -40,7 +40,7 @@ const SVG_ATTRS = {
 }
 const GLOBAL = {
   id: /^[\w-]{1,60}$/, title: /^[^<>]{1,200}$/, lang: /^[a-z]{2}(?:-[A-Za-z]{2,4})?$/, role: /^[a-z-]{1,30}$/,
-  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^(?:open-now|hours-week|tabs|order-total|checklist)$/, 'data-sb-from': /^[\w-]{1,40}$/,
+  tabindex: /^(?:0|-1)$/, hidden: /^$/, 'aria-hidden': /^(?:true|false)$/, 'data-sb-form': /^contact$/, 'data-sb-form-status': /^$/, 'data-sb-piece': /^(?:open-now|hours-week|tabs|order-total|checklist|menu)$/, 'data-sb-from': /^[\w-]{1,40}$/,
 }
 const PER_TAG = {
   a: { href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
@@ -207,6 +207,10 @@ export function bindDesignTree(tree, data) {
   return { tree: bound, missing: [...new Set(missing)], unsafe }
 }
 
+export const nodesIn = (tree, test, out = []) => {
+  for (const node of tree) { if (typeof node === 'string') continue; if (test(node)) out.push(node); nodesIn(node.children, test, out) }
+  return out
+}
 export const textOf = (tree) => tree.map((node) => typeof node === 'string' ? node : textOf(node.children)).join(' ')
 
 // Every <img> source in a tree, so the caller can check each one points at a real, filled asset.

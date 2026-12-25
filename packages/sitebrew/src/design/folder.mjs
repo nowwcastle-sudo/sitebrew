@@ -43,15 +43,27 @@ function inlineLocalFiles(html, folder, file, notes) {
     if (!target) return tag
     try { return '<style>' + text(target).replace(/<\/style/gi, '') + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
   })
+  let inlined = false
   out = out.replace(/<img\b[^>]*\bsrc=["']([^"']+\.svg)["'][^>]*>/gi, (tag, src) => {
     const target = localFile(folder, file, src)
     if (!target) return tag
     try {
       const svg = text(target).replace(/<\?xml[^>]*>|<!doctype[^>]*>/gi, '').trim()
       const label = /alt=["']([^"']*)["']/i.exec(tag)?.[1]
-      return /<svg\b/i.test(svg) ? svg.replace(/<svg\b/i, label ? `<svg role="img" aria-label="${label.replace(/"/g, '&quot;')}"` : '<svg aria-hidden="true"') : tag
+      if (!/<svg\b/i.test(svg)) return tag
+      inlined = true
+      // The drawing stays one box of the size the page asked for: the img's class, id and size go with it.
+      const carried = ['class', 'id', 'width', 'height'].flatMap((name) => {
+        const value = new RegExp(`\\s${name}=["']([^"']*)["']`, 'i').exec(tag)?.[1]
+        const own = new RegExp(`^<svg\\b[^>]*\\s${name}=`, 'i').test(svg)
+        return value !== undefined && !own && /^[\w\s.-]{0,80}$/.test(value) ? [`${name}="${value}"`] : []
+      })
+      const head = (label ? `<svg role="img" aria-label="${label.replace(/"/g, '&quot;')}"` : '<svg aria-hidden="true"') + (carried.length ? ' ' + carried.join(' ') : '')
+      return svg.replace(/<svg\b/i, head)
     } catch { notes.push({ file, item: src, why: 'the drawing could not be read' }); return '' }
   })
+  // A stylesheet written for <img> must keep working now that the drawing is an <svg>: "img" in a selector also names svg.
+  if (inlined) out = out.replace(/<style>([\s\S]*?)<\/style>/gi, (all, css) => '<style>' + css.replace(/(^|[\s>+~,(}])img(?![\w-])/g, '$1:is(img,svg)') + '</style>')
   return out
 }
 

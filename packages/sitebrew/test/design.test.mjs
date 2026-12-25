@@ -557,12 +557,12 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   assert.deepEqual(designBlockers(view).filter(({ code }) => code === 'DESIGN_PIECE_INVALID'), [])
   const html = renderPreviewHtml(ir, { candidateId: 'a' })
   assert.equal((html.match(/<li data-day="/g) ?? []).length, 7)
-  assert.match(html, /<li data-day="1"><span>Monday<\/span><span>09:00 – 17:00<\/span><\/li>/)
+  assert.match(html, /<li data-day="1"><span>Monday<\/span> <span>09:00 – 17:00<\/span><\/li>/)
   assert.match(html, /role="tablist" hidden/)
   assert.match(html, /role="tab"[^>]*aria-selected="true"/)
   assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
   assert.match(html, /data-sb-order-config=/)
-  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['checklist', 'hours-week', 'open-now', 'order-total', 'tabs'])
+  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['checklist', 'hours-week', 'menu', 'open-now', 'order-total', 'tabs'])
   // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
   const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
   const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
@@ -700,7 +700,9 @@ test('hours are read only when the text says one thing: a closed day stays close
   assert.equal(week('Monday to Friday, 9 am to 5 pm', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.equal(week('9 am to 5 pm, Monday to Friday', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.match(week('매일 7시 – 7시'), /^NO /, 'two bare hours that could be either clock are not read')
-  assert.match(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), /^NO /)
+  assert.equal(week('Daily 9am-5pm except public holidays', 'en', 'Europe/London'), Array(7).fill('540-1020').join(' '), 'the week is read; the holiday words are kept as a note')
+  assert.equal(openNowPlan({ hours: 'Daily 9am-5pm except public holidays', timezone: 'Europe/London' }, 'en').config.holiday, 'except public holidays')
+  assert.equal(openNowPlan({ hours: 'Mon–Fri 9am–5pm, closed public holidays', timezone: 'Europe/London' }, 'en').config.holiday, 'closed public holidays')
   assert.match(week('Closed on Sundays and public holidays', 'en', 'Europe/London'), /^NO /)
 })
 
@@ -870,6 +872,7 @@ test('the stylesheet may style the holiday row, the piece markers and the form m
   const { scopeDesignCss } = await import('../src/design/css.mjs')
   assert.deepEqual(scopeDesignCss('.week li[data-sb-holiday]{color:#444}', 'a').issues, [], 'the holiday row can be styled')
   assert.deepEqual(scopeDesignCss('[data-sb-piece="open-now"]{color:red}form[data-sb-form]{gap:1rem}', 'a').issues, [], 'the piece and form markers can be styled')
+  assert.deepEqual(scopeDesignCss('[data-sb-menu]>summary{color:red}[data-sb-print]{x:1}[data-sb-checklist-bar]{x:1}', 'a').issues, [], 'the markers of the built-in pieces can be styled')
   assert.equal(scopeDesignCss('[data-sb-open-config]{color:red}', 'a').issues.length, 1, 'other data-sb selectors stay out')
 })
 
@@ -1066,4 +1069,76 @@ test('only a denial of an assurance is harmless; a denial about price, privacy, 
   assert.ok(blocked('<p>주차는 되지 않아요.</p>').includes('주차'))
   // and such a sentence is a proposal the owner must settle.
   assert.equal(addedSentences(parseDesignHtml('<p>첫 방문 비용은 받지 않아요 그래서 걱정 마세요.</p>').tree, { bio: '작은 병원입니다.' }).length, 1)
+})
+
+test('menu piece: the links fold behind one Menu button, written by sitebrew; fewer than three links is refused', async () => {
+  const { pieceProblems } = await import('../src/design/pieces.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const nav = '<header><a href="/">하루</a><nav data-sb-piece="menu"><a href="/a">소개</a><a href="/b">메뉴</a><a href="/c">오시는 길</a></nav></header>'
+  const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>'.replace('<main>', nav + '<main>')))
+  const html = renderPreviewHtml(ir, { candidateId: 'a' })
+  assert.match(html, /<nav data-sb-piece="menu"><details data-sb-menu=""><summary>메뉴<\/summary><div><a href="\/a">소개<\/a>/)
+  const view = resolveCandidate(ir, 'a')
+  assert.deepEqual(pieceProblems(parseDesignHtml(view.design.pages['/']).tree, view), [])
+  const few = parseDesignHtml('<nav data-sb-piece="menu"><a href="/a">a</a><a href="/b">b</a></nav>').tree
+  assert.equal(pieceProblems(few, view).length, 1)
+})
+
+test('a day the hours never mention is closed, unless another fact of the owner names that day; then it is unknown', async () => {
+  const { openNowPlan } = await import('../src/design/pieces.mjs')
+  const { hoursWeek } = await import('../src/design/pieces/hours-week.mjs')
+  const rows = (facts) => {
+    const plan = openNowPlan({ hours: 'Mon–Fri 9am–5pm', timezone: 'America/Chicago', ...facts }, 'en')
+    return { plan, saturday: JSON.stringify(hoursWeek.build({ tag: 'ul', attributes: {}, children: [] }, plan, 'en').children[5]) }
+  }
+  assert.match(rows({}).saturday, /Closed/)
+  assert.equal(rows({}).plan.config.unlisted, undefined)
+  const booked = rows({ notes: 'Saturday inspections are by booking only.' })
+  assert.match(booked.saturday, /—/)
+  assert.doesNotMatch(booked.saturday, /Closed/)
+  assert.deepEqual(booked.plan.config.unlisted, [6])
+  const ko = openNowPlan({ hours: '평일 09:00 – 18:00', timezone: 'Asia/Seoul', notes: '토요일은 예약제로 운영해요.' }, 'ko')
+  assert.deepEqual(ko.config.unlisted, [6])
+})
+
+test('how the owner works is an important sentence; text about how the site is built is a blocker', async () => {
+  const { sentenceRisk, riskReason } = await import('../src/design/claims.mjs')
+  for (const claim of ['We look at the roof up close.', '우리는 지붕을 꼼꼼히 살펴봐요.', 'Our team checks every house.', '어린 아이들이 함께 배워요.']) {
+    assert.equal(sentenceRisk(claim), 'high', claim)
+    assert.equal(riskReason(claim), 'practice', claim)
+  }
+  assert.equal(sentenceRisk('We are a small office near the station.'), 'low')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>This site has no server, so the form opens your mail app.</p></main>'))
+  assert.ok(gate({ ...ir, selectedCandidate: 'a' }).blockers.some(({ code }) => code === 'DESIGN_TECH_TEXT'))
+  const fine = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>Pressing send opens your mail app.</p></main>'))
+  assert.ok(!gate({ ...fine, selectedCandidate: 'a' }).blockers.some(({ code }) => code === 'DESIGN_TECH_TEXT'))
+})
+
+test('design folder: a drawing taken in keeps the img\'s class and size, and a stylesheet written for img still sizes it', async () => {
+  const { readDesignFolder } = await import('../src/design/folder.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const dir = join(root, 'design', 'a')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'style.css'), '.row img{width:72px;height:auto}\n.big>img.hero,img{max-width:100%}.imgbox{x:1}')
+    writeFileSync(join(dir, 'tag.svg'), '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>')
+    writeFileSync(join(dir, 'concept.txt'), 'c')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><ul class="row"><li><img class="tag" src="tag.svg" alt="HVAC"></li></ul></body></html>')
+    const html = readDesignFolder(root, 'design').candidates.a.adopt.pages['/']
+    assert.match(html, /<svg role="img" aria-label="HVAC" class="tag" viewBox/)
+    assert.match(html, /\.row :is\(img,svg\)\{width:72px/)
+    assert.match(html, /\.big>:is\(img,svg\)\.hero,:is\(img,svg\)\{max-width:100%\}\.imgbox\{x:1\}/, 'only the element name changes, not class names that contain img')
+  })
+})
+
+test('claims about who the staff are (trained, qualified, vetted) wait for the owner, and block unless the owner said them', async () => {
+  const { sentenceRisk, auditDesignClaims } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  for (const claim of ['Our helpers are trained in first aid.', 'Every caregiver is qualified and vetted.', '직원은 모두 훈련받은 전문가예요.', '숙련된 도우미가 방문해요.', '검증된 선생님만 모셔요.']) assert.equal(sentenceRisk(claim), 'high', claim)
+  const blocked = (html, owner) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
+  assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', {}), ['trained'])
+  assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', { bio: 'Our helpers are trained in first aid.' }), [], 'the owner\'s own word passes')
 })

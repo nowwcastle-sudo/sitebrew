@@ -93,6 +93,8 @@ const SYSTEM_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fa
   'inherit', 'initial', 'unset', '-apple-system', 'blinkmacsystemfont', 'apple sd gothic neo', 'malgun gothic', 'arial', 'helvetica', 'georgia',
   'times new roman', 'segoe ui', 'courier new'])
 
+// Words that tell a visitor how the site is built. They belong to the maker, not to the page.
+const TECH_TEXT = /\b(?:this|the) site (?:has|runs on|is) (?:no|without)\b[^.]{0,20}\b(?:server|backend|database)|\bno (?:form )?(?:server|backend)\b|\bwithout a (?:server|backend)\b|\bmailto\b|\blocalhost\b|서버가\s*없|백엔드|이 사이트는[^.。]{0,12}서버/i
 const knownImages = (view) => Object.entries(view.assets ?? {}).filter(([, asset]) => asset.source !== 'empty' && asset.path).map(([id, asset]) => ({ id, src: '/media/' + assetPath(asset.path) })).slice(0, 12)
 
 // A font the page names must be one sitebrew can load, and one the design lists. Otherwise it quietly falls back.
@@ -214,6 +216,7 @@ export function designBlockers(view) {
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src, known: knownImages(view), note: 'This picture does not exist: the page would show an empty frame. Use one of `known` (an asset id or its file path), or remove the picture.' })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
+    for (const text of literalTexts(bindDesignTree(tree, data).tree)) if (TECH_TEXT.test(text)) { blockers.push({ code: 'DESIGN_TECH_TEXT', route, text: text.slice(0, 80), detail: 'This sentence explains how the site is built. A visitor needs to know what happens when they press send ("your mail app opens"), not that there is no server.' }); break }
     for (const issue of [...formConsentIssues(bindDesignTree(tree, data).tree, view.trade, view.locale), ...emergencyIssues(bindDesignTree(tree, data).tree, view.trade)]) blockers.push({ ...issue, route })
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })
   }

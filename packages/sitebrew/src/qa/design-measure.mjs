@@ -43,12 +43,13 @@ export function designMeasure(doc, host) {
   const seen = new Set()
   for (let text = walker.nextNode(); text && checked < 600; text = walker.nextNode()) {
     const node = text.parentElement
-    if (!node || seen.has(node) || !text.nodeValue.trim() || node.closest('svg, script, style, [aria-hidden="true"]') || !visible(node)) continue
+    if (!node || seen.has(node) || !text.nodeValue.trim() || node.closest('svg, script, style') || !visible(node)) continue
     seen.add(node)
     const style = win.getComputedStyle(node)
     const size = parseFloat(style.fontSize)
     const own = [...node.childNodes].filter((child) => child.nodeType === 3).map((child) => child.nodeValue).join('').trim()
-    if (/^(P|LI|DD|TD|BLOCKQUOTE|LABEL)$/.test(node.tagName) && own.length >= 25) bodySizes.push(size)
+    // Text hidden from readers (a big decorative word) is still drawn, and the accessibility audit still measures its contrast; it only does not count as body text.
+    if (/^(P|LI|DD|TD|BLOCKQUOTE|LABEL)$/.test(node.tagName) && own.length >= 25 && !node.closest('[aria-hidden="true"]')) bodySizes.push(size)
     const fg = rgba(style.color)
     if (fg[3] === 0) continue
     const back = backdrop(node)
