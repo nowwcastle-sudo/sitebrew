@@ -1,7 +1,6 @@
 
 import { accessSync, constants, statSync } from 'node:fs'
 import { join, posix, win32 } from 'node:path'
-import { designPlan } from './design-plan.mjs'
 import { isNetworkOrDevicePath } from './safe-path.mjs'
 import { projectRegistry } from './project.mjs'
 
@@ -106,7 +105,6 @@ export function runPreflight({
       projectId: registration?.projectId ?? null, projectRoot: registration?.projectRoot ?? null,
       mediaRoot: registration?.mediaRoot ?? null, os: platform,
       node: { version: nodeVersion, minimum: minimum.join('.'), supported }, browser, customMedia, deployClis,
-      designPlan: designPlan(env),
     },
     blockers,
   }
