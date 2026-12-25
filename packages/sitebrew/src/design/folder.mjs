@@ -6,6 +6,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { errorWithCode } from '../core/project.mjs'
 import { localDirectory, readLocalInputFile } from '../core/safe-path.mjs'
 import { adoptSite } from './adopt.mjs'
+import { prerenderScripted } from './prerender.mjs'
 
 const MAX_FILE = 300 * 1024
 const MAX_PAGES = 12
@@ -105,9 +106,13 @@ export function readDesignFolder(projectRoot, name) {
 
 // A revise that names the folder again: the files of every candidate that already has a design replace its pages and
 // style, so editing ordinary files and asking for a revise is the whole loop. New routes become pages of the site.
-export function designFolderPatch(ir, projectRoot, patch) {
+// Pages with a script are run once, offline, and the markup they draw at load is kept (see prerender.mjs).
+export const prerenderDesignFolder = (read, projectRoot, name, chromePath) => prerenderScripted(read, { root: localDirectory(join(projectRoot, name)), chromePath })
+
+export async function designFolderPatch(ir, projectRoot, patch, { chromePath } = {}) {
   const { designFolder, ...rest } = patch
   const folder = readDesignFolder(projectRoot, designFolder)
+  await prerenderDesignFolder(folder, projectRoot, designFolder, chromePath)
   const design = { ...(rest.design && typeof rest.design === 'object' ? rest.design : {}) }
   const known = new Set((ir.pages ?? []).map(({ route }) => route))
   const addPages = [...(Array.isArray(rest.addPages) ? rest.addPages : [])]

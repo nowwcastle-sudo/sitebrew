@@ -23,8 +23,10 @@ const token = /^[^<>"`\\]{0,120}$/
 const UNITS = /^(?:userSpaceOnUse|objectBoundingBox)$/
 const SVG_ATTRS = {
   viewBox: /^-?\d+(?:\.\d+)?(?:[\s,]+-?\d+(?:\.\d+)?){3}$/, preserveAspectRatio: /^x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?$|^none$/,
-  d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,-]{1,6000}$/, points: /^[\d\s.,-]{1,3000}$/,
-  transform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/,
+  d: /^[MmLlHhVvCcSsQqTtAaZzeE\d\s.,+-]{1,6000}$/, points: /^[\d\s.,eE+-]{1,3000}$/,
+  'fill-rule': /^(?:nonzero|evenodd)$/, 'clip-rule': /^(?:nonzero|evenodd)$/, 'stroke-miterlimit': num, 'stroke-dashoffset': num,
+  'vector-effect': /^non-scaling-stroke$/, 'letter-spacing': num, 'dominant-baseline': /^[a-z-]{1,20}$/, 'font-style': /^(?:normal|italic|oblique)$/,
+  transform: /^(?:(?:translate|rotate|scale|skewX|skewY|matrix)\([\d\s.,eE+-]{1,80}\)\s*){1,5}$/,
   fill: color, stroke: color, 'stop-color': color, 'clip-path': color,
   'stroke-width': num, 'stroke-linecap': /^(?:butt|round|square)$/, 'stroke-linejoin': /^(?:miter|round|bevel)$/,
   'stroke-dasharray': /^[\d\s.,]{1,40}$/, opacity: num, 'fill-opacity': num, 'stroke-opacity': num, 'stop-opacity': num, offset: num,

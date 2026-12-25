@@ -19,7 +19,7 @@ import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { takeDraftShots } from '../qa/shots.mjs'
 import { withFileMedia } from '../qa/shot-media.mjs'
-import { designFolderPatch, readDesignFolder } from '../design/folder.mjs'
+import { designFolderPatch, prerenderDesignFolder, readDesignFolder } from '../design/folder.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
@@ -213,6 +213,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         let folderRead
         if (args.designFolder !== undefined) {
           folderRead = readDesignFolder(projectRoot, args.designFolder)
+          await prerenderDesignFolder(folderRead, projectRoot, args.designFolder, runPreflight({ env: context.env ?? process.env }).data.browser.path)
           const given = Object.keys(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {}).filter((id) => folderRead.candidates[id])
           if (given.length) throw errorWithCode('INVALID_INPUT', `Candidate ${given.join(', ')} comes from designFolder and from contentCore.candidates. Use one.`)
           args = { ...args, contentCore: { ...args.contentCore, candidates: { ...args.contentCore?.candidates, ...folderRead.candidates } } }
@@ -327,7 +328,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           return draftResult(state, 'Media imported.', false)
         }
         const { ackPinIds = [], ...asked } = payload ?? {}
-        const folded = asked.designFolder === undefined ? { patch: asked } : designFolderPatch(ir, projectRoot, asked)
+        const folded = asked.designFolder === undefined ? { patch: asked } : await designFolderPatch(ir, projectRoot, asked, { chromePath: runPreflight({ env: context.env ?? process.env }).data.browser.path })
         const patch = folded.patch
         const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
           summary: 'Apply L1 patch' })

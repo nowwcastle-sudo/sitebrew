@@ -1197,3 +1197,17 @@ test('the dialect takes in plain SVG backgrounds, hex escapes in strings and unk
   assert.deepEqual(parsed.tree[0].children, ['Put it in ', 'writing'])
   assert.equal(JSON.stringify(parsed.tree).includes('alert'), false)
 })
+
+test('SVG shapes keep their fill rule and exponent numbers, so a ring cut out of a disc is still a ring', () => {
+  const tree = parseDesignHtml('<svg viewBox="0 0 10 10"><path fill-rule="evenodd" d="M0 0L1e-3 5Z" transform="matrix(1 0 0 1 2 3)"/></svg>')
+  assert.deepEqual(tree.issues, [])
+  assert.equal(tree.tree[0].children[0].attributes['fill-rule'], 'evenodd')
+})
+
+test('a script-built page is frozen only where runs at different times agree: differing text is emptied, a differing structure refuses the freeze', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const merged = mergeRuns('<div><h1>Dial</h1><p id="now">Open now</p></div>', '<div><h1>Dial</h1><p id="now">Closed now</p></div>')
+  assert.equal(merged.html, '<div><h1>Dial</h1><p id="now"></p></div>')
+  assert.deepEqual(merged.blanked, ['Open now'])
+  assert.equal(mergeRuns('<p class="open">x</p>', '<p class="closed">x</p>'), null)
+})

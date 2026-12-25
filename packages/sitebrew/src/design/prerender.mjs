@@ -1,0 +1,109 @@
+// "Design freely, then guard": a page whose script builds part of the picture on load (a dial, a drawn arc, a list) would
+// lose that part, because no design script ships to the visitor. So the page is run once, offline, in a throwaway headless
+// Chrome (no network, empty profile, file origin) and the markup it has after loading is kept as the page. The script
+// itself is still dropped and reported; only what it drew at load survives. A page whose script reads the clock, the network
+// or storage is not baked (the result would be stale or wrong), and that is reported too.
+import { spawn } from 'node:child_process'
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { stopTree } from '../qa/smoke.mjs'
+
+const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
+const SCRIPT_TAGS = /<script\b[\s\S]*?<\/script\s*>/gi
+const DATA_SCRIPT = /type\s*=\s*["']?(?:application\/(?:ld\+)?json|importmap|speculationrules)/i
+// What a script reads that makes a frozen result untrue later and cannot be tested by running it twice.
+const UNSTABLE = /localStorage|sessionStorage|fetch\s*\(|XMLHttpRequest|navigator\.(?:geolocation|sendBeacon)|WebSocket|document\.cookie/
+// The clock is tested another way: the page runs twice with two different fixed times, and whatever differs is time-dependent.
+const FIXED_CLOCK = (ms) => `<script>(function(){var R=Date,T=${ms};function D(a,b,c,d,e,f,g){if(!(this instanceof D))return new R(T).toString();if(arguments.length===0)return new R(T);return new(Function.prototype.bind.apply(R,[null].concat([].slice.call(arguments))))}D.prototype=R.prototype;D.now=function(){return T};D.UTC=R.UTC;D.parse=R.parse;window.Date=D})()</script>`
+// Times spread over the week and the day so an open/closed state changes in at least one run in most time zones.
+const TIMES = [Date.UTC(2026, 2, 2, 7), Date.UTC(2026, 2, 4, 15), Date.UTC(2026, 2, 5, 22), Date.UTC(2026, 2, 8, 3)]
+
+function scripts(html) {
+  return [...html.matchAll(SCRIPT)].filter(([, attrs]) => !DATA_SCRIPT.test(attrs))
+}
+
+// Script text of a page: inline bodies and the local files named by src.
+function scriptText(html, folder) {
+  return scripts(html).map(([, attrs, body]) => {
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1]
+    if (!src || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) return body
+    try { return readFileSync(resolve(folder, src.split(/[?#]/)[0]), 'utf8').slice(0, 300_000) } catch { return body }
+  }).join('\n')
+}
+
+// Renders at different clock times: text that differs is time-dependent and is left empty; any other difference
+// (structure, attributes) means the page cannot be frozen honestly.
+export function mergeRuns(...runs) {
+  const split = runs.map((run) => run.split(/(<[^>]*>)/))
+  if (split.some((tokens) => tokens.length !== split[0].length)) return null
+  const blanked = []
+  const merged = split[0].map((token, at) => {
+    if (split.every((tokens) => tokens[at] === token)) return token
+    if (split.some((tokens) => tokens[at].startsWith('<'))) return undefined
+    blanked.push(token.trim().slice(0, 60))
+    return ''
+  })
+  return merged.includes(undefined) ? null : { html: merged.join(''), blanked: blanked.filter(Boolean) }
+}
+
+function dumpDom({ chromePath, file, timeoutMs = 20000 }) {
+  return new Promise((resolve) => {
+    const profile = mkdtempSync(join(tmpdir(), 'sb-prerender-profile-'))
+    const env = Object.fromEntries(['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH', 'DISPLAY']
+      .filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
+    const child = spawn(chromePath, ['--headless=new', '--disable-gpu', '--disable-dev-shm-usage', '--mute-audio', '--disable-extensions',
+      '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-breakpad',
+      '--host-resolver-rules=MAP * ~NOTFOUND', '--user-data-dir=' + profile, '--window-size=1440,900', '--virtual-time-budget=3000',
+      '--dump-dom', pathToFileURL(file).href], { env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    let out = '', exited = false, done = false
+    const finish = (value) => {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      try { stopTree(child, exited) } catch { /* already gone */ }
+      try { rmSync(profile, { recursive: true, force: true }) } catch { /* temp only */ }
+      resolve(value)
+    }
+    const timer = setTimeout(() => finish(null), timeoutMs)
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { if (out.length < 2_000_000) out += chunk })
+    child.once('error', () => finish(null))
+    child.once('exit', () => { exited = true })
+    child.once('close', (code) => finish(code === 0 && /<html/i.test(out) ? out : null))
+  })
+}
+
+// read: { candidates: { id: { adopt: { pages } } }, notes } from readDesignFolder. Changes the pages in place.
+export async function prerenderScripted(read, { root, chromePath }) {
+  const todo = Object.entries(read.candidates).flatMap(([id, { adopt }]) =>
+    Object.entries(adopt.pages).filter(([, html]) => scripts(html).length).map(([route, html]) => ({ id, adopt, route, html })))
+  if (!todo.length) return read
+  for (const { id, adopt, route, html } of todo) {
+    const note = (why) => read.notes.push({ candidate: id, file: route, why })
+    if (!chromePath) { note('this page has a script and no browser was found to run it once: what the script draws is missing'); continue }
+    if (UNSTABLE.test(scriptText(html, join(root, id)))) {
+      note('this page\'s script reads the network or storage, so its result is not frozen into the page; what it draws is missing')
+      continue
+    }
+    const temp = mkdtempSync(join(tmpdir(), 'sb-prerender-'))
+    try {
+      cpSync(join(root, id), temp, { recursive: true, filter: (source) => !/(^|[\\/])\./.test(source.slice(join(root, id).length)) })
+      const file = join(temp, '__page.html')
+      const runs = []
+      for (const ms of TIMES) {
+        writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => tag + FIXED_CLOCK(ms)) : FIXED_CLOCK(ms) + html)
+        runs.push(await dumpDom({ chromePath, file }))
+      }
+      if (runs.some((dom) => !dom || dom.length < html.length / 4)) { note('the page\'s script could not be run once; what it draws is missing'); continue }
+      const merged = mergeRuns(...runs.map((dom) => dom.replace(SCRIPT_TAGS, '')))
+      if (!merged) { note('what this page\'s script draws depends on the time of day in more than text (structure or attributes), so it is not frozen into the page; what it draws is missing'); continue }
+      adopt.pages[route] = merged.html.replace(/^<!doctype[^>]*>/i, '').replace(SCRIPT_TAGS, '').replace(/<noscript\b[\s\S]*?<\/noscript\s*>/gi, '')
+      note('the page\'s script was run offline and what it had drawn at load was kept; the script itself is not part of the site (no interaction)' +
+        (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : ''))
+    } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {
+      try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
+    }
+  }
+  return read
+}
