@@ -65,7 +65,10 @@ function collectMeasurements() {
     if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
     const pageRoute = doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/'
     // The home page needs a drawn scene; a subpage (the address and hours, a price list) may be plain.
-    if (extra && width >= 1280 && pageRoute === '/' && extra.layout.visualArea < 20000) shape.push('NO_VISUAL')
+    // A clinic, tax or law site does not need a drawing to look finished: type, rules and the owner's own list can carry it, and a drawing that
+    // has nothing to do with the work reads as clip art there.
+    const trustTrade = ['care', 'professional'].includes(doc.querySelector('.sbd-root')?.getAttribute('data-sb-trade'))
+    if (extra && width >= 1280 && pageRoute === '/' && extra.layout.visualArea < 20000 && !trustTrade) shape.push('NO_VISUAL')
     // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600).
     if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < 1000) shape.push('THIN_PAGE')
     reasons.push(...shape)

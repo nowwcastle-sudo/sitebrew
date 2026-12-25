@@ -83,7 +83,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
       ? { ...node, attributes: { ...node.attributes, src: assetUrl(node.attributes.src.slice(7).split('/').map(decodeURIComponent).join('/')) } }
       : { ...node, children: node.children.map(mapImages) }
     return [{ tag: 'div', attributes: { className: 'sbd-root', 'data-sbd': document.design.scope, 'data-sb-page': document.page.id,
-      'data-sb-brand': document.brandName ?? '', 'data-sb-route': document.page.route, 'data-sb-pages': String(document.navLinks?.length ?? 1) },
+      'data-sb-brand': document.brandName ?? '', ...(document.trade ? { 'data-sb-trade': document.trade } : {}), 'data-sb-route': document.page.route, 'data-sb-pages': String(document.navLinks?.length ?? 1) },
       children: document.design.tree.map(mapImages) }]
   }
   const { page, header, footer, brandName, navLinks, contactLink, footerContactLink, submitForm, labels } = document

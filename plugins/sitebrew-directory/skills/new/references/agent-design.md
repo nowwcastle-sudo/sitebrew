@@ -118,7 +118,7 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `BRAND_NOT_IN_HEADER` | The business name is not in the top 200 px | Put the name (or logo as text) in a header |
 | `NO_NAV` | More than one page but too few links to the others near the top or in a `nav` | Link every other page from the header |
 | `DESKTOP_EMPTY_SIDES` (1440 px) | Content uses under 60% of the width: a narrow column with empty sides | Use two columns, a wide band, a side visual |
-| `NO_VISUAL` (home page, 1440 px) | No drawn scene, illustration or image of at least about 160 x 125 px | Draw one substantial SVG scene or device that belongs to this concept |
+| `NO_VISUAL` (home page, 1440 px; not asked for clinic, care, tax, law and finance sites) | No drawn scene, illustration or image of at least about 160 x 125 px | Draw one substantial SVG scene or device that belongs to this concept |
 | `THIN_PAGE` (home page, 1440 px) | Under about 1000 characters of visible text: a thin draft (plain sites run 900 to 4600) | Write fuller copy (what to expect, how it works, more answers). Sentences beyond the owner's words become proposals the owner settles; that is fine |
 | `TEXT_CRUSHED` | A block of text squeezed into a sliver on a phone (a word or two per line, four or more rows) | Let the text column be at least about 8 characters wide at 375: stack the row, wrap the label |
 | `TEXT_AT_EDGE` (375 px) | Text touches the screen edge (under 6 px of padding) | Pad the page: `padding-inline: 20px` on `main` and header |
