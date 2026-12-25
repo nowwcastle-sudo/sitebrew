@@ -1111,3 +1111,22 @@ test('how the owner works is an important sentence; text about how the site is b
   const fine = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>Pressing send opens your mail app.</p></main>'))
   assert.ok(!gate({ ...fine, selectedCandidate: 'a' }).blockers.some(({ code }) => code === 'DESIGN_TECH_TEXT'))
 })
+
+test('design folder: a drawing taken in keeps the img\'s class and size, and a stylesheet written for img still sizes it', async () => {
+  const { readDesignFolder } = await import('../src/design/folder.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const dir = join(root, 'design', 'a')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'style.css'), '.row img{width:72px;height:auto}\n.big>img.hero,img{max-width:100%}.imgbox{x:1}')
+    writeFileSync(join(dir, 'tag.svg'), '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>')
+    writeFileSync(join(dir, 'concept.txt'), 'c')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><ul class="row"><li><img class="tag" src="tag.svg" alt="HVAC"></li></ul></body></html>')
+    const html = readDesignFolder(root, 'design').candidates.a.adopt.pages['/']
+    assert.match(html, /<svg role="img" aria-label="HVAC" class="tag" viewBox/)
+    assert.match(html, /\.row :is\(img,svg\)\{width:72px/)
+    assert.match(html, /\.big>:is\(img,svg\)\.hero,:is\(img,svg\)\{max-width:100%\}\.imgbox\{x:1\}/, 'only the element name changes, not class names that contain img')
+  })
+})

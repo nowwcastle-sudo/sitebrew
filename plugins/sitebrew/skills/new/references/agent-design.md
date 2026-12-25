@@ -19,7 +19,7 @@ Write each concept as an ordinary website in the project folder, one concept at 
 design/a/index.html          the home page: a full HTML document with <head>, <title>, <link> to style.css
 design/a/menu.html           /menu          design/a/visit/index.html   /visit
 design/a/style.css           the stylesheet the pages link to (or a <style> block)
-design/a/loaf.svg            a drawing: <img src="loaf.svg" alt="…"> is inlined as an SVG (alt becomes its label)
+design/a/loaf.svg            a drawing: <img src="loaf.svg" alt="…"> is inlined as an SVG (alt becomes its label; the img's class, id, width and height go with it, and `img` in your stylesheet also matches the drawing, so `.row img{width:72px}` still sizes it)
 design/a/concept.txt         one sentence: what this design is about
 design/b/…  design/c/…       the other concepts; every concept has the same routes
 ```
