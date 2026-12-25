@@ -221,7 +221,7 @@ export function designBlockers(view) {
   const blockers = []
   for (const issue of checkDesign(view.design)) blockers.push({ code: 'DESIGN_' + (issue.code.startsWith('DESIGN_') ? issue.code.slice(7) : issue.code), detail: issue.detail })
   for (const { route } of view.pages) {
-    if (!Object.hasOwn(view.design.pages ?? {}, route)) blockers.push({ code: 'DESIGN_PAGE_MISSING', route })
+    if (!Object.hasOwn(view.design.pages ?? {}, route)) blockers.push({ code: 'DESIGN_PAGE_MISSING', route, detail: 'Every candidate needs every page of the site. Write this page for this candidate too (the same facts in this concept\'s look), or remove the page from the other candidates.' })
   }
   for (const problem of fontProblems(view.design)) {
     blockers.push({ ...problem, allowed: problem.code === 'DESIGN_FONT_UNKNOWN' ? catalogFamilies().map(({ family }) => family) : undefined })
