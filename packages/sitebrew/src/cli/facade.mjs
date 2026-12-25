@@ -18,6 +18,7 @@ import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { previewDesignQa } from '../qa/dry-run-qa.mjs'
+import { standInsOnly } from '../qa/stand-ins.mjs'
 import { takeDraftShots } from '../qa/shots.mjs'
 import { withFileMedia } from '../qa/shot-media.mjs'
 import { designFolderPatch, readDesignFolder } from '../design/folder.mjs'
@@ -161,8 +162,9 @@ async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir)
   return { ...rest, ir, renderedByCandidate, ...scoreDraft({ ir, renderedByCandidate, browserResult, env }), browserResult }
 }
 
-const qaSummary = ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) =>
+const qaSummary = ({ ir, status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) =>
   ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied,
+    ...(standInsOnly(blockingReasons, ir) ? { standIns: standInsOnly(blockingReasons, ir) } : {}),
     ...(hardGates?.truthGate?.awaitingOwner?.length ? { awaitingOwner: hardGates.truthGate.awaitingOwner } : {}), ...(browserResult ? { browserResult } : {}) })
 
 function missingMediaSlots(ir) {
@@ -259,14 +261,15 @@ export async function callTool(name, args, registry = projectRegistry, context =
           if (!check.valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(check.errors), { errors: check.errors })
           const env = context.env ?? process.env
           // Drawn pages get the real compose's browser verdict now, so the agent fixes them before saving anything.
-          const qaPreview = args.runBrowserSmoke === false ? undefined
-            : await previewDesignQa({ ir: draft, env, chromePath: runPreflight({ env }).data.browser.path })
+          const { screenshots: previewPictures, ...qaPreview } = args.runBrowserSmoke === false ? {}
+            : await previewDesignQa({ ir: draft, env, chromePath: runPreflight({ env }).data.browser.path, projectRoot }) ?? {}
           return success('Dry run: nothing was saved.', 'compose_candidates', {
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
               assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
               pieces: pieceAvailability(resolveCandidate(draft, 'a')),
               suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
-            ...(qaPreview ? { qaPreview } : {}),
+            ...(Object.keys(qaPreview).length ? { qaPreview } : {}),
+            ...(previewPictures ? { screenshots: previewPictures } : {}),
             // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
               .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
