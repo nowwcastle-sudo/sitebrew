@@ -12,11 +12,15 @@ const escapeAttribute = (value) => value.replace(/[&<>"']/g, (char) =>
 const unmeasured = (reason) => ({
   status: 'unmeasured', reason, viewports: Object.fromEntries(widths.map((width) => [width, 'unmeasured'])),
 })
-const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+// The page may load its own web fonts, from the three hosts Sitebrew's font links name and nothing else: width, wrapping and overlap
+// are measured with the fonts a visitor gets, not with a fallback that is wider or narrower than the real face.
+const policy = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src data:; form-action 'none'; base-uri 'none'"
 
-function collectMeasurements() {
+async function collectMeasurements() {
   const frames = [...document.querySelectorAll('iframe')]
   const report = {}
+  // Web fonts come after the load event; measure once they are in (or after a short wait when they cannot be reached).
+  await Promise.all(frames.map((frame) => { const fonts = frame.contentDocument?.fonts; return fonts ? Promise.race([fonts.ready, new Promise((done) => setTimeout(done, 2500))]) : null }))
   for (const frame of frames) {
     const doc = frame.contentDocument
     const root = doc?.documentElement
@@ -186,7 +190,7 @@ export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 
       '--disable-dev-shm-usage', '--mute-audio',
       '--disable-extensions', '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-breakpad',
       '--disable-crash-reporter', '--window-size=1500,1000', '--user-data-dir=' + join(temp, 'profile'),
-      '--dump-dom', pathToFileURL(file).href], {
+      '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(file).href], {
       env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     })
     closed = new Promise((resolve) => {

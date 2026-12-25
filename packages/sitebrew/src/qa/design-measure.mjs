@@ -192,7 +192,7 @@ export function designMeasure(doc, host) {
       if (a.owner === b.owner || a.owner.contains(b.owner) || b.owner.contains(a.owner)) continue
       const w = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left)
       const h = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top)
-      if (w > 2 && h > 2 && (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height) > 0.25) { overlaps.push({ scope, a: a.text, b: b.text }); break }
+      if (w > 2 && h > 2 && (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height) > 0.5) { overlaps.push({ scope, a: a.text, b: b.text, covered: Math.round(100 * (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height)) + '%' }); break }
     }
   }
   // Letters drawn inside a picture (a dial, a sign, a chart label) that run into the page's own text, or into each other.

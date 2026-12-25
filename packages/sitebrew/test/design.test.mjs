@@ -1455,3 +1455,31 @@ test('one change of the phone or email reaches the visible text, every spelling,
   assert.deepEqual(contactLinkIssues(tree).map(({ href }) => href), ['tel:5125550199'], 'a link to a number that is not the owner\'s is named; 911 is not')
   assert.ok(report.bound.some(({ fact }) => fact === 'phone'))
 })
+
+test('prerender: an attribute that only differs between the wide and the narrow runs keeps its wide value, one that differs by time is dropped', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const run = (box, state) => `<svg class="scene" viewBox="${box}" data-state="${state}"><circle r="4"/></svg>`
+  const wide = '0 0 1500 460', narrow = '210 0 420 460'
+  const merged = mergeRuns(run(wide, 'a'), run(narrow, 'b'), run(wide, 'c'), run(narrow, 'd'))
+  assert.equal(merged.html, `<svg class="scene" viewBox="${wide}"><circle r="4"/></svg>`)
+  assert.deepEqual(merged.widthKept, ['viewBox'])
+  assert.deepEqual(merged.dropped, ['data-state'])
+  const timed = mergeRuns(run(wide, 'a'), run(wide, 'b'), run(narrow, 'a'), run(narrow, 'b'))
+  assert.equal(timed.html.includes('viewBox'), false, 'a value that changes within one width is not a width effect')
+})
+
+test('html: a range slider is kept as written (its look stays), a made-up input type is still refused', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const kept = parseDesignHtml('<label for="h">Hour</label><input id="h" name="hour" type="range" min="8" max="17" step="1">')
+  assert.equal(kept.issues.length, 0, JSON.stringify(kept.issues))
+  assert.equal(kept.tree[1].attributes.type, 'range')
+  assert.ok(parseDesignHtml('<input name="x" type="file">').issues.length > 0)
+})
+
+test('prerender: a tag that is hidden in some runs (a "Today" label on one row of a week) stays hidden', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const row = (day, today) => `<li><span>${day}</span><span class="tag"${today ? '' : ' hidden'}>Today</span></li>`
+  const week = (today) => ['Mon', 'Tue', 'Wed'].map((day, at) => row(day, at === today)).join('')
+  const merged = mergeRuns(week(0), week(1), week(2), week(0))
+  assert.equal((merged.html.match(/ hidden/g) ?? []).length, 3, 'every row keeps its hidden tag')
+})

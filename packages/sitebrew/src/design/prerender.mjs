@@ -43,7 +43,8 @@ const nameOf = (tag) => /^<\/?([A-Za-z][\w-]*)/.exec(tag)?.[1]?.toLowerCase()
 export function mergeRuns(...runs) {
   const split = runs.map((run) => run.split(/(<[^>]*>)/))
   if (split.some((tokens) => tokens.length !== split[0].length)) return null
-  const blanked = [], dropped = [], emptied = new Set()
+  const blanked = [], dropped = [], widthKept = [], emptied = new Set()
+  const widthDriven = (values) => values.length >= 4 && values.length % 2 === 0 && values.every((value, at) => value === values[at % 2])
   let broken = false
   const merged = split[0].map((token, at) => {
     const column = split.map((tokens) => tokens[at])
@@ -54,22 +55,30 @@ export function mergeRuns(...runs) {
       const kept = [...maps[0].keys()].filter((key) => maps.every((map) => map.has(key))).map((key) => {
         const values = maps.map((map) => map.get(key))
         if (values.every((value) => value === values[0])) return ` ${key}="${values[0]}"`
+        // What differs only between the desktop runs and the phone runs (a viewBox a script sets for the screen it measured) is not time:
+        // the desktop value stays, and the report says so. What differs between two runs of the same width depends on the time and is dropped.
+        if (widthDriven(values)) { widthKept.push(key); return ` ${key}="${values[0]}"` }
         if (key === 'style') {
           const parts = values.map((value) => new Map(value.split(';').map((part) => part.trim()).filter(Boolean).map((part) => [part.split(':')[0].trim(), part])))
-          const common = [...parts[0].values()].filter((part) => parts.every((map) => map.get(part.split(':')[0].trim()) === part))
+          const keep = (part) => { const name = part.split(':')[0].trim(); const seen = parts.map((map) => map.get(name)); return seen.every((value) => value === part) || (widthDriven(seen.map((value) => value ?? '')) && seen[0] === part) }
+          const common = [...parts[0].values()].filter(keep)
           dropped.push('style')
           return common.length ? ` style="${common.join('; ')}"` : ''
         }
         if (key === 'class') {
-          const common = values[0].split(/\s+/).filter((name) => name && values.every((value) => value.split(/\s+/).includes(name)))
+          const has = (value, name) => value.split(/\s+/).includes(name)
+          const common = values[0].split(/\s+/).filter((name) => name && (values.every((value) => has(value, name)) || widthDriven(values.map((value) => has(value, name) ? 'y' : 'n')) && has(values[0], name)))
           dropped.push('class')
           return common.length ? ` class="${common.join(' ')}"` : ''
         }
         dropped.push(key)
         return ''
       }).join('')
-      for (const key of new Set(maps.flatMap((map) => [...map.keys()]))) if (!maps.every((map) => map.has(key))) dropped.push(key)
-      return `<${token.startsWith('</') ? '/' : ''}${nameOf(token)}${kept}${/\/>$/.test(token) ? ' /' : ''}>`
+      for (const key of new Set(maps.flatMap((map) => [...map.keys()]))) if (!maps.every((map) => map.has(key)) && key !== 'hidden') dropped.push(key)
+      // A part a script shows only on some day or hour (a "Today" tag on one row of a week) is hidden in the runs where it is not that part's
+      // turn. Hidden in any run means hidden here: dropping the attribute would show the tag on every row.
+      const holdHidden = maps.some((map) => map.has('hidden')) && !maps.every((map) => map.has('hidden')) ? ' hidden' : ''
+      return `<${token.startsWith('</') ? '/' : ''}${nameOf(token)}${kept}${holdHidden}${/\/>$/.test(token) ? ' /' : ''}>`
     }
     blanked.push(token.trim().slice(0, 60))
     emptied.add(at)
@@ -103,7 +112,7 @@ export function mergeRuns(...runs) {
     for (let k = open; k <= close; k++) merged[k] = ''
     queue.push(open)
   }
-  return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)] }
+  return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)], widthKept: [...new Set(widthKept)] }
 }
 
 function dumpDom({ chromePath, file, width = 1440, timeoutMs = 20000 }) {
@@ -177,7 +186,8 @@ export async function prerenderScripted(read, { root, chromePath }) {
       note('the page\'s script was run offline and what it had drawn at load was kept; the script itself is not part of the site (no interaction)' +
         (lost.length ? '. Not carried over: ' + lost.join('; ') : '') +
         (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : '') +
-        (merged.dropped.length ? '. Attributes that differ by time of day or screen width were removed (' + merged.dropped.join(', ') + ')' : ''))
+        (merged.dropped.length ? '. Attributes that differ by time of day were removed (' + merged.dropped.join(', ') + ')' : '') +
+        (merged.widthKept.length ? '. Attributes the script set for the screen it measured keep their desktop value (' + merged.widthKept.join(', ') + ')' : ''))
     } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {
       try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
     }

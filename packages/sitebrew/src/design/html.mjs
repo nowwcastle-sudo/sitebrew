@@ -53,7 +53,7 @@ const GLOBAL = {
 const PER_TAG = {
   a: { rel: /^(?:(?:noopener|noreferrer|nofollow|external|me|author)(?:\s+|$))+$/, target: /^_blank$/, href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
   img: { src: /^\/media\/[^\s"'<>\\]+$/, alt: /^[^<>]{0,200}$/, width: num, height: num, loading: /^lazy$/ },
-  input: { name: /^[\w-]{1,40}$/, type: /^(?:text|email|tel|number|date|time|checkbox|radio|submit)$/, required: /^$/, placeholder: /^[^<>]{0,100}$/,
+  input: { name: /^[\w-]{1,40}$/, type: /^(?:text|email|tel|number|range|date|time|checkbox|radio|submit)$/, required: /^$/, placeholder: /^[^<>]{0,100}$/,
     value: /^[^<>]{0,100}$/, min: num, max: num, step: num, autocomplete: /^[\w -]{1,40}$/, inputmode: /^(?:none|text|decimal|numeric|tel|search|email|url)$/, pattern: /^[^<>"'`\\]{1,120}$/, size: num, checked: /^$/, disabled: /^$/, maxlength: num },
   textarea: { cols: num, name: /^[\w-]{1,40}$/, required: /^$/, placeholder: /^[^<>]{0,100}$/, rows: num, maxlength: num },
   select: { name: /^[\w-]{1,40}$/, required: /^$/, multiple: /^$/ }, option: { value: /^[^<>]{0,100}$/, selected: /^$/ },
