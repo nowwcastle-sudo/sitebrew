@@ -256,3 +256,29 @@ test('browser: a decorative word hidden from readers is still measured for contr
   assert.ok((await run('#c7dacf')).reasons.includes('LOW_CONTRAST'))
   assert.ok(!(await run('#3f6b57')).reasons.includes('LOW_CONTRAST'))
 })
+
+test('dry run pictures: the home page of each drawn concept, and only a concept that changed is drawn again', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const page = (tint) => ({ design: { pages: { '/': '<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p></main>' }, css: `body{background:${tint};color:#222}`, fonts: ['Gowun Batang'] } })
+    const dry = (candidates) => callTool('sitebrew_compose_candidates', { projectId, brief: {}, dryRun: true, contentCore: { ...brief('x').contentCore, candidates } }, registry, { env })
+    const first = await dry({ a: page('#fee'), b: page('#efe') })
+    assert.equal(first.data.screenshots.status, 'taken')
+    assert.deepEqual(first.data.screenshots.redrawn, ['a', 'b'])
+    assert.deepEqual([...new Set(first.data.screenshots.files.map(({ candidate }) => candidate))], ['a', 'b'])
+    const again = await dry({ a: page('#fee'), b: page('#efe') })
+    assert.deepEqual(again.data.screenshots.redrawn, [], 'nothing changed, nothing drawn again')
+    assert.equal(again.data.screenshots.files.length, first.data.screenshots.files.length)
+    const changed = await dry({ a: page('#fee'), b: page('#eef') })
+    assert.deepEqual(changed.data.screenshots.redrawn, ['b'])
+    assert.doesNotThrow(() => registry.readProject(root, 0), 'still nothing saved to the project')
+  })
+})
