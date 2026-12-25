@@ -143,6 +143,8 @@ Show the owner the full list in chat, once, before they choose a candidate. If t
 
 `DESIGN_FACT_NOT_SHOWN { fact }`: the owner gave a phone, email, address or hours and no page of this candidate shows it. Show each at least once (text or a `tel:`/`mailto:` link; `open-now` counts for hours).
 
+In care and professional trades (clinics, tax, law, finance) a contact form also needs `DESIGN_FORM_NO_CONSENT` cleared (a required consent checkbox inside the form, with a label that says what the details are used for) and `DESIGN_FORM_NO_NOTE` cleared (a sentence on the same page that sending it is a request, not a booking or an engagement).
+
 Warnings: `truthByCandidate.<id>.warnings` may hold `DESIGN_REPEATED_TEXT { route, texts[] }` (the same paragraph twice on one page).
 
 `DESIGN_` blockers and `TRUTH_PLACEHOLDER_TEXT` stop publishing, not preview. `TRUTH_PLACEHOLDER_TEXT` lists `found: [{ path, text }]`: a value like `example.com`, any `….example` address, `TBD` or `010-0000-0000` in the owner's facts or your copy. If it is the owner's own sample value (a test brief often has `hello@bakery.example`), keep it in `verifiedFacts` exactly as given, tell the owner it is a stand-in that must be replaced before publishing (a `verifiedFacts` revise fixes every candidate), and never invent a real one or delete the fact to clear the blocker. Preview works meanwhile.

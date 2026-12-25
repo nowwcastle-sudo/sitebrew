@@ -218,7 +218,7 @@ test('the agent guide lists every catalog font and every design blocker it can r
   if (!existsSync(doc)) return
   const text = readFileSync(doc, 'utf8')
   for (const { family } of catalogFamilies()) assert.ok(text.includes(family), family)
-  const sources = ['index', 'html', 'css'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
+  const sources = ['index', 'html', 'css', 'form-consent'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
   for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
     if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
   }
@@ -805,4 +805,23 @@ test('a time zone the pieces count in is shown to the owner to confirm, only whe
   assert.match(timezoneAssumption(ir(page)).note, /inferred/)
   assert.equal(timezoneAssumption(ir('<p>Hours</p>')), null, 'no piece, nothing to confirm')
   assert.equal(timezoneAssumption({ verifiedFacts: {}, candidates: { a: { design: { pages: { '/': page } } } } }), null, 'no zone, no note')
+})
+
+test('trust trades: a contact form needs a consent box and a note that sending it is not a booking', async () => {
+  const { formConsentIssues } = await import('../src/design/form-consent.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (html) => parseDesignHtml(html).tree
+  const codes = (list) => list.map(({ code }) => code)
+  const bare = '<form data-sb-form="contact"><input name="email" type="email"><button>Send</button></form>'
+  assert.deepEqual(codes(formConsentIssues(tree(bare), 'care')), ['DESIGN_FORM_NO_CONSENT', 'DESIGN_FORM_NO_NOTE'])
+  const full = '<form data-sb-form="contact"><label>메일 <input name="email" type="email"></label><label><input type="checkbox" name="consent" required> 상담 답변에만 씁니다</label><button>보내기</button></form><p>보내도 예약이 확정되지는 않아요.</p>'
+  assert.deepEqual(formConsentIssues(tree(full), 'care'), [])
+  assert.deepEqual(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" name="c" required><button>Send</button></form><p>This is not a booking or an engagement.</p>'), 'professional'), [])
+  assert.deepEqual(formConsentIssues(tree(bare), 'food'), [], 'a bakery form is left alone')
+  assert.deepEqual(formConsentIssues(tree('<p>No form here.</p>'), 'care'), [], 'no form, nothing to ask')
+  // Through the gate: a clinic site whose form lacks both blocks publishing and says which.
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p>' + bare + '</main>'))
+  ir.trade = 'care'
+  const found = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FORM_NO_'))
+  assert.deepEqual(codes(found), ['DESIGN_FORM_NO_CONSENT', 'DESIGN_FORM_NO_NOTE'])
 })
