@@ -1258,3 +1258,20 @@ test('a background written for body also reaches the real page behind the design
   assert.ok(css.includes('body:has([data-sbd="a"]){background:#123;background-attachment:fixed}'))
   assert.equal((css.match(/body:has/g) ?? []).length, 1, 'a class rule gets no page rule')
 })
+
+test('what the owner told the designer is context: it cannot be bound as public page text, and a limit said in the business\'s own voice still counts as shown', async () => {
+  const { designData, designBlockers } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const html = (text) => `<main><h1>{{brand.name}}</h1><p>${text}</p><p>{{facts.hours}} {{facts.phone}}</p></main>`
+  const ir = composeSiteIRFromBrief(brief(html('{{facts.context-notes}}')))
+  ir.verifiedFacts['context-notes'] = 'Please do not promise results or refunds.'
+  assert.ok(!('context-notes' in designData(resolveCandidate(ir, 'a')).facts))
+  assert.ok(designBlockers(resolveCandidate(ir, 'a')).some(({ code, path }) => code === 'DESIGN_BINDING_MISSING' && /context-notes/.test(path)))
+  const own = composeSiteIRFromBrief(brief(html('We do not promise results or refunds.')))
+  own.verifiedFacts['context-notes'] = 'Please do not promise results or refunds.'
+  const shown = designBlockers(resolveCandidate(own, 'a')).filter(({ code }) => code === 'DESIGN_LIMIT_NOT_SHOWN')
+  assert.deepEqual(shown, [])
+  const silent = composeSiteIRFromBrief(brief(html('We bake bread every morning.')))
+  silent.verifiedFacts['context-notes'] = 'Please do not promise results or refunds.'
+  assert.ok(designBlockers(resolveCandidate(silent, 'a')).some(({ code }) => code === 'DESIGN_LIMIT_NOT_SHOWN'), 'a page that omits the limit is still blocked')
+})

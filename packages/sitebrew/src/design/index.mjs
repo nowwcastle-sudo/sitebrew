@@ -60,7 +60,8 @@ export const designTree = (view, source) => resolveAssetIds(applyReview(parseDes
 
 export function designData(view) {
   return {
-    facts: view.verifiedFacts, brand: { name: view.brand?.name }, locale: view.locale,
+    // What the owner told the designer (context-notes, context-mainAction ...) steers the copy; it is never public text a page can bind.
+    facts: Object.fromEntries(Object.entries(view.verifiedFacts ?? {}).filter(([key]) => !key.startsWith('context-'))), brand: { name: view.brand?.name }, locale: view.locale,
     sections: Object.fromEntries(Object.entries(view.sections).map(([id, section]) => [id, { props: section.props }])),
   }
 }
@@ -193,7 +194,7 @@ export function limitIssues(view) {
   const trees = Object.values(view.design?.pages ?? {}).map((page) => bindDesignTree(designTree(view, page), designData(view)).tree)
   const missing = limitsNotShown(briefOf(view), trees)
   return missing.length ? [{ code: 'DESIGN_LIMIT_NOT_SHOWN', sentences: missing,
-    detail: 'The owner set limits (what the business does not promise or offer). Show each on a page in the owner\'s words, as trust content; bind it with {{facts.context-notes}} or type it close to word for word.' }] : []
+    detail: 'The owner set limits (what the business does not promise or offer). Show each on a page in the owner\'s words, as trust content; say it in the business\'s own voice ("We do not promise refunds"), close to the owner\'s words. A note to the designer is never bound as page text.' }] : []
 }
 
 // Text the same page says twice: usually a block pasted into two places.
