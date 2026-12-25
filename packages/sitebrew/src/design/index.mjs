@@ -1,3 +1,4 @@
+import { designFormTarget } from '../core/form-status.mjs'
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
 import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
@@ -8,6 +9,7 @@ import { baseDesignCss, scopeDesignCss } from './css.mjs'
 import { craftBaseCss, craftDevicesCss, craftModes, craftTokensCss } from './craft-base.mjs'
 import { craftWarnings } from './craft-check.mjs'
 import { formConsentIssues } from './form-consent.mjs'
+import { businessInfoIssues } from './business-info-check.mjs'
 import { contactRouteIssues, homeFormIssues } from './home.mjs'
 import { emergencyIssues } from './emergency.mjs'
 import { limitsNotShown } from './limit-shown.mjs'
@@ -83,7 +85,7 @@ export function prepareDesign(view, route, { markProposals: mark = false } = {})
   return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + craftLayers(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
     fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
-      endpoint: view.forms?.submitForm?.endpoint ?? null, locale: view.locale, brandName: view.brand?.name ?? '' } }
+      ...designFormTarget(view.forms?.submitForm), locale: view.locale, brandName: view.brand?.name ?? '' } }
 }
 
 const mediaPath = (src) => src.slice('/media/'.length).split('/').map(decodeURIComponent).join('/')
@@ -245,6 +247,7 @@ export function designBlockers(view) {
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
   for (const issue of homeIssues(view)) blockers.push({ ...issue, route: '/' })
   for (const issue of limitIssues(view)) blockers.push(issue)
+  for (const issue of businessInfoIssues(view)) blockers.push(issue)
   for (const { route, sentences, high, low, shown, why } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown, why,
       note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers

@@ -25,8 +25,20 @@ const approvalCode = /^[a-f0-9]{64}$/
 const completedStatuses = ['deployed', 'temporary', 'exported']
 const success = (summary, nextAction, data) => ({ ok: true, summary, nextAction, data, blockers: [] })
 const blocked = (summary, blockers, data = null) => ({ ok: false, summary, nextAction: 'resolve_blockers', data, blockers })
-const errorResult = (error) => blocked(error.code ? error.message : 'Deployment failed.',
-  [{ code: error.code ?? 'DEPLOY_FAILED', ...error.details }])
+const errorResult = (error, extra) => blocked(error.code ? error.message : 'Deployment failed.',
+  [{ code: error.code ?? 'DEPLOY_FAILED', ...error.details, ...extra }])
+
+// After a failed execute the owner is told what is live and what to do next, in words the agent can pass on.
+function afterFailure({ remoteStarted, deployId, target, redeploySafe }) {
+  if (!remoteStarted) {
+    return { published: 'no', deployId,
+      next: 'Nothing reached the provider, so nothing is live. Fix the cause named above, then sitebrew_deploy_prepare again, get a new yes, and execute.' }
+  }
+  return { published: 'unknown', deployId,
+    next: `The upload to ${target} had started, so the site may already be live. Look at the provider's dashboard for deploy id ${deployId} before anything else. ` +
+      (redeploySafe ? 'If it is not there, prepare and execute again: one upload is one deployment.'
+        : 'If it is there, tell the owner the address and stop. If it is not, prepare again and execute with retryUnresolved true.') }
+}
 
 function targetFor(target, visibility, manifest) {
   if (!Object.hasOwn(DEPLOY_TARGETS, target)) throw errorWithCode('INVALID_DEPLOY_TARGET', 'Select a supported deployment target.')
@@ -337,7 +349,8 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
         } else finish('failed')
       }
     }
-    return errorResult(error)
+    return errorResult(error, deployId && approval ? afterFailure({ remoteStarted: remoteStarted || Boolean(previous?.remoteStarted), deployId, target: approval.target,
+      redeploySafe: Object.hasOwn(adapters, approval.target) && adapters[approval.target]?.redeploySafe === true }) : undefined)
   } finally {
     disposeStage?.()
   }

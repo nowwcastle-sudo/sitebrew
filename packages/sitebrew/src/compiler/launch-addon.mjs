@@ -313,7 +313,7 @@ function composeInput({ root, stage, lfDir, siteFiles, ir, handoff }) {
 
 export async function applyLaunchAddon({ projectRoot, projectId, expectedRevision, launchAddons, siteUrl, target,
   launchFactoryDir, launchBundle, billingProvider, name, allowMissingDbPlan = false, registry = projectRegistry,
-  nodeVersion = process.versions.node, env = process.env, requestImpl, lookupImpl, smokeRunner }) {
+  nodeVersion = process.versions.node, env = process.env, requestImpl, lookupImpl, smokeRunner, hostedFonts }) {
   const outputMode = 'server'
   const preflight = validateLaunchAddonPreflight({ outputMode, target, launchAddons, nodeVersion, env, allowMissingDbPlan })
   if (!preflight.ok) return { ok: false, summary: 'Launch Add-on preflight found blockers.', nextAction: 'resolve_blockers',
@@ -323,7 +323,7 @@ export async function applyLaunchAddon({ projectRoot, projectId, expectedRevisio
     projectRoot, launchFactoryDir, launchBundle, env, requestImpl, lookupImpl,
   })
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
-  const output = buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env })
+  const output = buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env, hostedFonts })
   const catalog = readJson(lfDir, catalogPath)
   const loop = lstatIfPresent(resolveSafeWritePath(lfDir, loopPath)) ? readJson(lfDir, loopPath) : undefined
   const outcomes = expandLaunchAddonOutcomes(launchAddons, catalog, loop)

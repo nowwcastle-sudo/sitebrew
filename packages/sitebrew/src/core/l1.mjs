@@ -2,6 +2,7 @@ import { allPendingSentences } from '../design/index.mjs'
 import { riskReason, sentenceRisk } from '../design/claims.mjs'
 import { settle } from '../design/review.mjs'
 import { CANDIDATE_IDS, isRecord, mergeBrand, mergeSections, resolveCandidate } from './ir.mjs'
+import { formEndpointProblem } from './form-status.mjs'
 import { errorWithCode } from './project.mjs'
 
 export function l1Patch(ir, payload = {}) {
@@ -27,6 +28,8 @@ export function l1Patch(ir, payload = {}) {
     const same = (a, b) => link.type === 'tel' ? a.replace(/\D/g, '') === b.replace(/\D/g, '') : a.toLowerCase() === b.toLowerCase()
     if (before && after && bare(after) !== bare(before) && same(bare(link.value), bare(before))) next.forms = { ...ir.forms, contactLink: { ...link, value: bare(after) } }
   }
+  const wrongEndpoint = formEndpointProblem(patch.forms?.submitForm)
+  if (wrongEndpoint) throw errorWithCode('INVALID_INPUT', wrongEndpoint)
   next.brand = mergeBrand(mergeBrand(ir.brand, patch.brand), patch.brandOverrides)
   next.sections = mergeSections(mergeSections(ir.sections, patch.sections), patch.sectionOverrides)
   if (patch.addPages) next = addPages(next, patch.addPages)

@@ -8,6 +8,7 @@ import { isSafeRelativePath, readLocalInputFile } from '../core/safe-path.mjs'
 import { allowsStock, createGeminiImageProvider, createOpenAiImageProvider, createPexelsStockProvider,
   createXaiImageProvider } from './providers.mjs'
 import { rasterFormat } from '../core/reference.mjs'
+import { stripImageMetadata } from '../core/image-metadata.mjs'
 
 const byteLimit = 10 * 1024 * 1024
 const absent = (error) => ['ENOENT', 'ENOTDIR'].includes(error.code)
@@ -40,6 +41,16 @@ function supported(path, bytes) {
   }
 }
 
+// Pictures are stored without location or camera data; a file that cannot be cleaned is refused.
+function cleaned(bytes, assetId) {
+  try {
+    return stripImageMetadata(bytes)
+  } catch (error) {
+    if (error.code !== 'IMAGE_METADATA_UNREADABLE') throw error
+    throw errorWithCode('INVALID_INPUT', error.message, assetId === undefined ? undefined : { assetId })
+  }
+}
+
 const managedPath = (bytes, ext) => 'sitebrew-media/' + createHash('sha256').update(bytes).digest('hex') + ext
 
 function mediaAsset(slot, fields) {
@@ -58,8 +69,9 @@ export function importMediaSlot(ir, projectRoot, payload) {
       !['user-file', 'agent-gen', 'stock-free'].includes(source) || (alt !== undefined && typeof alt !== 'string') ||
       typeof projectRelative !== 'boolean') throw invalid('Choose an existing media slot and a local image file.')
   if (projectRelative && !isSafeRelativePath(filePath)) throw invalid('Use a safe project-relative file path.')
-  const bytes = readAsset(filePath, projectRelative ? projectRoot : undefined)
-  if (!bytes) throw invalid('The image file could not be read.')
+  const original = readAsset(filePath, projectRelative ? projectRoot : undefined)
+  if (!original) throw invalid('The image file could not be read.')
+  const bytes = cleaned(original)
   const format = rasterFormat(bytes) || (safeSvg(bytes) ? 'svg' : null)
   if (!format) throw invalid('Choose a supported raster image or safe SVG.')
   const path = managedPath(bytes, '.' + (format === 'jpeg' ? 'jpg' : format))
@@ -106,7 +118,7 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
       const candidate = readAsset(slot.path, custom)
       if (supported(slot.path, candidate)) {
         source = 'custom-media'
-        bytes = candidate
+        bytes = cleaned(candidate, id)
         path = slot.path
       }
     }
@@ -120,9 +132,10 @@ export async function routeMediaSlots({ ir, projectRoot, mediaRoot, customMediaD
         if (!mediaType(file)) continue
         const content = result.bytes instanceof Uint8Array ? Buffer.from(result.bytes) : readAsset(file, projectRoot)
         if (supported(file, content)) {
+          const clean = cleaned(content, id)
           source = provider
           path = file
-          bytes = content
+          bytes = clean
           attribution = result.attribution
           license = attribution?.license
         }

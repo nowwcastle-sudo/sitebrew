@@ -1,8 +1,9 @@
 // Brief normalizer: maps the fields people and agents naturally write (hours, services, staff, ...)
 // onto the canonical Site IR inputs, and reports every field it did not use.
 // Single responsibility: input shape only. No validation of the resulting IR, no file or network access.
-import { FORM_PROVIDERS, HOW_TO_CONNECT_FORM } from './form-status.mjs'
+import { FORM_PROVIDERS, HOW_TO_CONNECT_FORM, formEndpointProblem } from './form-status.mjs'
 import { isRecord } from './ir.mjs'
+import { parseBusinessNumber, parseKakaoChannel, parseNaverBooking, parseNaverPlace, parseNaverTalk, parsePlainFact, parseVerificationCode } from './channels.mjs'
 
 // Canonical fields compose_candidates already understands. They always win over aliases.
 export const CANONICAL_FIELDS = ['name', 'brandName', 'brand', 'headline', 'subheadline', 'ctaLabel', 'locale', 'locales',
@@ -28,7 +29,13 @@ const SCALAR_ALIASES = {
   siteUrl: ['siteUrl', 'website'],
 }
 const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], address: ['address', 'location'],
-  hours: ['hours', 'openingHours', 'businessHours'], timezone: ['timezone', 'timeZone'] }
+  hours: ['hours', 'openingHours', 'businessHours'], timezone: ['timezone', 'timeZone'],
+  // Korean contact channels and business information. Each is checked below; a value that does not fit is reported, never used.
+  'naver-booking': ['naverBooking', 'naverReservation'], 'naver-place': ['naverPlace', 'naverMap'], 'naver-talk': ['naverTalk', 'talkTalk'],
+  representative: ['representative', 'ceo'], 'business-number': ['businessNumber', 'businessRegistrationNumber'],
+  'mail-order-number': ['mailOrderNumber', 'mailOrderRegistration'], hosting: ['hosting', 'hostingProvider'], 'sells-online': ['sellsOnline'],
+  // Search console ownership codes (Google Search Console, Naver Search Advisor).
+  'google-verification': ['googleVerification', 'googleSiteVerification'], 'naver-verification': ['naverVerification', 'naverSiteVerification'] }
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
 const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes',
   'constraints', 'limits', 'rules', 'restrictions', 'avoid', 'instructions']
@@ -208,7 +215,8 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
       const key = firstKey(owner, aliases)
       if (key === undefined) continue
       if (owner === source) mark(key)
-      addFact(fact, fact === 'hours' ? hoursText(bag[key]) : text(bag[key]), prefix + key)
+      const raw = bag[key]
+      addFact(fact, fact === 'hours' ? hoursText(raw) : fact === 'sells-online' ? (raw === true ? 'yes' : raw === false ? '' : text(raw)) : text(raw), prefix + key)
     }
   }
   for (const key of Object.keys(contact)) {
@@ -234,6 +242,7 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
       ...(text(source.formAccessKey) ? { accessKey: text(source.formAccessKey) } : {}) }
     if (!FORM_PROVIDERS.includes(provider)) report.warnings.push(`formProvider "${provider}" is not one of ${FORM_PROVIDERS.join(', ')}. The form was not connected.`)
     else if (candidate.endpoint && !/^https:\/\/[^\s\\]+$/i.test(candidate.endpoint)) report.warnings.push('formEndpoint must be an https URL. The form was not connected.')
+    else if (formEndpointProblem(candidate)) report.warnings.push(formEndpointProblem(candidate) + ' The form was not connected.')
     else { submitForm = candidate; report.mapped.push({ from: 'formProvider, formEndpoint', to: 'forms.submitForm' }) }
   }
   const hasSubmit = submitForm !== undefined || (isRecord(source.forms) && source.forms.submitForm?.enabled === true)
@@ -264,6 +273,21 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     mark(platform)
     if (typeof value === 'string' && text(value) && facts['social-' + platform] === undefined) addFact('social-' + platform, text(value), platform)
     else if (typeof value !== 'string') report.warnings.push(`${platform} must be a link or @name text. It was not used.`)
+  }
+
+  // Channel links and business facts: a value that does not fit its shape is dropped with the reason and where to copy it from.
+  const shapes = { 'google-verification': parseVerificationCode, 'naver-verification': parseVerificationCode, 'naver-booking': parseNaverBooking, 'naver-place': parseNaverPlace, 'naver-talk': parseNaverTalk, 'business-number': parseBusinessNumber,
+    representative: (value) => parsePlainFact(value), hosting: (value) => parsePlainFact(value), 'mail-order-number': (value) => parsePlainFact(value, { max: 40, needsDigit: true }) }
+  for (const [name, parse] of Object.entries(shapes)) {
+    if (facts[name] === undefined) continue
+    const result = parse(facts[name])
+    if (result.ok) { if (result.code) facts[name] = result.code; continue }
+    report.warnings.push(`${name} was not used: ${result.problem} ${result.howTo}`.trim())
+    delete facts[name]
+  }
+  if (facts['social-kakao'] !== undefined) {
+    const result = parseKakaoChannel(facts['social-kakao'])
+    if (!result.ok) report.warnings.push(`kakao is kept as a link but is not a Kakao Talk Channel address, so no KakaoTalk button is made: ${result.howTo}`)
   }
 
   // Content sections. An explicit pages or sections field means the author lays out the site: do not add to it.

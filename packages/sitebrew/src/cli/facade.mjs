@@ -14,12 +14,15 @@ import { errorWithCode, PIN_STATUSES, projectRegistry } from '../core/project.mj
 import { runTruthGate } from '../core/truth.mjs'
 import { compileSiteToNextjs } from '../compiler/nextjs.mjs'
 import { applyLaunchAddon } from '../compiler/launch-addon.mjs'
+import { prepareHostedFonts } from '../compiler/host-fonts-step.mjs'
 import { computeDeltaMetrics } from '../compiler/render-model.mjs'
 import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
 import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
+import { previewDesignQa } from '../qa/dry-run-qa.mjs'
+import { standInsOnly } from '../qa/stand-ins.mjs'
 import { takeDraftShots } from '../qa/shots.mjs'
 import { withFileMedia } from '../qa/shot-media.mjs'
 import { designFolderPatch, prerenderDesignFolder, readDesignFolder } from '../design/folder.mjs'
@@ -66,7 +69,7 @@ export const TOOLS = [
     expectedRevision: revision, outputMode: enumString('static', 'server'), launchAddons: arrayOf(string),
     siteUrl: string, target, allowMissingDbPlan: boolean,
     launchFactoryDir: string, launchBundle: schema({ url: string, sha256: string }, ['url']),
-    billingProvider: string, applyLaunchAddon: boolean, acceptDefaultCandidate: boolean,
+    billingProvider: string, applyLaunchAddon: boolean, acceptDefaultCandidate: boolean, selfHostFonts: boolean,
   }, ['expectedRevision', 'outputMode'])],
   ['deploy_prepare', 'Prepare a one-time approval for the exact compiled artifact, target and visibility.', projectSchema({
     target, visibility, expectedRevision: revision,
@@ -169,12 +172,13 @@ async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir)
   return { ...rest, ir, renderedByCandidate, ...scoreDraft({ ir, renderedByCandidate, browserResult, env }), browserResult }
 }
 
-const qaSummary = ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) => {
+const qaSummary = ({ ir, status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) => {
   const { ordered, fixFirst } = orderBlockers(blockingReasons)
-  return qaSummaryOf({ status, score, gatesPassed, gatesTotal, blockingReasons: ordered, ...(fixFirst.length ? { fixFirst } : {}), hardGates, passesRun, fixesApplied, browserResult })
+  return qaSummaryOf({ ir, status, score, gatesPassed, gatesTotal, blockingReasons: ordered, ...(fixFirst.length ? { fixFirst } : {}), hardGates, passesRun, fixesApplied, browserResult })
 }
-const qaSummaryOf = ({ status, score, gatesPassed, gatesTotal, blockingReasons, fixFirst, hardGates, passesRun, fixesApplied, browserResult }) =>
+const qaSummaryOf = ({ ir, status, score, gatesPassed, gatesTotal, blockingReasons, fixFirst, hardGates, passesRun, fixesApplied, browserResult }) =>
   ({ status, score, gatesPassed, gatesTotal, ...(fixFirst ? { fixFirst } : {}), blockingReasons, hardGates, passesRun, fixesApplied,
+    ...(standInsOnly(blockingReasons, ir) ? { standIns: standInsOnly(blockingReasons, ir) } : {}),
     ...(hardGates?.truthGate?.awaitingOwner?.length ? { awaitingOwner: hardGates.truthGate.awaitingOwner } : {}), ...(browserResult ? { browserResult } : {}) })
 
 function missingMediaSlots(ir) {
@@ -277,6 +281,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
         if (args.dryRun) {
           const check = validateSiteIR(draft)
           if (!check.valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(check.errors), { errors: check.errors })
+          const env = context.env ?? process.env
+          // Drawn pages get the real compose's browser verdict now, so the agent fixes them before saving anything.
+          const { screenshots: previewPictures, ...qaPreview } = args.runBrowserSmoke === false ? {}
+            : await previewDesignQa({ ir: draft, env, chromePath: runPreflight({ env }).data.browser.path, projectRoot }) ?? {}
           return success('Dry run: nothing was saved.', 'compose_candidates', {
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
               assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
@@ -284,6 +292,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
               ...(craftKit() ? { craftKit: craftKit() } : {}),
               ...(craftModes().has('ideas') ? { openingIdeas: openingIdeas(resolveCandidate(draft, 'a')) } : {}),
               suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
+            ...(Object.keys(qaPreview).length ? { qaPreview } : {}),
+            ...(previewPictures ? { screenshots: previewPictures } : {}),
             // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
               .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
@@ -403,6 +413,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
               'Only when the owner says to build the first one as it is, pass acceptDefaultCandidate true.' }] }
         }
         const options = { ...args, projectRoot, projectId, registry, env: context.env, nodeVersion: context.nodeVersion }
+        // Fonts are copied into the site once, here, so a visitor's browser never asks a font server (see compiler/font-host.mjs).
+        options.hostedFonts = await prepareHostedFonts({ ...options, fetchImpl: context.fontFetch })
         const apply = args.launchAddons?.length && (args.applyLaunchAddon || args.launchFactoryDir || args.launchBundle)
         const result = apply && args.outputMode === 'server'
           ? await applyLaunchAddon({ ...options, requestImpl: context.requestImpl, lookupImpl: context.lookupImpl,

@@ -21,6 +21,9 @@ At least one of: a name, or content to show (hours, services, contact, about). A
 | Site address | `siteUrl`, `website` (http or https) |
 | Phone, email, address | `phone` `tel` `telephone` · `email` · `address` `location`; also inside `contact: {}` |
 | Hours | `hours`, `openingHours`, `businessHours` (text, list, or `{ day: span }`) |
+| Korean channels | `kakao` (a KakaoTalk channel address `https://pf.kakao.com/_xxxx` or `…/chat`) · `naverBooking` (`https://booking.naver.com/booking/<n>/bizes/<id>`) · `naverTalk` · `naverPlace` (a Naver Map share link). Copied by the owner, never guessed; a wrong shape is dropped with a warning |
+| Business information | `representative` · `businessNumber` (10 digits, check digit verified) · `mailOrderNumber` (통신판매업 신고번호) · `hosting` · `sellsOnline` (true when the site takes orders or payments) |
+| Search consoles | `googleVerification` · `naverVerification` (the ownership code from Google Search Console / Naver Search Advisor, or the whole meta tag) |
 | Social links | `socials`, `social`, `links`: `{ instagram: "https://..." }` (https only) |
 | About | `bio`, `about`, `story`, `mission` (text) |
 | Item lists | `services`, `offerings`, `products`, `menu`, `features`, `programs`, `classes`, `projects`, `works`, `portfolio`, `team`, `staff`, `doctors`, `steps`, `process` |

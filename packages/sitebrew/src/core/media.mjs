@@ -1,4 +1,5 @@
 import { extname } from 'node:path'
+import { stripImageMetadata } from './image-metadata.mjs'
 import { isSafeRelativePath, readLocalInputFile } from './safe-path.mjs'
 
 const types = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
@@ -11,5 +12,6 @@ export function mediaType(path) {
 
 export function readMediaAsset(asset, projectRoot, mediaRoot) {
   const root = asset.source === 'custom-media' && !asset.projectCopy ? mediaRoot ?? projectRoot : projectRoot
-  return readLocalInputFile(asset.path, { root })
+  // Every published or previewed picture passes here, so location and camera data never leave the project.
+  return stripImageMetadata(readLocalInputFile(asset.path, { root }))
 }

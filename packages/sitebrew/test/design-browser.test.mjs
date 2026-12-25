@@ -196,6 +196,35 @@ test('browser: the checklist counts ticked items and shows its print button', as
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
+test('dry run: a drawn page gets the browser verdict before anything is saved, and only for the candidates that were drawn', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const thin = { design: { pages: { '/': '<main><h1>{{brand.name}}</h1></main>' }, css: 'body{background:#fee;color:#222}', fonts: ['Gowun Batang'] } }
+    const input = { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates: { a: thin } } }
+    const dry = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true }, registry, { env })
+    assert.equal(dry.ok, true)
+    assert.deepEqual(dry.data.qaPreview.measuredCandidates, ['a'])
+    assert.ok(dry.data.qaPreview.blockingReasons.some(({ gate, code }) => gate === 'mobileOverflow' && code === 'THIN_PAGE'), 'the thin page is named before compose')
+    const skipped = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true, runBrowserSmoke: false }, registry, { env })
+    assert.equal(skipped.data.qaPreview, undefined)
+    assert.doesNotThrow(() => registry.readProject(root, 0), 'a dry run saves nothing: the project is still at revision 0')
+    // What the dry run says is what the real compose then says: the agent never meets a new verdict after saving.
+    const named = (reasons) => [...new Set(reasons.filter(({ gate }) => gate !== 'mobileOverflow').map(({ gate, code }) => gate + ':' + code))].sort()
+    const real = await callTool('sitebrew_compose_candidates', input, registry, { env })
+    assert.ok(real.ok, real.summary)
+    assert.deepEqual(named(dry.data.qaPreview.blockingReasons), named(real.data.qaReport.blockingReasons))
+    assert.ok(real.data.qaReport.blockingReasons.some(({ code }) => code === 'THIN_PAGE'), 'the browser verdict the dry run named is the one compose gives')
+  })
+})
+
 test('browser: the menu piece opens by itself on a wide screen and hides its button', async (t) => {
   const { runPreflight } = await import('../src/core/preflight.mjs')
   const { spawnSync } = await import('node:child_process')
@@ -365,4 +394,50 @@ test('browser: a heading word cut across two lines is reported, a heading that w
   assert.ok(cut.reasons.includes('WORD_BROKEN'), JSON.stringify(cut.design.wordBroken))
   const fine = await run(page(base, '<main><h1>Circuit directory for homes</h1><p>Licensed electricians</p></main>'))
   assert.ok(!fine.reasons.includes('WORD_BROKEN'), JSON.stringify(fine.design.wordBroken))
+test('dry run pictures: the home page of each drawn concept, and only a concept that changed is drawn again', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const page = (tint) => ({ design: { pages: { '/': '<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p></main>' }, css: `body{background:${tint};color:#222}`, fonts: ['Gowun Batang'] } })
+    const dry = (candidates) => callTool('sitebrew_compose_candidates', { projectId, brief: {}, dryRun: true, contentCore: { ...brief('x').contentCore, candidates } }, registry, { env })
+    const first = await dry({ a: page('#fee'), b: page('#efe') })
+    assert.equal(first.data.screenshots.status, 'taken')
+    assert.deepEqual(first.data.screenshots.redrawn, ['a', 'b'])
+    assert.deepEqual([...new Set(first.data.screenshots.files.map(({ candidate }) => candidate))], ['a', 'b'])
+    const again = await dry({ a: page('#fee'), b: page('#efe') })
+    assert.deepEqual(again.data.screenshots.redrawn, [], 'nothing changed, nothing drawn again')
+    assert.equal(again.data.screenshots.files.length, first.data.screenshots.files.length)
+    const changed = await dry({ a: page('#fee'), b: page('#eef') })
+    assert.deepEqual(changed.data.screenshots.redrawn, ['b'])
+    assert.doesNotThrow(() => registry.readProject(root, 0), 'still nothing saved to the project')
+  })
+})
+
+test('dry run: a paragraph repeated on a page is reported as a warning before compose, as compose reports it', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const twice = '<p>We bake the bread early every morning for the street.</p>'
+    const page = { design: { pages: { '/': `<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p>${twice}<section>${twice}</section></main>` }, css: 'body{color:#222}', fonts: ['Gowun Batang'] } }
+    const input = { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates: { a: page } } }
+    const dry = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true }, registry, { env })
+    const real = await callTool('sitebrew_compose_candidates', input, registry, { env })
+    const code = (warnings) => (warnings?.a ?? []).map((warning) => warning.code)
+    assert.ok(code(dry.data.qaPreview.warnings).includes('DESIGN_REPEATED_TEXT'), JSON.stringify(dry.data.qaPreview.warnings))
+    assert.ok(code(Object.fromEntries(Object.entries(real.data.truthByCandidate).map(([id, truth]) => [id, truth.warnings]))).includes('DESIGN_REPEATED_TEXT'))
+  })
 })

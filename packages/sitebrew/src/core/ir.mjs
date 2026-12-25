@@ -8,9 +8,11 @@ export const CANDIDATE_IDS = ['a', 'b', 'c']
 export const ASSET_SOURCES = ['user-file', 'custom-media', 'ai-gen', 'agent-gen', 'pexels', 'stock-free', 'empty']
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
 // Turns validateSiteIR errors (field paths) into one message the caller can act on.
+const FORM_HELP = 'forms.submitForm is { provider: "formspree" | "web3forms" | "cf-worker", enabled: true, endpoint: "https://..." } (Formspree: https://formspree.io/f/<id>; Web3Forms: accessKey and no endpoint is fine). The endpoint must start with https:// and have no spaces.'
 export function describeIrErrors(errors) {
   const shown = errors.slice(0, 5).join(', ') + (errors.length > 5 ? ` and ${errors.length - 5} more` : '')
-  return `Site IR validation failed at ${shown}.` + (errors.some((path) => path.includes('.colors')) ? ' ' + COLOR_HELP : '')
+  return `Site IR validation failed at ${shown}.` + (errors.some((path) => path.includes('.colors')) ? ' ' + COLOR_HELP : '') +
+    (errors.some((path) => path.includes('forms.submitForm')) ? ' ' + FORM_HELP : '')
 }
 export const nonempty = (value) => typeof value === 'string' && value.trim() !== ''
 export const isRevision = (value) => Number.isSafeInteger(value) && value > 0

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { agentView } from '../src/cli/agent-view.mjs'
 import { callTool, failure } from '../src/cli/facade.mjs'
 import { isRecord } from '../src/core/ir.mjs'
 import { COMPILER_VERSION, ProjectRegistry, errorWithCode } from '../src/core/project.mjs'
@@ -22,6 +23,10 @@ const HELP = [
   '  deploy --target <name> [--visibility <scope>] prepares an approval.',
   '  deploy --approval-id <id> executes a Studio approval, or pass --target, --visibility and --artifact-hash after confirmation.',
   '  --help, --version           Print help or the package version.',
+  'Input files (--input), one JSON object per command; the field names are the MCP tool arguments:',
+  '  new      {"brief":{"name":"..."},"contentCore":{},"designFolder":"design","dryRun":true}   dryRun checks and saves nothing; leave it out to compose once.',
+  '  revise   {"mode":"L1","expectedRevision":1,"payload":{"designFolder":"design"}}   or payload {"selectedCandidate":"a"}, {"verifiedFacts":{...}}.',
+  '  Take projectId from the preflight answer; --project <dir> finds it for you. Fields of the brief: docs/guides/brief.md.',
 ].join('\n')
 
 const BOOL_OPTIONS = {
@@ -156,7 +161,7 @@ if (command === '--version' && argv.length === 0) {
     result = failure(code, code === 'OPERATION_FAILED' ? 'The project operation failed.' : error.message)
   }
   try {
-    if (argv.includes('--json')) process.stdout.write(JSON.stringify(result) + '\n')
+    if (argv.includes('--json')) process.stdout.write(JSON.stringify(agentView(result)) + '\n')
     else if (command === 'studio' && result.ok) {
       process.stdout.write('Open Sitebrew Studio: ' + result.data.launchUrl + '\n')
     } else if (command === 'deploy' && result.ok) {

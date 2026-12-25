@@ -10,6 +10,7 @@ Read this when a tool returns an error code or a deploy outcome is unclear. The 
 | `TRUTH_GATE_BLOCKED`, `TRUTH_*` | missing photos, sample or placeholder text, unlinked facts | list the sections, ask the user for real input, apply it with `sitebrew_revise`, recompile. `local` preview only meanwhile |
 | `INVALID_DEPLOY_TARGET`, `TARGET_UNSUPPORTED_FOR_SERVER`, `INVALID_VISIBILITY` | wrong target or visibility for this output | choose another row of the target table |
 | `INVALID_SITE_URL` | `siteUrl` is not a plain http(s) address | ask for the real address, pass it to `sitebrew_compile` |
+| `data.fonts.fellBack` (a compile result, not an error) | the compile could not copy a font into the site (no connection, font server down, one big font file); that family still loads from its font server | say which family and that visitors' browsers contact that host until it is copied. Recompile with a connection; `selfHostFonts: false` keeps all fonts on their servers |
 | `NODE_VERSION_UNSUPPORTED`, `LAUNCH_ADDON_*` | tooling for the server build is missing | `NODE_VERSION_UNSUPPORTED`: the user installs the Node version named in `minimum`. `LAUNCH_ADDON_*`: the message names what is missing. Stay on static meanwhile |
 | `DEPLOY_CLI_MISSING` | the provider's command line tool is not installed (also `cloudflared` for `instant-share`) | the user installs it from the provider's own site (`vercel`, `wrangler`, `cloudflared`), then restarts the session |
 | `VERCEL_LOGIN_REQUIRED`, `VERCEL_PROJECT_REQUIRED`, `CLOUDFLARE_PROJECT_REQUIRED` | login or environment names missing | give the step (names in `targets.md`), wait, have the session restarted |
@@ -26,6 +27,11 @@ Read this when a tool returns an error code or a deploy outcome is unclear. The 
 | `DEPLOY_IN_PROGRESS` | another deploy runs | wait and check again; never start a second |
 | `DEPLOY_RECOVERY_REQUIRED`, `DEPLOY_FAILED`, `DEPLOY_ADAPTER_MISSING` | outcome unclear. The message names the deploy id and the steps | run "After an unclear deploy" |
 | `FILE_OWNERSHIP_CONFLICT` | compiled files were edited by hand, or an export would overwrite a local file | ask the user to keep or discard the hand edits, then recompile |
+| `DEPLOY_BUILD_FAILED` | the site's install or build failed on this computer (`step` says which); nothing was uploaded | nothing is live. Read `step`: `install` usually means no network or a blocked registry, `build` means the compiled site has a defect. Tell the owner, fix or recompile, then prepare again |
+| `DEPLOY_AUTH_FAILED` | the provider refused the login or token (wrong, expired, or not allowed for this project) | the user logs in again in their own terminal (`vercel login`, `wrangler login`) or fixes the token; never ask for the token in chat. Then restart the session and prepare again |
+| `DEPLOY_NETWORK_FAILED`, `DEPLOY_LIMIT_REACHED`, `DEPLOY_COMMAND_TIMEOUT`, `DEPLOY_COMMAND_FAILED` | the command could not reach the provider, hit a limit or quota, ran out of time, or failed for a reason Sitebrew does not repeat (provider output can hold secrets) | read `published` and `next` in the blocker first: `no` means nothing is live, retry after the cause is gone. `unknown` means the upload had started: run "After an unclear deploy" |
+
+Every failed `sitebrew_deploy_execute` carries `published` (`no` or `unknown`), `deployId` and `next` in `blockers[0]`. `no`: nothing reached the provider. `unknown`: the upload had started, the site may be live, check the provider dashboard for `deployId` before you do anything else. Say this to the owner in plain words: what is live, and what you do next.
 
 ## After an unclear deploy
 
