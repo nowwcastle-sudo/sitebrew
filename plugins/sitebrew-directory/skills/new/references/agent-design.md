@@ -113,6 +113,12 @@ Latin only: Alegreya, Antonio, Archivo, Azeret Mono, Besley, Big Shoulders, Bodo
 
 A Korean site needs a Korean family for its text. A Latin-only family draws Korean in the system fallback.
 
+## Search and AI readiness (written at compile)
+
+Compile adds a LocalBusiness JSON-LD block to the home page and the search-console ownership tags to the head. You write nothing for it, and nothing in it comes from you: every value is an owner fact (`name`, `address`, `phone`, `email`, `hours`, social links, the Kakao channel and Naver place links, `siteUrl`). It is left out when the name or the address is missing, the hours are left out when they mention a holiday or cannot be read as one weekly schedule, and a rating, review, price range, coordinates or picture are never written. Google asks that marked-up facts are visible on the page, which the "owner facts must be shown" check already enforces.
+
+The compile answer has `data.searchReady`: `jsonLd.properties` (what went in), `notIncluded` (what did not, and why), `verification` (which ownership codes were placed) and `ownerTodo`. Tell the owner the todo in plain words: register the site in Google Search Console and Naver Search Advisor, give the ownership codes (facts `google-verification`, `naver-verification`; paste the whole meta tag or only its `content`), and submit `/sitemap.xml` once a `siteUrl` is set. No `llms.txt` is written: Google says search does not use it and no AI vendor documents reading it.
+
 ## What the checks return
 
 Compose and a design revise answer with `data.qaReport` (`status`, `blockingReasons[]`, `hardGates`) and `blockers[]`. Chrome measures the real page at 1440, 768 and 375 px, so contrast and size are what a visitor sees. Nothing is fixed for you: read the reason, change the design, send it again.
