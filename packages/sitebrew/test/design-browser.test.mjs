@@ -257,3 +257,31 @@ test('browser: a script that restores saved state from storage is frozen as the 
   try { await prerenderScripted(read, { root, chromePath }) } finally { rmSync(root, { recursive: true, force: true }) }
   assert.match(read.candidates.a.adopt.pages['/'], /<li>Passport<\/li><li>Pay slips<\/li>/)
 })
+
+test('browser: a script that asks the network is frozen only when its picture does not depend on the answer, and a dependent one is reported by name', async (t) => {
+  const { prerenderScripted } = await import('../src/design/prerender.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (script) => `<!doctype html><html><head><title>t</title></head><body><div id="dial"></div><section class="card" id="card">waiting</section><script>${script}</script></body></html>`
+  const alike = page('document.getElementById("dial").innerHTML="<svg width=40 height=40><circle cx=20 cy=20 r=18></circle></svg>";fetch("hits.json").then(function(r){return r.json()}).catch(function(){})')
+  const depends = page('fetch("data.json").then(function(r){return r.json()}).then(function(){document.getElementById("card").textContent="loaded"}).catch(function(){document.getElementById("card").textContent="offline"})')
+  const read = { candidates: { a: { adopt: { pages: { '/': alike } } }, b: { adopt: { pages: { '/': depends } } } }, notes: [] }
+  const root = mkdtempSync(join(tmpdir(), 'sb-pre-net-'))
+  mkdirSync(join(root, 'a'))
+  mkdirSync(join(root, 'b'))
+  try { await prerenderScripted(read, { root, chromePath }) } finally { rmSync(root, { recursive: true, force: true }) }
+  assert.match(read.candidates.a.adopt.pages['/'], /<circle/, 'the same picture refused or answered: kept')
+  assert.doesNotMatch(read.candidates.a.adopt.pages['/'], /<script/)
+  assert.match(read.candidates.b.adopt.pages['/'], /waiting/, 'a picture that needs the answer is left as written, not frozen')
+  const note = read.notes.find(({ candidate }) => candidate === 'b')
+  assert.match(note.why, /depends on the answer/)
+  assert.match(note.why, /#card stays empty/, 'the empty place is named')
+})
+
+test('the places where two renderings of a page differ are named by the closest id or class', async () => {
+  const { differingSpots } = await import('../src/design/prerender-network.mjs')
+  assert.deepEqual(differingSpots('<main><div class="deck wide"><p>one</p></div></main>', '<main><div class="deck wide"><p>two</p></div></main>'), ['.deck'])
+  assert.deepEqual(differingSpots('<section id="card"><p>a</p></section>', '<section id="card"><p>b</p></section>'), ['#card'])
+  assert.deepEqual(differingSpots('<p>same</p>', '<p>same</p>'), [])
+})

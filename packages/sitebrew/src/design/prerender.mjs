@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stopTree } from '../qa/smoke.mjs'
+import { REFUSED, judgeNetwork, networkOnly } from './prerender-network.mjs'
 
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
 const SCRIPT_TAGS = /<script\b[\s\S]*?<\/script\s*>/gi
@@ -138,7 +139,9 @@ export async function prerenderScripted(read, { root, chromePath }) {
   for (const { id, adopt, route, html } of todo) {
     const note = (why) => read.notes.push({ candidate: id, file: route, why })
     if (!chromePath) { note('this page has a script and no browser was found to run it once: what the script draws is missing'); continue }
-    if (UNSTABLE.test(scriptText(html, join(root, id)))) {
+    const text = scriptText(html, join(root, id))
+    const askedNetwork = UNSTABLE.test(text)
+    if (askedNetwork && !networkOnly(text)) {
       note('this page\'s script reads the network, so its result is not frozen into the page; what it draws is missing')
       continue
     }
@@ -147,9 +150,22 @@ export async function prerenderScripted(read, { root, chromePath }) {
       cpSync(join(root, id), temp, { recursive: true, filter: (source) => !/(^|[\\/])\./.test(source.slice(join(root, id).length)) })
       const file = join(temp, '__page.html')
       const runs = []
+      // A script that only asks the network is frozen when what it draws is the same whether it is refused or answered with nothing.
+      if (askedNetwork) {
+        const verdict = await judgeNetwork(async (prelude) => {
+          writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => tag + FIXED_CLOCK(TIMES[0]) + prelude) : FIXED_CLOCK(TIMES[0]) + prelude + html)
+          return dumpDom({ chromePath, file })
+        })
+        if (!verdict.frozen) {
+          note('this page\'s script asks the network and what it draws depends on the answer, so it is not frozen into the page; what it draws is missing' +
+            (verdict.spots?.length ? ' (' + verdict.spots.join(', ') + ' stays empty: write that content into the page as text)' : '') + (verdict.why ? '. ' + verdict.why : ''))
+          continue
+        }
+      }
+      const prelude = askedNetwork ? REFUSED : ''
       // Alternate desktop and phone width: what a script measured for one width and baked into a style would be wrong for the other.
       for (const [at, ms] of TIMES.entries()) {
-        writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => tag + FIXED_CLOCK(ms)) : FIXED_CLOCK(ms) + html)
+        writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => tag + FIXED_CLOCK(ms) + prelude) : FIXED_CLOCK(ms) + prelude + html)
         runs.push(await dumpDom({ chromePath, file, width: at % 2 ? 390 : 1440 }))
       }
       if (runs.some((dom) => !dom || dom.length < html.length / 4)) { note('the page\'s script could not be run once; what it draws is missing'); continue }
