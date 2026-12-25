@@ -8,7 +8,7 @@ export const RISK = [
   'refund', 'guarantee', 'warranty', 'free delivery', 'free shipping', 'free trial', 'free consultation', 'free quote', 'free estimate', 'free parking', 'free wifi', 'free class', 'free of charge', 'for free', 'complimentary', 'certified', 'award', 'organic', 'delivery', 'shipping', 'discount', 'coupon', 'deposit',
   'insured', 'licensed', 'trained', 'qualified', 'vetted', 'background-checked', 'background checked', 'best price', 'cheapest', 'no hidden', 'same-day', 'parking', 'wifi', 'pet-friendly', 'allerg',
 ]
-const FIGURES = /\d{1,2}[:시]\d{0,2}|\d[\d,.]*\s*(?:원|%|명|개|분|시간|년|(?:km|m|kg|g|ml|am|pm|a\.m\.|p\.m\.|min|hours?|years?|usd|won)(?![a-z])|\$)|[$₩€]\s*\d[\d,.]*|\d{3,}/gi
+const FIGURES = /\d{1,2}:\d{2}|\d{1,2}시\d{0,2}|\d[\d,.]*\s*(?:원|%|명|개|분|시간|년|(?:km|m|kg|g|ml|am|pm|a\.m\.|p\.m\.|min|hours?|years?|usd|won)(?![a-z])|\$)|[$₩€]\s*\d[\d,.]*|\d{3,}/gi
 const norm = (text) => String(text).toLowerCase().replace(/[,\s]/g, '')
 
 // Numbers as whole tokens, so "30" is not found inside "20:30", and 18:00 may be written "6시" (12-hour clock).

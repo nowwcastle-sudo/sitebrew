@@ -98,7 +98,8 @@ export function designAssets(view, route) {
 
 const SYSTEM_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace',
   'inherit', 'initial', 'unset', '-apple-system', 'blinkmacsystemfont', 'apple sd gothic neo', 'malgun gothic', 'arial', 'helvetica', 'georgia',
-  'times new roman', 'segoe ui', 'courier new'])
+  'times new roman', 'segoe ui', 'courier new', 'arial black', 'arial narrow', 'impact', 'verdana', 'tahoma', 'trebuchet ms', 'palatino', 'palatino linotype', 'garamond', 'cambria', 'calibri',
+  'consolas', 'menlo', 'monaco', 'helvetica neue', 'lucida grande', 'book antiqua', 'courier', 'optima', 'avenir', 'avenir next', 'gill sans', 'baskerville', 'didot', 'times', 'ui-rounded', 'sf pro', 'sf mono', 'cantarell', 'noto sans', 'noto serif', 'dejavu sans', 'liberation sans', 'sans'])
 
 // Words that tell a visitor how the site is built. They belong to the maker, not to the page.
 const TECH_TEXT = /\b(?:this|the) site (?:has|runs on|is) (?:no|without)\b[^.]{0,20}\b(?:server|backend|database)|\bno (?:form )?(?:server|backend)\b|\bwithout a (?:server|backend)\b|\bmailto\b|\blocalhost\b|서버가\s*없|백엔드|이 사이트는[^.。]{0,12}서버/i
