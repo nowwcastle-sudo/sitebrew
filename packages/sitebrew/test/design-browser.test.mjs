@@ -180,16 +180,16 @@ test('browser: the checklist counts ticked items and shows its print button', as
   const { pathToFileURL } = await import('node:url')
   const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
   if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
-  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><ul data-sb-piece="checklist"><li>신분증</li><li>검사 결과</li><li>약 목록</li></ul></main>'))
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><ul data-sb-piece="checklist"><li>신분증</li><li>검사 결과</li><li>약 목록</li></ul></main>', 'li::before{content:"";display:block;width:20px;height:20px;border:2px solid #000}'))
   const probe = '<script>addEventListener("load",function(){setTimeout(function(){var b=document.querySelectorAll("input[type=checkbox]");var before=document.querySelector("[data-sb-checklist-bar]").hidden;b[0].click();b[2].click();' +
-    'document.title="R"+JSON.stringify({hiddenBefore:before,hiddenAfter:document.querySelector("[data-sb-checklist-bar]").hidden,count:document.querySelector("[data-sb-checklist-bar] output").textContent})},50)})</script>'
+    'var drawn=getComputedStyle(document.querySelector("[data-sb-piece=checklist] li"),"::before").content;document.title="R"+JSON.stringify({drawn:drawn,hiddenBefore:before,hiddenAfter:document.querySelector("[data-sb-checklist-bar]").hidden,count:document.querySelector("[data-sb-checklist-bar] output").textContent})},50)})</script>'
   const dir = mkdtempSync(join(tmpdir(), 'sb-check-'))
   try {
     const file = join(dir, 'p.html')
     writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
     const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
     const result = JSON.parse(/<title>R(\{.*?\})<\/title>/s.exec(run.stdout)?.[1] ?? 'null')
-    assert.deepEqual(result, { hiddenBefore: false, hiddenAfter: false, count: '2 / 3' })
+    assert.deepEqual(result, { drawn: 'none', hiddenBefore: false, hiddenAfter: false, count: '2 / 3' })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

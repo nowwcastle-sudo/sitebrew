@@ -95,6 +95,8 @@ export const baseDesignCss = (scope) => {
     `${root} :where(footer,address,nav) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,
     // The built-in checklist and its print button, plain but finished; any rule the agent writes wins.
     `${root} :where([data-sb-piece="checklist"]){list-style:none;padding-inline-start:0}`,
+    // The piece draws the real checkbox; a drawn box of the agent's own (li::before) would stand beside it as a second, dead one.
+    `${root} [data-sb-piece="checklist"]>li::before,${root} [data-sb-piece="checklist"]>li::after{content:none!important}`,
     `${root} :where([data-sb-piece="checklist"] label){display:flex;gap:.6em;align-items:flex-start}`,
     `${root} :where([data-sb-print]){font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.3em;padding:.35em .9em;cursor:pointer}`,
     // The built-in menu: one button on a phone, gone on a wide screen (the script marks the nav data-sb-wide and opens it).
