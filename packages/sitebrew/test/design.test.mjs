@@ -1018,3 +1018,18 @@ test('the owner is told in one word why an important sentence waits', async () =
   const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED')
   assert.deepEqual(Object.values(blocker.why), ['rule'])
 })
+
+test('a denial is not a promise; a statement about what the visitor needs to do or bring is an important sentence', async () => {
+  const { auditDesignClaims, sentenceRisk, riskReason } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const found = (html, owner = {}) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
+  assert.deepEqual(found('<p>We do not guarantee any result.</p>'), [], 'a denial needs no guarantee in the owner\'s words')
+  assert.deepEqual(found('<p>환불은 약속하지 않아요.</p>'), [])
+  assert.deepEqual(found('<p>We guarantee results.</p>'), ['guarantee'])
+  assert.ok(['refund', 'free delivery'].every((word) => found('<p>Not only a refund but free delivery.</p>').includes(word)), '"not only" is not a denial')
+  assert.equal(sentenceRisk('We do not guarantee any result.'), 'low')
+  assert.equal(sentenceRisk('We guarantee a result.'), 'high')
+  assert.equal(sentenceRisk('오시기 전에 준비하실 것은 따로 없어요.'), 'high')
+  assert.equal(riskReason('Nothing to bring on your first visit.'), 'rule')
+  assert.equal(sentenceRisk('No appointment is needed.'), 'high')
+})

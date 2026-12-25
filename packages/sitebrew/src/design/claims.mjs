@@ -1,4 +1,4 @@
-import { restatesOwnerLimit } from './limits.mjs'
+import { occurrences, onlyDenies, restatesOwnerLimit } from './limits.mjs'
 
 // Finds promises and figures an agent wrote into a design that the owner never gave. Literal text only:
 // text that comes from {{bindings}} is the owner's own value and is not audited here.
@@ -102,7 +102,8 @@ export function auditDesignClaims(tree, brief) {
     const lower = text.toLowerCase()
     for (const phrase of RISK) {
       const key = 'p:' + phrase
-      if (lower.includes(phrase) && !seen.has(key) && !corpus.includes(norm(phrase))) {
+      // A denial is not a promise: "we do not guarantee results" needs no guarantee in the owner's words.
+      if (lower.includes(phrase) && !seen.has(key) && !corpus.includes(norm(phrase)) && !occurrences(text, phrase).every(Boolean)) {
         seen.add(key)
         findings.push({ code: 'DESIGN_PROMISE_NOT_IN_BRIEF', text: phrase.trim(), context: text.slice(0, 80) })
       }
@@ -171,12 +172,17 @@ const ADVICE = /power of attorney|\bwills?\b|\btrusts?\b|probate|estate|executor
 export function riskReason(sentence) {
   const lower = String(sentence).toLowerCase()
   if (/\d/.test(sentence)) return 'figure'
+  if (REQUIREMENT.test(sentence)) return 'rule'
   if (ADVICE.test(sentence)) return 'advice'
   if (PROCEDURE.test(sentence)) return 'rule'
   if (RISK.some((word) => lower.includes(word))) return 'promise'
   return 'plain'
 }
+// What a visitor needs to do, or not to do, before coming: a statement the owner must confirm ("nothing to prepare", "no appointment needed").
+const REQUIREMENT = /(?:준비|필요|지참|예약|비용|가입)[^.。!?]{0,10}(?:없어요|없습니다|없이|안\s*해도|하지\s*않아도)|\bno (?:need|appointment|fee|charge|deposit|preparation|insurance|referral)\b|\bnothing (?:to (?:bring|prepare)|is (?:needed|required))\b|\b(?:don't|do not|doesn't) (?:need|have to)\b/i
 export function sentenceRisk(sentence) {
   const lower = String(sentence).toLowerCase()
+  if (REQUIREMENT.test(sentence)) return 'high'
+  if (onlyDenies(sentence, RISK, PROCEDURE)) return 'low'
   return PROCEDURE.test(sentence) || /\d/.test(sentence) || ADVICE.test(sentence) || RISK.some((word) => lower.includes(word)) ? 'high' : 'low'
 }
