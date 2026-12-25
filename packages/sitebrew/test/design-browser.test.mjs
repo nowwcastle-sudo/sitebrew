@@ -296,6 +296,8 @@ test('browser: text kept for screen readers only is not text at the edge, plain 
   const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0 20px}.sr{position:absolute;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}'
   const hidden = await run(page(base, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p><span class="sr">Opening hours for the week</span></main>'))
   assert.ok(!hidden.reasons.includes('TEXT_AT_EDGE'), JSON.stringify(hidden.design.edgeText))
+  const parked = await run(page(base + '.skip{position:absolute;left:-999px;top:0}', '<a class="skip" href="#m">Skip to main content</a><main id="m"><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
+  assert.ok(!parked.reasons.includes('TEXT_AT_EDGE'), 'a skip link parked off the page is not text at the edge: ' + JSON.stringify(parked.design.edgeText))
   const shown = await run(page('body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0}', '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
   assert.ok(shown.reasons.includes('TEXT_AT_EDGE'))
 })

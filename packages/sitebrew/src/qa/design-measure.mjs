@@ -134,7 +134,8 @@ export function designMeasure(doc, host) {
       part.setEnd(node, match.index + match[0].length)
       if (new Set([...part.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4))).size > 1) phoneWrapped.push({ scope, text: match[0] })
     }
-    if (edge2 <= 480 && length >= 4 && (box.left < 6 || box.right > edge2 - 6) && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
+    // Text parked entirely off the page (a skip link waiting at left:-999px) is not pressed against the edge: nobody sees it.
+    if (edge2 <= 480 && length >= 4 && box.right > 0 && box.left < edge2 && (box.left < 6 || box.right > edge2 - 6) && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
   }
   // On a phone a header whose links pile up in rows (or fill a third of the screen) needs a menu button, or one scrolling row.
   const navStacked = []
