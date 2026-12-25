@@ -15,6 +15,7 @@ import { formStatus } from '../core/form-status.mjs'
 import { formFiles } from './forms.mjs'
 import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addon.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT } from './theme-script.mjs'
+import { jsonLdText, searchReadiness } from './search-ready.mjs'
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
 
@@ -95,7 +96,11 @@ function pageFile(route) {
   return ['app', ...segments, 'page.tsx'].join('/')
 }
 
-function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens) {
+// Next's metadata field for the search-console ownership tags (they must sit in <head>, which this field guarantees).
+const verificationMetadata = ({ google, naver } = {}) => google || naver
+  ? { verification: { ...(google ? { google } : {}), ...(naver ? { other: { 'naver-site-verification': naver } } : {}) } } : {}
+
+function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, search) {
   const isStatic = outputMode === 'static'
   const basePath = siteUrl ? new URL(siteUrl).pathname.replace(/\/$/, '') : ''
   const main = documents.find(({ page }) => page.route === '/')?.page ?? documents[0].page
@@ -133,7 +138,7 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens) 
 import './utilities.css'
 import './globals.css'
 
-export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '' })}
+export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
 const fontLinks: string[] = ${JSON.stringify(fonts)}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -149,7 +154,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 import './utilities.css'
 import './globals.css'
 
-export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '' })}
+export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
 const initialThemeAttr = ${JSON.stringify(tokens.mode === 'system' ? {} : { 'data-sb-theme': tokens.mode })}
 const fontLinks: string[] = ${JSON.stringify(fonts)}
 
@@ -204,7 +209,7 @@ import documents from '@/lib/site-model.json'
 export const metadata = ${JSON.stringify(metadata)}
 
 export default function Page() {
-  return <>${relativeMetadata}
+  return <>${relativeMetadata}${page.route === '/' && locale === view.locale && search.jsonLd ? '\n    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ' + JSON.stringify(jsonLdText(search.jsonLd)) + ' }} />' : ''}
     ${locale === view.locale ? contents : '<div lang={' + JSON.stringify(locale) + '}>' + contents + '</div>'}
   </>
 }
@@ -253,7 +258,7 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
     throw errorWithCode('INVALID_INPUT', 'Provide the expected project revision.')
   }
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
-  const { files, documents, css, truthGate, handoff } = buildNextjsOutput({
+  const { files, documents, css, truthGate, handoff, searchReady } = buildNextjsOutput({
     projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env,
   })
   analyzeOwnershipConflicts({ projectRoot, manifest, files })
@@ -263,7 +268,7 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
   return {
     ok: true, summary: 'Next.js source written.', nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
     data: { projectId, revision: state.ir.revision, outputMode, routes: handoff.routes,
-      outputDir: projectRoot, builtCandidate: ir.selectedCandidate ?? 'a', writtenFiles: Object.keys(files), truthGate, forms: formStatus(ir.forms), parityModel: { documents, css } },
+      outputDir: projectRoot, builtCandidate: ir.selectedCandidate ?? 'a', writtenFiles: Object.keys(files), truthGate, forms: formStatus(ir.forms), searchReady, parityModel: { documents, css } },
     blockers: truthGate.blockers,
   }
 }
@@ -281,7 +286,8 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   const css = documents.every(({ design }) => design) ? DESIGN_RESET_CSS : buildThemeCss(tokens)
   const crawlFiles = ogAndCrawlFiles({ documents, tokens, siteUrl })
   const custom = customOutput(projectRoot, view, documents)
-  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens), ...crawlFiles, ...formFiles(documents) }
+  const search = searchReadiness(view, { siteUrl })
+  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, search), ...crawlFiles, ...formFiles(documents) }
   for (const { header, sections, footer, design } of documents) {
     const designAssetsUsed = design?.assets ?? []
     for (const asset of [...designAssetsUsed, ...[header, ...sections, footer].flatMap((section) => section.hidden ? [] : section.assets)]) {
@@ -294,5 +300,5 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   }
   const truthGate = runTruthGate(ir, [documents, crawlFiles], { env })
   const handoff = optbrewHandoff({ projectRoot, view, documents, siteUrl, truthGate, archetypePreset: ir.archetypePreset })
-  return { files, documents, css, truthGate, handoff }
+  return { files, documents, css, truthGate, handoff, searchReady: search.report }
 }

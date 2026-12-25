@@ -3,7 +3,7 @@
 // Single responsibility: input shape only. No validation of the resulting IR, no file or network access.
 import { FORM_PROVIDERS, HOW_TO_CONNECT_FORM } from './form-status.mjs'
 import { isRecord } from './ir.mjs'
-import { parseBusinessNumber, parseKakaoChannel, parseNaverBooking, parseNaverPlace, parseNaverTalk, parsePlainFact } from './channels.mjs'
+import { parseBusinessNumber, parseKakaoChannel, parseNaverBooking, parseNaverPlace, parseNaverTalk, parsePlainFact, parseVerificationCode } from './channels.mjs'
 
 // Canonical fields compose_candidates already understands. They always win over aliases.
 export const CANONICAL_FIELDS = ['name', 'brandName', 'brand', 'headline', 'subheadline', 'ctaLabel', 'locale', 'locales',
@@ -33,7 +33,9 @@ const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], a
   // Korean contact channels and business information. Each is checked below; a value that does not fit is reported, never used.
   'naver-booking': ['naverBooking', 'naverReservation'], 'naver-place': ['naverPlace', 'naverMap'], 'naver-talk': ['naverTalk', 'talkTalk'],
   representative: ['representative', 'ceo'], 'business-number': ['businessNumber', 'businessRegistrationNumber'],
-  'mail-order-number': ['mailOrderNumber', 'mailOrderRegistration'], hosting: ['hosting', 'hostingProvider'], 'sells-online': ['sellsOnline'] }
+  'mail-order-number': ['mailOrderNumber', 'mailOrderRegistration'], hosting: ['hosting', 'hostingProvider'], 'sells-online': ['sellsOnline'],
+  // Search console ownership codes (Google Search Console, Naver Search Advisor).
+  'google-verification': ['googleVerification', 'googleSiteVerification'], 'naver-verification': ['naverVerification', 'naverSiteVerification'] }
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
 const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes',
   'constraints', 'limits', 'rules', 'restrictions', 'avoid', 'instructions']
@@ -273,12 +275,12 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
   }
 
   // Channel links and business facts: a value that does not fit its shape is dropped with the reason and where to copy it from.
-  const shapes = { 'naver-booking': parseNaverBooking, 'naver-place': parseNaverPlace, 'naver-talk': parseNaverTalk, 'business-number': parseBusinessNumber,
+  const shapes = { 'google-verification': parseVerificationCode, 'naver-verification': parseVerificationCode, 'naver-booking': parseNaverBooking, 'naver-place': parseNaverPlace, 'naver-talk': parseNaverTalk, 'business-number': parseBusinessNumber,
     representative: (value) => parsePlainFact(value), hosting: (value) => parsePlainFact(value), 'mail-order-number': (value) => parsePlainFact(value, { max: 40, needsDigit: true }) }
   for (const [name, parse] of Object.entries(shapes)) {
     if (facts[name] === undefined) continue
     const result = parse(facts[name])
-    if (result.ok) continue
+    if (result.ok) { if (result.code) facts[name] = result.code; continue }
     report.warnings.push(`${name} was not used: ${result.problem} ${result.howTo}`.trim())
     delete facts[name]
   }

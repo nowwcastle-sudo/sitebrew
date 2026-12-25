@@ -115,6 +115,15 @@ export function parsePlainFact(raw, { max = 60, needsDigit = false } = {}) {
   return { ok: true, text }
 }
 
+// Search console ownership codes. The owner may paste the whole <meta> tag; only the content value is kept.
+const CODE_HOW = ko('구글 서치콘솔 또는 네이버 서치어드바이저의 "HTML 태그" 소유확인에서 content="…" 안의 값만 복사해 주세요.')
+export function parseVerificationCode(raw) {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  const code = (/\bcontent\s*=\s*["']([^"']+)["']/i.exec(text)?.[1] ?? text).trim()
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(code)) return bad('소유확인 코드의 모양이 맞지 않아요.', CODE_HOW)
+  return { ok: true, code }
+}
+
 // Map links from the owner's own address text: a search query, not a place the sitebrew claims exists.
 export function mapSearchLinks(address) {
   const text = typeof address === 'string' ? address.trim().replace(/\s+/g, ' ') : ''
