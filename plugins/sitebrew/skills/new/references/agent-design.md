@@ -47,6 +47,8 @@ contentCore.candidates.a.design = {
 
 When Chrome is available, compose and every design revise answer with `data.screenshots`: `{ status, dir, files[] }` and one set of pictures per designed candidate under `<project>/.sitebrew/shots/`. Each file is `<candidate>-<page>-<desktop|phone>-<n>.png`: a desktop picture is 1280 x 900 and a phone picture is 375 x 1000, and `-1`, `-2`, … continue down the same page (`scrolledTo` says where). Open them (the Read tool shows images) after the first compose, before you show the owner anything.
 
+Who does this: the agent that wrote the designs. An agent that only takes finished designs in and clears the checks does not redesign by eye: it fixes only what the checks block, each with the smallest edit, and opens these pictures to check a page after a fix that visibly changed a concept or layout (steps 1 and 2 below are not for that agent; undo an edit that made anything worse). Accessibility, invented claims and honest forms block as always.
+
 Do this once, for the three candidates together:
 
 1. For each candidate write down the weakest two or three things you see on the desktop pictures and on the phone pictures. Look for: a first screen that is mostly empty or has no clear main action; text too small or too pale to read; a band of the page that is dull or empty next to the rest; two sections that look the same; an illustration that does not read as what it should; cramped or oversized spacing; on the phone, text squeezed beside a picture, buttons that are hard to hit, a page that is very long before the point.
