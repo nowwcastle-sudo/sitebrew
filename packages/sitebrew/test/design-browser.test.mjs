@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
@@ -240,4 +243,17 @@ test('browser: a skip link waiting off the edge is not a clipped control, but a 
   assert.ok(!skip.reasons.includes('CONTROL_CLIPPED'))
   const cut = await run(page(base + '.card{width:200px;overflow:hidden}.card a{display:block;width:300px}', '<main><h1>하루 제과점</h1><div class="card"><a href="tel:0212345678">전화 02-1234-5678로 주문하기</a></div></main>'))
   assert.ok(cut.reasons.includes('CONTROL_CLIPPED'))
+})
+
+test('browser: a script that restores saved state from storage is frozen as the first-visit page', async (t) => {
+  const { prerenderScripted } = await import('../src/design/prerender.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const html = '<!doctype html><html><head><title>t</title></head><body><ul id="l"></ul><script>var s={};try{s=JSON.parse(localStorage.getItem("c")||"{}")}catch(e){}["Passport","Pay slips"].forEach(function(x,i){var li=document.createElement("li");li.textContent=x+(s[i]?" done":"");document.getElementById("l").appendChild(li)})</script></body></html>'
+  const read = { candidates: { a: { adopt: { pages: { '/': html } } } }, notes: [] }
+  const root = mkdtempSync(join(tmpdir(), 'sb-pre-test-'))
+  mkdirSync(join(root, 'a'))
+  try { await prerenderScripted(read, { root, chromePath }) } finally { rmSync(root, { recursive: true, force: true }) }
+  assert.match(read.candidates.a.adopt.pages['/'], /<li>Passport<\/li><li>Pay slips<\/li>/)
 })

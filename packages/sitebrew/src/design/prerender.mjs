@@ -1,8 +1,8 @@
 // "Design freely, then guard": a page whose script builds part of the picture on load (a dial, a drawn arc, a list) would
 // lose that part, because no design script ships to the visitor. So the page is run once, offline, in a throwaway headless
 // Chrome (no network but the three font hosts a page may name, empty profile, file origin) and the markup it has after loading is kept as the page. The script
-// itself is still dropped and reported; only what it drew at load survives. A page whose script reads the clock, the network
-// or storage is not baked (the result would be stale or wrong), and that is reported too.
+// itself is still dropped and reported; only what it drew at load survives. A page whose script reads the network
+// or the cookies is not baked (the result would be stale or wrong); storage is read empty, so a script that restores saved state draws its first-visit state, and that is reported too.
 import { spawn } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,7 +14,8 @@ const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
 const SCRIPT_TAGS = /<script\b[\s\S]*?<\/script\s*>/gi
 const DATA_SCRIPT = /type\s*=\s*["']?(?:application\/(?:ld\+)?json|importmap|speculationrules)/i
 // What a script reads that makes a frozen result untrue later and cannot be tested by running it twice.
-const UNSTABLE = /localStorage|sessionStorage|fetch\s*\(|XMLHttpRequest|navigator\.(?:geolocation|sendBeacon)|WebSocket|document\.cookie/
+// Storage is not in this list: the throwaway profile is empty, so a script that reads it draws the first-visit state, which is the page a new visitor gets.
+const UNSTABLE = /fetch\s*\(|XMLHttpRequest|navigator\.(?:geolocation|sendBeacon)|WebSocket|document\.cookie/
 // The clock is tested another way: the page runs twice with two different fixed times, and whatever differs is time-dependent.
 const FIXED_CLOCK = (ms) => `<script>(function(){var R=Date,T=${ms};function D(a,b,c,d,e,f,g){if(!(this instanceof D))return new R(T).toString();if(arguments.length===0)return new R(T);return new(Function.prototype.bind.apply(R,[null].concat([].slice.call(arguments))))}D.prototype=R.prototype;D.now=function(){return T};D.UTC=R.UTC;D.parse=R.parse;window.Date=D})()</script>`
 // Times spread over the week and the day so an open/closed state changes in at least one run in most time zones.
@@ -138,7 +139,7 @@ export async function prerenderScripted(read, { root, chromePath }) {
     const note = (why) => read.notes.push({ candidate: id, file: route, why })
     if (!chromePath) { note('this page has a script and no browser was found to run it once: what the script draws is missing'); continue }
     if (UNSTABLE.test(scriptText(html, join(root, id)))) {
-      note('this page\'s script reads the network or storage, so its result is not frozen into the page; what it draws is missing')
+      note('this page\'s script reads the network, so its result is not frozen into the page; what it draws is missing')
       continue
     }
     const temp = mkdtempSync(join(tmpdir(), 'sb-prerender-'))
