@@ -30,7 +30,7 @@ const SVG_ATTRS = {
   transform: /^(?:(?:translate|rotate|scale|skewX|skewY|matrix)\([\d\s.,eE+-]{1,80}\)\s*){1,5}$/,
   fill: color, stroke: color, 'stop-color': color, 'clip-path': color,
   'stroke-width': num, 'stroke-linecap': /^(?:butt|round|square)$/, 'stroke-linejoin': /^(?:miter|round|bevel)$/,
-  'stroke-dasharray': /^[\d\s.,]{1,40}$/, opacity: num, 'fill-opacity': num, 'stroke-opacity': num, 'stop-opacity': num, offset: num,
+  pathLength: /^\d{1,5}(?:\.\d+)?$/, 'stroke-dasharray': /^[\d\s.,]{1,40}$/, opacity: num, 'fill-opacity': num, 'stroke-opacity': num, 'stop-opacity': num, offset: num,
   startOffset: /^-?[\d.]+%?$/, method: /^(?:align|stretch)$/, spacing: /^(?:auto|exact)$/, textLength: num, lengthAdjust: /^(?:spacing|spacingAndGlyphs)$/,
   'text-anchor': /^(?:start|middle|end)$/, 'font-family': /^[\w\s,'-]{1,80}$/, 'font-size': num, 'font-weight': /^\d{3}$/, gradientUnits: /^(?:userSpaceOnUse|objectBoundingBox)$/,
   gradientTransform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/, focusable: /^false$/,

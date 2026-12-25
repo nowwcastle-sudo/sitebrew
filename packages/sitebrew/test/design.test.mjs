@@ -1380,3 +1380,20 @@ test('fonts: a font shorthand with a size function names the family after it, no
   assert.deepEqual(shorthandFamilies('clamp(2rem, calc(1rem + 3vw), 4rem)/1 var(--head)'), ['var(--head)'])
   assert.deepEqual(shorthandFamilies('italic 600 1.1rem/1.4 Lora, Georgia'), ['Lora', 'Georgia'])
 })
+
+test('html: pathLength on a drawn shape is kept, so a dash pattern written for it still draws the same arc', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { tree, issues } = parseDesignHtml('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32" pathLength="360" stroke-dasharray="240 120"/></svg>')
+  assert.equal(tree[0].children[0].attributes.pathLength, '360')
+  assert.equal(issues.length, 0)
+  assert.ok(parseDesignHtml('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32" pathLength="javascript:1"/></svg>').issues.length > 0)
+})
+
+test('css: body::before (a margin stripe, a texture) lands on the design root, not on a body that cannot be inside it', async () => {
+  const { scopeDesignCss } = await import('../src/design/css.mjs')
+  const { css, issues } = scopeDesignCss('body::before{content:"";position:absolute;top:0;bottom:0;left:2rem;width:3px;background:#c00}html:after{content:""}.card{color:red}', 'a')
+  assert.equal(issues.length, 0, JSON.stringify(issues))
+  assert.match(css, /\[data-sbd="a"\]::before\{content:""/)
+  assert.match(css, /\[data-sbd="a"\]:after\{/)
+  assert.doesNotMatch(css, /body::before/)
+})
