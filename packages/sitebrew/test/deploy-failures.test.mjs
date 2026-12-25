@@ -6,7 +6,7 @@ import { compileSiteToNextjs } from '../src/compiler/nextjs.mjs'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { ProjectRegistry, errorWithCode } from '../src/core/project.mjs'
 import { executeDeploy, prepareDeploy } from '../src/deploy/gate.mjs'
-import { failureKind, runCommand } from '../src/deploy/runner.mjs'
+import { executable, failureKind, runCommand } from '../src/deploy/runner.mjs'
 import { composeArgs, withTemp } from './helpers.mjs'
 
 function fixture(projectDir) {
@@ -93,4 +93,16 @@ test('a deploy that hangs after the upload began says it may be live, names the 
   const checked = await executeDeploy({ ...options, ...receipt(prepareDeploy({ ...options, target: 'vercel' })), runner: nothing, retryUnresolved: true })
   assert.equal(checked.ok, true, checked.summary)
   assert.equal(checked.data.url, 'https://kiln.vercel.app')
+}))
+
+test('a first-time owner is told where to get what is missing: the CLI, the Vercel ids, the Cloudflare branch', () => withTemp(async (root) => {
+  const missing = (command) => { try { executable(command, [], { PATH: '/nonexistent-path' }) } catch (error) { return error } }
+  assert.match(missing('vercel').message, /npm install -g vercel/)
+  assert.equal(missing('vercel').details.command, 'vercel')
+  assert.match(missing('cloudflared').message, /developers\.cloudflare\.com/)
+  const noIds = { ...fixture(root), env: {} }
+  const result = await executeDeploy({ ...noIds, ...receipt(prepareDeploy({ ...noIds, target: 'vercel' })), runner: async () => assert.fail('nothing runs without the ids') })
+  assert.equal(first(result).code, 'VERCEL_PROJECT_REQUIRED')
+  assert.match(result.summary, /vercel link.*project\.json/)
+  assert.equal(first(result).published, 'no')
 }))

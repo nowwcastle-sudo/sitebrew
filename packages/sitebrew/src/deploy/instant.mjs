@@ -79,7 +79,7 @@ async function service(file, args, { cwd, env }, findUrl) {
     return { url, close, closed }
   } catch {
     await close()
-    throw errorWithCode('INSTANT_SHARE_START_FAILED', 'Could not start the preview service.')
+    throw errorWithCode('INSTANT_SHARE_START_FAILED', 'Could not start the preview service. Check that cloudflared is installed and that this computer can reach the internet, then prepare a fresh approval.')
   } finally {
     clearTimeout(timer)
   }

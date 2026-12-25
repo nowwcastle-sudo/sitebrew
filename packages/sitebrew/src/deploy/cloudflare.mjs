@@ -24,7 +24,7 @@ export const cloudflare = {
     if (!/^[a-z0-9][a-z0-9-]{0,57}$/.test(name ?? '') || !/^[a-zA-Z0-9][\w./-]*$/.test(production ?? '') ||
         (visibility === 'shared-preview' && production === 'sitebrew-preview')) {
       throw errorWithCode('CLOUDFLARE_PROJECT_REQUIRED',
-        'Set SITEBREW_CLOUDFLARE_PROJECT and its actual SITEBREW_CLOUDFLARE_PRODUCTION_BRANCH.')
+        'Set SITEBREW_CLOUDFLARE_PROJECT to your Pages project name and SITEBREW_CLOUDFLARE_PRODUCTION_BRANCH to the branch Cloudflare treats as production (Pages project, Settings, Builds, Production branch). Run wrangler login, restart this session, and prepare a fresh approval.')
     }
     await buildNext(options)
     const branch = visibility === 'production' ? production : 'sitebrew-preview'

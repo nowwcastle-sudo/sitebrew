@@ -7,7 +7,7 @@ function linkProject(options) {
   const orgId = env.VERCEL_ORG_ID
   const projectId = env.VERCEL_PROJECT_ID
   if (![orgId, projectId].every((id) => /^[a-zA-Z0-9_-]{1,128}$/.test(id ?? ''))) {
-    throw errorWithCode('VERCEL_PROJECT_REQUIRED', 'Run vercel login and set VERCEL_ORG_ID and VERCEL_PROJECT_ID for the intended project.')
+    throw errorWithCode('VERCEL_PROJECT_REQUIRED', 'Run vercel login, then vercel link once in any folder: the two ids are in its .vercel/project.json (orgId, projectId). Set them as the environment variables VERCEL_ORG_ID and VERCEL_PROJECT_ID, restart this session, and prepare a fresh approval.')
   }
   atomicWriteFileSafe(cwd, '.vercel/project.json', JSON.stringify({ orgId, projectId }), 'utf8')
   return projectId
