@@ -1251,3 +1251,10 @@ test('the owner settles important sentences by kind: one decision covers every s
   assert.equal(left.length, before[0].high.length - 1, 'only the figure sentence was settled')
   assert.throws(() => reviewDesign(ir, 'a', { action: 'accept-reason', reason: 'plain', ownerQuote: 'okay fine' }, 'chat'), /review\.reason/)
 })
+
+test('a background written for body also reaches the real page behind the design, and only a page that holds it', () => {
+  const { css, issues } = scopeDesignCss('body{margin:0;background:#123;background-attachment:fixed}.a{background:red}', 'a')
+  assert.deepEqual(issues, [])
+  assert.ok(css.includes('body:has([data-sbd="a"]){background:#123;background-attachment:fixed}'))
+  assert.equal((css.match(/body:has/g) ?? []).length, 1, 'a class rule gets no page rule')
+})

@@ -89,10 +89,15 @@ export function scopeDesignCss(source, scope) {
       }
       return prelude.replace(/[{}<>]/g, '') + '{' + rules(blocks(body), true) + '}'
     }
-    const selectors = splitTop(prelude, ',').map(selectorOf)
+    const written = splitTop(prelude, ',')
+    const selectors = written.map(selectorOf)
     if (selectors.includes(null)) return ''
     const content = declarations(body)
-    return content ? selectors.join(',') + '{' + content + '}' : ''
+    // A background written for body or html belongs to the whole page, edge to edge and (for a fixed one) in a full-page picture too:
+    // the same declarations also go on the real body, but only on a page that holds this design.
+    const page = written.some((selector) => /^(?:html|:root|body)$/i.test(selector.trim()))
+      ? content.split(';').filter((declaration) => /^(?:background[\w-]*|--[\w-]+):/.test(declaration)).join(';') : ''
+    return content ? selectors.join(',') + '{' + content + '}' + (page ? `body:has(${root}){${page}}` : '') : ''
   }).join('\n')
   const css = rules(blocks(text.replace(/\/\*[\s\S]*?\*\//g, '')), false)
   return { css, issues }

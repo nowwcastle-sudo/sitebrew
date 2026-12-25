@@ -1,6 +1,6 @@
 // "Design freely, then guard": a page whose script builds part of the picture on load (a dial, a drawn arc, a list) would
 // lose that part, because no design script ships to the visitor. So the page is run once, offline, in a throwaway headless
-// Chrome (no network, empty profile, file origin) and the markup it has after loading is kept as the page. The script
+// Chrome (no network but the three font hosts a page may name, empty profile, file origin) and the markup it has after loading is kept as the page. The script
 // itself is still dropped and reported; only what it drew at load survives. A page whose script reads the clock, the network
 // or storage is not baked (the result would be stale or wrong), and that is reported too.
 import { spawn } from 'node:child_process'
@@ -51,6 +51,12 @@ export function mergeRuns(...runs) {
       const kept = [...maps[0].keys()].filter((key) => maps.every((map) => map.has(key))).map((key) => {
         const values = maps.map((map) => map.get(key))
         if (values.every((value) => value === values[0])) return ` ${key}="${values[0]}"`
+        if (key === 'style') {
+          const parts = values.map((value) => new Map(value.split(';').map((part) => part.trim()).filter(Boolean).map((part) => [part.split(':')[0].trim(), part])))
+          const common = [...parts[0].values()].filter((part) => parts.every((map) => map.get(part.split(':')[0].trim()) === part))
+          dropped.push('style')
+          return common.length ? ` style="${common.join('; ')}"` : ''
+        }
         if (key === 'class') {
           const common = values[0].split(/\s+/).filter((name) => name && values.every((value) => value.split(/\s+/).includes(name)))
           dropped.push('class')
@@ -97,14 +103,14 @@ export function mergeRuns(...runs) {
   return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)] }
 }
 
-function dumpDom({ chromePath, file, timeoutMs = 20000 }) {
+function dumpDom({ chromePath, file, width = 1440, timeoutMs = 20000 }) {
   return new Promise((resolve) => {
     const profile = mkdtempSync(join(tmpdir(), 'sb-prerender-profile-'))
     const env = Object.fromEntries(['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH', 'DISPLAY']
       .filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
     const child = spawn(chromePath, ['--headless=new', '--disable-gpu', '--disable-dev-shm-usage', '--mute-audio', '--disable-extensions',
       '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-breakpad',
-      '--host-resolver-rules=MAP * ~NOTFOUND', '--user-data-dir=' + profile, '--window-size=1440,900', '--virtual-time-budget=3000',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE fonts.googleapis.com, EXCLUDE fonts.gstatic.com, EXCLUDE cdn.jsdelivr.net', '--user-data-dir=' + profile, `--window-size=${width},900`, '--virtual-time-budget=3000',
       '--dump-dom', pathToFileURL(file).href], { env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
     let out = '', exited = false, done = false
     const finish = (value) => {
@@ -140,9 +146,10 @@ export async function prerenderScripted(read, { root, chromePath }) {
       cpSync(join(root, id), temp, { recursive: true, filter: (source) => !/(^|[\\/])\./.test(source.slice(join(root, id).length)) })
       const file = join(temp, '__page.html')
       const runs = []
-      for (const ms of TIMES) {
+      // Alternate desktop and phone width: what a script measured for one width and baked into a style would be wrong for the other.
+      for (const [at, ms] of TIMES.entries()) {
         writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => tag + FIXED_CLOCK(ms)) : FIXED_CLOCK(ms) + html)
-        runs.push(await dumpDom({ chromePath, file }))
+        runs.push(await dumpDom({ chromePath, file, width: at % 2 ? 390 : 1440 }))
       }
       if (runs.some((dom) => !dom || dom.length < html.length / 4)) { note('the page\'s script could not be run once; what it draws is missing'); continue }
       const merged = mergeRuns(...runs.map((dom) => dom.replace(SCRIPT_TAGS, '')))
@@ -150,7 +157,7 @@ export async function prerenderScripted(read, { root, chromePath }) {
       adopt.pages[route] = merged.html.replace(/^<!doctype[^>]*>/i, '').replace(SCRIPT_TAGS, '').replace(/<noscript\b[\s\S]*?<\/noscript\s*>/gi, '')
       note('the page\'s script was run offline and what it had drawn at load was kept; the script itself is not part of the site (no interaction)' +
         (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : '') +
-        (merged.dropped.length ? '. Time-dependent attributes were removed (' + merged.dropped.join(', ') + ')' : ''))
+        (merged.dropped.length ? '. Attributes that differ by time of day or screen width were removed (' + merged.dropped.join(', ') + ')' : ''))
     } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {
       try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
     }
