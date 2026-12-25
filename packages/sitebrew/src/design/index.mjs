@@ -4,7 +4,7 @@ import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
 import { formConsentIssues } from './form-consent.mjs'
-import { cartoonIssues, contactRouteIssues, headlineIssues } from './home.mjs'
+import { cartoonIssues, contactRouteIssues, headlineIssues, serviceIssues } from './home.mjs'
 import { bindDesignTree, bindingsIn, fillBindings, imageSources, parseDesignHtml } from './html.mjs'
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u
@@ -136,6 +136,11 @@ export function addedTextOf(view) {
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
 export const allPendingSentences = (view) => [...new Set(addedTextOf(view).flatMap(({ sentences }) => sentences))]
 
+// The owner's own names for what the business does: item titles of the content sections (services, menu, practice areas).
+const serviceTitles = (view) => Object.entries(view.sections ?? {}).filter(([id]) => ![view.globals?.headerSectionId, view.globals?.footerSectionId].includes(id))
+  .flatMap(([, { props }]) => Object.values(props ?? {}).filter((value) => Array.isArray(value) && value.length >= 2)
+    .flatMap((items) => items.map((item) => item?.title).filter((title) => typeof title === 'string' && title.length >= 3 && title.length <= 40)))
+
 // The home page on its own: who this is, a way to get in touch, and every fact the owner gave about reaching the business.
 export function homeIssues(view) {
   const source = view.design?.pages?.['/']
@@ -146,7 +151,7 @@ export function homeIssues(view) {
   const missing = factsNotShown(view, { routes: ['/'] }).filter((fact) => fact !== 'email')
   return [...headlineIssues(tree, view.brand?.name), ...contactRouteIssues(tree, { facts: view.verifiedFacts, forms: view.forms, contactRoutes }),
     ...(missing.length ? [{ code: 'DESIGN_HOME_INCOMPLETE', missing, detail: 'The visitor should finish the main task on the home page. Show these here too (not only on another page).' }] : []),
-    ...cartoonIssues(tree, view.trade)]
+    ...serviceIssues(tree, serviceTitles(view), view.trade), ...cartoonIssues(tree, view.trade)]
 }
 
 // Text the same page says twice: usually a block pasted into two places.

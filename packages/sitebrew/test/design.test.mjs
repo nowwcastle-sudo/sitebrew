@@ -937,3 +937,15 @@ test('hours written as sentences and a.m./p.m. are read; a map link built from t
   assert.equal(map.tree[0].attributes.href, 'https://www.google.com/maps/search/?api=1&query=12%20Main%20St%2C%20Portland%20OR')
   assert.deepEqual(bound('<a href="/{{facts.address}}">x</a>').unsafe.length, 1, 'a value in a path is still refused')
 })
+
+test('trust trades: the first lines of the home page must name something the owner offers', async () => {
+  const { serviceIssues } = await import('../src/design/home.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (html) => parseDesignHtml(html).tree
+  const services = ['Wills & trusts', 'Probate', 'Business contracts']
+  assert.deepEqual(serviceIssues(tree('<header>Haru Law</header><h1>Our fees are clear and fixed</h1><p>Call anytime.</p>'), services, 'professional').map(({ code }) => code), ['DESIGN_HOME_NO_SERVICE'])
+  assert.deepEqual(serviceIssues(tree('<header>Haru Law</header><h1>Wills and trusts, explained plainly</h1>'), services, 'professional'), [])
+  assert.deepEqual(serviceIssues(tree('<nav><a href="/p">Probate</a></nav><h1>Haru Law</h1>'), services, 'professional'), [], 'a menu entry counts')
+  assert.deepEqual(serviceIssues(tree('<h1>Fresh every morning</h1>'), ['소금빵', '단팥빵'], 'food'), [], 'other trades are left alone')
+  assert.deepEqual(serviceIssues(tree('<h1>Haru Law</h1>'), [], 'professional'), [], 'no services recorded, nothing to ask')
+})

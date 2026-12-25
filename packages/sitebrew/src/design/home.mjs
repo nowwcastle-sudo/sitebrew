@@ -78,3 +78,16 @@ export function cartoonIssues(tree, trade) {
   return found.length ? [{ code: 'DESIGN_CARTOON_IN_TRUST_TRADE', trade, count: found.length,
     detail: 'People choose this kind of business on trust. A cartoon or a drawn face reads as a toy there; use a plain photo, a diagram, a pattern or type instead.' }] : []
 }
+
+const wordsOf = (text) => [...String(text).toLowerCase().matchAll(/[가-힣]{2,}|[a-z]{4,}/g)].map(([word]) => word.replace(/(?:s|es)$/, ''))
+
+// In a trade people choose on trust, the first screen has to say what the business does for them: at least one of the
+// owner's own services must show in the first lines of the page (the headline, the lines beside it, the menu).
+export function serviceIssues(tree, serviceTitles, trade) {
+  if (!TRUST_TRADES.has(trade) || !serviceTitles.length) return []
+  const wanted = new Set(serviceTitles.flatMap(wordsOf))
+  const seen = textsOf(tree).slice(0, 14).flatMap(({ text }) => wordsOf(text))
+  if (seen.some((word) => wanted.has(word))) return []
+  return [{ code: 'DESIGN_HOME_NO_SERVICE', services: serviceTitles.slice(0, 4),
+    detail: 'The top of the home page never names what the business does. Put at least one of these in the headline or the first lines: ' + serviceTitles.slice(0, 4).join(', ') + '.' }]
+}
