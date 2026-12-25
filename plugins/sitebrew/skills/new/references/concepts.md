@@ -8,6 +8,10 @@ A concept is a reason for a page to look and read the way it does. It is not a s
 
 Before you design, send one message that asks for the few facts that would help this business most. Choose them from what is still missing after the chat, and write the questions in the owner's words; no fixed form. Typical gaps: what customers ask first and worry about, what they are proud of, hours, public prices, how to book or reach them, one thing true only of them. By kind: shop or clinic, address, phone, hours, offers, public prices; portfolio, 3 to 6 works, about, contact; pitch, one sentence of what, 3 benefits, prices only if given; event, what, when, where, how to reply; tax, law, clinic or money, what they will not promise, how first contact works, what to bring. Ask at most five questions, once. If the owner does not answer, go on with what you have: a missing fact stays a visible gap, and you may draft a sentence only as a proposal (see `page-craft.md`, "Fuller copy").
 
+## 0b. Seeds, if the tool offers them
+
+With the owner's facts in `brief` (`brief-fields.md`), call `sitebrew_compose_candidates` once with `dryRun: true`, `brief` and `contentCore: {}`, and no designs yet. If `data.bindable.openingIdeas` is in the answer, read its ideas and `sectionOrders`: give each concept a different idea and a different section order, bend them to this owner and keep every sentence to the owner's facts. If `data.bindable.craftKit` is in the answer, its `--step-N` / `--space-N` variables and `data-sb-craft` devices are optional helpers for the stylesheet. If neither is there, go on.
+
 ## 1. Read the owner, not the category
 
 From the chat, list in the owner's own words:
