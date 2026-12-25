@@ -33,5 +33,5 @@ export function openingIdeas(view) {
   if (price) add('price-first', 'The first screen shows the real prices as a ruled list, so cost is no surprise. A label such as "fixed price" is allowed only if the owner said it.', ['prices in the record'], ['ruled', 'stamp'])
   if (address) add('find-us', 'The address and how to arrive set as large type with the phone beside it, for a visitor who is already on the way.', [address, phone].filter(Boolean), ['kicker', 'measure'])
   const ranked = ideas.sort((a, b) => b.uses.length - a.uses.length)
-  return ranked.length ? { note: 'Pick a different idea for each candidate, bend it to this business, and keep every sentence to the owner\'s facts.', trade: view.trade ?? null, ideas: ranked.slice(0, 5), sectionOrders: ORDERS } : null
+  return ranked.length ? { note: 'Pick a different idea for each candidate, bend it to this business, and keep every sentence to the owner\'s facts. Then carry the same idea through every page and into the form (its labels, helper text and button speak in the same voice), not only the first screen.', trade: view.trade ?? null, ideas: ranked.slice(0, 5), sectionOrders: ORDERS } : null
 }

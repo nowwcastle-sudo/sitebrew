@@ -2,6 +2,8 @@
 const sizesOf = (css) => [...css.matchAll(/font-size\s*:\s*([^;}]+)/gi)].map((match) => match[1].trim().toLowerCase())
 const pxOf = (value) => /^(\d+(?:\.\d+)?)px$/.exec(value)?.[1]
 
+const classesOf = (html) => new Set([...String(html).matchAll(/\sclass\s*=\s*"([^"]*)"/g)].flatMap((match) => match[1].split(/\s+/)).filter(Boolean))
+
 export function craftWarnings(design) {
   const css = String(design?.css ?? '')
   if (!css.trim()) return []
@@ -16,5 +18,21 @@ export function craftWarnings(design) {
   if (!/@media|clamp\s*\(|min\s*\(|max\s*\(/i.test(css)) out.push({ code: 'DESIGN_CRAFT_NOT_RESPONSIVE', detail: 'No media query or fluid size anywhere: the layout will not adapt to a phone.' })
   if (!/line-height\s*:/i.test(css)) out.push({ code: 'DESIGN_CRAFT_NO_LINE_HEIGHT', detail: 'No line-height set: browser default is tight for reading text. Use about 1.5 to 1.7 for body copy.' })
   if (!/:\s*focus|focus-visible/i.test(css)) out.push({ code: 'DESIGN_CRAFT_NO_FOCUS_STYLE', detail: 'No focus style: a keyboard visitor cannot see where they are.' })
+  const pages = Object.entries(design.pages ?? {}).filter(([, html]) => typeof html === 'string')
+  // The sites people remember carry one idea through every page and the form, not only the first screen.
+  if (pages.some(([, html]) => /<form[\s>]/i.test(html)) && !/(?:^|[}\s,])(?:form|input|textarea|select|button|label)\b|\.[\w-]*(?:form|field|input|button|btn)[\w-]*/i.test(css)) {
+    out.push({ code: 'DESIGN_CRAFT_FORM_UNSTYLED', detail: 'A form is on the site but the stylesheet never styles form controls: it will look like the browser default next to the rest of the page. Carry the concept into the form.' })
+  }
+  const home = pages.find(([route]) => route === '/')
+  const homeClasses = home ? classesOf(home[1]) : new Set()
+  if (homeClasses.size >= 6) {
+    const alien = pages.filter(([route]) => route !== '/').flatMap(([route, html]) => {
+      const mine = classesOf(html)
+      if (mine.size < 4) return []
+      const shared = [...mine].filter((name) => homeClasses.has(name)).length
+      return shared / mine.size < 0.25 ? [route] : []
+    })
+    if (alien.length) out.push({ code: 'DESIGN_CRAFT_PAGES_UNRELATED', routes: alien, detail: 'These pages share almost no class names with the home page: they read as another site. Reuse the home page\'s motif, type and spacing on them.' })
+  }
   return out
 }
