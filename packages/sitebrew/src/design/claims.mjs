@@ -141,11 +141,31 @@ export function addedSentences(tree, brief, { limit = 12 } = {}) {
       if (shared < 0.55 && !found.includes(sentence)) found.push(sentence)
     }
   }
+  // A choice offered in a form ("In your office", "Home visit") is a promise about how the business works; it must be the owner's.
+  for (const label of optionLabels(tree)) {
+    if (!found.includes(label) && !corpusText.includes(letters(label)) && !tokensOf(label).every((token) => known.has(token))) found.push(label)
+  }
   return found.slice(0, limit)
 }
 
+function optionLabels(tree) {
+  const labels = []
+  const walk = (node) => {
+    if (typeof node === 'string') return
+    if (node.tag === 'option') {
+      const text = node.children.filter((child) => typeof child === 'string').join('').replace(/\{\{[^}]*\}\}/g, ' ').replace(/\s+/g, ' ').trim()
+      if (tokensOf(text).length >= 2) labels.push(text)
+    }
+    node.children.forEach(walk)
+  }
+  tree.forEach(walk)
+  return labels
+}
+
 // What a wrong sentence could cost the owner. High: a rule, promise, risky word or any figure. Low: plain wording of the business.
+// A sentence that explains the law, a medical matter or money is advice: a wrong one hurts the visitor, so the owner reads it on its own.
+const ADVICE = /power of attorney|\bwills?\b|\btrusts?\b|probate|estate|executor|guardian|liabilit|\btax(?:es)?\b|deduct|statute|\blaw\b|legal(?:ly)?\b|lawsuit|court|insurance coverage|dosage|diagnos|vaccin|prescri|side effect|symptom|위임장|유언|상속|세법|공제|세금|법적|법률|소송|진단|처방|부작용|증상|접종|보험금/i
 export function sentenceRisk(sentence) {
   const lower = String(sentence).toLowerCase()
-  return PROCEDURE.test(sentence) || /\d/.test(sentence) || RISK.some((word) => lower.includes(word)) ? 'high' : 'low'
+  return PROCEDURE.test(sentence) || /\d/.test(sentence) || ADVICE.test(sentence) || RISK.some((word) => lower.includes(word)) ? 'high' : 'low'
 }

@@ -149,6 +149,8 @@ export function homeIssues(view) {
   const contactRoutes = view.pages.filter(({ legal }) => !legal).map(({ route }) => route)
   // The email is covered by the contact-route check; the home page itself must show the phone, the hours and the place.
   const missing = factsNotShown(view, { routes: ['/'] }).filter((fact) => fact !== 'email')
+  // Experiment switch (remove after the style-rule test): keep only the fact check, drop the style and headline rules.
+  if (process.env.SITEBREW_ABLATE_STYLE_RULES === '1') return missing.length ? [{ code: 'DESIGN_HOME_INCOMPLETE', missing, detail: 'The visitor should finish the main task on the home page.' }] : []
   return [...headlineIssues(tree, view.brand?.name), ...contactRouteIssues(tree, { facts: view.verifiedFacts, forms: view.forms, contactRoutes }),
     ...(missing.length ? [{ code: 'DESIGN_HOME_INCOMPLETE', missing, detail: 'The visitor should finish the main task on the home page. Show these here too (not only on another page).' }] : []),
     ...serviceIssues(tree, serviceTitles(view), view.trade), ...cartoonIssues(tree, view.trade)]

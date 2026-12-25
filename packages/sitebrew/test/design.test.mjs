@@ -883,12 +883,17 @@ test('trust trades: a contact form needs a consent box and a note that it is not
   assert.deepEqual(formConsentIssues(tree(full), 'care'), [])
   assert.deepEqual(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" name="c" required><button>Send</button></form><p>This is not a booking or an engagement.</p>'), 'professional'), [])
   assert.deepEqual(formConsentIssues(tree(bare), 'food'), [], 'a bakery form is left alone')
+  for (const said of ['양식을 보내도 예약이 확정되지 않고, 사건 수임이 되지도 않아요. 상담을 요청하는 문의일 뿐이에요.', 'Sending this does not create an attorney-client relationship.', 'No appointment is booked until we call you back.', 'This form is a request, not a booking.']) {
+    assert.deepEqual(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" required><button>Send</button></form><p>' + said + '</p>'), 'care'), [], said)
+  }
+  assert.deepEqual(codes(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" required><button>Send</button></form><p>We reply within a day. Book a visit by phone anytime.</p>'), 'care')), ['DESIGN_FORM_NO_NOTE'], 'a booking invitation is not the note')
   const leaf = '<svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="50" rx="40" ry="40"/><ellipse cx="30" cy="30" rx="4" ry="2"/><ellipse cx="70" cy="70" rx="4" ry="2"/><path d="M50 10 Q60 50 50 90" fill="none" stroke="#000"/></svg>'
   assert.deepEqual(cartoonIssues(tree(leaf), 'care'), [], 'a leaf with a stem is not a face')
   assert.deepEqual(codes(headlineIssues(tree('<header>Haru</header><h1>Call or visit our office</h1>'), 'Haru Law')), ['DESIGN_HEADLINE_IS_INSTRUCTION', 'DESIGN_HOME_NO_IDENTITY'])
   assert.deepEqual(headlineIssues(tree('<header>Haru Law</header><h1>Haru Law: call or visit</h1>'), 'Haru Law'), [])
   assert.deepEqual(scopeDesignCss('.week li[data-sb-holiday]{color:#444}', 'a').issues, [], 'the holiday row can be styled')
-  assert.equal(scopeDesignCss('[data-sb-piece]{color:red}', 'a').issues.length, 1, 'other data-sb selectors stay out')
+  assert.deepEqual(scopeDesignCss('[data-sb-piece="open-now"]{color:red}form[data-sb-form]{gap:1rem}', 'a').issues, [], 'the piece and form markers can be styled')
+  assert.equal(scopeDesignCss('[data-sb-open-config]{color:red}', 'a').issues.length, 1, 'other data-sb selectors stay out')
 })
 
 test('hours the owner wrote with am/pm are shown with am/pm; 24-hour hours stay 24-hour', async () => {
@@ -948,4 +953,16 @@ test('trust trades: the first lines of the home page must name something the own
   assert.deepEqual(serviceIssues(tree('<nav><a href="/p">Probate</a></nav><h1>Haru Law</h1>'), services, 'professional'), [], 'a menu entry counts')
   assert.deepEqual(serviceIssues(tree('<h1>Fresh every morning</h1>'), ['소금빵', '단팥빵'], 'food'), [], 'other trades are left alone')
   assert.deepEqual(serviceIssues(tree('<h1>Haru Law</h1>'), [], 'professional'), [], 'no services recorded, nothing to ask')
+})
+
+test('advice about law, medicine or money is high risk; a form choice that is not the owner\'s is a proposal', async () => {
+  const { addedSentences, sentenceRisk } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  assert.equal(sentenceRisk('A power of attorney lets someone you trust sign for you.'), 'high')
+  assert.equal(sentenceRisk('위임장은 대신 서명할 사람을 정하는 문서예요.'), 'high')
+  assert.equal(sentenceRisk('We are a small office near the station.'), 'low')
+  const owner = { services: [{ title: 'Phone consultation' }, { title: 'Office visit' }], bio: 'A small planning office.' }
+  const found = (html) => addedSentences(parseDesignHtml(html).tree, owner)
+  assert.deepEqual(found('<select><option>Phone consultation</option><option>Office visit</option><option>Other</option></select>'), [], 'the owner\'s own choices and one-word labels pass')
+  assert.deepEqual(found('<select><option>In your home</option></select>'), ['In your home'])
 })

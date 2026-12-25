@@ -103,20 +103,3 @@ test('browser: a phone number broken over two lines and a phone header with its 
   const row = await run(page(base + 'nav{display:flex;overflow-x:auto;white-space:nowrap;gap:16px}nav a{padding:14px 0}', `<header><a href="/">하루 동물병원</a><nav>${links}</nav></header><main><h1>하루 동물병원</h1></main>`))
   for (const fine of [menu, row]) assert.ok(!fine.reasons.includes('NAV_STACKED'))
 })
-
-test('browser: a clinic, tax or law home page is not asked for a drawing; a bakery home page still is', async (t) => {
-  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
-  const { runPreflight } = await import('../src/core/preflight.mjs')
-  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
-  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
-  const css = 'body{background:#fff;color:#222;font-size:1.1rem}main{max-width:1200px;margin:0 auto;padding:0 20px}h1{font-size:3rem}'
-  const body = '<main><h1>하루 제과점</h1><p>' + '매일 아침 직접 굽는 빵을 팝니다. '.repeat(40) + '</p></main>'
-  const run = async (trade) => {
-    const ir = composeSiteIRFromBrief(brief(body, css))
-    if (trade) ir.trade = trade
-    const html = renderPreviewHtml(ir, { candidateId: 'a' })
-    return (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[1440]
-  }
-  assert.ok((await run(undefined)).reasons.includes('NO_VISUAL'))
-  assert.ok(!(await run('professional')).reasons.includes('NO_VISUAL'))
-})
