@@ -394,6 +394,8 @@ test('browser: a heading word cut across two lines is reported, a heading that w
   assert.ok(cut.reasons.includes('WORD_BROKEN'), JSON.stringify(cut.design.wordBroken))
   const fine = await run(page(base, '<main><h1>Circuit directory for homes</h1><p>Licensed electricians</p></main>'))
   assert.ok(!fine.reasons.includes('WORD_BROKEN'), JSON.stringify(fine.design.wordBroken))
+})
+
 test('dry run pictures: the home page of each drawn concept, and only a concept that changed is drawn again', async (t) => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { ProjectRegistry } = await import('../src/core/project.mjs')

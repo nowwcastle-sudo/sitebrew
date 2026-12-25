@@ -127,7 +127,6 @@ function fontsIndex(fonts, used) {
     ['Caveat', 'Caveat:wght@400..700', range(400, 700)],
     ['Kalam', 'Kalam:wght@300;400;700', [300, 400, 700]],
     ['Patrick Hand', 'Patrick+Hand', [400]],
-    ['Permanent Marker', 'Permanent+Marker', [400]],
     ['Anybody', 'Anybody:wght@100..900', range(100, 900)],
     ['Albert Sans', 'Albert+Sans:wght@100..900', range(100, 900)],
     ['Hanken Grotesk', 'Hanken+Grotesk:wght@100..900', range(100, 900)],
