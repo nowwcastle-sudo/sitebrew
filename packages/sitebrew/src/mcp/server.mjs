@@ -1,5 +1,6 @@
 
 import { once } from 'node:events'
+import { agentView } from '../cli/agent-view.mjs'
 import { callTool, TOOLS } from '../cli/facade.mjs'
 import { isRecord } from '../core/ir.mjs'
 import { COMPILER_VERSION, ProjectRegistry } from '../core/project.mjs'
@@ -37,7 +38,7 @@ async function dispatch(request, registry, context) {
     case 'tools/list': return rpcResult(id, { tools: TOOLS })
     case 'tools/call': {
       if (typeof params?.name !== 'string') return rpcError(id, -32602, 'Provide a tool name')
-      const result = await callTool(params.name, params.arguments === undefined ? {} : params.arguments, registry, context)
+      const result = agentView(await callTool(params.name, params.arguments === undefined ? {} : params.arguments, registry, context))
       return rpcResult(id, { content: [{ type: 'text', text: JSON.stringify(result) }], isError: !result.ok })
     }
     default: return rpcError(id, -32601, 'Method not found')

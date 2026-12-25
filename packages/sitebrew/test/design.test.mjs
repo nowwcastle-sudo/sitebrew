@@ -686,6 +686,10 @@ test('hours are read only when the text says one thing: a closed day stays close
   }
   assert.equal(week('Daily 9am-5pm, closed Mondays', 'en', 'Europe/London').split(' ')[1], 'x')
   assert.equal(week('월~금 09:00-18:00 · 토 10:00-14:00 · 일 휴무').split(' ')[0], 'x')
+  // A bracket that only names the closed day, and "정기휴무", are written this way on real shop signs.
+  for (const text of ['화~일 07:00-19:00 (월요일 휴무)', '화~일 07:00-19:00, 월 정기휴무']) {
+    assert.equal(week(text), [tueSun, 'x', tueSun, tueSun, tueSun, tueSun, tueSun].join(' '), text)
+  }
   // Not certain: the piece must not guess.
   for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 10:00-14:00', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
     assert.match(week(text), /^NO /, text)

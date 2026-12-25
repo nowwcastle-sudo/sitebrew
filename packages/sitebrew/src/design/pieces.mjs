@@ -28,7 +28,7 @@ const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*[~\\-–—]
 const oneOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일(?:은|는|도|만)?|(?![가-힣]))|\\b(${dayPattern(german)})[a-zä]*`
 const CLOSED = /휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag/i
 // Holidays are not here on purpose: pieces/holiday.mjs takes them out first and keeps the owner's words beside the week.
-const FILLER = /연중무휴|매주|매일|연중|평일|주말|휴무|휴진|쉬어요|쉽니다|영업|진료|운영|시간|\bon\b|every ?week|\beach\b|every ?day|daily|7 days|weekdays?|weekends?|closed|open|hours?|from|and|am|pm|uhr|täglich|geschlossen|ruhetag|von|bis|through|thru|to/gi
+const FILLER = /연중무휴|정기|매주|매일|연중|평일|주말|휴무|휴진|쉬어요|쉽니다|영업|진료|운영|시간|\bon\b|every ?week|\beach\b|every ?day|daily|7 days|weekdays?|weekends?|closed|open|hours?|from|and|am|pm|uhr|täglich|geschlossen|ruhetag|von|bis|through|thru|to/gi
 const GERMAN = /uhr|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|\bbis\b|täglich|geschlossen|ruhetag|\b(?:mo|di|mi|do|fr|sa|so)\b\.?\s*[–-]/i
 
 // "9–18 Uhr", "09:00 – 18:00", "9am – 5pm" to minutes from midnight.
@@ -105,7 +105,8 @@ export function openNowPlan(facts, locale) {
   const written = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours).replace(/\b([apAP])\.\s?[mM]\b(\.)?/g, (all, letter, stop, at, whole) => letter + 'm' + (stop && /^(?:\s+[A-Z가-힣]|\s*$)/.test(whole.slice(at + all.length)) ? '.' : '')) : ''
   const split = splitHoliday(written)
   if (split.problem) return { reason: split.problem }
-  const text = split.rest
+  // "월–금 9–18시 (일요일 휴무)": a bracket that only says which day is closed is a part of its own, like ", 일요일 휴무".
+  const text = split.rest.replace(/[(（]([^()（）]*(?:휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag)[^()（）]*)[)）]/gi, ', $1')
   const ko = /^ko/i.test(locale ?? '')
   const timeZone = typeof facts?.timezone === 'string' && /^[A-Za-z_]+(?:\/[A-Za-z_+-]+){1,2}$/.test(facts.timezone) ? facts.timezone : ko ? 'Asia/Seoul' : null
   if (!written) return { reason: 'no hours fact' }
