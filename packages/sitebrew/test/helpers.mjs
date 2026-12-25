@@ -8,6 +8,9 @@ import { join, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
+// The tools hand an agent a trimmed answer; these tests read the whole project model, so they ask for it.
+process.env.SITEBREW_FULL_RESULT ??= '1'
+
 export const packageDir = fileURLToPath(new URL('..', import.meta.url))
 export const cli = join(packageDir, 'bin', 'sitebrew.mjs')
 

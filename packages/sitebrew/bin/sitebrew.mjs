@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { agentView } from '../src/cli/agent-view.mjs'
 import { callTool, failure } from '../src/cli/facade.mjs'
 import { isRecord } from '../src/core/ir.mjs'
 import { COMPILER_VERSION, ProjectRegistry, errorWithCode } from '../src/core/project.mjs'
@@ -156,7 +157,7 @@ if (command === '--version' && argv.length === 0) {
     result = failure(code, code === 'OPERATION_FAILED' ? 'The project operation failed.' : error.message)
   }
   try {
-    if (argv.includes('--json')) process.stdout.write(JSON.stringify(result) + '\n')
+    if (argv.includes('--json')) process.stdout.write(JSON.stringify(agentView(result)) + '\n')
     else if (command === 'studio' && result.ok) {
       process.stdout.write('Open Sitebrew Studio: ' + result.data.launchUrl + '\n')
     } else if (command === 'deploy' && result.ok) {

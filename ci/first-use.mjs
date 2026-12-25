@@ -123,7 +123,7 @@ await timed('Studio opens on loopback and serves every candidate page', async ()
 })
 
 await timed("owner's pick and a fact edit (revise)", async () => {
-  const json = cli('revise', [], { expectedRevision: revision, payload: { selectedCandidate: 'b', verifiedFacts: { ...(globalThis.composed?.data?.ir?.verifiedFacts ?? {}), phone: '02-3141-5927' } } })
+  const json = cli('revise', [], { expectedRevision: revision, payload: { selectedCandidate: 'b', verifiedFacts: { ...(globalThis.composed?.data?.project?.verifiedFacts ?? globalThis.composed?.data?.ir?.verifiedFacts ?? {}), phone: '02-3141-5927' } } })
   if (json.ok) revision = json.data?.revision ?? json.data?.ir?.revision ?? revision + 1
   return { ok: json.ok, note: note(json) }
 })
