@@ -170,3 +170,25 @@ test('browser: an imported photo shows on a real page whether the page names it 
     assert.match(run.stdout, /<title>R111<\/title>/)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('browser: the checklist counts ticked items and shows its print button', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><ul data-sb-piece="checklist"><li>신분증</li><li>검사 결과</li><li>약 목록</li></ul></main>'))
+  const probe = '<script>addEventListener("load",function(){setTimeout(function(){var b=document.querySelectorAll("input[type=checkbox]");var before=document.querySelector("[data-sb-checklist-bar]").hidden;b[0].click();b[2].click();' +
+    'document.title="R"+JSON.stringify({hiddenBefore:before,hiddenAfter:document.querySelector("[data-sb-checklist-bar]").hidden,count:document.querySelector("[data-sb-checklist-bar] output").textContent})},50)})</script>'
+  const dir = mkdtempSync(join(tmpdir(), 'sb-check-'))
+  try {
+    const file = join(dir, 'p.html')
+    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a' }).replace('</body>', probe + '</body>'))
+    const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
+    const result = JSON.parse(/<title>R(\{.*?\})<\/title>/s.exec(run.stdout)?.[1] ?? 'null')
+    assert.deepEqual(result, { hiddenBefore: false, hiddenAfter: false, count: '2 / 3' })
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+})

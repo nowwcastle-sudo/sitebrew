@@ -562,7 +562,7 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   assert.match(html, /role="tab"[^>]*aria-selected="true"/)
   assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
   assert.match(html, /data-sb-order-config=/)
-  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['hours-week', 'open-now', 'order-total', 'tabs'])
+  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['checklist', 'hours-week', 'open-now', 'order-total', 'tabs'])
   // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
   const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
   const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
@@ -1032,4 +1032,18 @@ test('a denial is not a promise; a statement about what the visitor needs to do 
   assert.equal(sentenceRisk('오시기 전에 준비하실 것은 따로 없어요.'), 'high')
   assert.equal(riskReason('Nothing to bring on your first visit.'), 'rule')
   assert.equal(sentenceRisk('No appointment is needed.'), 'high')
+})
+
+test('checklist piece: a checkbox per item, a counter and a print button written by sitebrew; items with controls of their own are refused', async () => {
+  const { pieceProblems, pieceAvailability } = await import('../src/design/pieces.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const list = '<ul class="todo" data-sb-piece="checklist"><li>신분증</li><li>이전 검사 결과</li><li>복용 중인 약 목록</li></ul>'
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1>' + list + '</main>'))
+  const html = renderPreviewHtml(ir, { candidateId: 'a' })
+  assert.equal((html.match(/<input type="checkbox"/g) ?? []).length, 3)
+  assert.match(html, /<li data-sb-checklist-bar="" hidden><output aria-live="polite">0 \/ 3<\/output> <button type="button" data-sb-print="">인쇄하기<\/button><\/li>/)
+  assert.equal(pieceAvailability(resolveCandidate(ir, 'a')).checklist.available, true)
+  const bad = composeSiteIRFromBrief(brief('<main><ul data-sb-piece="checklist"><li><input type="checkbox"> 이미 있어요</li><li>둘</li></ul><ul data-sb-piece="checklist"><li>하나뿐이에요</li></ul></main>'))
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  assert.equal(pieceProblems(parseDesignHtml(bad.candidates.a.design.pages['/']).tree, resolveCandidate(bad, 'a')).length, 2)
 })
