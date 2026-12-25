@@ -964,6 +964,14 @@ test('a design names a picture by its asset id; the id keeps working after the f
   const srcs = designTree(view, view.design.pages['/'])[0].children.filter((node) => node.tag === 'img').map((node) => node.attributes.src)
   assert.deepEqual(srcs, ['/media/sitebrew-media/abc123.jpg', '/media/ghost'])
   assert.deepEqual(designAssets(view, '/').unknown, ['/media/ghost'])
+  // The file name alone finds the asset too (agents write /media/<hash>.jpg without the folder).
+  const bare = composeSiteIRFromBrief(brief('<main><img src="/media/abc123.jpg" alt=""></main>'))
+  bare.assets = ir.assets
+  const bareView = resolveCandidate(bare, 'a')
+  assert.deepEqual(designAssets(bareView, '/').unknown, [])
+  assert.equal(designTree(bareView, bareView.design.pages['/'])[0].children[0].attributes.src, '/media/sitebrew-media/abc123.jpg')
+  const unknown = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_IMAGE_UNKNOWN')
+  assert.deepEqual(unknown.known, [{ id: 'hero-photo', src: '/media/sitebrew-media/abc123.jpg' }])
   assert.equal(designAssets(view, '/').used.length, 1)
 })
 
