@@ -948,6 +948,11 @@ test('what the owner said the business will not do must be said on a page; an ur
   assert.deepEqual(emergencyIssues(tree('<p>증상이 급하면 전화로 문의해 주세요. 응급 상황이면 119에 전화하세요.</p>'), 'care'), [])
   assert.deepEqual(emergencyIssues(tree('<p>Urgent? Call 911 or go to the nearest emergency room.</p>'), 'care'), [])
   assert.deepEqual(emergencyIssues(tree('<p>Urgent orders by phone.</p>'), 'food'), [], 'other trades are left alone')
+  assert.deepEqual(emergencyIssues(tree('<p>동물이 급하면 전화로 문의해 주세요. 응급 상황이면 가까운 동물 응급실로 가세요.</p>'), 'care'), [], 'an animal clinic names an animal emergency room')
+  assert.match(emergencyIssues(tree('<p>동물이 급하면 전화 주세요.</p>'), 'care')[0].detail, /동물 응급실/, 'and is not told to call a human emergency number')
+  const { auditDesignClaims } = await import('../src/design/claims.mjs')
+  assert.deepEqual(auditDesignClaims(tree('<p>응급 상황이면 119에 전화하세요.</p>'), {}), [], 'an emergency number is not an invented figure')
+  assert.equal(auditDesignClaims(tree('<p>상담은 120분 걸려요.</p>'), {}).length, 1, 'other figures still are')
 })
 
 test('a design names a picture by its asset id; the id keeps working after the file is imported and moved', async () => {
@@ -976,5 +981,20 @@ test('media import accepts "stock-free" for a free-licensed stock photo and stil
     assert.equal(done.nextIR.assets.hero.source, 'stock-free')
     assert.match(done.nextIR.assets.hero.path, /^sitebrew-media\/[0-9a-f]{64}\.png$/)
     assert.throws(() => importMediaSlot(ir, root, { slotId: 'hero', filePath: 'photo.png', source: 'pexels' }))
+  })
+})
+
+test('draft pictures point photos at the real file, so they do not show as broken images', async () => {
+  const { withFileMedia } = await import('../src/qa/shot-media.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    mkdirSync(join(root, 'sitebrew-media'))
+    writeFileSync(join(root, 'sitebrew-media', 'a b.jpg'), 'x')
+    const out = withFileMedia({ a: [{ route: '/', html: '<img src="/media/sitebrew-media/a%20b.jpg"><img src="/media/ghost.jpg"><a href="/menu">x</a>' }] }, [root, null])
+    assert.match(out.a[0].html, /<img src="file:\/\/[^"]*sitebrew-media\/a%20b\.jpg">/)
+    assert.match(out.a[0].html, /<img src="\/media\/ghost\.jpg">/, 'a missing file is left alone')
+    assert.match(out.a[0].html, /<a href="\/menu">/, 'page links are left alone')
   })
 })

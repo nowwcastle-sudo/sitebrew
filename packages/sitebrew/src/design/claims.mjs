@@ -92,6 +92,8 @@ export function auditDesignClaims(tree, brief) {
     for (const [figure] of text.matchAll(FIGURES)) {
       const key = 'f:' + norm(figure)
       if (decorative && decorativeNumber(figure)) continue
+      // Emergency numbers are public service numbers, not a claim by the business.
+      if (/^(?:119|112|911|999|000)$/.test(figure.trim())) continue
       if (!seen.has(key) && !stated(figure, raw, numbers)) {
         seen.add(key)
         findings.push({ code: 'DESIGN_FIGURE_NOT_IN_BRIEF', text: figure.trim(), context: text.slice(0, 80) })
