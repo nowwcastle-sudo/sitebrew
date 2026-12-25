@@ -18,6 +18,7 @@ import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { takeDraftShots } from '../qa/shots.mjs'
+import { withFileMedia } from '../qa/shot-media.mjs'
 import { designFolderPatch, readDesignFolder } from '../design/folder.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
@@ -133,7 +134,7 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
       ...(timezoneAssumption(ir) ? { timezoneToConfirm: timezoneAssumption(ir) } : {}),
       ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, plainGroup }]) => [id, { importantOneByOne: n, plainDescriptionInOneAction: plainGroup, total: n + plainGroup }])) } : {}),
-      ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}) })) } : {}),
+      ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown, why }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}), ...(why ? { why } : {}) })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
       ...(ir.restoredFromRevision === undefined ? {} : { restoredFromRevision: ir.restoredFromRevision }),
     },
@@ -282,7 +283,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
-        const screenshots = await takeDraftShots({ renderedByCandidate: finalReport.renderedByCandidate ?? renderCandidates(state.ir), ir: state.ir,
+        const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(finalReport.renderedByCandidate ?? renderCandidates(state.ir), [projectRoot, mediaRoot]), ir: state.ir,
           chromePath: runPreflight({ env }).data.browser.path, projectRoot })
         if (screenshots) result.data.screenshots = screenshots
         result.data.inputReport = designFormReport(normalized.report, state.ir)
@@ -336,7 +337,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           const measured = await measureInBrowser({ ir: state.ir }, env)
           saved.data.qaReport = qaSummary(measured)
           const named = Object.keys(patch.design).filter((id) => CANDIDATE_IDS.includes(id))
-          const screenshots = await takeDraftShots({ renderedByCandidate: measured.renderedByCandidate, ir: state.ir,
+          const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(measured.renderedByCandidate, [projectRoot, mediaRoot]), ir: state.ir,
             chromePath: runPreflight({ env }).data.browser.path, projectRoot, only: patch.design.all ? undefined : named })
           if (screenshots) saved.data.screenshots = screenshots
         }

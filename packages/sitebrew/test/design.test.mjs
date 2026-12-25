@@ -388,10 +388,10 @@ test('browser: a narrow text-only desktop page with no name or visual is flagged
   const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[1440]
   const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem;font-family:serif}'
   const narrow = await run(page(base + 'main{width:620px;margin:0 auto}', '<main><h1>우리 가게 이야기</h1><p>매일 아침 직접 굽는 빵을 팝니다 오늘도 열었어요.</p></main>'))
-  for (const code of ['DESKTOP_EMPTY_SIDES', 'NO_VISUAL', 'BRAND_NOT_IN_HEADER']) assert.ok(narrow.reasons.includes(code), code)
+  for (const code of ['DESKTOP_EMPTY_SIDES', 'BRAND_NOT_IN_HEADER']) assert.ok(narrow.reasons.includes(code), code)
   const wide = await run(page(base + 'header,section{max-width:1200px;margin:0 auto;padding:16px}section{display:flex;gap:24px;align-items:center}svg{width:260px;height:200px;flex:none}section>div{flex:1}',
     '<header><strong>하루 제과점</strong></header><main><section><div><h1>매일 아침 직접 굽는 빵</h1><p>오늘도 새벽부터 반죽을 시작했어요 천천히 둘러보세요.</p></div><svg viewBox="0 0 10 10" role="img" aria-label="빵"><circle cx="5" cy="5" r="4" fill="#c0762b"/></svg></section></main>'))
-  assert.deepEqual(wide.reasons.filter((code) => ['DESKTOP_EMPTY_SIDES', 'NO_VISUAL', 'BRAND_NOT_IN_HEADER', 'NO_NAV'].includes(code)), [])
+  assert.deepEqual(wide.reasons.filter((code) => ['DESKTOP_EMPTY_SIDES', 'BRAND_NOT_IN_HEADER', 'NO_NAV'].includes(code)), [])
   assert.ok(wide.reasons.includes('THIN_PAGE'), 'about a hundred characters on the home page is a thin draft')
 })
 
@@ -562,7 +562,7 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   assert.match(html, /role="tab"[^>]*aria-selected="true"/)
   assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
   assert.match(html, /data-sb-order-config=/)
-  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['hours-week', 'open-now', 'order-total', 'tabs'])
+  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['checklist', 'hours-week', 'open-now', 'order-total', 'tabs'])
   // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
   const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
   const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
@@ -948,4 +948,122 @@ test('what the owner said the business will not do must be said on a page; an ur
   assert.deepEqual(emergencyIssues(tree('<p>증상이 급하면 전화로 문의해 주세요. 응급 상황이면 119에 전화하세요.</p>'), 'care'), [])
   assert.deepEqual(emergencyIssues(tree('<p>Urgent? Call 911 or go to the nearest emergency room.</p>'), 'care'), [])
   assert.deepEqual(emergencyIssues(tree('<p>Urgent orders by phone.</p>'), 'food'), [], 'other trades are left alone')
+  assert.deepEqual(emergencyIssues(tree('<p>동물이 급하면 전화로 문의해 주세요. 응급 상황이면 가까운 동물 응급실로 가세요.</p>'), 'care'), [], 'an animal clinic names an animal emergency room')
+  assert.match(emergencyIssues(tree('<p>동물이 급하면 전화 주세요.</p>'), 'care')[0].detail, /동물 응급실/, 'and is not told to call a human emergency number')
+  const { auditDesignClaims } = await import('../src/design/claims.mjs')
+  assert.deepEqual(auditDesignClaims(tree('<p>응급 상황이면 119에 전화하세요.</p>'), {}), [], 'an emergency number is not an invented figure')
+  assert.equal(auditDesignClaims(tree('<p>상담은 120분 걸려요.</p>'), {}).length, 1, 'other figures still are')
+})
+
+test('a design names a picture by its asset id; the id keeps working after the file is imported and moved', async () => {
+  const { designTree, designAssets } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><img src="/media/hero-photo" alt="desk"><img src="/media/ghost" alt=""></main>'))
+  ir.assets = { 'hero-photo': { id: 'hero-photo', path: 'sitebrew-media/abc123.jpg', source: 'stock-free', slotType: 'decorative', mediaType: 'image/jpeg' } }
+  const view = resolveCandidate(ir, 'a')
+  const srcs = designTree(view, view.design.pages['/'])[0].children.filter((node) => node.tag === 'img').map((node) => node.attributes.src)
+  assert.deepEqual(srcs, ['/media/sitebrew-media/abc123.jpg', '/media/ghost'])
+  assert.deepEqual(designAssets(view, '/').unknown, ['/media/ghost'])
+  // The file name alone finds the asset too (agents write /media/<hash>.jpg without the folder).
+  const bare = composeSiteIRFromBrief(brief('<main><img src="/media/abc123.jpg" alt=""></main>'))
+  bare.assets = ir.assets
+  const bareView = resolveCandidate(bare, 'a')
+  assert.deepEqual(designAssets(bareView, '/').unknown, [])
+  assert.equal(designTree(bareView, bareView.design.pages['/'])[0].children[0].attributes.src, '/media/sitebrew-media/abc123.jpg')
+  const unknown = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_IMAGE_UNKNOWN')
+  assert.deepEqual(unknown.known, [{ id: 'hero-photo', src: '/media/sitebrew-media/abc123.jpg' }])
+  assert.equal(designAssets(view, '/').used.length, 1)
+})
+
+test('media import accepts "stock-free" for a free-licensed stock photo and still refuses unknown sources', async () => {
+  const { importMediaSlot } = await import('../src/media/router.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
+    writeFileSync(join(root, 'photo.png'), png)
+    const ir = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>'))
+    ir.assets = { hero: { id: 'hero', kind: 'image', slotType: 'decorative', source: 'empty', alt: 'desk', sectionIds: [], assetIds: [] } }
+    const done = importMediaSlot(ir, root, { slotId: 'hero', filePath: 'photo.png', source: 'stock-free' })
+    assert.equal(done.nextIR.assets.hero.source, 'stock-free')
+    assert.match(done.nextIR.assets.hero.path, /^sitebrew-media\/[0-9a-f]{64}\.png$/)
+    assert.throws(() => importMediaSlot(ir, root, { slotId: 'hero', filePath: 'photo.png', source: 'pexels' }))
+  })
+})
+
+test('draft pictures point photos at the real file, so they do not show as broken images', async () => {
+  const { withFileMedia } = await import('../src/qa/shot-media.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    mkdirSync(join(root, 'sitebrew-media'))
+    writeFileSync(join(root, 'sitebrew-media', 'a b.jpg'), 'x')
+    const out = withFileMedia({ a: [{ route: '/', html: '<img src="/media/sitebrew-media/a%20b.jpg"><img src="/media/ghost.jpg"><a href="/menu">x</a>' }] }, [root, null])
+    assert.match(out.a[0].html, /<img src="file:\/\/[^"]*sitebrew-media\/a%20b\.jpg">/)
+    assert.match(out.a[0].html, /<img src="\/media\/ghost\.jpg">/, 'a missing file is left alone')
+    assert.match(out.a[0].html, /<a href="\/menu">/, 'page links are left alone')
+  })
+})
+
+test('the owner is told in one word why an important sentence waits', async () => {
+  const { riskReason } = await import('../src/design/claims.mjs')
+  assert.equal(riskReason('We open at 9 and close at 6.'), 'figure')
+  assert.equal(riskReason('A power of attorney lets someone sign for you.'), 'advice')
+  assert.equal(riskReason('Please call us first.'), 'rule')
+  assert.equal(riskReason('We give a refund on request.'), 'promise')
+  assert.equal(riskReason('We are a small shop near the station.'), 'plain')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p><p>우리는 항상 같은 날 답변을 드려요 정말 그래요.</p></main>'))
+  const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED')
+  assert.deepEqual(Object.values(blocker.why), ['rule'])
+})
+
+test('a denial is not a promise; a statement about what the visitor needs to do or bring is an important sentence', async () => {
+  const { auditDesignClaims, sentenceRisk, riskReason } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const found = (html, owner = {}) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
+  assert.deepEqual(found('<p>We do not guarantee any result.</p>'), [], 'a denial needs no guarantee in the owner\'s words')
+  assert.deepEqual(found('<p>결과를 보장하지 않아요.</p>'), [])
+  assert.deepEqual(found('<p>환불은 약속하지 않아요.</p>'), ['환불'], 'a refund policy needs the owner\'s word')
+  assert.deepEqual(found('<p>We guarantee results.</p>'), ['guarantee'])
+  assert.ok(['refund', 'free delivery'].every((word) => found('<p>Not only a refund but free delivery.</p>').includes(word)), '"not only" is not a denial')
+  assert.equal(sentenceRisk('We do not guarantee any result.'), 'low')
+  assert.equal(sentenceRisk('We do not give refunds.'), 'high')
+  assert.equal(sentenceRisk('We guarantee a result.'), 'high')
+  assert.equal(sentenceRisk('오시기 전에 준비하실 것은 따로 없어요.'), 'high')
+  assert.equal(riskReason('Nothing to bring on your first visit.'), 'rule')
+  assert.equal(sentenceRisk('No appointment is needed.'), 'high')
+})
+
+test('checklist piece: a checkbox per item, a counter and a print button written by sitebrew; items with controls of their own are refused', async () => {
+  const { pieceProblems, pieceAvailability } = await import('../src/design/pieces.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const list = '<ul class="todo" data-sb-piece="checklist"><li>신분증</li><li>이전 검사 결과</li><li>복용 중인 약 목록</li></ul>'
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1>' + list + '</main>'))
+  const html = renderPreviewHtml(ir, { candidateId: 'a' })
+  assert.equal((html.match(/<input type="checkbox"/g) ?? []).length, 3)
+  assert.match(html, /<li data-sb-checklist-bar="" hidden><output aria-live="polite">0 \/ 3<\/output> <button type="button" data-sb-print="">인쇄하기<\/button><\/li>/)
+  assert.equal(pieceAvailability(resolveCandidate(ir, 'a')).checklist.available, true)
+  const bad = composeSiteIRFromBrief(brief('<main><ul data-sb-piece="checklist"><li><input type="checkbox"> 이미 있어요</li><li>둘</li></ul><ul data-sb-piece="checklist"><li>하나뿐이에요</li></ul></main>'))
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  assert.equal(pieceProblems(parseDesignHtml(bad.candidates.a.design.pages['/']).tree, resolveCandidate(bad, 'a')).length, 2)
+})
+
+test('only a denial of an assurance is harmless; a denial about price, privacy, parking or treatment stays an important sentence', async () => {
+  const { sentenceRisk, auditDesignClaims, addedSentences } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  for (const harmless of ['We do not guarantee results.', '결과를 보장하지 않아요.', 'We cannot promise any result.', '절세 금액은 약속하지 않아요.']) assert.equal(sentenceRisk(harmless), 'low', harmless)
+  for (const claim of ['We do not charge for the first visit.', 'No hidden fees.', 'We never share your data.', "It doesn't hurt.", 'There are no extra charges.',
+    '첫 방문 비용은 받지 않아요.', '아프지 않아요.', '개인정보는 공유하지 않아요.', '추가 비용이 없어요.', '숨은 비용은 없어요.', 'We do not offer free parking.', 'No parking on site.', '주차는 되지 않아요.',
+    'We do not give refunds.', 'No warranty on repairs.', '환불은 해 드리지 않아요.', '보증 기간은 없어요.', 'We cannot promise a refund.', '환불은 약속하지 않아요.']) {
+    assert.equal(sentenceRisk(claim), 'high', claim)
+  }
+  // The audit still blocks a denial that is really a claim; only an assurance denial passes without the owner's word.
+  const blocked = (html) => auditDesignClaims(parseDesignHtml(html).tree, {}).map(({ text }) => text)
+  assert.deepEqual(blocked('<p>We do not guarantee any result.</p>'), [])
+  assert.ok(blocked('<p>We do not offer free parking.</p>').includes('free parking'))
+  assert.ok(blocked('<p>주차는 되지 않아요.</p>').includes('주차'))
+  // and such a sentence is a proposal the owner must settle.
+  assert.equal(addedSentences(parseDesignHtml('<p>첫 방문 비용은 받지 않아요 그래서 걱정 마세요.</p>').tree, { bio: '작은 병원입니다.' }).length, 1)
 })

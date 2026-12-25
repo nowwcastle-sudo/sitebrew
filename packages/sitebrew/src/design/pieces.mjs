@@ -1,11 +1,12 @@
 import { hoursWeek } from './pieces/hours-week.mjs'
 import { orderTotal } from './pieces/order-total.mjs'
 import { tabs } from './pieces/tabs.mjs'
+import { checklist } from './pieces/checklist.mjs'
 import { splitHoliday } from './pieces/holiday.mjs'
 
 // Small live behaviours the agent may place but not write: sitebrew owns the code and the data they read.
 // A piece is only placed when the owner's facts are clear enough to be true; otherwise it stays out.
-const EXTRA = [hoursWeek, tabs, orderTotal]
+const EXTRA = [hoursWeek, tabs, orderTotal, checklist]
 export const PIECES = ['open-now', ...EXTRA.map(({ name }) => name)]
 
 const RANGE = /(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?\s*(?:[–—~-]|to|bis)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm|uhr|h)?/gi
@@ -172,7 +173,7 @@ export function pieceAvailability(view) {
   return {
     'open-now': plan.config?.holiday ? { available: false, reason: 'the hours mention holidays and "open now" cannot know them; use hours-week, which shows the holiday note beside the week' }
       : plan.config ? { available: true } : { available: false, reason: plan.reason },
-    'hours-week': hoursWeek.available(plan), tabs: tabs.available(), 'order-total': orderTotal.available(view),
+    'hours-week': hoursWeek.available(plan), tabs: tabs.available(), 'order-total': orderTotal.available(view), checklist: checklist.available(),
   }
 }
 

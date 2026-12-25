@@ -1,4 +1,4 @@
-import { restatesOwnerLimit } from './limits.mjs'
+import { ASSURANCE_WORDS, occurrences, onlyDenies, restatesOwnerLimit } from './limits.mjs'
 
 // Finds promises and figures an agent wrote into a design that the owner never gave. Literal text only:
 // text that comes from {{bindings}} is the owner's own value and is not audited here.
@@ -92,6 +92,8 @@ export function auditDesignClaims(tree, brief) {
     for (const [figure] of text.matchAll(FIGURES)) {
       const key = 'f:' + norm(figure)
       if (decorative && decorativeNumber(figure)) continue
+      // Emergency numbers are public service numbers, not a claim by the business.
+      if (/^(?:119|112|911|999|000)$/.test(figure.trim())) continue
       if (!seen.has(key) && !stated(figure, raw, numbers)) {
         seen.add(key)
         findings.push({ code: 'DESIGN_FIGURE_NOT_IN_BRIEF', text: figure.trim(), context: text.slice(0, 80) })
@@ -100,7 +102,8 @@ export function auditDesignClaims(tree, brief) {
     const lower = text.toLowerCase()
     for (const phrase of RISK) {
       const key = 'p:' + phrase
-      if (lower.includes(phrase) && !seen.has(key) && !corpus.includes(norm(phrase))) {
+      // A denial is not a promise: "we do not guarantee results" needs no guarantee in the owner's words.
+      if (lower.includes(phrase) && !seen.has(key) && !corpus.includes(norm(phrase)) && !(ASSURANCE_WORDS.includes(phrase) && occurrences(text, phrase).every(Boolean))) {
         seen.add(key)
         findings.push({ code: 'DESIGN_PROMISE_NOT_IN_BRIEF', text: phrase.trim(), context: text.slice(0, 80) })
       }
@@ -165,7 +168,24 @@ function optionLabels(tree) {
 // What a wrong sentence could cost the owner. High: a rule, promise, risky word or any figure. Low: plain wording of the business.
 // A sentence that explains the law, a medical matter or money is advice: a wrong one hurts the visitor, so the owner reads it on its own.
 const ADVICE = /power of attorney|\bwills?\b|\btrusts?\b|probate|estate|executor|guardian|liabilit|\btax(?:es)?\b|deduct|statute|\blaw\b|legal(?:ly)?\b|lawsuit|court|insurance coverage|dosage|diagnos|vaccin|prescri|side effect|symptom|위임장|유언|상속|세법|공제|세금|법적|법률|소송|진단|처방|부작용|증상|접종|보험금/i
+// Why a sentence waits for the owner, in one word: a figure, a rule for the visitor, advice about law, medicine or money, or a promise word.
+export function riskReason(sentence) {
+  const lower = String(sentence).toLowerCase()
+  if (/\d/.test(sentence)) return 'figure'
+  if (REQUIREMENT.test(sentence)) return 'rule'
+  if (ASSURANCE.test(sentence)) return 'promise'
+  if (ADVICE.test(sentence)) return 'advice'
+  if (PROCEDURE.test(sentence)) return 'rule'
+  if (RISK.some((word) => lower.includes(word))) return 'promise'
+  return 'plain'
+}
+// What a visitor needs to do, or not to do, before coming: a statement the owner must confirm ("nothing to prepare", "no appointment needed").
+// Claims about price, privacy and what a treatment feels like, said as a denial ("no hidden fees", "it doesn't hurt", "we never share your data").
+const ASSURANCE = /\b(?:doesn't|does not|won't|will not|never|no) (?:hurt|pain|charge|cost|fees?|hidden|extra|share|sell|store|track|collect|side effects?)\b|\bno (?:hidden|extra|additional) (?:fees?|costs?|charges?)\b|\b(?:do not|don't|never) (?:charge|share|sell|store|track|collect)\b|아프지\s*않|통증[^.。!?]{0,6}없|비용[^.。!?]{0,8}(?:없|받지\s*않)|추가\s*(?:비용|요금)|숨은\s*(?:비용|요금)|(?:공유|판매|수집|저장)하지\s*않|안전(?:해요|합니다|하게)/i
+const REQUIREMENT = /(?:준비|필요|지참|예약|비용|가입)[^.。!?]{0,10}(?:없어요|없습니다|없이|안\s*해도|하지\s*않아도)|\bno (?:need|appointment|fee|charge|deposit|preparation|insurance|referral)\b|\bnothing (?:to (?:bring|prepare)|is (?:needed|required))\b|\b(?:don't|do not|doesn't) (?:need|have to)\b/i
 export function sentenceRisk(sentence) {
   const lower = String(sentence).toLowerCase()
+  if (REQUIREMENT.test(sentence) || ASSURANCE.test(sentence)) return 'high'
+  if (onlyDenies(sentence, RISK, PROCEDURE)) return 'low'
   return PROCEDURE.test(sentence) || /\d/.test(sentence) || ADVICE.test(sentence) || RISK.some((word) => lower.includes(word)) ? 'high' : 'low'
 }

@@ -111,7 +111,7 @@ export function designMeasure(doc, host) {
     const rects = [...range.getClientRects()].filter((rect) => rect.width > 1)
     const rows = new Set(rects.map((rect) => Math.round(rect.top / 4))).size
     const length = node.nodeValue.trim().length
-    if (length >= 24 && rows >= 4 && length / rows < 6) crushed.push({ scope, text: node.nodeValue.trim().slice(0, 30), charsPerLine: Math.round(length / rows) })
+    if (((length >= 24 && rows >= 4) || (length >= 12 && rows >= 3)) && length / rows < 6) crushed.push({ scope, text: node.nodeValue.trim().slice(0, 30), charsPerLine: Math.round(length / rows) })
     // A phone number broken over two lines cannot be read out or remembered. Each number is measured on its own, not its paragraph.
     for (const match of node.nodeValue.matchAll(/\+?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}/g)) {
       const part = doc.createRange()

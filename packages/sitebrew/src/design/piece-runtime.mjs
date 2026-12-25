@@ -30,4 +30,7 @@ var out=make('output','0');outs[k]=out;box.appendChild(step(-1,c.text.less,'\u22
 var line=make('p');line.setAttribute('data-order-total','');line.appendChild(make('span',c.text.total));line.appendChild(document.createTextNode(' '));total.setAttribute('aria-live','polite');line.appendChild(total);
 host.appendChild(line);host.appendChild(make('p',host.closest('form[data-sb-form]')?c.text.noteForm:c.text.note))}
 function orderSummary(form){var o=form.querySelector('[data-sb-order-config]');if(!o)return '';var L=[];[].forEach.call(o.querySelectorAll('li[data-qty]'),function(li){if(+li.getAttribute('data-qty')>0)L.push(li.firstChild.textContent+' x '+li.getAttribute('data-qty'))});var t=o.querySelector('[data-order-total] output');return L.length?L.join(', ')+' / '+(t?t.textContent:''):''}
-function pieces(){each('[data-sb-open-config]',openNow);each('[data-sb-hours-config]',hoursWeek);each('[data-sb-piece="tabs"]',tabs);each('[data-sb-order-config]',order)}`
+function checklist(host){var boxes=host.querySelectorAll('input[type=checkbox]'),bar=host.querySelector('[data-sb-checklist-bar]'),out=bar&&bar.querySelector('output'),print=bar&&bar.querySelector('[data-sb-print]');if(!bar)return;bar.hidden=false;
+function upd(){var n=0;[].forEach.call(boxes,function(b){if(b.checked)n++});out.textContent=n+' / '+boxes.length}
+host.addEventListener('change',upd);if(print)print.addEventListener('click',function(){window.print()})}
+function pieces(){each('[data-sb-open-config]',openNow);each('[data-sb-hours-config]',hoursWeek);each('[data-sb-piece="tabs"]',tabs);each('[data-sb-order-config]',order);each('[data-sb-piece="checklist"]',checklist)}`

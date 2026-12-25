@@ -1,8 +1,8 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims, literalTexts, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
+import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
-import { scopeDesignCss } from './css.mjs'
+import { baseDesignCss, scopeDesignCss } from './css.mjs'
 import { formConsentIssues } from './form-consent.mjs'
 import { contactRouteIssues, homeFormIssues } from './home.mjs'
 import { emergencyIssues } from './emergency.mjs'
@@ -37,7 +37,24 @@ const briefOf = (view) => [Object.values(reviewOf(view.design).edited), view.ver
   Object.values(view.sections).map(({ props }) => props), view.forms]
 
 // The page as the owner has settled it: removed sentences gone, edited ones replaced.
-export const designTree = (view, source) => applyReview(parseDesignHtml(source).tree, reviewOf(view.design))
+// <img src="/media/<assetId>"> names a picture by the id the brief gave it; it is rewritten to the asset's current file path (an import
+// moves the file to sitebrew-media/<hash>), so a page written before the import stays right after it.
+function resolveAssetIds(tree, assets) {
+  const filled = Object.entries(assets ?? {}).filter(([, asset]) => asset.source !== 'empty' && typeof asset.path === 'string')
+  const byId = new Map(filled.map(([id, asset]) => [id, assetPath(asset.path)]))
+  // A file name alone ("/media/<hash>.jpg") also finds its asset when only one asset has that name.
+  const names = new Map()
+  for (const [, asset] of filled) { const path = assetPath(asset.path); const name = path.split('/').pop(); names.set(name, names.has(name) ? null : path) }
+  const walk = (node) => {
+    if (typeof node === 'string') return node
+    const key = node.tag === 'img' && /^\/media\/[^/]+$/.test(node.attributes?.src ?? '') ? decodeURIComponent(node.attributes.src.slice(7)) : null
+    const target = key === null ? null : byId.get(key) ?? names.get(key) ?? null
+    const attributes = target ? { ...node.attributes, src: '/media/' + target.split('/').map(encodeURIComponent).join('/') } : node.attributes
+    return { ...node, attributes, children: node.children.map(walk) }
+  }
+  return tree.map(walk)
+}
+export const designTree = (view, source) => resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets)
 
 export function designData(view) {
   return {
@@ -53,7 +70,7 @@ export function prepareDesign(view, route, { markProposals: mark = false } = {})
   const scope = view.candidateId
   const { tree: bound } = bindDesignTree(designTree(view, source), designData(view))
   const contact = view.forms?.contactLink
-  return { scope, concept: view.design.concept ?? '', css: scopeDesignCss(view.design.css, scope).css,
+  return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
     fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
       endpoint: view.forms?.submitForm?.endpoint ?? null, locale: view.locale, brandName: view.brand?.name ?? '' } }
@@ -75,6 +92,8 @@ export function designAssets(view, route) {
 const SYSTEM_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace',
   'inherit', 'initial', 'unset', '-apple-system', 'blinkmacsystemfont', 'apple sd gothic neo', 'malgun gothic', 'arial', 'helvetica', 'georgia',
   'times new roman', 'segoe ui', 'courier new'])
+
+const knownImages = (view) => Object.entries(view.assets ?? {}).filter(([, asset]) => asset.source !== 'empty' && asset.path).map(([id, asset]) => ({ id, src: '/media/' + assetPath(asset.path) })).slice(0, 12)
 
 // A font the page names must be one sitebrew can load, and one the design lists. Otherwise it quietly falls back.
 export function fontProblems(design) {
@@ -132,7 +151,9 @@ export function addedTextOf(view) {
     // `sentences` are the keys the owner's decision names; `shown` is the same sentence with the owner's values filled in.
     const displays = sentenceDisplays(tree, (text) => fillBindings(text, designData(view)))
     const shown = Object.fromEntries(found.map((sentence) => [sentence, displays.get(sentenceKey(sentence)) ?? sentence]))
-    return found.length ? [{ route, sentences: [...high, ...low], high, low, shown }] : []
+    // `why` says in one word what makes an important sentence wait: figure, rule, advice or promise.
+    const why = Object.fromEntries(high.map((sentence) => [sentence, riskReason(sentence)]))
+    return found.length ? [{ route, sentences: [...high, ...low], high, low, shown, why }] : []
   })
 }
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
@@ -191,15 +212,15 @@ export function designBlockers(view) {
     const { missing, unsafe } = bindDesignTree(tree, data)
     for (const path of missing) blockers.push({ code: 'DESIGN_BINDING_MISSING', route, path })
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
-    for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src })
+    for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src, known: knownImages(view), note: 'This picture does not exist: the page would show an empty frame. Use one of `known` (an asset id or its file path), or remove the picture.' })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
-    for (const issue of [...formConsentIssues(bindDesignTree(tree, data).tree, view.trade), ...emergencyIssues(bindDesignTree(tree, data).tree, view.trade)]) blockers.push({ ...issue, route })
+    for (const issue of [...formConsentIssues(bindDesignTree(tree, data).tree, view.trade, view.locale), ...emergencyIssues(bindDesignTree(tree, data).tree, view.trade)]) blockers.push({ ...issue, route })
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
   for (const issue of homeIssues(view)) blockers.push({ ...issue, route: '/' })
   for (const issue of limitIssues(view)) blockers.push(issue)
-  for (const { route, sentences, high, low, shown } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown,
+  for (const { route, sentences, high, low, shown, why } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown, why,
       note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers
 }
