@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
@@ -442,4 +443,45 @@ test('dry run: a paragraph repeated on a page is reported as a warning before co
     assert.ok(code(dry.data.qaPreview.warnings).includes('DESIGN_REPEATED_TEXT'), JSON.stringify(dry.data.qaPreview.warnings))
     assert.ok(code(Object.fromEntries(Object.entries(real.data.truthByCandidate).map(([id, truth]) => [id, truth.warnings]))).includes('DESIGN_REPEATED_TEXT'))
   })
+})
+
+test('browser: a form whose fields are marked aria-required only is not sent empty, focus goes to the first missing field, a valid one is sent once', async (t) => {
+  const { designRuntime } = await import('../src/design/runtime.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { execFileSync } = await import('node:child_process')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const root = mkdtempSync(join(tmpdir(), 'sb-required-'))
+  try {
+    const form = '<form data-sb-form="contact"><label for="n">Your name</label><input id="n" name="name" aria-required="true"><label for="e">Email</label><input id="e" name="email" type="email" required>' +
+      '<textarea id="m" name="message" aria-label="Message" aria-required="true"></textarea><div role="radiogroup" aria-label="How" aria-required="true"><input type="radio" name="how" value="call"><input type="radio" name="how" value="mail"></div>' +
+      '<input type="checkbox" name="svc" value="a" aria-required="true"><input type="checkbox" name="svc" value="b" aria-required="true"><input type="checkbox" id="ok" name="ok" aria-required="true"><button type="submit">Send</button></form>'
+    // Nothing leaves the page: fetch is replaced by a counter before the runtime loads.
+    const stub = 'window.__sent=[];window.fetch=function(u,o){window.__sent.push(o.body);return Promise.resolve({ok:true})};'
+    const run = `function set(n,v){var x=document.querySelector('[name='+n+']');x.value=v}
+function go(){var f=document.querySelector('form');f.requestSubmit();var s=f.querySelector('[data-sb-form-status]');return {sent:window.__sent.length,active:document.activeElement&&(document.activeElement.name||document.activeElement.id),status:s?s.textContent:'',invalid:[].map.call(f.querySelectorAll('[aria-invalid]'),function(x){return x.name||x.getAttribute('aria-label')})}}
+var out={};out.empty=go();
+set('email','ana@example.com');out.noName=go();set('name','Ana');out.noMessage=go();
+set('message','Hello');out.noGroups=go();
+document.querySelector('[name=how]').checked=true;document.querySelector('[name=svc]').checked=true;out.noConsent=go();
+document.getElementById('ok').checked=true;out.valid=go();
+document.getElementById('o').textContent=JSON.stringify(out)`
+    const page = '<!doctype html><meta charset="utf-8"><body>' + form + '<pre id="o"></pre><script>' + stub + '</script><script>' + designRuntime({ endpoint: 'https://forms.invalid/send', locale: 'en', brandName: 'Test' }) + '</script><script>setTimeout(function(){' + run + '},50)</script>'
+    writeFileSync(join(root, 'page.html'), page)
+    const dom = execFileSync(chromePath, ['--headless=new', '--disable-gpu', '--user-data-dir=' + join(root, 'p'), '--dump-dom', '--virtual-time-budget=3000', pathToFileURL(join(root, 'page.html')).href], { encoding: 'utf8', timeout: 30000 })
+    const result = JSON.parse(/<pre id="o">([\s\S]*?)<\/pre>/.exec(dom)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'))
+    assert.equal(result.empty.sent, 0, 'an empty form is not sent (the browser stops it on the field that has required)')
+    assert.equal(result.noName.sent, 0, 'with only the name and message missing nothing is sent')
+    assert.equal(result.noName.active, 'name', 'focus goes to the first missing field')
+    assert.match(result.noName.status, /^Please fill in: Your name, Message/)
+    assert.deepEqual(result.noMessage.invalid, ['message', 'how', 'svc', 'ok'], 'every missing field is marked once, a group by its first input')
+    assert.equal(result.noMessage.sent, 0)
+    assert.equal(result.noGroups.sent, 0, 'a radio group and a checkbox group need one choice each, not every box')
+    assert.deepEqual(result.noGroups.invalid, ['how', 'svc', 'ok'], 'the filled field is no longer marked')
+    assert.equal(result.noConsent.sent, 0, 'a single required checkbox must be ticked')
+    assert.equal(result.noConsent.active, 'ok')
+    assert.deepEqual(result.noConsent.invalid, ['ok'], 'one choice in each group is enough')
+    assert.equal(result.valid.sent, 1, 'a valid form is sent once')
+    assert.deepEqual(result.valid.invalid, [], 'nothing is marked once the form is complete')
+  } finally { rmSync(root, { recursive: true, force: true }) }
 })
