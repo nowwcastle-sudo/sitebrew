@@ -33,6 +33,36 @@ function fontsFromLinks(html, report) {
   return [...new Set(fonts)]
 }
 
+// A design that ships its own font file names it with its own @font-face ("Hanken", "Atkinson Next"). When the name is, or
+// is part of, a family Sitebrew loads ("Hanken Grotesk", "Atkinson Hyperlegible Next"), the page uses that family instead.
+const words = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
+function catalogMatch(name, known) {
+  const mine = words(name)
+  if (!mine.length) return null
+  const exact = known.get(mine.join(' '))
+  if (exact) return exact
+  const hits = [...known.entries()].filter(([key]) => { const theirs = key.split(' '); return mine.length >= 1 && mine.join('').length >= 4 && mine.every((word) => theirs.includes(word)) })
+  return hits.length === 1 ? hits[0][1] : null
+}
+function applyFontAliases(html, report) {
+  const known = new Map(catalogFamilies().map(({ family }) => [words(family).join(' '), family]))
+  const aliases = new Map()
+  for (const [, body] of html.matchAll(/@font-face\s*\{([^}]*)\}/gi)) {
+    const family = /font-family\s*:\s*([^;]+)/i.exec(body)?.[1]?.trim().replace(/^["']|["']$/g, '')
+    if (!family || known.has(words(family).join(' '))) continue
+    const file = /url\(\s*["']?([^"')]+)/i.exec(body)?.[1]?.split(/[?#]/)[0].split('/').pop() ?? ''
+    const target = catalogMatch(family, known) ?? catalogMatch(file.replace(/\.[a-z0-9]+$/i, '').replace(/-(?:latin|normal|italic|wght|variable|regular|\d+).*$/i, ''), known)
+    if (target) aliases.set(family, target)
+  }
+  let out = html
+  for (const [family, target] of aliases) {
+    const escaped = family.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    out = out.replace(/(font(?:-family)?\s*:[^;}]*)/gi, (declaration) => declaration.replace(new RegExp('(["\']?)' + escaped + '\\1(?=\\s*[,;}!]|\\s*$)', 'gi'), '"' + target + '"'))
+    report.swapped.push({ kind: 'font', from: family, to: target, why: 'the design\'s own font file is the same family as one Sitebrew loads' })
+  }
+  return out
+}
+
 function inlineStylesToClasses(html, css, counter) {
   let count = 0
   const next = html.replace(/<([a-z][\w-]*)([^<>]*?)\sstyle\s*=\s*("([^"]*)"|'([^']*)')([^<>]*)>/gi, (all, tag, before, quoted, a, b, after) => {
@@ -76,7 +106,7 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   const counter = { n: 0 }
   let fonts = []
   for (const [route, source] of Object.entries(pages ?? {})) {
-    let html = String(source)
+    let html = applyFontAliases(String(source), report)
     titles[route] = clip(fillTitle(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? '', facts, brandName), 80)
     fonts = [...new Set([...fonts, ...fontsFromLinks(html, report)])]
     for (const [, block] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) css.push(block.replace(/@import[^;]*;/gi, ''))

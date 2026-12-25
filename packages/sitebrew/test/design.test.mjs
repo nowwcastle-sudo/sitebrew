@@ -1207,8 +1207,17 @@ test('SVG shapes keep their fill rule and exponent numbers, so a ring cut out of
 test('a script-built page is frozen only where runs at different times agree: differing text is emptied, a differing structure refuses the freeze', async () => {
   const { mergeRuns } = await import('../src/design/prerender.mjs')
   const merged = mergeRuns('<div><h1>Dial</h1><p id="now">Open now</p></div>', '<div><h1>Dial</h1><p id="now">Closed now</p></div>')
-  assert.equal(merged.html, '<div><h1>Dial</h1><p id="now"></p></div>')
+  assert.equal(merged.html, '<div><h1>Dial</h1></div>')
   assert.deepEqual(merged.blanked, ['Open now'])
   assert.equal(mergeRuns('<p class="a open" data-s="yes">x</p>', '<p class="a closed" data-s="no">x</p>').html, '<p class="a">x</p>')
   assert.equal(mergeRuns('<p>x</p>', '<p>x</p><p>y</p>'), null)
+})
+
+test('a design\'s own font name is swapped for the catalog family it is part of, SVG ring text is kept, and a status line the freeze emptied is removed with its marker', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const adopted = adoptSite({ pages: { '/': '<style>@font-face{font-family:"Hanken";src:url(h.woff2)}body{font:400 1rem/1.5 Hanken,sans-serif}</style><h1>x</h1>' } })
+  assert.ok(adopted.design.css.includes('"Hanken Grotesk",sans-serif') && adopted.design.fonts.includes('Hanken Grotesk'))
+  assert.equal(parseDesignHtml('<svg viewBox="0 0 9 9"><defs><path id="r" d="M0 0A4 4 0 1 1 9 0"/></defs><text><textPath href="#r">CALDER</textPath></text></svg>').issues.length, 0)
+  assert.equal(mergeRuns('<div><p class="status">Open now</p></div>', '<div><p class="status">Closed now</p></div>').html, '<div></div>')
 })

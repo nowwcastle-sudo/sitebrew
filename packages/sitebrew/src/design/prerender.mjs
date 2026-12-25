@@ -40,7 +40,7 @@ const nameOf = (tag) => /^<\/?([A-Za-z][\w-]*)/.exec(tag)?.[1]?.toLowerCase()
 export function mergeRuns(...runs) {
   const split = runs.map((run) => run.split(/(<[^>]*>)/))
   if (split.some((tokens) => tokens.length !== split[0].length)) return null
-  const blanked = [], dropped = []
+  const blanked = [], dropped = [], emptied = new Set()
   let broken = false
   const merged = split[0].map((token, at) => {
     const column = split.map((tokens) => tokens[at])
@@ -63,8 +63,14 @@ export function mergeRuns(...runs) {
       return `<${token.startsWith('</') ? '/' : ''}${nameOf(token)}${kept}${/\/>$/.test(token) ? ' /' : ''}>`
     }
     blanked.push(token.trim().slice(0, 60))
+    emptied.add(at)
     return ''
   })
+  // An element whose only content was blanked (a status line with its dot) goes too, so no bare marker is left behind.
+  for (const at of emptied) {
+    const open = merged[at - 1], close = merged[at + 1]
+    if (typeof open === 'string' && /^<([a-z][\w-]*)\b/i.test(open) && close === `</${nameOf(open)}>` && !/^<(?:svg|button|textarea|select|a)\b/i.test(open)) { merged[at - 1] = ''; merged[at + 1] = '' }
+  }
   return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)] }
 }
 

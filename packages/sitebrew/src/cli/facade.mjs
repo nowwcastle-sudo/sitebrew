@@ -23,6 +23,8 @@ import { designFolderPatch, prerenderDesignFolder, readDesignFolder } from '../d
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
+import { compareAdoption } from '../qa/compare-shots.mjs'
+import { renderPreviewHtml } from '../studio/shell.mjs'
 import { craftKit, craftModes } from '../design/craft-base.mjs'
 import { openingIdeas } from '../design/openings.mjs'
 import { designBlockers, designData, suggestPages } from '../design/index.mjs'
@@ -179,6 +181,13 @@ function missingMediaSlots(ir) {
   })
 }
 
+// After adoption: does the page Sitebrew shows still look like the page the agent wrote? One picture pair per candidate (the home page).
+async function adoptionCompare(folderRead, ir, chromePath) {
+  const pairs = Object.entries(folderRead?.sources ?? {}).flatMap(([candidate, routes]) => routes['/'] && ir.candidates?.[candidate]?.design ? [{
+    candidate, route: '/', originalFile: routes['/'], adoptedHtml: renderPreviewHtml(ir, { candidateId: candidate, route: '/' }) }] : [])
+  return pairs.length && chromePath ? compareAdoption({ chromePath, pairs }) : undefined
+}
+
 export async function callTool(name, args, registry = projectRegistry, context = {}) {
   try {
     const tool = toolByName.get(name)
@@ -270,7 +279,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
               .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
             inputReport: normalized.report, ...(Object.keys(adoptions).length ? { adoptionReport: adoptions } : {}),
-            ...(folderRead ? { designFolder: { found: folderRead.found, notes: folderRead.notes } } : {}) })
+            ...(folderRead ? { designFolder: { found: folderRead.found, notes: folderRead.notes } } : {}),
+            ...(folderRead && !process.env.SITEBREW_NO_BROWSER ? { adoptionCompare: await adoptionCompare(folderRead, draft, runPreflight({ env: context.env ?? process.env }).data.browser.path) } : {}) })
         }
         const env = context.env ?? process.env
         const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
@@ -292,6 +302,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
           chromePath: runPreflight({ env }).data.browser.path, projectRoot })
         if (screenshots) result.data.screenshots = screenshots
         result.data.inputReport = designFormReport(normalized.report, state.ir)
+        if (folderRead && !process.env.SITEBREW_NO_BROWSER) {
+          const compared = await adoptionCompare(folderRead, state.ir, runPreflight({ env }).data.browser.path)
+          if (compared) result.data.adoptionCompare = compared
+        }
         if (Object.keys(adoptions).length) result.data.adoptionReport = adoptions
         if (folderRead) result.data.designFolder = { found: folderRead.found, notes: folderRead.notes }
         result.data.missingMediaSlots = missingMediaSlots(state.ir)

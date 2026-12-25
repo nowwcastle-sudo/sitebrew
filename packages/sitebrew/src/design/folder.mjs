@@ -80,6 +80,7 @@ export function readDesignFolder(projectRoot, name) {
   const candidates = {}
   const notes = []
   const found = {}
+  const sources = {}
   for (const id of CANDIDATES) {
     let folder
     try { folder = localDirectory(join(root, id)) } catch { continue }
@@ -88,7 +89,9 @@ export function readDesignFolder(projectRoot, name) {
     if (!htmlFiles.length) { notes.push({ candidate: id, why: 'no .html page in this folder' }); continue }
     if (!htmlFiles.some((file) => routeOf(file) === '/')) notes.push({ candidate: id, why: 'there is no index.html: the home page is missing' })
     const pages = {}
+    sources[id] = {}
     for (const file of htmlFiles) {
+      sources[id][routeOf(file)] = join(folder, file)
       try { pages[routeOf(file)] = inlineLocalFiles(text(join(folder, file)), folder, file, notes) } catch (error) {
         notes.push({ candidate: id, file, why: error.reason === 'tooLarge' ? `larger than ${MAX_FILE / 1024} KB` : 'could not be read' })
       }
@@ -101,7 +104,7 @@ export function readDesignFolder(projectRoot, name) {
   if (!Object.keys(candidates).length) {
     throw errorWithCode('INVALID_INPUT', `designFolder "${name}" has no candidate folder (a, b or c) with an .html page.`, { notes })
   }
-  return { candidates, notes, found }
+  return { candidates, notes, found, sources }
 }
 
 // A revise that names the folder again: the files of every candidate that already has a design replace its pages and

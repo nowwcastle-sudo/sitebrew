@@ -11,7 +11,7 @@ const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed
 // (no feImage) and `use` may only repeat a shape from the same drawing.
 const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'defs', 'linearGradient',
   'radialGradient', 'stop', 'clipPath', 'text', 'tspan', 'pattern', 'mask', 'symbol', 'use', 'filter', 'feGaussianBlur', 'feOffset',
-  'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
+  'textPath', 'title', 'desc', 'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
   .map((tag) => [tag.toLowerCase(), tag]))
 const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'], menu: ['nav'] }
 const VOID = new Set(['br', 'hr', 'img', 'input', 'wbr'])
@@ -30,6 +30,7 @@ const SVG_ATTRS = {
   fill: color, stroke: color, 'stop-color': color, 'clip-path': color,
   'stroke-width': num, 'stroke-linecap': /^(?:butt|round|square)$/, 'stroke-linejoin': /^(?:miter|round|bevel)$/,
   'stroke-dasharray': /^[\d\s.,]{1,40}$/, opacity: num, 'fill-opacity': num, 'stroke-opacity': num, 'stop-opacity': num, offset: num,
+  startOffset: /^-?[\d.]+%?$/, method: /^(?:align|stretch)$/, spacing: /^(?:auto|exact)$/, textLength: num, lengthAdjust: /^(?:spacing|spacingAndGlyphs)$/,
   'text-anchor': /^(?:start|middle|end)$/, 'font-family': /^[\w\s,'-]{1,80}$/, 'font-size': num, 'font-weight': /^\d{3}$/, gradientUnits: /^(?:userSpaceOnUse|objectBoundingBox)$/,
   gradientTransform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,50}\)\s*){1,5}$/, focusable: /^false$/,
   patternUnits: UNITS, patternContentUnits: UNITS, maskUnits: UNITS, maskContentUnits: UNITS, filterUnits: UNITS, primitiveUnits: UNITS,
@@ -85,7 +86,7 @@ function cleanAttrs(tag, svg, raw, issue) {
   for (const [rawName, value] of raw) {
     const name = rawName.toLowerCase()
     const where = '<' + tag + ' ' + rawName + '>'
-    if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'xlink:href' || name === 'href' && tag !== 'a' && tag !== 'use') {
+    if (name.startsWith('on') || name === 'style' || name === 'srcdoc' || name === 'xlink:href' || name === 'href' && tag !== 'a' && tag !== 'use' && tag !== 'textPath') {
       issue('DESIGN_ATTR_BLOCKED', where)
       continue
     }
