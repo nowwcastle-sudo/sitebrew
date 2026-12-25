@@ -1,5 +1,7 @@
 # Finding three concepts for this owner
 
+Before step 0, read `design-skills.md` (a short optional note on design skills the owner may already have).
+
 A concept is a reason for a page to look and read the way it does. It is not a style. Three concepts are three different reasons, each coming from this owner's facts. Do the steps below before you write any HTML, and keep the notes to yourself until the end. This file is the whole design method: write the sites freely, and meet the format rules and checks only afterwards.
 
 ## 0. Ask the owner once
