@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { normalizeBrief } from '../src/core/brief.mjs'
-import { formEndpointProblem } from '../src/core/form-status.mjs'
+import { designFormTarget, formEndpointProblem } from '../src/core/form-status.mjs'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { l1Patch } from '../src/core/l1.mjs'
 import { composeArgs } from './helpers.mjs'
@@ -21,4 +21,11 @@ test('a form endpoint of the wrong kind is refused where it is set, with what th
   const brief = normalizeBrief({ brief: { name: 'Kiln', formProvider: 'formspree', formEndpoint: 'https://example.com/f/abc' }, contentCore: {} })
   assert.equal(brief.brief.forms?.submitForm, undefined)
   assert.ok(brief.report.warnings.some((warning) => /not a formspree\.io address.*not connected/.test(warning)))
+})
+
+test('a drawn page posts only through a connected form, and Web3Forms carries its key', () => {
+  assert.deepEqual(designFormTarget(formspree('https://formspree.io/f/abcdwxyz')), { endpoint: 'https://formspree.io/f/abcdwxyz', accessKey: null })
+  assert.deepEqual(designFormTarget({ provider: 'web3forms', enabled: true, accessKey: 'abc-123' }), { endpoint: 'https://api.web3forms.com/submit', accessKey: 'abc-123' })
+  assert.deepEqual(designFormTarget({ provider: 'formspree', enabled: false, endpoint: 'https://formspree.io/f/abcdwxyz' }), { endpoint: null, accessKey: null }, 'a switched-off form does not post')
+  assert.deepEqual(designFormTarget(undefined), { endpoint: null, accessKey: null })
 })

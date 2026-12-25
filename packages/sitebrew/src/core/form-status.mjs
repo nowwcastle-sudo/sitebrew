@@ -32,3 +32,12 @@ export function formEndpointProblem(submit) {
   }
   return undefined
 }
+
+// What a drawn page's own script posts to. Only a connected form posts (a switched-off form with an endpoint still saved must not),
+// and Web3Forms needs its public access key in the body and, with no endpoint saved, posts to its one address.
+export const WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit'
+export function designFormTarget(submit) {
+  if (!submit || submit.enabled !== true) return { endpoint: null, accessKey: null }
+  const endpoint = submit.endpoint ?? (submit.provider === 'web3forms' && submit.accessKey ? WEB3FORMS_ENDPOINT : null)
+  return { endpoint, accessKey: submit.provider === 'web3forms' && submit.accessKey ? submit.accessKey : null }
+}

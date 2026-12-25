@@ -1,3 +1,4 @@
+import { designFormTarget } from '../core/form-status.mjs'
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
 import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
@@ -74,7 +75,7 @@ export function prepareDesign(view, route, { markProposals: mark = false } = {})
   return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
     fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
-      endpoint: view.forms?.submitForm?.endpoint ?? null, locale: view.locale, brandName: view.brand?.name ?? '' } }
+      ...designFormTarget(view.forms?.submitForm), locale: view.locale, brandName: view.brand?.name ?? '' } }
 }
 
 const mediaPath = (src) => src.slice('/media/'.length).split('/').map(decodeURIComponent).join('/')
