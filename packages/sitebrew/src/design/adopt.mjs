@@ -90,7 +90,7 @@ const routeOfHref = (href, route, known) => {
 // An inline style beats every ordinary rule of the page, whatever its selector. As a class it would lose to ".info .v" and
 // the like, so the moved declarations are marked important, which keeps that order. Motion, minimum sizes and generated
 // content stay as they are: Sitebrew's own floors for those are important too, and an inline value must not win over them.
-const FLOORED = /^(?:animation|transition|scroll-behavior|min-width|min-height|content$)/
+const FLOORED = /^(?:animation|transition|scroll-behavior|min-width|min-height|outline|content$)/
 const asInlinePriority = (text) => splitTop(text, ';').map((declaration) => {
   const at = declaration.indexOf(':')
   const property = declaration.slice(0, at).trim().toLowerCase()

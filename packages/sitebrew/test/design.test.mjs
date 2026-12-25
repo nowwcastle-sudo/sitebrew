@@ -501,9 +501,9 @@ test('a main-colour request reaches every candidate through shared custom proper
 
 test('adopt: an inline style keeps beating the page rules (important), except where Sitebrew keeps its own floor', async () => {
   const { adoptSite } = await import('../src/design/adopt.mjs')
-  const { design } = adoptSite({ pages: { '/': '<style>.info .v{white-space:nowrap}</style><a class="v" style="font-size:1.1rem;white-space:normal;background:url(&quot;data:image/svg+xml;utf8,&lt;svg/&gt;&quot;)">x</a><p style="animation-duration:3s;min-height:4px;color:red !important">y</p>' } })
+  const { design } = adoptSite({ pages: { '/': '<style>.info .v{white-space:nowrap}</style><a class="v" style="font-size:1.1rem;white-space:normal;background:url(&quot;data:image/svg+xml;utf8,&lt;svg/&gt;&quot;)">x</a><p style="animation-duration:3s;min-height:4px;outline:0;color:red !important">y</p>' } })
   assert.match(design.css, /\.sbx-1\{font-size:1\.1rem !important;white-space:normal !important;background:[^}]*!important\}/)
-  assert.match(design.css, /\.sbx-2\{animation-duration:3s;min-height:4px;color:red !important\}/, 'motion and minimum sizes stay under the floors')
+  assert.match(design.css, /\.sbx-2\{animation-duration:3s;min-height:4px;outline:0;color:red !important\}/, 'motion, minimum sizes and the focus ring stay under the floors')
 })
 
 test('adopt: every route becomes a page, inline-style classes do not collide across pages', async () => {
