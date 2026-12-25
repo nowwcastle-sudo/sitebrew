@@ -52,6 +52,7 @@ function collectMeasurements() {
     if (extra ? extra.minTarget < 24 : minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
     if (extra?.fails.length) reasons.push('LOW_CONTRAST')
     if (extra?.covered.length) reasons.push('CONTROL_COVERED')
+    if (extra?.textCovered.length) reasons.push('TEXT_COVERED')
     if (extra?.clipped.length) reasons.push('CONTROL_CLIPPED')
     if (extra?.overlaps.length) reasons.push('TEXT_OVERLAP')
     if (extra?.crushed.length) reasons.push('TEXT_CRUSHED')
@@ -127,7 +128,8 @@ function collectMeasurements() {
         edgeText: [...(row.design?.edgeText ?? []), ...extra.edgeText].slice(0, 8),
         phoneWrapped: [...(row.design?.phoneWrapped ?? []), ...extra.phoneWrapped].slice(0, 8),
         navStacked: [...(row.design?.navStacked ?? []), ...extra.navStacked].slice(0, 8),
-        covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
+        covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8),
+        textCovered: [...(row.design?.textCovered ?? []), ...extra.textCovered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]
     if (heroFold) {

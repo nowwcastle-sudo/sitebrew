@@ -137,6 +137,35 @@ export function designMeasure(doc, host) {
     // Text parked entirely off the page (a skip link waiting at left:-999px) is not pressed against the edge: nobody sees it.
     if (edge2 <= 480 && length >= 4 && box.right > 0 && box.left < edge2 && (box.left < 6 || box.right > edge2 - 6) && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
   }
+  // Text that something else lies over: a picture, a drawing, a coloured box or a bar painted above it hides it, however good it looks.
+  // Checked on the whole page at once, so a bar fixed to the bottom is tested where it lands on the last lines of the page. Text drawn
+  // on top of a picture is fine (the picture sits below it); a texture laid over the whole page is left alone.
+  const textCovered = []
+  const lift = doc.createElement('style')
+  lift.textContent = '*{pointer-events:auto!important}'
+  doc.head.append(lift)
+  const paints = (element) => {
+    if (/^(?:IMG|SVG|CANVAS|VIDEO|PICTURE)$/i.test(element.tagName)) return true
+    const style = win.getComputedStyle(element)
+    if (Number(style.opacity) < 0.5) return false
+    if (style.backgroundImage !== 'none') return true
+    const color = style.backgroundColor
+    return !/^transparent$/i.test(color) && (/^rgba\(/i.test(color) ? Number(color.match(/[\d.]+/g)[3]) >= 0.5 : true)
+  }
+  const pageWide = (element) => { const box = element.getBoundingClientRect(); return box.width >= edge2 * 0.9 && box.height >= doc.documentElement.clientHeight * 0.9 }
+  const checkedOwners = new Set()
+  for (const line of lines) {
+    const { owner } = line
+    if (textCovered.length >= 5 || checkedOwners.has(owner) || owner.closest('a[href], button, summary, [role=button]')) continue
+    checkedOwners.add(owner)
+    const box = owner.getBoundingClientRect()
+    if (box.width < 8 || box.height < 8) continue
+    const above = doc.elementFromPoint(box.left + Math.min(box.width / 2, 40), box.top + box.height / 2)
+    if (above && above !== owner && !owner.contains(above) && !above.contains(owner) && paints(above) && !pageWide(above)) {
+      textCovered.push({ scope, text: line.text, by: above.tagName.toLowerCase() + (above.getAttribute('class') ? '.' + above.getAttribute('class').split(/\s+/)[0] : '') })
+    }
+  }
+  lift.remove()
   // On a phone a header whose links pile up in rows (or fill a third of the screen) needs a menu button, or one scrolling row.
   const navStacked = []
   if (edge2 <= 480) {
@@ -196,7 +225,7 @@ export function designMeasure(doc, host) {
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), crushed: crushed.slice(0, 5), edgeText: edgeText.slice(0, 5), phoneWrapped: phoneWrapped.slice(0, 5), navStacked: navStacked.slice(0, 3), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), textCovered, crushed: crushed.slice(0, 5), edgeText: edgeText.slice(0, 5), phoneWrapped: phoneWrapped.slice(0, 5), navStacked: navStacked.slice(0, 3), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }

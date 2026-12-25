@@ -74,6 +74,14 @@ function applyFontAliases(html, report) {
 }
 
 // Links between the pages of an ordinary website are relative files ("visit.html", "../index.html", "menu/"). Here every page is a route.
+// The part of a page before its body (or, with no body tag, before its first drawing): where the page's own <title> lives.
+function beforeBody(html) {
+  const body = /<body\b/i.exec(html)?.index ?? -1
+  const drawing = /<svg\b/i.exec(html)?.index ?? -1
+  const cuts = [body, drawing].filter((at) => at >= 0)
+  return cuts.length ? html.slice(0, Math.min(...cuts)) : html
+}
+
 const routeOfHref = (href, route, known) => {
   if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/|#|\?)/i.test(href)) return null
   const [path, hash = ''] = href.split('#')
@@ -142,7 +150,7 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   let fonts = []
   for (const [route, source] of Object.entries(pages ?? {})) {
     let html = applyFontAliases(String(source), report)
-    titles[route] = clip(fillTitle(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? '', facts, brandName), 80)
+    titles[route] = clip(fillTitle(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(beforeBody(html))?.[1] ?? '', facts, brandName), 80)
     fonts = [...new Set([...fonts, ...fontsFromLinks(html, report)])]
     for (const [, block] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) css.push(block.replace(/@import[^;]*;/gi, ''))
     html = html.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '')
@@ -159,12 +167,14 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)) {
       report.notTakenIn.push({ kind: 'script', route, item: clip(src), why: 'script files are not taken in: use the built-in pieces (open-now, hours-week, tabs, order-total) or CSS (details/summary, :target, :has)' })
     }
-    html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '').replace(/<title\b[\s\S]*?<\/title\s*>/gi, '')
+    html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
+    // Only the page's own <title> goes: a <title> inside a drawing is the drawing's accessible name and stays.
+    html = (() => { const cut = beforeBody(html).length; return html.slice(0, cut).replace(/<title\b[\s\S]*?<\/title\s*>/gi, '') + html.slice(cut) })()
     html = html.replace(/\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*')/gi, (all, name, value) => {
       report.notTakenIn.push({ kind: 'handler', route, item: name + '=' + clip(value, 50), why: 'event handlers are not taken in; use links, details/summary or CSS' })
       return ''
     })
-    html = html.replace(/<(?:!doctype|\/?html|\/?head|\/?body|meta|title|link)\b[^>]*>/gi, '')
+    html = html.replace(/<(?:!doctype|\/?html|\/?head|\/?body|meta|link)\b[^>]*>/gi, '')
     const mapped = mapInteractions(html)
     html = mapped.html
     for (const item of mapped.carried) report.swapped.push({ route, kind: item.kind, count: item.count, to: item.as })

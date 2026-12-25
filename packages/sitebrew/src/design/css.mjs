@@ -117,6 +117,7 @@ export const baseDesignCss = (scope) => {
     // Never smaller than a tap target, whatever the stylesheet says: a checkbox of 14 px cannot be hit on a phone.
     `${root} input[type=checkbox],${root} input[type=radio]{min-width:24px!important;min-height:24px!important}`,
     `${root} :where(button,select,textarea,summary,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:24px}`,
+    `${root} :where(button:disabled){cursor:not-allowed}`,
     `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px;min-width:24px}`,
     // Links and short facts that sit next to each other in a footer, address or menu must not run together ("phone" "email").
     `${root} :where(footer,address) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,

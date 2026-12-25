@@ -301,3 +301,19 @@ test('browser: text kept for screen readers only is not text at the edge, plain 
   const shown = await run(page('body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0}', '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
   assert.ok(shown.reasons.includes('TEXT_AT_EDGE'))
 })
+
+test('browser: text under a picture or a fixed bar is reported, text laid over a picture is not', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:20px}.wrap{position:relative;height:200px}'
+  const over = '<main><div class="wrap"><h2>오늘의 빵은 일곱 시에 나와요</h2><svg class="art" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#c33"/></svg></div></main>'
+  assert.ok((await run(page(base + '.art{position:absolute;left:0;top:0;width:300px;height:100px;pointer-events:none}', over))).reasons.includes('TEXT_COVERED'), 'a drawing on top of a heading hides it')
+  const behind = '<main><div class="wrap"><svg class="art" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#fcb"/></svg><h2>오늘의 빵은 일곱 시에 나와요</h2></div></main>'
+  assert.ok(!(await run(page(base + '.art{position:absolute;left:0;top:0;width:300px;height:100px}h2{position:relative}', behind))).reasons.includes('TEXT_COVERED'), 'a drawing behind the heading is intended')
+  const bar = '<main><h1>하루 제과점</h1><p class="last">마지막 줄이에요 마지막 줄이에요</p></main><div class="bar">전화 02-1234-5678</div>'
+  assert.ok((await run(page(base + '.last{margin-top:1400px}.bar{position:fixed;bottom:0;left:0;right:0;height:60px;background:#2a1b10;color:#fff}', bar))).reasons.includes('TEXT_COVERED'), 'a fixed bar lands on the last line')
+})

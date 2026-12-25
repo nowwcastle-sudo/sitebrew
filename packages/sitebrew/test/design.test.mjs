@@ -1338,9 +1338,9 @@ test('adopt: a folding button with its hidden panel becomes details, tabs show e
   assert.doesNotMatch(html, /role="tablist"|\shidden/)
   assert.match(html, /<div role="tabpanel" id="p1"><h3>Wills<\/h3><p>w<\/p>/)
   assert.match(html, /<div role="tabpanel" id="p2"><h4>Own<\/h4>/, 'a panel that has its own heading gets no second one')
-  assert.deepEqual(report.swapped.map(({ kind }) => kind).sort(), ['disclosure', 'disclosure-elsewhere', 'tabs'])
+  assert.deepEqual(report.swapped.map(({ kind }) => kind).sort(), ['dead-button', 'disclosure', 'disclosure-elsewhere', 'tabs'], 'the far-away button has no panel next to it, so it is disabled')
   const plainPage = adoptSite({ pages: { '/': '<button aria-expanded="false">Menu</button><p>Hello</p><div class="x">no panel</div>' } })
-  assert.equal(plainPage.report.swapped.length, 0, 'a button with no panel and an ordinary page are left alone')
+  assert.deepEqual(plainPage.report.swapped.map(({ kind }) => kind), ['dead-button'], 'a button with nothing to open does nothing, so it is disabled and reported; the rest of the page is left alone')
 })
 
 test('adopt: a drawer whose button sits in a face box, with its panel after the box, becomes details with the face as summary', async () => {
@@ -1396,4 +1396,43 @@ test('css: body::before (a margin stripe, a texture) lands on the design root, n
   assert.match(css, /\[data-sbd="a"\]::before\{content:""/)
   assert.match(css, /\[data-sbd="a"\]:after\{/)
   assert.doesNotMatch(css, /body::before/)
+})
+
+test('adopt: the page title goes, a drawing\'s own title stays as its accessible name', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const page = '<!doctype html><html><head><title>Dials | Calder</title></head><body><svg viewBox="0 0 10 10" role="img" aria-labelledby="d1"><title id="d1">A dial of office hours</title><circle cx="5" cy="5" r="4"/></svg></body></html>'
+  const { design, titles } = adoptSite({ pages: { '/': page } })
+  assert.equal(titles['/'], 'Dials | Calder')
+  assert.doesNotMatch(design.pages['/'], /Dials \| Calder/)
+  assert.match(design.pages['/'], /<svg[^>]*aria-labelledby="d1"[^>]*><title id="d1">A dial of office hours<\/title>/)
+  assert.equal(parseDesignHtml(design.pages['/']).tree[0].children[0].tag, 'title', 'the drawing keeps its title element after parsing')
+  const bare = adoptSite({ pages: { '/': '<title>Hello</title><svg viewBox="0 0 10 10" role="img"><title>Drawing</title></svg>' } })
+  assert.equal(bare.titles['/'], 'Hello')
+  assert.match(bare.design.pages['/'], /<title>Drawing<\/title>/)
+})
+
+test('qa: the fixable blockers lead the list and are named once with where, the owner-only ones go last', async () => {
+  const { orderBlockers } = await import('../src/qa/fix-first.mjs')
+  const reasons = [
+    { gate: 'truthGate', candidateId: 'a', code: 'TRUTH_PLACEHOLDER_TEXT', found: [{ text: '.example' }] },
+    { gate: 'mobileOverflow', code: 'LOW_CONTRAST', width: 1440, samples: [{ scope: 'c', text: 'hours', ratio: 1.97 }] },
+    { gate: 'mobileOverflow', code: 'LOW_CONTRAST', width: 375, samples: [{ scope: 'c', text: 'hours', ratio: 1.97 }] },
+    { gate: 'antiSlop', code: 'PLACEHOLDER_TEXT', candidateId: 'a', route: '/' },
+    { gate: 'mobileOverflow', code: 'TEXT_COVERED', width: 375, samples: [{ scope: 'b', text: 'Call us', by: 'div.bar' }] },
+  ]
+  const { ordered, fixFirst, line } = orderBlockers(reasons)
+  assert.deepEqual(ordered.map(({ code }) => code), ['LOW_CONTRAST', 'LOW_CONTRAST', 'TEXT_COVERED', 'TRUTH_PLACEHOLDER_TEXT', 'PLACEHOLDER_TEXT'])
+  assert.deepEqual(fixFirst.map(({ code, where }) => [code, where]), [['LOW_CONTRAST', ['c 1440px', 'c 375px']], ['TEXT_COVERED', ['b 375px']]])
+  assert.match(line, /Fix first .*LOW_CONTRAST \(c 1440px; c 375px\) "hours" contrast 1\.97, TEXT_COVERED \(b 375px\) "Call us" under div\.bar\./)
+  assert.equal(orderBlockers([{ code: 'TRUTH_PLACEHOLDER_TEXT' }]).line, '', 'only owner-gated blockers: nothing to fix first')
+})
+
+test('adopt: a button outside a form that only the designer\'s script gave a job is marked disabled and reported, form buttons are left alone', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<p>Tap a word</p><button type="button" class="word" data-pick="a" aria-pressed="false">meal</button><form><button type="submit">Send</button></form><details><summary>Q</summary><p>A</p></details>'
+  const { design, report } = adoptSite({ pages: { '/': page } })
+  assert.match(design.pages['/'], /<button disabled type="button" class="word" data-pick="a">meal<\/button>/)
+  assert.match(design.pages['/'], /<form><button type="submit">Send<\/button>/)
+  assert.deepEqual(report.swapped.filter(({ kind }) => kind === 'dead-button').map(({ count }) => count), [1])
 })

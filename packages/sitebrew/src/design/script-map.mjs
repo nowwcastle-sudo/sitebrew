@@ -140,9 +140,38 @@ function nativeDisclosures(html, report) {
   return html
 }
 
+// A button that only a script gave a job (a "turn the dial" or "add this word" button) does nothing once the script is gone, yet it is
+// still announced and focused as a pressable button. Outside a form, a summary and a built-in piece it is marked disabled: it keeps its
+// look and every selector written for buttons, drops out of the tab order, and is announced as unavailable instead of silently doing
+// nothing. The copy that tells visitors to press it is the designer's to remove.
+function deadButtons(html, report) {
+  const root = elementsOf(html)
+  if (!root) return html
+  const dead = flat(root).filter((node) => node.name === 'button').filter((button) => {
+    if (hasDisabled(html.slice(button.start, button.openEnd))) return false
+    for (let at = button.parent; at && at.name; at = at.parent) {
+      if (at.name === 'form' || at.name === 'summary') return false
+      if (/\sdata-sb-(?:piece|form)\b/.test(html.slice(at.start, at.openEnd))) return false
+    }
+    return true
+  })
+  if (!dead.length) return html
+  let out = html
+  for (const button of dead.sort((a, b) => b.start - a.start)) {
+    let tag = out.slice(button.start, button.openEnd)
+    for (const name of ['aria-pressed', 'aria-expanded', 'aria-controls', 'aria-haspopup', 'tabindex']) tag = without(tag, name)
+    tag = tag.replace(/^<button\b/i, '<button disabled')
+    out = out.slice(0, button.start) + tag + out.slice(button.openEnd)
+  }
+  report.push({ kind: 'dead-button', count: dead.length, as: 'disabled (same look): these buttons only worked with the designer\'s script; remove any copy that tells visitors to press them' })
+  return out
+}
+const hasDisabled = (tag) => /\sdisabled(?:\s*=|\s|>|\/)/i.test(tag)
+
 export function mapInteractions(html) {
   const carried = []
-  return { html: nativeDisclosures(flattenTabs(String(html), carried), carried), carried }
+  const mapped = nativeDisclosures(flattenTabs(String(html), carried), carried)
+  return { html: deadButtons(mapped, carried), carried }
 }
 
 // What a page script does that no built-in piece or CSS replaces, named so the owner's designer knows what is not carried.

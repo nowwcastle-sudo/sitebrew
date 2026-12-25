@@ -1,4 +1,5 @@
 
+import { orderBlockers } from '../qa/fix-first.mjs'
 import { CANDIDATE_IDS, describeIrErrors, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
 import { BRIEF_REFERENCE, normalizeBrief } from '../core/brief.mjs'
@@ -166,8 +167,12 @@ async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir)
   return { ...rest, ir, renderedByCandidate, ...scoreDraft({ ir, renderedByCandidate, browserResult, env }), browserResult }
 }
 
-const qaSummary = ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) =>
-  ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied,
+const qaSummary = ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) => {
+  const { ordered, fixFirst } = orderBlockers(blockingReasons)
+  return qaSummaryOf({ status, score, gatesPassed, gatesTotal, blockingReasons: ordered, ...(fixFirst.length ? { fixFirst } : {}), hardGates, passesRun, fixesApplied, browserResult })
+}
+const qaSummaryOf = ({ status, score, gatesPassed, gatesTotal, blockingReasons, fixFirst, hardGates, passesRun, fixesApplied, browserResult }) =>
+  ({ status, score, gatesPassed, gatesTotal, ...(fixFirst ? { fixFirst } : {}), blockingReasons, hardGates, passesRun, fixesApplied,
     ...(hardGates?.truthGate?.awaitingOwner?.length ? { awaitingOwner: hardGates.truthGate.awaitingOwner } : {}), ...(browserResult ? { browserResult } : {}) })
 
 function missingMediaSlots(ir) {
@@ -300,6 +305,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
         result.data.qaReport = qaReport
+        result.summary += orderBlockers(finalReport.blockingReasons).line
         const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(finalReport.renderedByCandidate ?? renderCandidates(state.ir), [projectRoot, mediaRoot]), ir: state.ir,
           chromePath: runPreflight({ env }).data.browser.path, projectRoot })
         if (screenshots) result.data.screenshots = screenshots
@@ -357,6 +363,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           const env = context.env ?? process.env
           const measured = await measureInBrowser({ ir: state.ir }, env)
           saved.data.qaReport = qaSummary(measured)
+          saved.summary += orderBlockers(measured.blockingReasons).line
           const named = Object.keys(patch.design).filter((id) => CANDIDATE_IDS.includes(id))
           const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(measured.renderedByCandidate, [projectRoot, mediaRoot]), ir: state.ir,
             chromePath: runPreflight({ env }).data.browser.path, projectRoot, only: patch.design.all ? undefined : named })
