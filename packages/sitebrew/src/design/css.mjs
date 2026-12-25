@@ -112,7 +112,7 @@ export const baseDesignCss = (scope) => {
     `${root} :where(button,select,textarea,summary,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:24px}`,
     `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px;min-width:24px}`,
     // Links and short facts that sit next to each other in a footer, address or menu must not run together ("phone" "email").
-    `${root} :where(footer,address,nav) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,
+    `${root} :where(footer,address) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,
     // The built-in checklist and its print button, plain but finished; any rule the agent writes wins.
     `${root} :where([data-sb-piece="checklist"]){list-style:none;padding-inline-start:0}`,
     // The piece draws the real checkbox; a drawn box of the agent's own (li::before) would stand beside it as a second, dead one.
