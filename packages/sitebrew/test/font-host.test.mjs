@@ -2,13 +2,33 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { brotliCompressSync } from 'node:zlib'
 import { callTool } from '../src/cli/facade.mjs'
-import { hostFonts, parseFontFaces, usedWeights } from '../src/compiler/font-host.mjs'
+import { hostFonts, parseFontFaces, readFontNotices, usedWeights } from '../src/compiler/font-host.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { composeArgs, withTemp } from './helpers.mjs'
 
 const hashOf = (text) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 1_000_003, 7)
 const woff2 = (size = 64) => Buffer.concat([Buffer.from('wOF2'), Buffer.alloc(size)])
+// A real (tiny) WOFF2 container whose only table is a name table holding a copyright notice and a licence URL.
+function woff2WithNames(copyright, licenseUrl) {
+  const utf16 = (text) => Buffer.from(text, 'utf16le').swap16()
+  const strings = [[0, utf16(copyright)], [14, utf16(licenseUrl)]]
+  const head = Buffer.alloc(6 + strings.length * 12)
+  head.writeUInt16BE(strings.length, 2); head.writeUInt16BE(head.length, 4)
+  let offset = 0
+  strings.forEach(([id, bytes], index) => {
+    const at = 6 + index * 12
+    ;[3, 1, 0x409, id, bytes.length, offset].forEach((value, step) => head.writeUInt16BE(value, at + step * 2))
+    offset += bytes.length
+  })
+  const table = Buffer.concat([head, ...strings.map(([, bytes]) => bytes)])
+  const packed = brotliCompressSync(table)
+  const header = Buffer.alloc(48)
+  header.write('wOF2'); header.writeUInt16BE(1, 12); header.writeUInt32BE(packed.length, 20)
+  const base128 = (value) => value < 128 ? [value] : [(value >> 7) | 0x80, value & 0x7f]
+  return Buffer.concat([header, Buffer.from([5, ...base128(table.length)]), packed])
+}
 const SHEET = 'https://fonts.googleapis.com/css2?family=Demo+Sans&display=swap'
 const GSTATIC = 'https://fonts.gstatic.com/s/demosans/v1/'
 const face = (name, weight, range) => `/* x */\n@font-face {\n  font-family: 'Demo Sans';\n  font-style: normal;\n  font-weight: ${weight};\n  font-display: swap;\n  src: url(${GSTATIC}${name}.woff2) format('woff2');\n  unicode-range: ${range};\n}\n`
@@ -82,4 +102,39 @@ test('compile copies the fonts into the site and points the layout at them, and 
   assert.ok(down.data.fonts.fellBack.length > 0)
   assert.match(down.summary, /still load from a font server/)
   assert.match(down.data.fonts.notice.join(' '), /was not copied into the site/)
+}))
+
+test('fonts: the copyright notice and licence text travel with the files (OFL asks for both)', async () => {
+  const notice = 'Copyright 2020 The Demo Sans Project Authors (https://example.com/demo)'
+  assert.deepEqual(readFontNotices(woff2WithNames(notice, 'https://openfontlicense.org')), { copyright: notice, license: null, licenseUrl: 'https://openfontlicense.org' })
+  const hosted = await hostFonts({ links: [SHEET], text: 'Hello', fetchImpl: fakeFetch({ [GSTATIC + 'latin4.woff2']: new Response(woff2WithNames(notice, 'https://openfontlicense.org')), [GSTATIC + 'latin7.woff2']: new Response(woff2()) }) })
+  const text = hosted.files['public/fonts/FONTS.txt']
+  assert.match(text, /\* Demo Sans\n  Copyright 2020 The Demo Sans Project Authors/)
+  assert.match(text, /SIL OPEN FONT LICENSE Version 1\.1 - 26 February 2007[\s\S]*each copy contains the above copyright notice and this license[\s\S]*THE FONT SOFTWARE IS PROVIDED "AS IS"/)
+  assert.match(text, /fonts\.googleapis\.com\/css2\?family=Demo\+Sans/)
+  const plain = await hostFonts({ links: [SHEET], text: 'Hello', fetchImpl: fakeFetch() })
+  assert.match(plain.files['public/fonts/FONTS.txt'], /could not be read at compile time/, 'a notice that cannot be read is said, not invented')
+})
+
+test('fonts: every catalog family that can be copied is under the OFL, the licence FONTS.txt names', () => {
+  const { fontsIndex } = JSON.parse(readFileSync(new URL('../assets/design-catalog.json', import.meta.url), 'utf8'))
+  const other = Object.values(fontsIndex).filter(({ cdnUrl, license }) => cdnUrl && license !== 'OFL-1.1').map(({ family }) => family)
+  assert.deepEqual(other, [], 'a family under another licence needs its own notice text before it can be copied')
+})
+
+test('fonts: letters the owner adds later are picked up by the next compile', () => withTemp(async (root) => {
+  const registry = new ProjectRegistry()
+  const { projectId } = registry.registerProject({ projectDir: root })
+  assert.equal((await callTool('sitebrew_compose_candidates', composeArgs(projectId), registry)).ok, true)
+  assert.equal((await callTool('sitebrew_revise', { projectId, expectedRevision: 1, mode: 'L1', payload: { patch: { selectedCandidate: 'a' } } }, registry)).ok, true)
+  const sheet = (url) => `@font-face{font-family:'F';font-weight:100 900;src:url(https://fonts.gstatic.com/s/f/${hashOf(url)}.woff2) format('woff2-variations');unicode-range:U+D780-D7A3}` +
+    `@font-face{font-family:'F';font-weight:100 900;src:url(https://fonts.gstatic.com/s/f/${hashOf(url)}b.woff2) format('woff2-variations');unicode-range:U+0000-00FF}`
+  const context = { env: { ...process.env, SITEBREW_FONTS: 'host' }, fontFetch: async (url) => url.endsWith('.woff2') ? new Response(woff2()) : new Response(sheet(url)) }
+  const compile = (expectedRevision) => callTool('sitebrew_compile', { projectId, expectedRevision, outputMode: 'static' }, registry, context)
+  assert.equal((await compile(2)).ok, true)
+  assert.doesNotMatch(readFileSync(join(root, 'public/fonts/sitebrew-fonts.css'), 'utf8'), /U\+D780-D7A3/, 'no letter of that slice on the site yet')
+  const renamed = await callTool('sitebrew_revise', { projectId, expectedRevision: 3, mode: 'L1', payload: { patch: { brand: { name: '힣 공방' } } } }, registry)
+  assert.equal(renamed.ok, true, JSON.stringify(renamed))
+  assert.equal((await compile(4)).ok, true)
+  assert.match(readFileSync(join(root, 'public/fonts/sitebrew-fonts.css'), 'utf8'), /U\+D780-D7A3/, 'the slice holding the new letter is copied')
 }))

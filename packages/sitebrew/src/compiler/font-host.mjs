@@ -5,6 +5,8 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { brotliDecompressSync } from 'node:zlib'
+import { OFL_1_1 } from './ofl.mjs'
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
 const SHEET_HOSTS = new Set(['fonts.googleapis.com', 'cdn.jsdelivr.net'])
@@ -117,6 +119,48 @@ async function load(fetchImpl, cacheDir, url, limit) {
   }
 }
 
+// The copyright notice and licence text sit in the font's own name table (name ids 0, 13, 14). The WOFF2 container keeps that table
+// untransformed inside one Brotli stream, so it can be read without a font library. Returns null when the file is not what it
+// should be; the caller then says so instead of guessing a notice.
+const KNOWN_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC',
+  'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL',
+  'SVG ', 'sbix', 'acnt', 'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar', 'mort', 'morx', 'opbd',
+  'prop', 'trak', 'Zapf', 'Silf', 'Glat', 'Gloc', 'Feat', 'Sill']
+export function readFontNotices(woff) {
+  try {
+    const numTables = woff.readUInt16BE(12), compressed = woff.readUInt32BE(20)
+    let at = 48
+    const base128 = () => { let value = 0; for (let i = 0; i < 5; i++) { const byte = woff[at++]; value = value * 128 + (byte & 0x7f); if (!(byte & 0x80)) return value } throw new Error('bad') }
+    const tables = []
+    for (let i = 0; i < numTables; i++) {
+      const flags = woff[at++]
+      const index = flags & 0x3f, version = flags >> 6
+      const tag = index === 63 ? (at += 4, woff.toString('latin1', at - 4, at)) : KNOWN_TAGS[index]
+      const length = base128()
+      const transformed = tag === 'glyf' || tag === 'loca' ? version === 0 : version !== 0
+      tables.push({ tag, size: transformed ? base128() : length })
+    }
+    const data = brotliDecompressSync(woff.subarray(at, at + compressed))
+    let offset = 0
+    for (const { tag, size } of tables) {
+      if (tag === 'name') return nameStrings(data.subarray(offset, offset + size))
+      offset += size
+    }
+  } catch { /* fall through */ }
+  return null
+}
+function nameStrings(table) {
+  const count = table.readUInt16BE(2), strings = table.readUInt16BE(4)
+  const found = {}
+  for (let i = 0; i < count; i++) {
+    const record = 6 + i * 12
+    const [platform, , language, id, length, offset] = [0, 2, 4, 6, 8, 10].map((step) => table.readUInt16BE(record + step))
+    if (![0, 13, 14].includes(id) || platform !== 3 || (language & 0xff) !== 9 || found[id]) continue
+    found[id] = Buffer.from(table.subarray(strings + offset, strings + offset + length)).swap16().toString('utf16le').trim()
+  }
+  return found[0] ? { copyright: found[0], license: found[13] ?? null, licenseUrl: found[14] ?? null } : null
+}
+
 const hostOfLink = (link) => { try { return new URL(link).hostname } catch { return link } }
 
 /**
@@ -132,6 +176,7 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
   const hostedLinks = []
   const hosted = []
   const fellBack = []
+  const notices = new Map()
   let bytes = 0
   const fail = (link, why, family) => fellBack.push({ link, family: family ?? null, host: hostOfLink(link), why })
   for (const link of links) {
@@ -164,6 +209,7 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
     const size = downloaded.reduce((sum, { data }) => sum + data.length, 0)
     if (!failure && bytes + size > FONT_LIMITS.site) failure = 'site-budget'
     if (failure) { fail(link, failure, family); continue }
+    notices.set(family, readFontNotices(downloaded[0].data))
     for (const { face, data } of downloaded) {
       const name = slug(face.family) + '-' + hash(face.url).slice(0, 10) + '.woff2'
       files[FONT_DIR + '/' + name] = data
@@ -178,11 +224,24 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
   const css = sheets.length ? sheets.join('\n') + '\n' : ''
   if (css) {
     files[FONT_CSS] = css
-    files[FONT_DIR + '/FONTS.txt'] = 'Fonts served from this folder (SIL Open Font License 1.1 unless the family says otherwise).\n' +
-      'Sitebrew fetched them at compile time from the sources below and kept only the slices and weights this site uses.\n\n' +
-      hosted.map(({ family }) => '- ' + family).join('\n') + '\n\nSources:\n' + hostedLinks.map((link) => '- ' + link).join('\n') + '\n'
+    files[FONT_DIR + '/FONTS.txt'] = fontsTxt({ hosted, hostedLinks, notices })
   }
   return { files, css, hostedLinks, hosted, fellBack, bytes, notice: fontNotice({ hosted, fellBack, bytes }) }
+}
+
+// Travels with the font files: who owns each family, under which licence, and the licence text itself (OFL 1.1 asks for both).
+function fontsTxt({ hosted, hostedLinks, notices }) {
+  const families = hosted.filter(({ files }) => files).map(({ family }) => family)
+  return ['Fonts in this folder', '====================', '',
+    'These files are copies of the font files that the font servers below deliver, with nothing changed in them. Sitebrew kept the',
+    'slices (unicode-range) and weights this site uses. Every family is licensed under the SIL Open Font License 1.1, whose full text',
+    'follows the notices. The licence lets the files be used and redistributed with a website; it forbids selling them by themselves.', '',
+    'Copyright notices (read from each font file):', '',
+    ...families.map((family) => {
+      const notice = notices.get(family)
+      return '* ' + family + '\n  ' + (notice ? notice.copyright.replace(/\s*\n\s*/g, ' ') + (notice.licenseUrl ? '\n  Licence: ' + notice.licenseUrl : '')
+        : 'Copyright notice: see the name table inside the font files of this family (could not be read at compile time).')
+    }), '', 'Sources:', ...hostedLinks.map((link) => '* ' + link), '', '', OFL_1_1].join('\n')
 }
 
 const WHY = {
