@@ -11,6 +11,7 @@ import { errorWithCode, PIN_STATUSES, projectRegistry } from '../core/project.mj
 import { runTruthGate } from '../core/truth.mjs'
 import { compileSiteToNextjs } from '../compiler/nextjs.mjs'
 import { applyLaunchAddon } from '../compiler/launch-addon.mjs'
+import { prepareHostedFonts } from '../compiler/host-fonts-step.mjs'
 import { computeDeltaMetrics } from '../compiler/render-model.mjs'
 import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
 import { DEPLOY_TARGETS } from '../deploy/types.mjs'
@@ -60,7 +61,7 @@ export const TOOLS = [
     expectedRevision: revision, outputMode: enumString('static', 'server'), launchAddons: arrayOf(string),
     siteUrl: string, target, allowMissingDbPlan: boolean,
     launchFactoryDir: string, launchBundle: schema({ url: string, sha256: string }, ['url']),
-    billingProvider: string, applyLaunchAddon: boolean, acceptDefaultCandidate: boolean,
+    billingProvider: string, applyLaunchAddon: boolean, acceptDefaultCandidate: boolean, selfHostFonts: boolean,
   }, ['expectedRevision', 'outputMode'])],
   ['deploy_prepare', 'Prepare a one-time approval for the exact compiled artifact, target and visibility.', projectSchema({
     target, visibility, expectedRevision: revision,
@@ -378,6 +379,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
               'Only when the owner says to build the first one as it is, pass acceptDefaultCandidate true.' }] }
         }
         const options = { ...args, projectRoot, projectId, registry, env: context.env, nodeVersion: context.nodeVersion }
+        // Fonts are copied into the site once, here, so a visitor's browser never asks a font server (see compiler/font-host.mjs).
+        options.hostedFonts = await prepareHostedFonts({ ...options, fetchImpl: context.fontFetch })
         const apply = args.launchAddons?.length && (args.applyLaunchAddon || args.launchFactoryDir || args.launchBundle)
         const result = apply && args.outputMode === 'server'
           ? await applyLaunchAddon({ ...options, requestImpl: context.requestImpl, lookupImpl: context.lookupImpl,
