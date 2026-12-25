@@ -88,7 +88,7 @@ export const baseDesignCss = (scope) => {
     `${root} :where(a[href^="tel:"]){white-space:nowrap}`,
     `${root} :where(input[type=checkbox],input[type=radio]){width:1.5rem;height:1.5rem}`,
     `${root} :where(button,select,textarea,summary,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:24px}`,
-    `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px}`,
+    `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px;min-width:24px}`,
     // A link alone in its paragraph: padding grows its target without changing how lines break.
     `${root} :where(p,div,td,dd)>:where(a:only-child){padding-block:.25rem}`,
   ].join('\n')
