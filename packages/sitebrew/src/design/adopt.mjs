@@ -2,7 +2,7 @@
 // fonts and a little script) and Sitebrew takes it in. What it can take in becomes a checked design: styles move to the
 // scoped stylesheet, owner values become bindings, forms become the built-in form, fonts map to the catalog.
 // What it cannot take in is listed in the report; nothing is dropped silently.
-import { instructionSentences, mapInteractions } from './script-map.mjs'
+import { mapInteractions, sentencesAroundDeadControls } from './script-map.mjs'
 import { shorthandFamilies } from './font-shorthand.mjs'
 import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss, splitTop } from './css.mjs'
@@ -192,10 +192,6 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     // A script that is not carried leaves sentences behind that describe what it did; they are named so they are removed or rewritten with it.
     const hadScript = /<script\b/i.test(html)
     html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
-    if (hadScript) {
-      const visible = html.replace(/<(style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<button\b[\s\S]*?<\/button>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-      for (const sentence of instructionSentences(visible, true)) if (!report.notTakenIn.some((entry) => entry.item === sentence)) report.notTakenIn.push({ kind: 'sentence', route, item: sentence, why: 'this sentence describes something the designer\'s script did; the script is not carried, so remove or rewrite it' })
-    }
     // Only the page's own <title> goes: a <title> inside a drawing is the drawing's accessible name and stays.
     html = (() => { const cut = beforeBody(html).length; return html.slice(0, cut).replace(/<title\b[\s\S]*?<\/title\s*>/gi, '') + html.slice(cut) })()
     html = html.replace(/\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*')/gi, (all, name, value) => {
@@ -229,6 +225,10 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
       const keep = [/\sclass\s*=\s*("[^"]*"|'[^']*')/i.exec(attrs)?.[0], /\sid\s*=\s*("[^"]*"|'[^']*')/i.exec(attrs)?.[0]].filter(Boolean).join('')
       return '<form data-sb-form="contact"' + keep + '>' + inner + '</form>'
     })
+    if (hadScript) {
+      const formReplaced = report.swapped.some((item) => item.route === route && item.kind === 'form')
+      for (const sentence of sentencesAroundDeadControls(html, { formReplaced })) if (!report.notTakenIn.some((entry) => entry.item === sentence)) report.notTakenIn.push({ kind: 'sentence', route, item: sentence, why: 'this sentence describes something the designer\'s script did; the script is not carried, so remove or rewrite it' })
+    }
     outPages[route] = html.trim()
   }
   const joined = css.join('\n')

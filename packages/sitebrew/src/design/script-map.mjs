@@ -168,16 +168,17 @@ function deadButtons(html, report, notes) {
   report.push({ kind: 'dead-button', count: dead.length, as: 'disabled (same look): these buttons only worked with the designer\'s script; remove any copy that tells visitors to press them' })
   // The button and the sentence that tells visitors to use it, side by side, so both can be removed or rewritten together.
   const labels = [...dead].sort((a, b) => a.start - b.start).map((button) => plain(html.slice(button.openEnd, button.closeStart))).filter(Boolean)
-  const visible = out.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<button\b[\s\S]*?<\/button>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+  const visible = out.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<button\b[\s\S]*?<\/button>/gi, '¶').replace(/<\/?(?:h[1-6]|p|li|ul|ol|div|section|header|footer|tr|figcaption|legend|form|br)\b[^>]*>/gi, '¶').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
   const asks = instructionSentences(visible)
   notes.push({ item: [...new Set(labels)].slice(0, 6).join(' | ') || 'button', why: `${dead.length} button${dead.length === 1 ? '' : 's'} did something only with the designer's script and now does nothing (disabled, same look). Remove the buttons, or turn them into a link, a form field or a details/summary` })
   for (const sentence of asks) notes.push({ item: sentence, why: 'this sentence tells visitors to use a button that does nothing now: remove or rewrite it with the button' })
   return out
 }
 // Sentences that tell a visitor to use something a script made work ("Tap a word to add it"), or promise what it did ("checked items are collected").
-export const instructionSentences = (visible, extended = false) => [...new Set((String(visible).replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').match(/[^.!?。]*[.!?。]?/g) ?? []).map((sentence) => sentence.trim())
-  .filter((sentence) => sentence.length >= 8 && sentence.length <= 160 && (/\b(?:tap|press|click|choose|pick|select|toggle|turn|drag|slide|swipe|replay|flip|move)\b/i.test(sentence) ||
-    (extended && /\b(?:tick(?:ed)?|check(?:ed)?|collected|gathered|added to|adds? up|your (?:list|picks?|choices?|selection))\b/i.test(sentence)))))].slice(0, 4)
+export const instructionSentences = (visible, extended = false) => [...new Set((String(visible).replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').match(/[^.!?。¶]*[.!?。¶]?/g) ?? []).map((sentence) => sentence.replace(/¶$/, '').trim())
+  .filter((sentence) => sentence.length >= 8 && sentence.length <= 160 && /(?:[.!?。]|[다요])$/.test(sentence) && (/\b(?:tap|press|click|choose|pick|select|toggle|turn|drag|slide|swipe|replay|flip|move)\b/i.test(sentence) ||
+    (extended && (/\b(?:tick(?:ed)?|check(?:ed)?|collected|gathered|added to|adds? up|moved (?:to|into)|copied (?:to|into)|your (?:list|picks?|choices?|selection))\b/i.test(sentence) ||
+      /체크하면|선택하면|고르면|담기|담깁|담김|옮겨|옮기/.test(sentence))))))].slice(0, 4)
 const hasDisabled = (tag) => /\sdisabled(?:\s*=|\s|>|\/)/i.test(tag)
 
 // A button that only ticked a checkbox of the same page ("Hair colour" ticks the "Hair colour" box of the booking form) works without a
@@ -203,7 +204,13 @@ function buttonsToLabels(html, report) {
     const tag = html.slice(button.start, button.openEnd)
     if (hasDisabled(tag) || /\stype\s*=\s*["']?submit/i.test(tag) || (!/\stype\s*=\s*["']?button/i.test(tag) && nodes.some((node) => node.name === 'form' && within(node, button)))) continue
     const text = norm(plain(html.slice(button.openEnd, button.closeStart)))
-    const hits = text ? boxes.filter((box) => box.texts.includes(text)) : []
+    // The strongest key that names exactly one checkbox: a data-* value ("data-svc"), the whole text, then its first word ("커트 문의에 담기" ticks "커트").
+    const keys = [...[...tag.matchAll(/\sdata-[\w-]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map((found) => norm(found[1] ?? found[2])), text, text.split(' ')[0]].filter((key) => key.length >= 1)
+    let hits = []
+    for (const key of keys) {
+      const found = boxes.filter((box) => box.texts.includes(key))
+      if (found.length === 1) { hits = found; break }
+    }
     if (hits.length !== 1) continue
     const box = hits[0]
     if (!box.id) {
@@ -239,3 +246,36 @@ const BEHAVIOURS = [
   [/\.classList\.(?:toggle|add|remove)|\.hidden\s*=|style\.display/, 'showing and hiding parts on click (kept only where adoption reports a native details or tabs shown in full)'],
 ]
 export const behavioursIn = (scriptText) => BEHAVIOURS.filter(([pattern]) => pattern.test(scriptText)).map(([, name]) => name)
+
+// Controls that did something only through the designer's script: a disabled (dead) button, a checkbox or radio outside every form that
+// the script copied into the form, and a form the built-in contact form replaced (its own submit handler is gone). The sentences around
+// them that promise what they did ("체크하면 아래 예약 문의 장에 담깁니다", "적은 내용은 예약 문의 폼으로 옮겨집니다") are named so they are removed or rewritten.
+// A sentence next to controls that still work (real checkboxes inside the form) is true and is left alone.
+export function sentencesAroundDeadControls(html, { formReplaced = false } = {}) {
+  const root = elementsOf(html)
+  if (!root) return []
+  const nodes = flat(root).filter((node) => node.name)
+  const forms = nodes.filter((node) => node.name === 'form')
+  const spots = []
+  for (const button of nodes.filter((node) => node.name === 'button' && hasDisabled(html.slice(node.start, node.openEnd)))) spots.push(button)
+  for (const match of html.matchAll(/<input\b[^>]*>/gi)) {
+    if (!/\stype\s*=\s*["']?(?:checkbox|radio)\b/i.test(match[0]) || /\sform\s*=/i.test(match[0])) continue
+    // A box that ticks by itself stays true to "Tick the box when it is done"; only a promise about where the tick goes ("are collected below") is stale.
+    if (!forms.some((form) => match.index >= form.start && match.index < form.end)) spots.push({ start: match.index, end: match.index + match[0].length, moved: true })
+  }
+  // A form the built-in contact form replaced keeps its fields but not what its own script did with them ("moved into the booking form"); one with real checkboxes is not described that way.
+  if (formReplaced) for (const form of forms) if (/data-sb-form/.test(html.slice(form.start, form.openEnd)) && !/<input\b[^>]*type\s*=\s*["']?(?:checkbox|radio)/i.test(html.slice(form.start, form.end))) spots.push({ ...form, moved: true })
+  const found = []
+  for (const spot of spots) {
+    // The surrounding blocks, up to five levels, that hold a sentence promising something the controls no longer do.
+    let level = 0
+    for (let at = nodes.filter((node) => node.start <= spot.start && node.end >= spot.end && node !== spot).sort((a, b) => (b.start - a.start) || (a.end - b.end)); level < 5 && at.length; level += 1) {
+      const block = at[level]
+      if (!block || ['body', 'html', 'main'].includes(block.name)) break
+      const text = html.slice(block.openEnd, block.closeStart ?? block.end).replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<\/?(?:h[1-6]|p|li|ul|ol|div|section|header|footer|tr|figcaption|legend|form|br)\b[^>]*>/gi, '¶').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ')
+      const here = instructionSentences(text, true).filter((sentence) => !spot.moved || /옮겨|옮기|담기|담깁|담김|collected|gathered|added to|moved|copied|go(?:es)? (?:in|into)|put (?:in|into)/i.test(sentence))
+      found.push(...here)
+    }
+  }
+  return [...new Set(found)].slice(0, 6)
+}

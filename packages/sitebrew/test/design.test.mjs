@@ -1516,7 +1516,7 @@ test('adopt: a type=button inside a form is a dead button, a submit button is no
   const { adoptSite } = await import('../src/design/adopt.mjs')
   const { parseDesignHtml } = await import('../src/design/html.mjs')
   const { linkAriaIssues } = await import('../src/design/contact-links.mjs')
-  const page = '<form><p>Flip on what you need.</p><button type="button" class="chip">Mark up the plan</button><button type="submit">Send</button></form><p>Your checked items are collected for the call.</p><script>document.querySelector(".chip").onclick=()=>1</script>'
+  const page = '<section><form><p>Flip on what you need.</p><button type="button" class="chip">Mark up the plan</button><button type="submit">Send</button></form><p>Your checked items are collected for the call.</p></section><script>document.querySelector(".chip").onclick=()=>1</script>'
   const { design, report } = adoptSite({ pages: { '/': page } })
   assert.match(design.pages['/'], /<button disabled[^>]*class="chip"|<button disabled type="button"|<button disabled[^>]*type="button"/, 'the type=button chip is disabled')
   assert.doesNotMatch(design.pages['/'], /<button disabled[^>]*type="submit"/, 'the submit button stays')
@@ -1538,4 +1538,24 @@ test('adopt: a button that only ticked a checkbox of the page becomes a label fo
   assert.match(out, /<button disabled type="button">Nothing like it<\/button>/)
   assert.match(out, /<button type="submit">Send<\/button>/)
   assert.deepEqual(carried.map(({ kind, count }) => [kind, count]), [['button-to-label', 1], ['dead-button', 1]])
+})
+
+test('adopt: wording and markup of the real salon cases: strand buttons become labels, orphan checkboxes and a replaced memo form leave stale sentences, real checkboxes in the form do not', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const script = '<script>document.querySelectorAll("[data-svc]").forEach(function(b){b.onclick=function(){}})</script>'
+  // Buttons named "<service> 문의에 담기" tick the checkbox whose value is the data-svc value.
+  const strands = '<div class="strands"><button type="button" class="strand" data-svc="커트" aria-pressed="false"><span class="w">커트</span><span class="add">문의에 담기</span> <span class="state">담김</span></button><button type="button" class="strand" data-svc="펌"><span class="w">펌</span></button></div>' +
+    '<form><label><input type="checkbox" name="svc" value="커트"> 커트</label><label><input type="checkbox" name="svc" value="펌"> 펌</label><textarea name="m"></textarea><button type="submit">보내기</button></form>' + script
+  const c = adoptSite({ pages: { '/': strands } })
+  assert.equal((c.design.pages['/'].match(/<label for="/g) ?? []).length, 2, c.design.pages['/'])
+  assert.doesNotMatch(c.design.pages['/'], /<button[^>]*data-svc/)
+  // Checkboxes outside the form: the sentence that says they are collected below is stale.
+  const outside = '<section><div><h2>시술</h2><p>체크하면 아래 예약 문의 장에 담깁니다.</p></div><ul><li><label><input type="checkbox" data-pick="커트"><span class="nm">커트</span><span class="hint">문의에 담기</span></label></li></ul></section><form><label><input type="checkbox" name="svc" value="커트"> 커트</label><button type="submit">보내기</button></form>' + script
+  assert.deepEqual(adoptSite({ pages: { '/': outside } }).design.stale, ['체크하면 아래 예약 문의 장에 담깁니다.'])
+  // A memo form the built-in form replaced no longer moves anything into another form.
+  const memo = '<section class="memo"><div><h2>상담 때 이야기할 것</h2><p>적은 내용은 예약 문의 폼으로 옮겨집니다.</p></div><form data-memo><textarea id="m1"></textarea><button type="submit">예약 문의로 옮기기</button></form></section>' + script
+  assert.deepEqual(adoptSite({ pages: { '/': memo } }).design.stale, ['적은 내용은 예약 문의 폼으로 옮겨집니다.'])
+  // Real checkboxes inside the form make "Flip on what you need" true: nothing is reported.
+  const real = '<section><p>Flip on what you need.</p><form><div class="sw"><input type="checkbox" id="j1" name="job" value="Lighting"><label for="j1">Lighting</label></div><textarea name="m"></textarea><button type="submit">Send</button></form></section>' + script
+  assert.equal(adoptSite({ pages: { '/': real } }).design.stale, undefined)
 })
