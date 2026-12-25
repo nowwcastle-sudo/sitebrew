@@ -227,3 +227,17 @@ test('browser: a decorative word hidden from readers is still measured for contr
   assert.ok((await run('#c7dacf')).reasons.includes('LOW_CONTRAST'))
   assert.ok(!(await run('#3f6b57')).reasons.includes('LOW_CONTRAST'))
 })
+
+test('browser: a skip link waiting off the edge is not a clipped control, but a link cut off by its card still is', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem;overflow-x:hidden}main{padding:0 20px}.skip{position:absolute;left:-999px;top:0}.skip:focus{left:8px}'
+  const skip = await run(page(base, '<a class="skip" href="#main">Skip to main content</a><main id="main"><h1>하루 제과점</h1><p>매일 굽는 빵</p></main>'))
+  assert.ok(!skip.reasons.includes('CONTROL_CLIPPED'))
+  const cut = await run(page(base + '.card{width:200px;overflow:hidden}.card a{display:block;width:300px}', '<main><h1>하루 제과점</h1><div class="card"><a href="tel:0212345678">전화 02-1234-5678로 주문하기</a></div></main>'))
+  assert.ok(cut.reasons.includes('CONTROL_CLIPPED'))
+})

@@ -23,6 +23,15 @@ function fontsFromLinks(html, report) {
   for (const [, list] of html.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
     for (const family of list.split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').replace(/\s*!important$/i, '').trim(); if (name) names.add(name) }
   }
+  // The `font:` shorthand names a family after the size ("700 2rem/1.1 Fraunces, serif"), and a custom property may hold the stack
+  // (`--display: "Fraunces", serif`). A catalog family named there is loaded too; an unknown one inside a custom property is left alone.
+  for (const [, value] of html.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/gi)) {
+    const list = /(?:^|\s)(?:\d*\.?\d+(?:px|rem|em|%|pt|vw|vh|ch)|(?:x{1,2}-)?(?:small|large)|medium|smaller|larger)(?:\s*\/\s*[\d.]+[a-z%]*)?\s+(.+)$/i.exec(value.trim())?.[1]
+    for (const family of (list ?? '').split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').replace(/\s*!important$/i, '').trim(); if (name) names.add(name) }
+  }
+  for (const [, value] of html.matchAll(/--[\w-]+\s*:\s*([^;}]+)/g)) {
+    for (const family of value.split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').trim(); if (known.has(name.toLowerCase())) names.add(name) }
+  }
   const fonts = []
   for (const name of names) {
     if (known.has(name.toLowerCase())) fonts.push(known.get(name.toLowerCase()))

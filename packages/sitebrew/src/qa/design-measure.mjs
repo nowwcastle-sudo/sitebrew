@@ -80,6 +80,8 @@ export function designMeasure(doc, host) {
   // A field or button cut off by a box that hides its overflow (a form wider than its card on a phone).
   const clipped = [...doc.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select')]
     .filter((control) => control.getClientRects().length && visible(control))
+    // A skip link waits off the edge of the page until it is focused: that is its job, not a clipped control.
+    .filter((control) => !(control.tagName === 'A' && /^#/.test(control.getAttribute('href') ?? '') && /skip|jump to|main content|본문|건너/i.test(control.textContent ?? '')))
     .flatMap((control) => {
       const box = control.getBoundingClientRect()
       for (let at = control.parentElement; at && at !== doc.body && at !== doc.documentElement; at = at.parentElement) {
