@@ -1,5 +1,7 @@
 
-import { orderBlockers } from '../qa/fix-first.mjs'
+import { join } from 'node:path'
+import { contactSheet } from '../qa/sheet.mjs'
+import { measuredByCandidate, orderBlockers } from '../qa/fix-first.mjs'
 import { CANDIDATE_IDS, describeIrErrors, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
 import { BRIEF_REFERENCE, normalizeBrief } from '../core/brief.mjs'
@@ -304,11 +306,15 @@ export async function callTool(name, args, registry = projectRegistry, context =
           filesToWrite, summary: 'Compose candidates' })
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
-        result.data.qaReport = qaReport
+        result.data.qaReport = { ...qaReport, measuredByCandidate: measuredByCandidate(finalReport.blockingReasons) }
         result.summary += orderBlockers(finalReport.blockingReasons).line
         const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(finalReport.renderedByCandidate ?? renderCandidates(state.ir), [projectRoot, mediaRoot]), ir: state.ir,
           chromePath: runPreflight({ env }).data.browser.path, projectRoot })
-        if (screenshots) result.data.screenshots = screenshots
+        if (screenshots) {
+          // One contact sheet of the first screens, for a chooser that must not read a dozen pictures.
+          const sheet = await contactSheet({ chromePath: runPreflight({ env }).data.browser.path, files: screenshots.files, outDir: join(projectRoot, '.sitebrew', 'shots') }).catch(() => null)
+          result.data.screenshots = sheet ? { ...screenshots, sheet } : screenshots
+        }
         result.data.inputReport = designFormReport(normalized.report, state.ir)
         if (folderRead && !process.env.SITEBREW_NO_BROWSER) {
           const compared = await adoptionCompare(folderRead, state.ir, runPreflight({ env }).data.browser.path)

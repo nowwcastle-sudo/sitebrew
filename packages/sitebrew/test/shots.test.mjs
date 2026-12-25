@@ -35,3 +35,20 @@ test('one browser takes every slice of every page, with the file names and sizes
     }
   })
 })
+
+test('contact sheet: lays out the first screen of every candidate, desktop and phone, from the pictures a draft already has', async () => {
+  const { sheetHtml } = await import('../src/qa/sheet.mjs')
+  const file = (candidate, view, scrolledTo, route = '/') => ({ candidate, route, view, scrolledTo, path: `/tmp/${candidate}-${view}-${scrolledTo}.png` })
+  const html = sheetHtml([file('a', 'desktop', 0), file('a', 'phone', 0), file('a', 'desktop', 900), file('b', 'desktop', 0), file('b', 'desktop', 0, '/services')])
+  assert.equal((html.match(/<img /g) ?? []).length, 3, 'one desktop and one phone picture of the home page, no later slices or other pages')
+  assert.match(html, /<b>a<\/b>/)
+  assert.match(html, /<b>b<\/b>/)
+})
+
+test('measured defects are listed per candidate from the scope of their samples, wording gates are left out, a page-wide one has no owner', async () => {
+  const { measuredByCandidate } = await import('../src/qa/fix-first.mjs')
+  const out = measuredByCandidate([
+    { code: 'TEXT_OVERLAP', samples: [{ scope: 'b' }, { scope: 'b' }] }, { code: 'LOW_CONTRAST', samples: [{ scope: 'a' }, { scope: 'b' }] },
+    { code: 'HORIZONTAL_OVERFLOW' }, { code: 'DESIGN_PROMISE_NOT_IN_BRIEF', candidateId: 'a' }, { code: 'PLACEHOLDER_TEXT' }])
+  assert.deepEqual(out, { b: { TEXT_OVERLAP: 1, LOW_CONTRAST: 1 }, a: { LOW_CONTRAST: 1 }, page: { HORIZONTAL_OVERFLOW: 1 } })
+})

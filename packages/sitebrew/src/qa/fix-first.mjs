@@ -27,3 +27,18 @@ export function orderBlockers(reasons = []) {
     : ''
   return { ordered, fixFirst, line }
 }
+
+// Measured defects per candidate, from the scope each sample carries: { a: { TEXT_OVERLAP: 1 }, b: {} }. A defect with no samples (a
+// page-wide overflow) belongs to no one candidate and is listed under `page`. Wording gates (DESIGN_, TRUTH_, PLACEHOLDER_) are the owner's later.
+export function measuredByCandidate(blockingReasons = []) {
+  const out = {}
+  for (const reason of blockingReasons) {
+    if (/^(?:DESIGN_|TRUTH_|PLACEHOLDER_)/.test(reason.code)) continue
+    const scopes = [...new Set((reason.samples ?? []).map((item) => item?.scope).filter(Boolean))]
+    for (const scope of scopes.length ? scopes : ['page']) {
+      out[scope] ??= {}
+      out[scope][reason.code] = (out[scope][reason.code] ?? 0) + 1
+    }
+  }
+  return out
+}
