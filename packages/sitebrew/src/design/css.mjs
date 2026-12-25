@@ -79,3 +79,17 @@ export function scopeDesignCss(source, scope) {
   const css = rules(blocks(text.replace(/\/\*[\s\S]*?\*\//g, '')), false)
   return { css, issues }
 }
+
+// Defaults sitebrew puts under every agent-written stylesheet, at the lowest specificity (:where adds none), so any rule the agent
+// writes wins. They fix what agents get wrong again and again: targets under 24 px, and a phone number that breaks over two lines.
+export const baseDesignCss = (scope) => {
+  const root = '[data-sbd="' + scope + '"]'
+  return [
+    `${root} :where(a[href^="tel:"]){white-space:nowrap}`,
+    `${root} :where(input[type=checkbox],input[type=radio]){width:1.5rem;height:1.5rem}`,
+    `${root} :where(button,select,textarea,summary,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:24px}`,
+    `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px}`,
+    // A link alone in its paragraph: padding grows its target without changing how lines break.
+    `${root} :where(p,div,td,dd)>:where(a:only-child){padding-block:.25rem}`,
+  ].join('\n')
+}

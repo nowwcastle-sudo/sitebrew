@@ -13,7 +13,8 @@ const NOT_A_BOOKING = new RegExp([
   '\\b(?:book\\w*|appointment|engag\\w*|retainer|confirmation|reservation)\\b[^.!?]{0,30}\\b(?:not|n\'t)\\b',
 ].join('|'), 'i')
 
-export function formConsentIssues(tree, trade) {
+const NOTE_EXAMPLE = { ko: '양식을 보내도 예약이 확정되지 않아요. 상담을 요청하는 문의일 뿐이에요.', en: 'Sending this form is a request, not a booking or an engagement.' }
+export function formConsentIssues(tree, trade, locale) {
   if (!TRUST_TRADES.has(trade)) return []
   const forms = nodesOf(tree, (node) => node.tag === 'form' && node.attributes?.['data-sb-form'] === 'contact')
   if (!forms.length) return []
@@ -24,7 +25,7 @@ export function formConsentIssues(tree, trade) {
   }
   if (!NOT_A_BOOKING.test(textsOf(tree).map(({ text }) => text).join(' '))) {
     issues.push({ code: 'DESIGN_FORM_NO_NOTE', trade,
-      detail: 'Say beside the form what sending it does and does not do: it is a request, not a booking or an engagement, and an answer comes through the contact route the owner gave (no promised reply time unless the owner gave one).' })
+      detail: 'Say beside the form what sending it does and does not do, for example "' + (/^ko/i.test(locale ?? '') ? NOTE_EXAMPLE.ko : NOTE_EXAMPLE.en) + '" Meaning: it is a request, not a booking or an engagement, and an answer comes through the contact route the owner gave (no promised reply time unless the owner gave one).' })
   }
   return issues
 }

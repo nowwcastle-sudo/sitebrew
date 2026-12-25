@@ -113,16 +113,15 @@ Compose and a design revise answer with `data.qaReport` (`status`, `blockingReas
 | `LOW_CONTRAST` (`samples` name the text and ratio) | Text under 4.5:1 (3:1 for large text) against its real background | Change the colour pair. Hide decorative figures with `aria-hidden="true"` |
 | `BODY_TEXT_SMALL` | Median body paragraph under 16px | Set the paragraph size to 1rem or more |
 | `HORIZONTAL_OVERFLOW` | Text or a control reaches past the screen edge | Fix widths, wrap text, use `max-width: 100%` |
-| `TAP_TARGET_TOO_SMALL` | A button, checkbox or lone link smaller than 24 px | Add padding or `min-height`; give a checkbox `width: 1.5rem; height: 1.5rem` |
+| `TAP_TARGET_TOO_SMALL` | A button, checkbox or lone link smaller than 24 px, after Sitebrew's own defaults (checkbox 1.5rem, buttons and fields at least 24 px high, header, nav and footer links at least 24 px, a lone link in a paragraph padded) and your own rules, which win over them | Add padding or `min-height` where your own rule made it smaller |
 | `CONTROL_COVERED` (`samples` name the control and what sits on it) | Something else (often a decorative SVG) lies over a button or link, so it cannot be pressed | Move or shrink the overlay, or give it `pointer-events: none` |
 | `BRAND_NOT_IN_HEADER` | The business name is not in the top 200 px | Put the name (or logo as text) in a header |
 | `NO_NAV` | More than one page but too few links to the others near the top or in a `nav` | Link every other page from the header |
 | `DESKTOP_EMPTY_SIDES` (1440 px) | Content uses under 60% of the width: a narrow column with empty sides | Use two columns, a wide band, a side visual |
-| `NO_VISUAL` (home page, 1440 px) | No drawn scene, illustration or image of at least about 160 x 125 px | Draw one substantial SVG scene or device that belongs to this concept |
 | `THIN_PAGE` (home page, 1440 px) | Under about 1000 characters of visible text: a thin draft (plain sites run 900 to 4600) | Write fuller copy (what to expect, how it works, more answers). Sentences beyond the owner's words become proposals the owner settles; that is fine |
 | `TEXT_CRUSHED` | A block of text squeezed into a sliver on a phone (a word or two per line, four or more rows) | Let the text column be at least about 8 characters wide at 375: stack the row, wrap the label |
 | `TEXT_AT_EDGE` (375 px) | Text touches the screen edge (under 6 px of padding) | Pad the page: `padding-inline: 20px` on `main` and header |
-| `PHONE_WRAPPED` | A phone number is broken over two lines | `white-space: nowrap` on the number (and on its `tel:` link); give it room instead of a narrow column |
+| `PHONE_WRAPPED` | A phone number is broken over two lines (a `tel:` link never wraps unless your own rule says so) | `white-space: nowrap` on a number written as plain text; give it room instead of a narrow column |
 | `NAV_STACKED` (375 px) | The header's links pile up in three or more rows, or the header fills a third of the screen, with no menu button | Fold the links into `<details><summary>Menu</summary>…</details>` (works with no script), or keep them in one scrolling row |
 | `CONTROL_CLIPPED` | A field or button is cut off by a box that hides overflow (often a form on a phone) | Let the field shrink: `width: 100%; min-width: 0` |
 | `TEXT_OVERLAP` | Two pieces of text are drawn over each other | Separate them or hide pure decoration from readers with `aria-hidden` |

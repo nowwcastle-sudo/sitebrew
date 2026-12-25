@@ -103,3 +103,20 @@ test('browser: a phone number broken over two lines and a phone header with its 
   const row = await run(page(base + 'nav{display:flex;overflow-x:auto;white-space:nowrap;gap:16px}nav a{padding:14px 0}', `<header><a href="/">하루 동물병원</a><nav>${links}</nav></header><main><h1>하루 동물병원</h1></main>`))
   for (const fine of [menu, row]) assert.ok(!fine.reasons.includes('NAV_STACKED'))
 })
+
+test('browser: sitebrew\'s own defaults keep a bare page from failing tap-target and phone-wrap, and an agent rule still wins', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const run = async (css) => {
+    const html = renderPreviewHtml(composeSiteIRFromBrief(brief('<header><a href="/">하루</a><nav><a href="/menu">메뉴</a><a href="/visit">위치</a></nav></header><main><h1>하루 제과점</h1>' +
+      '<p class="call"><a href="tel:02-3446-8821">02-3446-8821</a></p><label><input type="checkbox"> 동의합니다</label><button>보내기</button></main>',
+    'body{font-size:1.1rem;background:#fff;color:#222}header a,nav a{font-size:12px;padding:0}.call{width:70px}main{padding:0 20px}' + css)), { candidateId: 'a' })
+    return (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  }
+  const bare = await run('')
+  assert.ok(!bare.reasons.includes('TAP_TARGET_TOO_SMALL') && !bare.reasons.includes('PHONE_WRAPPED'), bare.reasons.join())
+  const overridden = await run('a[href^="tel:"]{white-space:normal}')
+  assert.ok(overridden.reasons.includes('PHONE_WRAPPED'), 'an agent rule beats the default')
+})
