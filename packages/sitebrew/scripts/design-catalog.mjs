@@ -141,13 +141,22 @@ function fontsIndex(fonts, used) {
     ['Public Sans', 'Public+Sans:wght@100..900', range(100, 900)],
     ['Lexend', 'Lexend:wght@100..900', range(100, 900)],
     ['Urbanist', 'Urbanist:wght@100..900', range(100, 900)],
+    ['Overpass', 'Overpass:wght@100..900', range(100, 900)],
+    ['Zilla Slab', 'Zilla+Slab:wght@300;400;500;600;700', range(300, 700)],
+    ['Ysabeau', 'Ysabeau:wght@100..900', range(100, 900)],
+    ['Roboto Slab', 'Roboto+Slab:wght@100..900', range(100, 900)],
+    ['Nunito', 'Nunito:wght@200..900', range(200, 900)],
+    ['Nunito Sans', 'Nunito+Sans:wght@200..900', range(200, 900)],
+    ['Source Sans 3', 'Source+Sans+3:wght@200..900', range(200, 900)],
+    ['Gowun Dodum', 'Gowun+Dodum', [400], true],
+    ['Jua', 'Jua', [400], true],
   ]
   const ofl = { type: 'OFL-1.1', webEmbedding: true }
   const supplemental = [
     ...Object.keys(koreanFontCdn).concat('Pretendard GOV').map((family) => ({
       family, script: 'ko+latin', weights: range(100, 900), license: ofl,
     })),
-    ...agentFamilies.map(([family, google, weights]) => ({ family, script: 'latin', weights, license: ofl, delivery: { google } })),
+    ...agentFamilies.map(([family, google, weights, korean]) => ({ family, script: korean ? 'ko+latin' : 'latin', weights, license: ofl, delivery: { google } })),
     ...googleFamilies.map(([family, korean, weights]) => ({
       family, script: korean ? 'ko+latin' : 'latin', weights, license: ofl,
       delivery: { google: family.replaceAll(' ', '+') + (weights.length > 1 ? ':wght@' + weights.join(';') : '') },
