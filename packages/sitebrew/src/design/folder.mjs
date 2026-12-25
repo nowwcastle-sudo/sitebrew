@@ -41,13 +41,24 @@ function localFile(folder, from, href) {
 // stylesheet reader accepts when the drawing is plain. A path is read from the stylesheet that names it. A large or unreadable
 // drawing stays as written and is refused by the stylesheet reader as before.
 const SVG_FILE_URL = /url\(\s*(["']?)([^)"'\s]+\.svg)(?:[?#][^)"'\s]*)?\1\s*\)/gi
+// A drawing as it comes from a generator can carry a provenance blob, comments or unused namespaces (7 KB of metadata around a
+// 300-byte drawing): those are removed, and only the characters a quoted data address cannot hold are escaped, so a plain drawing
+// stays under the stylesheet reader's size limit.
+function drawingForUrl(svg) {
+  let out = svg.replace(/<\?xml[^>]*>|<!doctype[^>]*>/gi, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<metadata\b[\s\S]*?<\/metadata\s*>/gi, '').trim()
+  for (const [, prefix] of [...out.matchAll(/\sxmlns:([\w-]+)=/g)]) {
+    if (!new RegExp('[<\\s/]' + prefix + ':|\\s' + prefix + ':').test(out.replace(new RegExp('\\sxmlns:' + prefix + '="[^"]*"'), ''))) out = out.replace(new RegExp('\\sxmlns:' + prefix + '=("[^"]*"|\'[^\']*\')'), '')
+  }
+  return out.replace(/\s+/g, ' ').replace(/> </g, '><')
+}
+const escapeForUrl = (svg) => svg.replace(/%/g, '%25').replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E').replace(/"/g, '%22').replace(/'/g, '%27')
 function inlineSvgUrls(css, folder, from) {
   return css.replace(SVG_FILE_URL, (all, quote, href) => {
     const target = localFile(folder, from, href)
     if (!target) return all
     try {
-      const svg = text(target).replace(/<\?xml[^>]*>|<!doctype[^>]*>/gi, '').trim()
-      const payload = encodeURIComponent(svg).replace(/'/g, '%27')
+      const svg = drawingForUrl(text(target))
+      const payload = escapeForUrl(svg)
       return /^<svg\b/i.test(svg) && payload.length <= 4500 ? 'url("data:image/svg+xml,' + payload + '")' : all
     } catch { return all }
   })

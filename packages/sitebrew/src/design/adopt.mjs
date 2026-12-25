@@ -3,6 +3,7 @@
 // scoped stylesheet, owner values become bindings, forms become the built-in form, fonts map to the catalog.
 // What it cannot take in is listed in the report; nothing is dropped silently.
 import { mapInteractions } from './script-map.mjs'
+import { shorthandFamilies } from './font-shorthand.mjs'
 import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss, splitTop } from './css.mjs'
 import { fillBindings } from './html.mjs'
@@ -27,8 +28,7 @@ function fontsFromLinks(html, report) {
   // The `font:` shorthand names a family after the size ("700 2rem/1.1 Fraunces, serif"), and a custom property may hold the stack
   // (`--display: "Fraunces", serif`). A catalog family named there is loaded too; an unknown one inside a custom property is left alone.
   for (const [, value] of html.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/gi)) {
-    const list = /(?:^|\s)(?:\d*\.?\d+(?:px|rem|em|%|pt|vw|vh|ch)|(?:x{1,2}-)?(?:small|large)|medium|smaller|larger)(?:\s*\/\s*[\d.]+[a-z%]*)?\s+(.+)$/i.exec(value.trim())?.[1]
-    for (const family of (list ?? '').split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').replace(/\s*!important$/i, '').trim(); if (name) names.add(name) }
+    for (const name of shorthandFamilies(value)) names.add(name)
   }
   for (const [, value] of html.matchAll(/--[\w-]+\s*:\s*([^;}]+)/g)) {
     for (const family of value.split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').trim(); if (known.has(name.toLowerCase())) names.add(name) }

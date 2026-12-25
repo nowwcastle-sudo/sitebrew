@@ -1334,11 +1334,49 @@ test('adopt: a folding button with its hidden panel becomes details, tabs show e
     '<button aria-expanded="false" aria-controls="z">Far</button><p>mid</p><div id="z" hidden>far panel</div>'
   const { design, report } = adoptSite({ pages: { '/': page } })
   const html = design.pages['/']
-  assert.match(html, /<details><summary class="q"><span>Fees\?<\/span><\/summary><div class="ans"><p>Free call<\/p><div>x<\/div><\/div><\/details>/)
+  assert.match(html, /<details><summary class="q"><span>Fees\?<\/span><\/summary><div id="a1" class="ans"><p>Free call<\/p><div>x<\/div><\/div><\/details>/)
   assert.doesNotMatch(html, /role="tablist"|\shidden/)
   assert.match(html, /<div role="tabpanel" id="p1"><h3>Wills<\/h3><p>w<\/p>/)
   assert.match(html, /<div role="tabpanel" id="p2"><h4>Own<\/h4>/, 'a panel that has its own heading gets no second one')
   assert.deepEqual(report.swapped.map(({ kind }) => kind).sort(), ['disclosure', 'disclosure-elsewhere', 'tabs'])
   const plainPage = adoptSite({ pages: { '/': '<button aria-expanded="false">Menu</button><p>Hello</p><div class="x">no panel</div>' } })
   assert.equal(plainPage.report.swapped.length, 0, 'a button with no panel and an ordinary page are left alone')
+})
+
+test('adopt: a drawer whose button sits in a face box, with its panel after the box, becomes details with the face as summary', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<ul><li class="drawer is-open"><div class="face"><button class="holder" aria-expanded="true" aria-controls="in1">Wills</button><span class="handle" aria-hidden="true"></span></div><div class="inside" id="in1"><p>one</p></div></li>' +
+    '<li class="drawer"><div class="face"><button class="holder" aria-expanded="false" aria-controls="in2">Trusts</button></div><div class="inside" id="in2" hidden><p>two</p></div></li></ul>'
+  const html = adoptSite({ pages: { '/': page } }).design.pages['/']
+  assert.match(html, /<li class="drawer is-open"><details open><summary class="face"><span class="holder">Wills<\/span><span class="handle" aria-hidden="true"><\/span><\/summary><div class="inside" id="in1"><p>one<\/p><\/div><\/details><\/li>/)
+  assert.match(html, /<details><summary class="face"><span class="holder">Trusts<\/span><\/summary><div class="inside" id="in2"><p>two<\/p><\/div><\/details>/, 'the closed drawer stays closed and loses its hidden attribute')
+})
+
+test('design folder: a drawing wrapped in a provenance blob is taken in as a stylesheet background once the blob is removed', async () => {
+  const { readDesignFolder } = await import('../src/design/folder.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { scopeDesignCss } = await import('../src/design/css.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const dir = join(root, 'design', 'a')
+    mkdirSync(dir, { recursive: true })
+    const blob = 'A'.repeat(7000)
+    writeFileSync(join(dir, 'pad.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 16" xmlns:c2pa="http://c2pa.org/manifest">\n  <rect width="28" height="16" fill="#e8b4ad"/>\n<!-- made by a tool -->\n<metadata><c2pa:manifest>${blob}</c2pa:manifest></metadata>\n</svg>`)
+    writeFileSync(join(dir, 'concept.txt'), 'c')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head><style>body{background:url(pad.svg) repeat-x}</style></head><body><p>x</p></body></html>')
+    const { design } = adoptSite({ pages: readDesignFolder(root, 'design').candidates.a.adopt.pages })
+    const { css, issues } = scopeDesignCss(design.css, 'a')
+    assert.equal(issues.length, 0, JSON.stringify(issues))
+    assert.match(css, /url\("data:image\/svg\+xml,%3Csvg xmlns=/)
+    assert.doesNotMatch(css, /c2pa|AAAA/)
+  })
+})
+
+test('fonts: a font shorthand with a size function names the family after it, not parts of the function', async () => {
+  const { shorthandFamilies } = await import('../src/design/font-shorthand.mjs')
+  assert.deepEqual(shorthandFamilies('700 clamp(2.1rem, 2vw + 1rem, 3rem)/1.12 "Fraunces", serif'), ['Fraunces', 'serif'])
+  assert.deepEqual(shorthandFamilies('clamp(2rem, calc(1rem + 3vw), 4rem)/1 var(--head)'), ['var(--head)'])
+  assert.deepEqual(shorthandFamilies('italic 600 1.1rem/1.4 Lora, Georgia'), ['Lora', 'Georgia'])
 })

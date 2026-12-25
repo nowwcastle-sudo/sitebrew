@@ -1,6 +1,7 @@
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
 import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
+import { shorthandFamilies } from './font-shorthand.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { baseDesignCss, scopeDesignCss } from './css.mjs'
 import { craftBaseCss, craftDevicesCss, craftModes, craftTokensCss } from './craft-base.mjs'
@@ -112,9 +113,7 @@ export function fontProblems(design) {
   const listed = new Set((design.fonts ?? []).map((name) => name.toLowerCase()))
   const css = String(design.css ?? '')
   // The `font:` shorthand names a family too: after the size (and an optional /line-height) comes the family list.
-  const shorthand = [...css.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/gi)]
-    .map(([, value]) => /(?:^|\s)(?:\d*\.?\d+(?:px|rem|em|%|pt|vw|vh|ch)|(?:x{1,2}-)?(?:small|large)|medium|smaller|larger)(?:\s*\/\s*[\d.]+[a-z%]*)?\s+(.+)$/i.exec(value.trim())?.[1])
-    .filter(Boolean).map((list) => [null, list.replace(/\s*!important\s*$/i, '')])
+  const shorthand = [...css.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/gi)].map(([, value]) => [null, shorthandFamilies(value).join(',')])
   const used = [...css.matchAll(/font-family\s*:\s*([^;}]+)/gi), ...shorthand]
     .flatMap(([, list]) => list.split(',').map((name) => name.trim().replace(/^(['"])(.*)\1$/, '$2')))
     .filter((name) => name && !name.startsWith('var(') && !SYSTEM_FONTS.has(name.toLowerCase()))

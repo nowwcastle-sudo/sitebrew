@@ -60,34 +60,74 @@ function flattenTabs(html, report) {
   return html
 }
 
-// A button that shows or hides the panel right after it becomes a native disclosure; one whose panel is elsewhere stays a
-// button and its panel is shown open, so nothing is left permanently hidden.
+// Elements with their positions, for splicing the page text. null when the tags do not nest (the page is left alone).
+function elementsOf(html) {
+  const root = { children: [], parent: null }
+  let at = root
+  TAG.lastIndex = 0
+  for (let match = TAG.exec(html); match; match = TAG.exec(html)) {
+    const [whole, closing, tag, selfClosing] = match
+    const name = tag.toLowerCase()
+    if (VOID.has(name) || selfClosing) continue
+    if (!closing) {
+      const node = { name, start: match.index, openEnd: match.index + whole.length, end: -1, children: [], parent: at }
+      at.children.push(node)
+      at = node
+    } else {
+      if (at === root || at.name !== name) return null
+      at.end = match.index + whole.length
+      at.closeStart = match.index
+      at = at.parent
+    }
+  }
+  return at === root ? root : null
+}
+const within = (node, inner) => inner.start >= node.start && inner.end <= node.end
+const flat = (node, out = []) => { out.push(node); node.children.forEach((child) => flat(child, out)); return out }
+
+// A button that shows or hides a panel, where the panel follows the button (or the box holding the button) directly, becomes a
+// native disclosure: the box holding the button turns into the <summary> (its class and style kept, the button becoming a span of
+// the same class), the panel stays as written. The state the page had when it was first shown is kept (aria-expanded="true" opens it).
+// A panel that cannot be joined to its button is shown open, so nothing is left permanently hidden.
 function nativeDisclosures(html, report) {
   let folded = 0, opened = 0
-  for (let from = 0; ;) {
-    const button = /<button\b[^>]*>/i.exec(html.slice(from))
-    if (!button) break
-    const start = from + button.index
-    const tag = button[0]
-    const id = attr(tag, 'aria-controls')
-    const end = endOf(html, start)
-    if (!id || end < 0 || attr(tag, 'aria-expanded') === undefined) { from = start + tag.length; continue }
-    const next = /^\s*<[a-z][\w-]*\b[^>]*>/i.exec(html.slice(end))
-    const panelAt = next ? end + next[0].indexOf('<') + (next[0].length - next[0].trimStart().length) : -1
-    const panelTag = next ? next[0].trim() : ''
-    const panelEnd = next ? endOf(html, panelAt) : -1
-    if (next && attr(panelTag, 'id') === id && hasHidden(panelTag) && panelEnd > 0) {
-      const label = html.slice(start + tag.length, end - '</button>'.length)
-      const inner = html.slice(panelAt + panelTag.length, panelEnd - (/<\/([a-z][\w-]*)\s*>$/i.exec(html.slice(0, panelEnd))?.[0].length ?? 0))
-      const panelKeep = ['class', 'role', 'style'].map((name) => attr(panelTag, name) === undefined ? '' : ` ${name}="${attr(panelTag, name)}"`).join('')
-      const buttonClass = ['class', 'style'].map((name) => attr(tag, name) === undefined ? '' : ` ${name}="${attr(tag, name)}"`).join('')
+  for (let guard = 0; guard < 60; guard++) {
+    const root = elementsOf(html)
+    if (!root) break
+    const all = flat(root).filter((node) => node.name !== undefined)
+    let did = false
+    for (const button of all.filter((node) => node.name === 'button')) {
+      const tag = html.slice(button.start, button.openEnd)
+      const id = attr(tag, 'aria-controls')
+      if (!id || attr(tag, 'aria-expanded') === undefined) continue
+      const panel = all.find((node) => attr(html.slice(node.start, node.openEnd), 'id') === id && !within(node, button))
+      if (!panel || within(panel, button) || within(button, panel)) continue
+      let up = button
+      while (up.parent && !within(up.parent, panel)) up = up.parent
+      const holder = up.parent
+      if (!holder || !holder.name) continue
+      let side = panel
+      while (side.parent !== holder) side = side.parent
+      const wrap = up
+      if (wrap === side || wrap.end > side.start || html.slice(wrap.end, side.start).trim() !== '') continue
+      const wrapTag = html.slice(wrap.start, wrap.openEnd)
+      const buttonSpan = (inner) => `<span${['class', 'style'].map((name) => attr(tag, name) === undefined ? '' : ` ${name}="${attr(tag, name)}"`).join('')}>${inner}</span>`
+      const buttonInner = html.slice(button.openEnd, button.closeStart)
+      const summaryHead = wrap === button ? ['class', 'style'].map((name) => attr(tag, name) === undefined ? '' : ` ${name}="${attr(tag, name)}"`).join('')
+        : ['class', 'style'].map((name) => attr(wrapTag, name) === undefined ? '' : ` ${name}="${attr(wrapTag, name)}"`).join('')
+      const summaryInner = wrap === button ? buttonInner
+        : html.slice(wrap.openEnd, button.start) + buttonSpan(buttonInner) + html.slice(button.end, wrap.closeStart)
+      const sideTag = html.slice(side.start, side.openEnd)
+      const cleanedSide = hasHidden(sideTag) || side === panel ? html.slice(side.start, side.openEnd).replace(/\shidden(?:\s*=\s*(?:""|"hidden"|'hidden'))?(?=[\s>/])/i, '') + html.slice(side.openEnd, side.end) : html.slice(side.start, side.end)
+      const panelTag = html.slice(panel.start, panel.openEnd)
+      const withPanelShown = side === panel ? cleanedSide : cleanedSide.replace(panelTag, panelTag.replace(/\shidden(?:\s*=\s*(?:""|"hidden"|'hidden'))?(?=[\s>/])/i, ''))
       const open = attr(tag, 'aria-expanded') === 'true' ? ' open' : ''
-      html = html.slice(0, start) + `<details${open}><summary${buttonClass}>${label}</summary><div${panelKeep}>${inner}</div></details>` + html.slice(panelEnd)
+      html = html.slice(0, wrap.start) + `<details${open}><summary${summaryHead}>${summaryInner}</summary>${withPanelShown}</details>` + html.slice(side.end)
       folded += 1
-      from = start + 10
-      continue
+      did = true
+      break
     }
-    from = start + tag.length
+    if (!did) break
   }
   // Panels still hidden for a button that could not be joined to them.
   html = html.replace(/<([a-z][\w-]*)\b[^>]*\sid\s*=\s*["']([^"']+)["'][^>]*>/gi, (tag, _name, id) => {
