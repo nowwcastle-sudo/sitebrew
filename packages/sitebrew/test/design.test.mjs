@@ -218,7 +218,7 @@ test('the agent guide lists every catalog font and every design blocker it can r
   if (!existsSync(doc)) return
   const text = readFileSync(doc, 'utf8')
   for (const { family } of catalogFamilies()) assert.ok(text.includes(family), family)
-  const sources = ['index', 'html', 'css', 'home', 'form-consent', 'limit-shown', 'emergency'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
+  const sources = ['index', 'html', 'css', 'home', 'form-consent', 'limit-shown', 'emergency', 'business-info-check'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
   for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
     if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
   }
@@ -562,7 +562,7 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   assert.match(html, /role="tab"[^>]*aria-selected="true"/)
   assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
   assert.match(html, /data-sb-order-config=/)
-  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['checklist', 'hours-week', 'menu', 'open-now', 'order-total', 'tabs'])
+  assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['business-info', 'channels', 'checklist', 'hours-week', 'map-links', 'menu', 'open-now', 'order-total', 'tabs'])
   // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
   const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
   const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()

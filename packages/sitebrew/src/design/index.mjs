@@ -4,6 +4,7 @@ import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { baseDesignCss, scopeDesignCss } from './css.mjs'
 import { formConsentIssues } from './form-consent.mjs'
+import { businessInfoIssues } from './business-info-check.mjs'
 import { contactRouteIssues, homeFormIssues } from './home.mjs'
 import { emergencyIssues } from './emergency.mjs'
 import { limitsNotShown } from './limit-shown.mjs'
@@ -223,6 +224,7 @@ export function designBlockers(view) {
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
   for (const issue of homeIssues(view)) blockers.push({ ...issue, route: '/' })
   for (const issue of limitIssues(view)) blockers.push(issue)
+  for (const issue of businessInfoIssues(view)) blockers.push(issue)
   for (const { route, sentences, high, low, shown, why } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown, why,
       note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers
