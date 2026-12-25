@@ -1024,10 +1024,12 @@ test('a denial is not a promise; a statement about what the visitor needs to do 
   const { parseDesignHtml } = await import('../src/design/html.mjs')
   const found = (html, owner = {}) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
   assert.deepEqual(found('<p>We do not guarantee any result.</p>'), [], 'a denial needs no guarantee in the owner\'s words')
-  assert.deepEqual(found('<p>환불은 약속하지 않아요.</p>'), [])
+  assert.deepEqual(found('<p>결과를 보장하지 않아요.</p>'), [])
+  assert.deepEqual(found('<p>환불은 약속하지 않아요.</p>'), ['환불'], 'a refund policy needs the owner\'s word')
   assert.deepEqual(found('<p>We guarantee results.</p>'), ['guarantee'])
   assert.ok(['refund', 'free delivery'].every((word) => found('<p>Not only a refund but free delivery.</p>').includes(word)), '"not only" is not a denial')
   assert.equal(sentenceRisk('We do not guarantee any result.'), 'low')
+  assert.equal(sentenceRisk('We do not give refunds.'), 'high')
   assert.equal(sentenceRisk('We guarantee a result.'), 'high')
   assert.equal(sentenceRisk('오시기 전에 준비하실 것은 따로 없어요.'), 'high')
   assert.equal(riskReason('Nothing to bring on your first visit.'), 'rule')
@@ -1051,9 +1053,10 @@ test('checklist piece: a checkbox per item, a counter and a print button written
 test('only a denial of an assurance is harmless; a denial about price, privacy, parking or treatment stays an important sentence', async () => {
   const { sentenceRisk, auditDesignClaims, addedSentences } = await import('../src/design/claims.mjs')
   const { parseDesignHtml } = await import('../src/design/html.mjs')
-  for (const harmless of ['We do not guarantee results.', '환불은 약속하지 않아요.', 'We cannot promise a refund.', '결과를 보장하지 않아요.']) assert.equal(sentenceRisk(harmless), 'low', harmless)
+  for (const harmless of ['We do not guarantee results.', '결과를 보장하지 않아요.', 'We cannot promise any result.', '절세 금액은 약속하지 않아요.']) assert.equal(sentenceRisk(harmless), 'low', harmless)
   for (const claim of ['We do not charge for the first visit.', 'No hidden fees.', 'We never share your data.', "It doesn't hurt.", 'There are no extra charges.',
-    '첫 방문 비용은 받지 않아요.', '아프지 않아요.', '개인정보는 공유하지 않아요.', '추가 비용이 없어요.', '숨은 비용은 없어요.', 'We do not offer free parking.', 'No parking on site.', '주차는 되지 않아요.']) {
+    '첫 방문 비용은 받지 않아요.', '아프지 않아요.', '개인정보는 공유하지 않아요.', '추가 비용이 없어요.', '숨은 비용은 없어요.', 'We do not offer free parking.', 'No parking on site.', '주차는 되지 않아요.',
+    'We do not give refunds.', 'No warranty on repairs.', '환불은 해 드리지 않아요.', '보증 기간은 없어요.', 'We cannot promise a refund.', '환불은 약속하지 않아요.']) {
     assert.equal(sentenceRisk(claim), 'high', claim)
   }
   // The audit still blocks a denial that is really a claim; only an assurance denial passes without the owner's word.

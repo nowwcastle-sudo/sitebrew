@@ -26,12 +26,19 @@ export function restatesOwnerLimit(sentence, risky, ownerText, procedure) {
   return words.every((word) => occurrences(sentence, word).every(Boolean) && occurrences(ownerText, word).some(Boolean))
 }
 
-// Only a denial of an assurance counts as no promise: "we do not guarantee results", "no refund promise". A denial about price, privacy,
-// parking, delivery or treatment ("we do not charge", "no hidden fees", "we never share your data") is a claim the owner must confirm.
-export const ASSURANCE_WORDS = ['guarantee', 'warranty', 'refund', '보장', '보증', '환불']
+// Only the refusal to promise a result is harmless: "we do not guarantee results", "결과를 보장하지 않아요". A denial about a refund, a warranty,
+// price, privacy, parking, delivery or treatment ("we do not give refunds", "no warranty", "we never share your data") states a policy the
+// owner must confirm, so it stays an important sentence.
+export const ASSURANCE_WORDS = ['guarantee', '보장']
+const RESULT_DENIAL = new RegExp([
+  "\\b(?:do not|don't|cannot|can't|won't|will not|never)\\b[^.!?]{0,20}\\b(?:guarantee|promise)\\w*[^.!?]{0,30}\\b(?:results?|outcomes?|savings?|success|cure|recovery)\\b",
+  '(?:결과|효과|성공|절세|완치|회복)[^.。!?]{0,14}(?:보장|약속)(?:하지\\s*않|드리지\\s*않|할\\s*수\\s*없)',
+].join('|'), 'i')
 export function onlyDenies(sentence, risky, procedure) {
   const lower = String(sentence).toLowerCase()
   const words = risky.filter((word) => lower.includes(word))
-  return words.length > 0 && words.every((word) => ASSURANCE_WORDS.includes(word)) && !/\d/.test(sentence) &&
-    !procedure.test(withoutNegationWords(sentence)) && words.every((word) => occurrences(sentence, word).every(Boolean))
+  if (/\d/.test(sentence)) return false
+  if (words.length === 0) return RESULT_DENIAL.test(sentence) && !/\b(?:refund|warranty|free|charge|fee)\b/i.test(sentence)
+  return words.every((word) => ASSURANCE_WORDS.includes(word)) && !procedure.test(withoutNegationWords(sentence)) &&
+    words.every((word) => occurrences(sentence, word).every(Boolean))
 }
