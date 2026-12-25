@@ -3,6 +3,7 @@ import { addedSentences, auditDesignClaims, literalTexts, sentenceDisplays, sent
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
+import { formConsentIssues } from './form-consent.mjs'
 import { bindDesignTree, bindingsIn, fillBindings, imageSources, parseDesignHtml } from './html.mjs'
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u
@@ -166,6 +167,7 @@ export function designBlockers(view) {
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
+    for (const issue of formConsentIssues(bindDesignTree(tree, data).tree, view.trade)) blockers.push({ ...issue, route })
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
