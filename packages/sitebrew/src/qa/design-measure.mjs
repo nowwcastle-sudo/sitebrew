@@ -21,17 +21,38 @@ export function designMeasure(doc, host) {
   const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 })
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
   const ratio = (x, y) => { const [a, b] = [lum(x), lum(y)].sort((p, q) => q - p); return (a + 0.05) / (b + 0.05) }
-  // Background behind a node: null when an image or gradient sits behind it (cannot be measured by color alone).
+  // Backgrounds behind a node, as every colour the text can sit on: null when a real picture sits behind it (colour alone cannot tell).
+  // A drawn pattern or texture (an SVG data address) leaves the colour under it as the backdrop; a gradient gives one colour per stop plus the colour under it
+  // (a stripe or a small no-repeat gradient leaves it showing), and then the best of them counts (text over a gradient is only reported when it fails on every one).
   const backdrop = (node) => {
     const layers = []
     for (let at = node; at; at = at.parentElement) {
       const style = win.getComputedStyle(at)
-      if (style.backgroundImage !== 'none') return null
+      const image = style.backgroundImage
+      let stops = null
+      if (image !== 'none') {
+        if (/url\(\s*["']?data:image\/svg\+xml/i.test(image) && !/(?:^|[\s,])url\((?!\s*["']?data:image\/svg)/i.test(image)) {
+          // A drawn texture may paint its own solid shapes (roof tiles in brick red): the colours it uses count as places the text can sit.
+          let source = image
+          try { source = decodeURIComponent(image) } catch { /* keep the raw text */ }
+          stops = [...new Set(source.match(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi) ?? [])].slice(0, 12).map((hex) => rgba(hex.length === 4 ? '#' + [...hex.slice(1)].map((c) => c + c).join('') : hex))
+        }
+        else if (/gradient\(/i.test(image) && !/url\(/i.test(image)) stops = (image.match(/rgba?\([^)]*\)/g) ?? []).map(rgba).filter((color) => color[3] > 0)
+        else return null
+        if (/gradient\(/i.test(image) && !stops.length) return null
+      }
       const color = rgba(style.backgroundColor)
-      if (color[3] > 0) layers.push(color)
-      if (color[3] >= 0.99) break
+      layers.push({ color, stops })
+      if (color[3] >= 0.99 && !stops?.length) break
+      if (color[3] >= 0.99 && stops?.length && stops.every((stop) => stop[3] >= 0.99)) break
     }
-    return layers.reduceRight((under, layer) => over(layer, under), [255, 255, 255, 1])
+    let bases = [[255, 255, 255, 1]]
+    let gradient = false
+    for (const { color, stops } of layers.reverse()) {
+      if (color[3] > 0) bases = bases.map((under) => over(color, under))
+      if (stops?.length) { gradient = true; bases = bases.flatMap((under) => [under, ...stops.map((stop) => over(stop, under))]).slice(0, 24) }
+    }
+    return { bases, gradient }
   }
   const opacityOf = (node) => { let value = 1; for (let at = node; at; at = at.parentElement) value *= Number(win.getComputedStyle(at).opacity); return value }
   const visible = (node) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true })
@@ -55,9 +76,9 @@ export function designMeasure(doc, host) {
     const back = backdrop(node)
     if (!back) { unknown += 1; continue }
     const alpha = opacityOf(node)
-    const shown = over([fg[0], fg[1], fg[2], fg[3] * alpha], back)
     const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700)
-    const value = ratio(shown, back)
+    const values = back.bases.map((base) => ratio(over([fg[0], fg[1], fg[2], fg[3] * alpha], base), base))
+    const value = back.gradient ? Math.max(...values) : Math.min(...values)
     checked += 1
     if (value < (large ? 3 : 4.5)) fails.push({ scope, text: own.slice(0, 40) || node.textContent.trim().slice(0, 40), ratio: Math.round(value * 100) / 100 })
   }
@@ -138,7 +159,9 @@ export function designMeasure(doc, host) {
       if (new Set([...part.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4))).size > 1) phoneWrapped.push({ scope, text: match[0] })
     }
     // Text parked entirely off the page (a skip link waiting at left:-999px) is not pressed against the edge: nobody sees it.
-    if (edge2 <= 480 && length >= 4 && box.right > 0 && box.left < edge2 && (box.left < 6 || box.right > edge2 - 6) && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
+    // Phones: any text near an edge. Wider windows: text sitting flush against the edge (a box pushed to the window side), but not text that deliberately bleeds past it.
+    const flush = edge2 <= 480 ? (box.right > 0 && box.left < edge2 && (box.left < 6 || box.right > edge2 - 6)) : (box.left >= 0 && box.right <= edge2 && (box.left < 6 || box.right > edge2 - 6))
+    if (flush && length >= 4 && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
   }
   // Text that something else lies over: a picture, a drawing, a coloured box or a bar painted above it hides it, however good it looks.
   // Checked on the whole page at once, so a bar fixed to the bottom is tested where it lands on the last lines of the page. Text drawn

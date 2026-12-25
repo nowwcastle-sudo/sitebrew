@@ -300,6 +300,10 @@ test('browser: text kept for screen readers only is not text at the edge, plain 
   assert.ok(!parked.reasons.includes('TEXT_AT_EDGE'), 'a skip link parked off the page is not text at the edge: ' + JSON.stringify(parked.design.edgeText))
   const shown = await run(page('body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0}', '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
   assert.ok(shown.reasons.includes('TEXT_AT_EDGE'))
+  // A wide window: a block pushed flush to the window side is reported, the same page with its margin is not.
+  const wide = async (css) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 768: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 375: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')] } })).viewports[1440]
+  assert.ok((await wide(base.replace('main{padding:0 20px}', 'main{padding:0}'))).reasons.includes('TEXT_AT_EDGE'), 'text flush to the window edge on desktop')
+  assert.ok(!(await wide(base.replace('main{padding:0 20px}', 'main{padding:0 5vw}'))).reasons.includes('TEXT_AT_EDGE'), 'padded text on desktop is fine')
 })
 
 test('browser: text under a picture or a fixed bar is reported, text laid over a picture is not', async (t) => {
@@ -331,4 +335,20 @@ test('browser: drawn letters that run into the page text are reported, a label i
   assert.ok((await run(page(base + '.lede{position:absolute;left:10px;top:30px;margin:0}', onText))).reasons.includes('TEXT_OVERLAP'), 'drawn letters over a paragraph')
   const apart = '<main><div class="wrap">' + dial + '<p class="lede">첫 방문은 무료이고 사십오 분쯤 걸려요.</p></div></main>'
   assert.ok(!(await run(page(base + '.lede{position:absolute;left:10px;top:140px;margin:0}', apart))).reasons.includes('TEXT_OVERLAP'), 'the same drawing with the paragraph below it')
+})
+
+test('browser: contrast is measured on a cream page with a drawn texture; a photo behind the text is still left to the person', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const texture = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 8L8 0' stroke='%23e9e2d0'/%3E%3C/svg%3E\")"
+  const body = '<main><h1>하루 제과점</h1><p class="small">매일 아침 직접 굽는 빵을 팔아요. 오늘도 일곱 시부터 문을 열어요.</p></main>'
+  const base = `body{background-color:#f6f1e4;background-image:${texture};color:#2a1b10;font-size:1.1rem}`
+  assert.ok((await run(page(base + '.small{color:#6f7f6a;font-size:.9rem}', body))).reasons.includes('LOW_CONTRAST'), 'small pale-green text on cream with a texture')
+  assert.ok(!(await run(page(base + '.small{color:#2a1b10}', body))).reasons.includes('LOW_CONTRAST'), 'good contrast with a texture passes')
+  const gradient = 'body{background:linear-gradient(#f6f1e4,#2a1b10);color:#f0e6d2;font-size:1.1rem}'
+  assert.ok(!(await run(page(gradient, body))).reasons.includes('LOW_CONTRAST'), 'a gradient is judged by its best stop, so it is not reported when one end suits the text')
 })

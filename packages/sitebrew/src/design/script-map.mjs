@@ -144,7 +144,7 @@ function nativeDisclosures(html, report) {
 // still announced and focused as a pressable button. Outside a form, a summary and a built-in piece it is marked disabled: it keeps its
 // look and every selector written for buttons, drops out of the tab order, and is announced as unavailable instead of silently doing
 // nothing. The copy that tells visitors to press it is the designer's to remove.
-function deadButtons(html, report) {
+function deadButtons(html, report, notes) {
   const root = elementsOf(html)
   if (!root) return html
   const dead = flat(root).filter((node) => node.name === 'button').filter((button) => {
@@ -164,14 +164,20 @@ function deadButtons(html, report) {
     out = out.slice(0, button.start) + tag + out.slice(button.openEnd)
   }
   report.push({ kind: 'dead-button', count: dead.length, as: 'disabled (same look): these buttons only worked with the designer\'s script; remove any copy that tells visitors to press them' })
+  // The button and the sentence that tells visitors to use it, side by side, so both can be removed or rewritten together.
+  const labels = [...dead].sort((a, b) => a.start - b.start).map((button) => plain(html.slice(button.openEnd, button.closeStart))).filter(Boolean)
+  const visible = out.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<button\b[\s\S]*?<\/button>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+  const asks = [...new Set((visible.match(/[^.!?。]*[.!?。]?/g) ?? []).map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 8 && sentence.length <= 160 && /\b(?:tap|press|click|choose|pick|select|toggle|turn|drag|slide|swipe|replay|flip|move)\b/i.test(sentence)))].slice(0, 3)
+  notes.push({ item: [...new Set(labels)].slice(0, 6).join(' | ') || 'button', why: `${dead.length} button${dead.length === 1 ? '' : 's'} did something only with the designer's script and now does nothing (disabled, same look). Remove the buttons, or turn them into a link, a form field or a details/summary` })
+  for (const sentence of asks) notes.push({ item: sentence, why: 'this sentence tells visitors to use a button that does nothing now: remove or rewrite it with the button' })
   return out
 }
 const hasDisabled = (tag) => /\sdisabled(?:\s*=|\s|>|\/)/i.test(tag)
 
 export function mapInteractions(html) {
-  const carried = []
+  const carried = [], notes = []
   const mapped = nativeDisclosures(flattenTabs(String(html), carried), carried)
-  return { html: deadButtons(mapped, carried), carried }
+  return { html: deadButtons(mapped, carried, notes), carried, notes }
 }
 
 // What a page script does that no built-in piece or CSS replaces, named so the owner's designer knows what is not carried.

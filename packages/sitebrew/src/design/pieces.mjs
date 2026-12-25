@@ -19,7 +19,7 @@ const KO_DAY = '[월화수목금토일]'
 const EN_DAYS = 'mon|tue|wed|thu|fri|sat|sun'
 const DE_DAYS = 'montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so'
 const dayPattern = (german) => german ? `(?:${DE_DAYS}|${EN_DAYS})` : `(?:${EN_DAYS})`
-const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*[~\\-–—]\\s*(${KO_DAY})(?:요일(?:은|는|도|만)?)?|\\b(${dayPattern(german)})[a-zä]*\\.?\\s*(?:[~\\-–—]|to|through|thru|bis)\\s*(${dayPattern(german)})[a-zä]*`
+const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*(?:[~\\-–—]|부터|에서)\\s*(${KO_DAY})(?:요일(?:은|는|도|만)?)?(?:\\s*까지)?|\\b(${dayPattern(german)})[a-zä]*\\.?\\s*(?:[~\\-–—]|to|through|thru|bis)\\s*(${dayPattern(german)})[a-zä]*`
 const oneOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일(?:은|는|도|만)?|(?![가-힣]))|\\b(${dayPattern(german)})[a-zä]*`
 const CLOSED = /휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag/i
 // Holidays are not here on purpose: pieces/holiday.mjs takes them out first and keeps the owner's words beside the week.
@@ -109,7 +109,9 @@ export function openNowPlan(facts, locale) {
   const week = Array(7).fill(null)
   // "/" and "·" and "|" separate parts the way a comma does: "화–일 07:00 – 19:00 / 월요일 휴무" is two statements.
   // A full stop between sentences ("Mon–Thu 9am–5pm. Closed Friday to Sunday.") separates parts; a point inside a number ("9.30") does not.
-  const parts = text.split(/(?<!\d)\.(?=\s)|[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
+  // A closing note in brackets, "10:00–19:00 (월요일 휴무)", is its own part.
+  const bracketed = text.replace(/\(([^()]*(?:휴무|휴진|closed|geschlossen|ruhetag)[^()]*)\)/gi, ', $1, ')
+  const parts = bracketed.split(/(?<!\d)\.(?=\s)|[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
   const segments = joinDaysAndTimes(parts, german0(text, locale))
   let timed = 0
   const german = german0(text, locale)

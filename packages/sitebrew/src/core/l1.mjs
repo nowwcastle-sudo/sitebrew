@@ -19,6 +19,14 @@ export function l1Patch(ir, payload = {}) {
     else if (['addSections', 'addPages'].includes(key) && Array.isArray(value)) continue
     else if (!merge.includes(key) || !isRecord(value)) throw errorWithCode('INVALID_INPUT', 'Invalid L1 patch field: ' + key)
   }
+  // The contact link was made from the email or phone fact: when that fact changes, the link (and the sentence "this opens an email to ...") follows it.
+  const link = ir.forms?.contactLink
+  if (link && isRecord(patch.verifiedFacts) && !Object.hasOwn(patch, 'forms')) {
+    const [before, after] = link.type === 'mailto' ? [ir.verifiedFacts?.email, patch.verifiedFacts.email] : link.type === 'tel' ? [ir.verifiedFacts?.phone, patch.verifiedFacts.phone] : []
+    const bare = (value) => String(value ?? '').replace(/^(?:mailto|tel):/i, '').trim()
+    const same = (a, b) => link.type === 'tel' ? a.replace(/\D/g, '') === b.replace(/\D/g, '') : a.toLowerCase() === b.toLowerCase()
+    if (before && after && bare(after) !== bare(before) && same(bare(link.value), bare(before))) next.forms = { ...ir.forms, contactLink: { ...link, value: bare(after) } }
+  }
   next.brand = mergeBrand(mergeBrand(ir.brand, patch.brand), patch.brandOverrides)
   next.sections = mergeSections(mergeSections(ir.sections, patch.sections), patch.sectionOverrides)
   if (patch.addPages) next = addPages(next, patch.addPages)

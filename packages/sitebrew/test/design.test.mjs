@@ -714,6 +714,9 @@ test('hours are read only when the text says one thing: a closed day stays close
   }
   assert.equal(week('매일 7시 – 19시'), Array(7).fill('420-1140').join(' '), '19시 says 24-hour, so 7시 to 19시 is read')
   assert.equal(week('월요일–토요일 8시–18시, 일요일 휴무'), ['x', ...Array(6).fill('480-1080')].join(' '))
+  // "화요일부터 일요일까지" (day span with 부터/까지), a closing note in brackets, and the closed day after a comma.
+  assert.equal(week('화요일부터 일요일까지 오전 10시부터 오후 7시까지, 월요일 휴무'), ['600-1140', 'x', ...Array(5).fill('600-1140')].join(' '))
+  assert.equal(week('화요일부터 일요일까지 10:00–19:00 (월요일 휴무)'), ['600-1140', 'x', ...Array(5).fill('600-1140')].join(' '))
   // Days and times written as two comma-separated parts, in either order.
   assert.equal(week('Monday to Friday, 9 am to 5 pm', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.equal(week('9 am to 5 pm, Monday to Friday', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
@@ -1482,4 +1485,23 @@ test('prerender: a tag that is hidden in some runs (a "Today" label on one row o
   const week = (today) => ['Mon', 'Tue', 'Wed'].map((day, at) => row(day, at === today)).join('')
   const merged = mergeRuns(week(0), week(1), week(2), week(0))
   assert.equal((merged.html.match(/ hidden/g) ?? []).length, 3, 'every row keeps its hidden tag')
+})
+
+test('l1: the contact link follows the email or phone fact it was made from, an explicitly different link stays', async () => {
+  const { l1Patch } = await import('../src/core/l1.mjs')
+  const ir = { verifiedFacts: { email: 'hello@old.example', phone: '(512) 555-0124' }, forms: { contactLink: { type: 'mailto', value: 'hello@old.example' } }, brand: {}, sections: {} }
+  assert.equal(l1Patch(ir, { patch: { verifiedFacts: { email: 'office@new.example', phone: '(512) 555-0124' } } }).forms.contactLink.value, 'office@new.example')
+  const own = { ...ir, forms: { contactLink: { type: 'mailto', value: 'sales@elsewhere.example' } } }
+  assert.equal(l1Patch(own, { patch: { verifiedFacts: { email: 'office@new.example' } } }).forms.contactLink.value, 'sales@elsewhere.example')
+  const tel = { ...ir, forms: { contactLink: { type: 'tel', value: '5125550124' } } }
+  assert.equal(l1Patch(tel, { patch: { verifiedFacts: { phone: '(608) 555-0177' } } }).forms.contactLink.value, '(608) 555-0177')
+})
+
+test('adopt: a button that does nothing is reported with the sentence that tells visitors to use it', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<p>Tap a word to add it to your call request. Nothing added yet.</p><button type="button" class="word">meal preparation</button><button type="button" class="word">companionship</button><p>We help at home.</p>'
+  const { report } = adoptSite({ pages: { '/': page } })
+  const items = report.notTakenIn.filter(({ kind }) => kind === 'button').map(({ item }) => item)
+  assert.deepEqual(items, ['meal preparation | companionship', 'Tap a word to add it to your call request.'])
+  assert.equal(adoptSite({ pages: { '/': '<p>Tap the button below.</p><form><button type="submit">Send</button></form>' } }).report.notTakenIn.length, 0, 'a form button works, so nothing is reported')
 })

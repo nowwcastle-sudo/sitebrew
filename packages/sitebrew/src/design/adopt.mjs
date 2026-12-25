@@ -197,6 +197,7 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     const mapped = mapInteractions(html)
     html = mapped.html
     for (const item of mapped.carried) report.swapped.push({ route, kind: item.kind, count: item.count, to: item.as })
+    for (const note of mapped.notes) report.notTakenIn.push({ kind: 'button', route, item: note.item, why: note.why })
     const styled = inlineStylesToClasses(html, css, counter)
     html = styled.html
     if (styled.moved) report.moved.push({ route, what: 'inline style attributes', count: styled.moved, to: 'scoped classes' })
