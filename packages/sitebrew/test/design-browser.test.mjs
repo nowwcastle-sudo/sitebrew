@@ -192,3 +192,32 @@ test('browser: the checklist counts ticked items and shows its print button', as
     assert.deepEqual(result, { hiddenBefore: false, hiddenAfter: false, count: '2 / 3' })
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('dry run: a drawn page gets the browser verdict before anything is saved, and only for the candidates that were drawn', async (t) => {
+  const { callTool } = await import('../src/cli/facade.mjs')
+  const { ProjectRegistry } = await import('../src/core/project.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const registry = new ProjectRegistry()
+    const { projectId } = registry.registerProject({ projectDir: root })
+    const env = { ...process.env, SITEBREW_CHROME_PATH: chrome }
+    const thin = { design: { pages: { '/': '<main><h1>{{brand.name}}</h1></main>' }, css: 'body{background:#fee;color:#222}', fonts: ['Gowun Batang'] } }
+    const input = { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates: { a: thin } } }
+    const dry = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true }, registry, { env })
+    assert.equal(dry.ok, true)
+    assert.deepEqual(dry.data.qaPreview.measuredCandidates, ['a'])
+    assert.ok(dry.data.qaPreview.blockingReasons.some(({ gate, code }) => gate === 'mobileOverflow' && code === 'THIN_PAGE'), 'the thin page is named before compose')
+    const skipped = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true, runBrowserSmoke: false }, registry, { env })
+    assert.equal(skipped.data.qaPreview, undefined)
+    assert.doesNotThrow(() => registry.readProject(root, 0), 'a dry run saves nothing: the project is still at revision 0')
+    // What the dry run says is what the real compose then says: the agent never meets a new verdict after saving.
+    const named = (reasons) => [...new Set(reasons.filter(({ gate }) => gate !== 'mobileOverflow').map(({ gate, code }) => gate + ':' + code))].sort()
+    const real = await callTool('sitebrew_compose_candidates', input, registry, { env })
+    assert.ok(real.ok, real.summary)
+    assert.deepEqual(named(dry.data.qaPreview.blockingReasons), named(real.data.qaReport.blockingReasons))
+    assert.ok(real.data.qaReport.blockingReasons.some(({ code }) => code === 'THIN_PAGE'), 'the browser verdict the dry run named is the one compose gives')
+  })
+})
