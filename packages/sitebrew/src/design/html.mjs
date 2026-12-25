@@ -178,15 +178,16 @@ export const fillBindings = (text, data) => String(text).replace(BIND, (_, path)
 // Replace {{facts.hours}}, {{brand.name}}, {{sections.menu.items.0.meta}} with the single recorded value.
 export function bindDesignTree(tree, data) {
   const missing = []
-  const fill = (value) => value.replace(BIND, (_, path) => {
+  const fill = (value, encode = false) => value.replace(BIND, (all, path, at) => {
     const found = lookup(data, path)
-    if (typeof found === 'string' || typeof found === 'number') return String(found)
+    if (typeof found === 'string' || typeof found === 'number') return encode && value.slice(0, at).includes('?') ? encodeURIComponent(String(found)) : String(found)
     missing.push(path)
     return ''
   })
+  // A value placed after the "?" of a web link (a map search for the address) is made safe for a link, so it need not be hand-encoded.
   const walk = (node) => typeof node === 'string' ? fill(node) : {
     tag: node.tag,
-    attributes: Object.fromEntries(Object.entries(node.attributes).map(([key, value]) => [key, typeof value === 'string' ? fill(value) : value])),
+    attributes: Object.fromEntries(Object.entries(node.attributes).map(([key, value]) => [key, typeof value === 'string' ? fill(value, key === 'href' && /^https?:/i.test(value)) : value])),
     children: node.children.map(walk),
   }
   const bound = tree.map(walk)

@@ -94,7 +94,8 @@ function joinDaysAndTimes(parts, german) {
 }
 
 export function openNowPlan(facts, locale) {
-  const written = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours) : ''
+  // "9 a.m. to 5 p.m." is read as "9 am to 5 pm".
+  const written = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours).replace(/\b([apAP])\.\s?[mM]\b(\.)?/g, (all, letter, stop, at, whole) => letter + 'm' + (stop && /^(?:\s+[A-Z가-힣]|\s*$)/.test(whole.slice(at + all.length)) ? '.' : '')) : ''
   const split = splitHoliday(written)
   if (split.problem) return { reason: split.problem }
   const text = split.rest
@@ -105,7 +106,8 @@ export function openNowPlan(facts, locale) {
   if (!timeZone) return { reason: 'the shop time zone is unknown; set the brief timezone (such as Europe/London) only when the owner said it or the owner\'s own address settles it (one zone for the whole country or state); otherwise leave the pieces out and ask the owner' }
   const week = Array(7).fill(null)
   // "/" and "·" and "|" separate parts the way a comma does: "화–일 07:00 – 19:00 / 월요일 휴무" is two statements.
-  const parts = text.split(/[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
+  // A full stop between sentences ("Mon–Thu 9am–5pm. Closed Friday to Sunday.") separates parts; a point inside a number ("9.30") does not.
+  const parts = text.split(/(?<!\d)\.(?=\s)|[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
   const segments = joinDaysAndTimes(parts, german0(text, locale))
   let timed = 0
   const german = german0(text, locale)

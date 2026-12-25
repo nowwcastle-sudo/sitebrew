@@ -14,7 +14,7 @@ export function formConsentIssues(tree, trade) {
   const issues = []
   if (forms.some((form) => !nodesOf(form.children, (node) => node.tag === 'input' && node.attributes?.type === 'checkbox').length)) {
     issues.push({ code: 'DESIGN_FORM_NO_CONSENT', trade,
-      detail: 'The contact form collects personal details but has no consent checkbox. Add <input type="checkbox" name="consent" required> with a label that says what the details are used for.' })
+      detail: 'The contact form collects personal details but has no consent checkbox. Add <input type="checkbox" name="consent" required> with a label that says what the details are used for. Make the box at least 24 px (width and height 1.5rem) so it passes the tap-target check.' })
   }
   if (!NOT_A_BOOKING.test(textsOf(tree).map(({ text }) => text).join(' '))) {
     issues.push({ code: 'DESIGN_FORM_NO_NOTE', trade,
