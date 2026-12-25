@@ -119,4 +119,28 @@ test('browser: sitebrew\'s own defaults keep a bare page from failing tap-target
   assert.ok(!bare.reasons.includes('TAP_TARGET_TOO_SMALL') && !bare.reasons.includes('PHONE_WRAPPED'), bare.reasons.join() + ' ' + JSON.stringify(bare.design?.smallTargets))
   const overridden = await run('a[href^="tel:"]{white-space:normal}')
   assert.ok(overridden.reasons.includes('PHONE_WRAPPED'), 'an agent rule beats the default')
+
+test('browser: after the mail app is opened the visitor can still copy what they wrote', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { spawnSync } = await import('node:child_process')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><form data-sb-form="contact"><label>메시지 <input name="message"></label><button type="submit">보내기</button></form></main>'))
+  ir.forms = { ...ir.forms, contactLink: { type: 'mailto', value: 'mailto:hello@haru.example' } }
+  const probe = '<script>addEventListener("load",function(){setTimeout(function(){var f=document.querySelector("form");f.querySelector("input").value="안녕하세요";f.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));' +
+    'var d=document.querySelector("[data-sb-form-fallback]");document.title="R"+JSON.stringify({status:document.querySelector("[data-sb-form-status]").textContent,box:d&&d.querySelector("textarea").value,label:d&&d.querySelector("textarea").getAttribute("aria-label")})},50)})</script>'
+  const dir = mkdtempSync(join(tmpdir(), 'sb-form-'))
+  try {
+    const file = join(dir, 'p.html')
+    writeFileSync(file, renderPreviewHtml(ir, { candidateId: 'a', previewOrigin: '' }).replace('</body>', probe + '</body>'))
+    const run = spawnSync(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=2500', '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 30000 })
+    const result = JSON.parse(/<title>R(\{.*?\})<\/title>/s.exec(run.stdout)?.[1] ?? 'null')
+    assert.match(result.status, /메일 앱/)
+    assert.match(result.box, /hello@haru\.example[\s\S]*message: 안녕하세요/)
+    assert.ok(result.label)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
 })
