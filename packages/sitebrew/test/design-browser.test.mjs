@@ -352,3 +352,17 @@ test('browser: contrast is measured on a cream page with a drawn texture; a phot
   const gradient = 'body{background:linear-gradient(#f6f1e4,#2a1b10);color:#f0e6d2;font-size:1.1rem}'
   assert.ok(!(await run(page(gradient, body))).reasons.includes('LOW_CONTRAST'), 'a gradient is judged by its best stop, so it is not reported when one end suits the text')
 })
+
+test('browser: a heading word cut across two lines is reported, a heading that wraps between words is not', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0 20px}h1{font-size:2.6rem;margin:0}'
+  const cut = await run(page(base + 'h1{width:6.5rem;word-break:break-all}', '<main><h1>Circuit directory</h1><p>Licensed electricians</p></main>'))
+  assert.ok(cut.reasons.includes('WORD_BROKEN'), JSON.stringify(cut.design.wordBroken))
+  const fine = await run(page(base, '<main><h1>Circuit directory for homes</h1><p>Licensed electricians</p></main>'))
+  assert.ok(!fine.reasons.includes('WORD_BROKEN'), JSON.stringify(fine.design.wordBroken))
+})

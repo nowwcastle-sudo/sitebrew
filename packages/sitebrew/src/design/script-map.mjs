@@ -150,7 +150,9 @@ function deadButtons(html, report, notes) {
   const dead = flat(root).filter((node) => node.name === 'button').filter((button) => {
     if (hasDisabled(html.slice(button.start, button.openEnd))) return false
     for (let at = button.parent; at && at.name; at = at.parent) {
-      if (at.name === 'form' || at.name === 'summary') return false
+      if (at.name === 'summary') return false
+      // A button inside a form submits it, unless it is type="button": that kind only ever did what the designer's script told it.
+      if (at.name === 'form' && !/\stype\s*=\s*["']?button\b/i.test(html.slice(button.start, button.openEnd))) return false
       if (/\sdata-sb-(?:piece|form)\b/.test(html.slice(at.start, at.openEnd))) return false
     }
     return true
@@ -167,11 +169,15 @@ function deadButtons(html, report, notes) {
   // The button and the sentence that tells visitors to use it, side by side, so both can be removed or rewritten together.
   const labels = [...dead].sort((a, b) => a.start - b.start).map((button) => plain(html.slice(button.openEnd, button.closeStart))).filter(Boolean)
   const visible = out.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<button\b[\s\S]*?<\/button>/gi, ' ').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
-  const asks = [...new Set((visible.match(/[^.!?。]*[.!?。]?/g) ?? []).map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 8 && sentence.length <= 160 && /\b(?:tap|press|click|choose|pick|select|toggle|turn|drag|slide|swipe|replay|flip|move)\b/i.test(sentence)))].slice(0, 3)
+  const asks = instructionSentences(visible)
   notes.push({ item: [...new Set(labels)].slice(0, 6).join(' | ') || 'button', why: `${dead.length} button${dead.length === 1 ? '' : 's'} did something only with the designer's script and now does nothing (disabled, same look). Remove the buttons, or turn them into a link, a form field or a details/summary` })
   for (const sentence of asks) notes.push({ item: sentence, why: 'this sentence tells visitors to use a button that does nothing now: remove or rewrite it with the button' })
   return out
 }
+// Sentences that tell a visitor to use something a script made work ("Tap a word to add it"), or promise what it did ("checked items are collected").
+export const instructionSentences = (visible, extended = false) => [...new Set((String(visible).match(/[^.!?。]*[.!?。]?/g) ?? []).map((sentence) => sentence.trim())
+  .filter((sentence) => sentence.length >= 8 && sentence.length <= 160 && (/\b(?:tap|press|click|choose|pick|select|toggle|turn|drag|slide|swipe|replay|flip|move)\b/i.test(sentence) ||
+    (extended && /\b(?:tick(?:ed)?|check(?:ed)?|collected|gathered|added to|adds? up|your (?:list|picks?|choices?|selection))\b/i.test(sentence)))))].slice(0, 4)
 const hasDisabled = (tag) => /\sdisabled(?:\s*=|\s|>|\/)/i.test(tag)
 
 export function mapInteractions(html) {

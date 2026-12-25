@@ -132,6 +132,7 @@ export function designMeasure(doc, host) {
   }
   const crushed = []
   const edgeText = []
+  const wordBroken = []
   const phoneWrapped = []
   const edge2 = doc.documentElement.clientWidth
   const lines = []
@@ -158,10 +159,20 @@ export function designMeasure(doc, host) {
       part.setEnd(node, match.index + match[0].length)
       if (new Set([...part.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4))).size > 1) phoneWrapped.push({ scope, text: match[0] })
     }
+    // A heading whose word is cut across two lines ("Circuit directo/ry") reads as broken at any width.
+    if (/^H[1-3]$/.test(owner.tagName) && /[A-Za-z가-힣]{6,}/.test(node.nodeValue)) {
+      for (const word of node.nodeValue.matchAll(/[A-Za-z가-힣]{6,}/g)) {
+        const part = doc.createRange()
+        part.setStart(node, word.index)
+        part.setEnd(node, word.index + word[0].length)
+        const rows = new Set([...part.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4)))
+        if (rows.size > 1 && win.getComputedStyle(owner).wordBreak !== 'keep-all') { wordBroken.push({ scope, text: word[0] }); break }
+      }
+    }
     // Text parked entirely off the page (a skip link waiting at left:-999px) is not pressed against the edge: nobody sees it.
     // Phones: any text near an edge. Wider windows: text sitting flush against the edge (a box pushed to the window side), but not text that deliberately bleeds past it.
     const flush = edge2 <= 480 ? (box.right > 0 && box.left < edge2 && (box.left < 6 || box.right > edge2 - 6)) : (box.left >= 0 && box.right <= edge2 && (box.left < 6 || box.right > edge2 - 6))
-    if (flush && length >= 4 && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
+    if (flush && length >= 4 && win.getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
   }
   // Text that something else lies over: a picture, a drawing, a coloured box or a bar painted above it hides it, however good it looks.
   // Checked on the whole page at once, so a bar fixed to the bottom is tested where it lands on the last lines of the page. Text drawn
@@ -264,7 +275,7 @@ export function designMeasure(doc, host) {
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), textCovered, crushed: crushed.slice(0, 5), edgeText: edgeText.slice(0, 5), phoneWrapped: phoneWrapped.slice(0, 5), navStacked: navStacked.slice(0, 3), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, hangulChars: (doc.body.innerText.match(/[가-힣]/g) ?? []).length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), textCovered, crushed: crushed.slice(0, 5), edgeText: edgeText.slice(0, 5), phoneWrapped: phoneWrapped.slice(0, 5), wordBroken: wordBroken.slice(0, 5), navStacked: navStacked.slice(0, 3), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }

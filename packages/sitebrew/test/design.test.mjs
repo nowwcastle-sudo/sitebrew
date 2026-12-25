@@ -1511,3 +1511,16 @@ test('adopt: a button that does nothing is reported with the sentence that tells
   assert.deepEqual(items, ['meal preparation | companionship', 'Tap a word to add it to your call request.'])
   assert.equal(adoptSite({ pages: { '/': '<p>Tap the button below.</p><form><button type="submit">Send</button></form>' } }).report.notTakenIn.length, 0, 'a form button works, so nothing is reported')
 })
+
+test('adopt: a type=button inside a form is a dead button, a submit button is not, and sentences left by a dropped script are named; a link carrying aria-pressed is a blocker', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { linkAriaIssues } = await import('../src/design/contact-links.mjs')
+  const page = '<form><p>Flip on what you need.</p><button type="button" class="chip">Mark up the plan</button><button type="submit">Send</button></form><p>Your checked items are collected for the call.</p><script>document.querySelector(".chip").onclick=()=>1</script>'
+  const { design, report } = adoptSite({ pages: { '/': page } })
+  assert.match(design.pages['/'], /<button disabled[^>]*class="chip"|<button disabled type="button"|<button disabled[^>]*type="button"/, 'the type=button chip is disabled')
+  assert.doesNotMatch(design.pages['/'], /<button disabled[^>]*type="submit"/, 'the submit button stays')
+  const items = report.notTakenIn.filter(({ kind }) => kind === 'button' || kind === 'sentence').map(({ item }) => item)
+  assert.ok(items.includes('Flip on what you need.') && items.includes('Your checked items are collected for the call.'), JSON.stringify(items))
+  assert.equal(linkAriaIssues(parseDesignHtml('<a href="/x" aria-pressed="true">Mark</a><a href="/y" aria-current="page">Home</a>').tree).length, 1)
+})

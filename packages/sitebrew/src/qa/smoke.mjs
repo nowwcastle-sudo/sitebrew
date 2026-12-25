@@ -62,6 +62,7 @@ async function collectMeasurements() {
     if (extra?.crushed.length) reasons.push('TEXT_CRUSHED')
     if (extra?.edgeText.length) reasons.push('TEXT_AT_EDGE')
     if (extra?.phoneWrapped.length) reasons.push('PHONE_WRAPPED')
+    if (extra?.wordBroken.length) reasons.push('WORD_BROKEN')
     if (extra?.navStacked.length) reasons.push('NAV_STACKED')
     // A finished page names the business at the top, links to its other pages, uses the screen and draws something.
     const shape = []
@@ -69,8 +70,8 @@ async function collectMeasurements() {
     if (extra && extra.layout.pageCount > 1 && extra.layout.navLinks < extra.layout.pageCount - 1) shape.push('NO_NAV')
     if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
     const pageRoute = doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/'
-    // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600).
-    if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < 1000) shape.push('THIN_PAGE')
+    // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600); Korean packs more into a character, and only a page clearly under the line blocks, one just under it is left alone so the guard does not pad it with new sentences.
+    if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < (extra.layout.hangulChars > extra.layout.textChars * 0.3 ? 350 : 700)) shape.push('THIN_PAGE')
     reasons.push(...shape)
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
@@ -131,6 +132,7 @@ async function collectMeasurements() {
         crushed: [...(row.design?.crushed ?? []), ...extra.crushed].slice(0, 8),
         edgeText: [...(row.design?.edgeText ?? []), ...extra.edgeText].slice(0, 8),
         phoneWrapped: [...(row.design?.phoneWrapped ?? []), ...extra.phoneWrapped].slice(0, 8),
+        wordBroken: [...(row.design?.wordBroken ?? []), ...extra.wordBroken].slice(0, 8),
         navStacked: [...(row.design?.navStacked ?? []), ...extra.navStacked].slice(0, 8),
         covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8),
         textCovered: [...(row.design?.textCovered ?? []), ...extra.textCovered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }

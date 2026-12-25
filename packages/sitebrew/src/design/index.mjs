@@ -2,7 +2,7 @@ import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
 import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { shorthandFamilies } from './font-shorthand.mjs'
-import { contactLinkIssues, contactTextIssues } from './contact-links.mjs'
+import { contactLinkIssues, contactTextIssues, linkAriaIssues } from './contact-links.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { baseDesignCss, scopeDesignCss } from './css.mjs'
 import { craftBaseCss, craftDevicesCss, craftModes, craftTokensCss } from './craft-base.mjs'
@@ -234,6 +234,7 @@ export function designBlockers(view) {
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
     for (const issue of contactLinkIssues(tree)) blockers.push({ ...issue, route })
     for (const issue of contactTextIssues(literalTexts(tree), view.verifiedFacts)) blockers.push({ ...issue, route })
+    for (const issue of linkAriaIssues(tree)) blockers.push({ ...issue, route })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src, known: knownImages(view), note: 'This picture does not exist: the page would show an empty frame. Use one of `known` (an asset id or its file path), or remove the picture.' })
     for (const finding of auditDesignClaims(tree, briefOf(view), { hours: view.verifiedFacts?.hours })) blockers.push({ ...finding, route })
     for (const text of literalTexts(bindDesignTree(tree, data).tree)) if (TECH_TEXT.test(text)) { blockers.push({ code: 'DESIGN_TECH_TEXT', route, text: text.slice(0, 80), detail: 'This sentence explains how the site is built. A visitor needs to know what happens when they press send ("your mail app opens"), not that there is no server.' }); break }

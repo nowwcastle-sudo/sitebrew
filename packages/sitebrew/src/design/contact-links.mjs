@@ -26,3 +26,12 @@ export function contactTextIssues(texts, facts = {}) {
   }
   return issues.slice(0, 6).map((issue) => ({ ...issue, detail: 'This text spells out the owner\'s ' + issue.fact + ' instead of binding it: write {{facts.' + issue.fact + '}} so a change of the fact reaches this sentence too.' }))
 }
+
+// A button turned into a link keeps its button attributes: a link may not carry aria-pressed, aria-checked or aria-selected (axe: critical
+// aria-allowed-attr), and a screen reader then announces a state the link does not have.
+const NOT_ON_LINKS = ['aria-pressed', 'aria-checked', 'aria-selected', 'aria-multiselectable', 'aria-required', 'aria-readonly']
+export function linkAriaIssues(tree) {
+  return nodesOf(tree, (node) => node.tag === 'a' && Object.hasOwn(node.attributes ?? {}, 'href') && !node.attributes.role && NOT_ON_LINKS.some((name) => Object.hasOwn(node.attributes, name)))
+    .slice(0, 6).map((node) => ({ code: 'DESIGN_LINK_ARIA_NOT_ALLOWED', href: String(node.attributes.href).slice(0, 60), attributes: NOT_ON_LINKS.filter((name) => Object.hasOwn(node.attributes, name)),
+      detail: 'A link may not carry these ARIA attributes (axe aria-allowed-attr, critical). Remove them, or make it a real button again; a current-page link uses aria-current.' }))
+}
