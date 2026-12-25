@@ -83,3 +83,23 @@ test('browser: an order list inside the contact form adds the picks and the tota
     assert.match(title, /\|NYour picks and the total are added to your message/)
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
+
+test('browser: a phone number broken over two lines and a phone header with its links piled up and no menu are caught', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0 20px}'
+  const links = ['소개', '진료', '오시는 길', '자주 묻는 질문', '소식'].map((name) => `<a href="/${name}">${name}</a>`).join('')
+  const wrapped = await run(page(base + '.call{width:70px}', '<main><h1>하루 동물병원</h1><p class="call">02-3446-8821</p></main>'))
+  assert.ok(wrapped.reasons.includes('PHONE_WRAPPED'))
+  const whole = await run(page(base + '.call{width:70px;white-space:nowrap}', '<main><h1>하루 동물병원</h1><p class="call">02-3446-8821</p></main>'))
+  assert.ok(!whole.reasons.includes('PHONE_WRAPPED'))
+  const piled = await run(page(base + 'nav a{display:block;padding:14px 0}', `<header><a href="/">하루 동물병원</a><nav>${links}</nav></header><main><h1>하루 동물병원</h1></main>`))
+  assert.ok(piled.reasons.includes('NAV_STACKED'))
+  const menu = await run(page(base + 'nav a{display:block;padding:14px 0}', `<header><a href="/">하루 동물병원</a><details><summary>메뉴</summary><nav>${links}</nav></details></header><main><h1>하루 동물병원</h1></main>`))
+  const row = await run(page(base + 'nav{display:flex;overflow-x:auto;white-space:nowrap;gap:16px}nav a{padding:14px 0}', `<header><a href="/">하루 동물병원</a><nav>${links}</nav></header><main><h1>하루 동물병원</h1></main>`))
+  for (const fine of [menu, row]) assert.ok(!fine.reasons.includes('NAV_STACKED'))
+})

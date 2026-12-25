@@ -5,7 +5,7 @@ function now(tz){var W={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:0},d=0,h=0,m=0;
 new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){if(x.type==='weekday')d=W[x.value];if(x.type==='hour')h=+x.value;if(x.type==='minute')m=+x.value});return{d:d,t:h*60+m}}
 function each(sel,fn){var n=document.querySelectorAll(sel);for(var i=0;i<n.length;i++){try{fn(n[i])}catch(e){}}}
 function openNow(el){var c=JSON.parse(el.getAttribute('data-sb-open-config')),x=now(c.timeZone),d=x.d,t=x.t,w=c.week,td=w[d];
-function ck(v){return('0'+Math.floor(v/60)).slice(-2)+':'+('0'+v%60).slice(-2)}var s='';
+function ck(v){var h=Math.floor(v/60),m=('0'+v%60).slice(-2);if(c.clock12)return(h%12||12)+':'+m+(h>=12&&h<24?' pm':' am');return('0'+h).slice(-2)+':'+m}var s='';
 if(td&&t>=td[0]&&t<td[1])s=c.text.open.replace('{time}',ck(td[1]));else if(td&&t<td[0])s=c.text.before.replace('{time}',ck(td[0]));
 else for(var k=1;k<=7;k++){var nd=(d+k)%7;if(w[nd]){s=(td?c.text.closed:c.text.dayoff).replace('{day}',k===1?c.text.tomorrow:c.days[nd]).replace('{time}',ck(w[nd][0]));break}}
 if(s)el.textContent=s}

@@ -96,6 +96,7 @@ export function designMeasure(doc, host) {
   // Two pieces of text drawn on top of each other. Decoration hidden from readers is left out.
   const crushed = []
   const edgeText = []
+  const phoneWrapped = []
   const edge2 = doc.documentElement.clientWidth
   const lines = []
   const reader = doc.createTreeWalker(doc.body, win.NodeFilter.SHOW_TEXT)
@@ -111,7 +112,30 @@ export function designMeasure(doc, host) {
     const rows = new Set(rects.map((rect) => Math.round(rect.top / 4))).size
     const length = node.nodeValue.trim().length
     if (length >= 24 && rows >= 4 && length / rows < 6) crushed.push({ scope, text: node.nodeValue.trim().slice(0, 30), charsPerLine: Math.round(length / rows) })
+    // A phone number broken over two lines cannot be read out or remembered. Each number is measured on its own, not its paragraph.
+    for (const match of node.nodeValue.matchAll(/\+?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}/g)) {
+      const part = doc.createRange()
+      part.setStart(node, match.index)
+      part.setEnd(node, match.index + match[0].length)
+      if (new Set([...part.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4))).size > 1) phoneWrapped.push({ scope, text: match[0] })
+    }
     if (edge2 <= 480 && length >= 4 && (box.left < 6 || box.right > edge2 - 6) && getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
+  }
+  // On a phone a header whose links pile up in rows (or fill a third of the screen) needs a menu button, or one scrolling row.
+  const navStacked = []
+  if (edge2 <= 480) {
+    const high = win.innerHeight || doc.documentElement.clientHeight
+    for (const header of doc.querySelectorAll('header, nav')) {
+      if (!visible(header) || header.parentElement?.closest('header, nav')) continue
+      const links = [...header.querySelectorAll('a[href]')].filter((link) => visible(link))
+      const rows = new Set(links.map((link) => Math.round(link.getBoundingClientRect().top / 8))).size
+      const box = header.getBoundingClientRect()
+      const folds = header.querySelector('summary, button[aria-expanded], [aria-controls], [aria-haspopup]')
+      const piled = links.length >= 4 && rows >= 3 && box.height > high * 0.2
+      if (!folds && (piled || (header.tagName === 'HEADER' && box.height > high * 0.33 && links.length >= 3)) && getComputedStyle(header).position !== 'fixed') {
+        navStacked.push({ scope, links: links.length, rows, heightPercent: Math.round((box.height / high) * 100) })
+      }
+    }
   }
   const overlaps = []
   for (let i = 0; i < lines.length && overlaps.length < 5; i++) {
@@ -156,7 +180,7 @@ export function designMeasure(doc, host) {
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))
     .filter((node) => !node.closest('svg, [aria-hidden="true"]'))
     .map((node) => node.getBoundingClientRect().right)
-  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), crushed: crushed.slice(0, 5), edgeText: edgeText.slice(0, 5), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
+  return { scope, layout: { spanRatio: right > left ? (right - left) / edge2 : 0, visualArea: Math.round(visual), brandInHeader: Boolean(inHeader) || !brand, textChars: doc.body.innerText.replace(/\s+/g, ' ').trim().length, navLinks: links.size, pageCount }, covered: covered.slice(0, 5), crushed: crushed.slice(0, 5), edgeText: edgeText.slice(0, 5), phoneWrapped: phoneWrapped.slice(0, 5), navStacked: navStacked.slice(0, 3), clipped: clipped.slice(0, 5), overlaps, spill: Math.ceil(Math.max(0, ...spill)), edge, fails, checked, unknown, bodyMedianPx: bodySizes.length ? bodySizes[Math.floor(bodySizes.length / 2)] : null,
     minTarget: Math.floor(Math.min(10000, ...targets.map(({ size }) => size))),
     smallTargets: targets.filter(({ size }) => size < 24).slice(0, 5).map(({ label, size }) => ({ scope, label, size: Math.floor(size) })) }
 }

@@ -31,11 +31,13 @@ For each moment pick the one thing from the facts that answers it best. That is 
 Decide each of these and write the reason in a line that names a fact:
 
 - **Structure.** What comes first, how many screens, how the visitor moves. The route set is shared by all three (it is the site's pages); the design of each page is yours.
-- **Type voice.** A family from the allowed list (see `agent-design.md`), a size scale, a weight. Korean text needs a Korean family. Fit the look to what the customer must trust: a tax firm, clinic or lawyer needs a calm, exact look; a pink cartoon or toy-like style there fails the customer even when it is original.
+- **Type voice.** A family from the allowed list (see `agent-design.md`), a size scale, a weight. Korean text needs a Korean family. Fit the look to what the customer must trust: a tax firm, clinic or lawyer needs a calm, exact look; a pink cartoon or toy-like style there fails the customer even when it is original. For these trades spend boldness in one place: each concept gets one memorable thing taken from the owner's own work (a drawing, a sentence, a way of laying out their list) and everything else stays quiet, plain and warm; a worried visitor wants a person, not a document. Name your own defaults for the trade and keep two of the three concepts away from them: the navy-and-serif trust template, a sidebar beside a text column, a monospace spec sheet, toy pink. No poster type, no black-and-yellow.
 - **Colour logic.** Take it from something real in the business: what it makes, where it is, what its name suggests, colours the owner named. Never from a mood word.
 - **Image method.** Photo slots stay empty. Draw with inline SVG from the business's own objects or materials, or let type and space carry the page. Never imitate a photo.
 - **Copy.** The owner's facts in a warm voice; the headline answers the moment's question. Descriptive lines about each item (taste, look, mood, how it is used) are welcome. A promise, figure, credential or policy you cannot trace to a fact is left out.
 - **Interaction.** Anchors, `details`, hover and focus states, the built-in pieces (tabs, a weekly hours list with today marked, an order list with a total) and the contact form with the fields the visitor's task needs. No other script.
+
+**Plan each concept in six lines before any HTML.** (1) Four to six named colours with hex values. (2) Type roles: headline, body, label. (3) The first screen on a phone and on a desktop as two small text sketches. (4) The four things that first screen holds: what the business does, for whom, how to act now, and the contact, hours and place. (5) What this trade's usual page looks like and where this concept differs. (6) The one memorable thing. At most one of the three concepts may match the usual page.
 
 ## 5. Tests before the HTML
 

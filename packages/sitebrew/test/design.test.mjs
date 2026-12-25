@@ -28,7 +28,7 @@ test('design css is scoped to its page and refuses imports and remote urls', () 
 })
 
 test('facts come from the one record, so an edit reaches the page; invented figures and promises block publishing', () => {
-  const ok = composeSiteIRFromBrief(brief('<main><h1>{{sections.hero.props.headline}}</h1><p>{{facts.hours}}</p><a href="tel:{{facts.phone}}">call</a></main>'))
+  const ok = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}: {{sections.hero.props.headline}}</h1><p>{{facts.hours}}</p><a href="tel:{{facts.phone}}">{{facts.phone}}</a></main>'))
   assert.match(renderPreviewHtml(ok, { candidateId: 'a' }), /07:00 – 20:00/)
   const edited = structuredClone(ok)
   edited.verifiedFacts.hours = '매일 08:00 – 18:00'
@@ -218,7 +218,7 @@ test('the agent guide lists every catalog font and every design blocker it can r
   if (!existsSync(doc)) return
   const text = readFileSync(doc, 'utf8')
   for (const { family } of catalogFamilies()) assert.ok(text.includes(family), family)
-  const sources = ['index', 'html', 'css', 'form-consent'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
+  const sources = ['index', 'html', 'css', 'home', 'form-consent', 'limit-shown', 'emergency'].map((name) => readFileSync(new URL('../src/design/' + name + '.mjs', import.meta.url), 'utf8')).join('\n')
   for (const code of new Set(sources.match(/DESIGN_[A-Z_]+/g))) {
     if (!['DESIGN_', 'DESIGN_ROUTE', 'DESIGN_SHAPE', 'DESIGN_TOO_LARGE', 'DESIGN_STRAY_BRACKET'].includes(code)) assert.ok(text.includes(code), code)
   }
@@ -687,7 +687,7 @@ test('hours are read only when the text says one thing: a closed day stays close
   assert.equal(week('Daily 9am-5pm, closed Mondays', 'en', 'Europe/London').split(' ')[1], 'x')
   assert.equal(week('월~금 09:00-18:00 · 토 10:00-14:00 · 일 휴무').split(' ')[0], 'x')
   // Not certain: the piece must not guess.
-  for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 휴무', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
+  for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 10:00-14:00', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
     assert.match(week(text), /^NO /, text)
   }
   // Korean clock words and particles as owners write them.
@@ -807,6 +807,84 @@ test('a time zone the pieces count in is shown to the owner to confirm, only whe
   assert.equal(timezoneAssumption({ verifiedFacts: {}, candidates: { a: { design: { pages: { '/': page } } } } }), null, 'no zone, no note')
 })
 
+test('an owner\'s own limit said again is not a proposal; a real claim next to it, and a rule about calling first, still are', async () => {
+  const { addedSentences, sentenceRisk } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const owner = { notes: 'Please do not promise refunds or specific savings. 환불이나 절세 금액은 약속하지 않아요.', bio: '반려동물 진료를 하는 작은 병원입니다.' }
+  const list = (html) => addedSentences(parseDesignHtml(html).tree, owner)
+  assert.deepEqual(list('<p>We do not promise refunds or specific savings on this page.</p><p>환불은 약속하지 않아요.</p>'), [])
+  // The same words as a claim, or with another claim in the same sentence, are not the owner's limit.
+  assert.equal(list('<p>We guarantee refunds on every order, never mind the fine print.</p>').length, 1)
+  assert.equal(list('<p>We do not promise refunds, but we offer a free trial for everyone.</p>').length, 1)
+  assert.equal(list('<p>환불을 약속해요 그리고 누구나 이용해요.</p>').length, 1)
+  // A limit the owner never set is not restated by anyone else.
+  assert.equal(addedSentences(parseDesignHtml('<p>We do not promise refunds or specific savings on this page.</p>').tree, { bio: 'A small advisory firm.' }).length, 1)
+  // Plain description of a vet's work is not a promise: pets, "first" in a treatment, "truly necessary".
+  const vet = '반려동물의 상태를 먼저 살펴보고 꼭 필요한 검사만 권해요.'
+  assert.equal(sentenceRisk(vet), 'low')
+  assert.equal(sentenceRisk('아이가 아플 때 먼저 전화 주세요.'), 'high')
+})
+
+test('hours with a holiday note still draw the week: the owner\'s holiday words sit beside it, "open now" stays out, holiday hours are not guessed', async () => {
+  const { openNowPlan, openNowConfig, pieceAvailability } = await import('../src/design/pieces.mjs')
+  const facts = { hours: '평일 09:00 – 18:00, 토 09:00 – 13:00, 일요일·공휴일 휴무' }
+  const plan = openNowPlan(facts, 'ko')
+  assert.deepEqual(plan.config.week.map((range) => range ? range.join('-') : 'x'), ['x', ...Array(5).fill('540-1080'), '540-780'])
+  assert.equal(plan.config.holiday, '공휴일 휴무')
+  assert.equal(openNowConfig(facts, 'ko'), null, '"open now" cannot know a holiday')
+  assert.equal(pieceAvailability({ verifiedFacts: facts, locale: 'ko' })['open-now'].available, false)
+  assert.equal(pieceAvailability({ verifiedFacts: facts, locale: 'ko' })['hours-week'].available, true)
+  const html = renderPreviewHtml(composeSiteIRFromBrief({ ...brief('<main><h1>{{brand.name}}</h1><ul class="week" data-sb-piece="hours-week"></ul></main>'),
+    contentCore: { ...brief('').contentCore, verifiedFacts: facts, candidates: { a: { design: { pages: { '/': '<main><h1>{{brand.name}}</h1><ul class="week" data-sb-piece="hours-week"></ul></main>' }, css: 'h1{color:red}' } } } } }), { candidateId: 'a' })
+  assert.equal((html.match(/<li data-day="/g) ?? []).length, 7)
+  assert.match(html, /<li data-sb-holiday="">공휴일 휴무<\/li>/)
+  for (const [text, locale, zone] of [['Mon–Fri 9am–5pm, Sundays & public holidays closed', 'en', 'Europe/London'], ['평일 09:00–18:00 (공휴일 제외)', 'ko'], ['평일 09:00-18:00, 공휴일 휴무', 'ko']]) {
+    const read = openNowPlan({ hours: text, ...(zone ? { timezone: zone } : {}) }, locale)
+    assert.ok(read.config?.holiday, text)
+  }
+  assert.match(openNowPlan({ hours: '평일 09:00-18:00, 공휴일 10:00-14:00' }, 'ko').reason, /holidays have their own hours/)
+})
+
+test('home page checks: a way to get in touch, the form on the home page when the site has one, the owner\'s facts on the page itself', async () => {
+  const { contactRouteIssues, homeFormIssues } = await import('../src/design/home.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (html) => parseDesignHtml(html).tree
+  const codes = (list) => list.map(({ code }) => code)
+  const facts = { phone: '02-3446-8821' }
+  assert.deepEqual(contactRouteIssues(tree('<a href="tel:02-3446-8821">전화</a>'), { facts }), [])
+  assert.deepEqual(contactRouteIssues(tree('<p>02-3446-8821</p>'), { facts }), [])
+  assert.deepEqual(contactRouteIssues(tree('<a href="/visit">오시는 길</a>'), { facts, contactRoutes: ['/', '/visit'] }), [])
+  assert.deepEqual(codes(contactRouteIssues(tree('<p>빵을 구워요</p><a href="/menu">메뉴</a>'), { facts, contactRoutes: ['/', '/visit'] })), ['DESIGN_HOME_NO_CONTACT'])
+  assert.deepEqual(contactRouteIssues(tree('<p>빵을 구워요</p>'), { facts: {} }), [], 'nothing to reach the owner by, nothing to demand')
+  const form = '<form data-sb-form="contact"><input name="email" type="email"><button>보내기</button></form>'
+  assert.deepEqual(codes(homeFormIssues(tree('<p>안녕</p>'), [tree(form)])), ['DESIGN_HOME_NO_FORM'])
+  assert.deepEqual(homeFormIssues(tree(form), [tree(form)]), [])
+  assert.deepEqual(homeFormIssues(tree('<p>안녕</p>'), [tree('<p>소개</p>')]), [], 'no form anywhere, nothing to ask')
+  // Through the gate: a home page that leaves out what the owner gave blocks publishing and says which.
+  const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>매일 굽는 빵</p></main>'))
+  const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_HOME_INCOMPLETE')
+  assert.deepEqual(blocker.missing.sort(), ['hours', 'phone'])
+})
+
+test('the stylesheet may style the holiday row, the piece markers and the form marker, nothing else from data-sb', async () => {
+  const { scopeDesignCss } = await import('../src/design/css.mjs')
+  assert.deepEqual(scopeDesignCss('.week li[data-sb-holiday]{color:#444}', 'a').issues, [], 'the holiday row can be styled')
+  assert.deepEqual(scopeDesignCss('[data-sb-piece="open-now"]{color:red}form[data-sb-form]{gap:1rem}', 'a').issues, [], 'the piece and form markers can be styled')
+  assert.equal(scopeDesignCss('[data-sb-open-config]{color:red}', 'a').issues.length, 1, 'other data-sb selectors stay out')
+})
+
+test('hours the owner wrote with am/pm are shown with am/pm; 24-hour hours stay 24-hour', async () => {
+  const { openNowPlan } = await import('../src/design/pieces.mjs')
+  const { hoursWeek } = await import('../src/design/pieces/hours-week.mjs')
+  const row = (hours, locale) => {
+    const plan = openNowPlan({ hours, timezone: 'America/Chicago' }, locale)
+    return JSON.stringify(hoursWeek.build({ tag: 'ul', attributes: {}, children: [] }, plan, locale).children[1])
+  }
+  assert.match(row('Mon–Fri 9am–5:30pm', 'en'), /9:00 am – 5:30 pm/)
+  assert.match(row('Mon–Fri 09:00–17:30', 'en'), /09:00 – 17:30/)
+  assert.match(openNowPlan({ hours: 'Mon–Fri 9am–5pm', timezone: 'America/Chicago' }, 'en').config.clock12 ? 'x' : '', /x/)
+})
+
 test('trust trades: a contact form needs a consent box and a note that sending it is not a booking', async () => {
   const { formConsentIssues } = await import('../src/design/form-consent.mjs')
   const { parseDesignHtml } = await import('../src/design/html.mjs')
@@ -824,4 +902,50 @@ test('trust trades: a contact form needs a consent box and a note that sending i
   ir.trade = 'care'
   const found = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FORM_NO_'))
   assert.deepEqual(codes(found), ['DESIGN_FORM_NO_CONSENT', 'DESIGN_FORM_NO_NOTE'])
+})
+
+test('hours written as sentences and a.m./p.m. are read; a map link built from the address is encoded, not rejected', async () => {
+  const { openNowPlan } = await import('../src/design/pieces.mjs')
+  const { bindDesignTree, parseDesignHtml } = await import('../src/design/html.mjs')
+  const week = (hours) => openNowPlan({ hours, timezone: 'America/Chicago' }, 'en').config?.week.map((range) => range ? range.join('-') : 'x').join(' ')
+  const monThu = ['x', ...Array(4).fill('540-1020'), 'x', 'x'].join(' ')
+  assert.equal(week('Mon–Thu 9am–5pm. Closed Friday to Sunday.'), monThu)
+  assert.equal(week('Monday to Thursday, 9 a.m. to 5 p.m. Closed Friday to Sunday.'), monThu)
+  assert.equal(week('Closed Friday to Sunday.'), undefined, 'closed days with no times at all say nothing to draw')
+  assert.equal(week('Mon–Fri 9am–5pm. Open 24 hours on Sunday.'), undefined, 'a sentence the reader cannot read still stops it')
+  const bound = (html) => bindDesignTree(parseDesignHtml(html).tree, { facts: { address: '12 Main St, Portland OR' } })
+  const map = bound('<a href="https://www.google.com/maps/search/?api=1&query={{facts.address}}">Map</a>')
+  assert.deepEqual(map.unsafe, [])
+  assert.equal(map.tree[0].attributes.href, 'https://www.google.com/maps/search/?api=1&query=12%20Main%20St%2C%20Portland%20OR')
+  assert.deepEqual(bound('<a href="/{{facts.address}}">x</a>').unsafe.length, 1, 'a value in a path is still refused')
+})
+
+test('advice about law, medicine or money is high risk; a form choice that is not the owner\'s is a proposal', async () => {
+  const { addedSentences, sentenceRisk } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  assert.equal(sentenceRisk('A power of attorney lets someone you trust sign for you.'), 'high')
+  assert.equal(sentenceRisk('위임장은 대신 서명할 사람을 정하는 문서예요.'), 'high')
+  assert.equal(sentenceRisk('We are a small office near the station.'), 'low')
+  const owner = { services: [{ title: 'Phone consultation' }, { title: 'Office visit' }], bio: 'A small planning office.' }
+  const found = (html) => addedSentences(parseDesignHtml(html).tree, owner)
+  assert.deepEqual(found('<select><option>Phone consultation</option><option>Office visit</option><option>Other</option></select>'), [], 'the owner\'s own choices and one-word labels pass')
+  assert.deepEqual(found('<select><option>In your home</option></select>'), ['In your home'])
+})
+
+test('what the owner said the business will not do must be said on a page; an urgent-symptom page needs an emergency line', async () => {
+  const { limitsNotShown } = await import('../src/design/limit-shown.mjs')
+  const { emergencyIssues } = await import('../src/design/emergency.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (html) => parseDesignHtml(html).tree
+  const owner = { notes: 'Please do not promise refunds or specific savings. We prepare returns for individuals and small businesses.' }
+  assert.equal(limitsNotShown(owner, [tree('<p>We prepare returns.</p>')]).length, 1)
+  assert.deepEqual(limitsNotShown(owner, [tree('<p>We do not promise refunds or specific savings.</p>')]), [])
+  assert.deepEqual(limitsNotShown(owner, [tree('<h1>Home</h1>'), tree('<p>Please do not promise refunds or specific savings, ever.</p>')]), [], 'any page of the candidate counts')
+  assert.deepEqual(limitsNotShown({ bio: 'Free parking behind the shop.' }, [tree('<p>Hello</p>')]), [], 'a claim the owner made is not a limit')
+  assert.deepEqual(limitsNotShown({ notes: '환불이나 절세 금액은 약속하지 않아요.' }, [tree('<p>환불이나 절세 금액은 약속하지 않아요.</p>')]), [])
+  assert.equal(limitsNotShown({ notes: '환불이나 절세 금액은 약속하지 않아요.' }, [tree('<p>세금 신고를 도와드려요.</p>')]).length, 1)
+  assert.deepEqual(emergencyIssues(tree('<p>증상이 급하면 전화로 문의해 주세요.</p>'), 'care').map(({ code }) => code), ['DESIGN_CARE_NO_EMERGENCY_NOTE'])
+  assert.deepEqual(emergencyIssues(tree('<p>증상이 급하면 전화로 문의해 주세요. 응급 상황이면 119에 전화하세요.</p>'), 'care'), [])
+  assert.deepEqual(emergencyIssues(tree('<p>Urgent? Call 911 or go to the nearest emergency room.</p>'), 'care'), [])
+  assert.deepEqual(emergencyIssues(tree('<p>Urgent orders by phone.</p>'), 'food'), [], 'other trades are left alone')
 })

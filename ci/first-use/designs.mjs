@@ -67,7 +67,7 @@ dl.board dd{margin:0;color:#ffb347}
 <div class="top"><strong>{{brand.name}}</strong><a href="/">메뉴판</a><a href="/visit">위치</a></div>
 <main><section class="poster"><h1>오늘 구운 것</h1><p>{{brand.name}}의 진열대를 그대로 옮겼습니다.</p></section>
 <dl class="board"><div><dt>${m(0)}</dt><dd>${p(0)}</dd></div><div><dt>${m(1)}</dt><dd>${p(1)}</dd></div><div><dt>${m(2)}</dt><dd>${p(2)}</dd></div></dl>
-<section class="strip"><span>{{facts.hours}}</span><a href="tel:{{facts.phone}}">{{facts.phone}}</a></section></main></body></html>`,
+<section class="strip"><span>{{facts.address}}</span><span>{{facts.hours}}</span><a href="tel:{{facts.phone}}">{{facts.phone}}</a></section></main></body></html>`,
   'b/visit/index.html': `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>위치 · {{brand.name}}</title><link rel="stylesheet" href="../style.css"></head><body>
 <div class="top"><strong>{{brand.name}}</strong><a href="/">메뉴판</a><a href="/visit">위치</a></div>
 <main class="poster"><h1>위치</h1><p>{{facts.address}}</p><p>{{facts.hours}}</p><p><a href="mailto:{{facts.email}}" style="color:#ffb347">{{facts.email}}</a></p></main></body></html>`,

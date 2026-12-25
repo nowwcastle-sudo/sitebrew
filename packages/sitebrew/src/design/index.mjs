@@ -4,6 +4,9 @@ import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
 import { formConsentIssues } from './form-consent.mjs'
+import { contactRouteIssues, homeFormIssues } from './home.mjs'
+import { emergencyIssues } from './emergency.mjs'
+import { limitsNotShown } from './limit-shown.mjs'
 import { bindDesignTree, bindingsIn, fillBindings, imageSources, parseDesignHtml } from './html.mjs'
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u
@@ -92,9 +95,10 @@ const squash = (value) => String(value).toLowerCase().replace(/[\s·,.\-–—()
 
 // How a visitor reaches the business: if the owner gave a phone, email, address or hours, the site must show each one
 // somewhere on the candidate (as text or a tel:/mailto: link). A site that hides them is not finished.
-export function factsNotShown(view) {
+export function factsNotShown(view, { routes } = {}) {
   const shown = []
-  for (const source of Object.values(view.design?.pages ?? {})) {
+  for (const [route, source] of Object.entries(view.design?.pages ?? {})) {
+    if (routes && !routes.includes(route)) continue
     const { tree } = bindDesignTree(designTree(view, source), designData(view))
     const walk = (node) => {
       if (typeof node === 'string') return shown.push(node)
@@ -134,6 +138,28 @@ export function addedTextOf(view) {
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
 export const allPendingSentences = (view) => [...new Set(addedTextOf(view).flatMap(({ sentences }) => sentences))]
 
+// The home page on its own: a way to get in touch (the form itself if the site has one), and every fact the owner gave about reaching the business.
+export function homeIssues(view) {
+  const source = view.design?.pages?.['/']
+  if (typeof source !== 'string') return []
+  const bound = (page) => bindDesignTree(designTree(view, page), designData(view)).tree
+  const tree = bound(source)
+  const others = Object.entries(view.design.pages).filter(([route]) => route !== '/').map(([, page]) => bound(page))
+  const contactRoutes = view.pages.filter(({ legal }) => !legal).map(({ route }) => route)
+  // The email is covered by the contact-route check; the home page itself must show the phone, the hours and the place.
+  const missing = factsNotShown(view, { routes: ['/'] }).filter((fact) => fact !== 'email')
+  return [...contactRouteIssues(tree, { facts: view.verifiedFacts, forms: view.forms, contactRoutes }), ...homeFormIssues(tree, others),
+    ...(missing.length ? [{ code: 'DESIGN_HOME_INCOMPLETE', missing, detail: 'The visitor should finish the main task on the home page. Show these here too (not only on another page).' }] : [])]
+}
+
+// What the owner said the business will not do must be said on a page; and a clinic page about urgent symptoms must say where an emergency goes.
+export function limitIssues(view) {
+  const trees = Object.values(view.design?.pages ?? {}).map((page) => bindDesignTree(designTree(view, page), designData(view)).tree)
+  const missing = limitsNotShown(briefOf(view), trees)
+  return missing.length ? [{ code: 'DESIGN_LIMIT_NOT_SHOWN', sentences: missing,
+    detail: 'The owner set limits (what the business does not promise or offer). Show each on a page in the owner\'s words, as trust content; bind it with {{facts.context-notes}} or type it close to word for word.' }] : []
+}
+
 // Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
@@ -167,10 +193,12 @@ export function designBlockers(view) {
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src })
     for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
-    for (const issue of formConsentIssues(bindDesignTree(tree, data).tree, view.trade)) blockers.push({ ...issue, route })
+    for (const issue of [...formConsentIssues(bindDesignTree(tree, data).tree, view.trade), ...emergencyIssues(bindDesignTree(tree, data).tree, view.trade)]) blockers.push({ ...issue, route })
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })
   }
   for (const fact of factsNotShown(view)) blockers.push({ code: 'DESIGN_FACT_NOT_SHOWN', fact })
+  for (const issue of homeIssues(view)) blockers.push({ ...issue, route: '/' })
+  for (const issue of limitIssues(view)) blockers.push(issue)
   for (const { route, sentences, high, low, shown } of addedTextOf(view)) blockers.push({ code: 'DESIGN_ADDED_TEXT_UNREVIEWED', route, sentences, high, low, shown,
       note: 'Waiting for the owner. Keep useful sentences in and show them to the owner; do not delete them to clear this.' })
   return blockers

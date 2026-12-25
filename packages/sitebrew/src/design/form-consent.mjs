@@ -5,7 +5,13 @@ export const TRUST_TRADES = new Set(['care', 'professional'])
 
 // A form that collects a visitor's details at a clinic or an adviser's office needs a consent box, and a sentence that says
 // sending it is not a booking or an engagement: what is typed there can be sensitive, and people wait for an answer that was never promised.
-const NOT_A_BOOKING = /예약\s*(?:이|은|을)?\s*(?:확정|완료)?\s*(?:되지|이\s*아니|은\s*아니|아닙|아니에요)|확정\s*(?:이|은)\s*아니|not (?:a|an) (?:booking|appointment|engagement|retainer|confirmation)|(?:does|will|do) not (?:book|confirm|create|form|make)|doesn't (?:book|confirm)|no (?:attorney|lawyer)[- ]client|계약이\s*성립되지/i
+const NOT_A_BOOKING = new RegExp([
+  // Korean: "예약이 확정되지 않아요", "사건 수임이 되지도 않아요", "접수만 되고 계약은 아니에요"
+  '(?:예약|접수|수임|계약|확정|상담)[^.。!?]{0,16}(?:되지|아니|않)',
+  // English: "is not a booking", "does not create an engagement", "no attorney-client relationship", "doesn't confirm an appointment"
+  "\\b(?:not|n't|never|no)\\b[^.!?]{0,40}\\b(?:book\\w*|appointment|engag\\w*|retain\\w*|confirm\\w*|reserv\\w*|attorney[- ]client|client relationship)\\b",
+  '\\b(?:book\\w*|appointment|engag\\w*|retainer|confirmation|reservation)\\b[^.!?]{0,30}\\b(?:not|n\'t)\\b',
+].join('|'), 'i')
 
 export function formConsentIssues(tree, trade) {
   if (!TRUST_TRADES.has(trade)) return []
@@ -14,7 +20,7 @@ export function formConsentIssues(tree, trade) {
   const issues = []
   if (forms.some((form) => !nodesOf(form.children, (node) => node.tag === 'input' && node.attributes?.type === 'checkbox').length)) {
     issues.push({ code: 'DESIGN_FORM_NO_CONSENT', trade,
-      detail: 'The contact form collects personal details but has no consent checkbox. Add <input type="checkbox" name="consent" required> with a label that says what the details are used for.' })
+      detail: 'The contact form collects personal details but has no consent checkbox. Add <input type="checkbox" name="consent" required> with a label that says what the details are used for. Make the box at least 24 px (width and height 1.5rem) so it passes the tap-target check.' })
   }
   if (!NOT_A_BOOKING.test(textsOf(tree).map(({ text }) => text).join(' '))) {
     issues.push({ code: 'DESIGN_FORM_NO_NOTE', trade,
