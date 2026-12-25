@@ -1563,3 +1563,24 @@ test('adopt: wording and markup of the real salon cases: strand buttons become l
   const real = '<section><p>Flip on what you need.</p><form><div class="sw"><input type="checkbox" id="j1" name="job" value="Lighting"><label for="j1">Lighting</label></div><textarea name="m"></textarea><button type="submit">Send</button></form></section>' + script
   assert.equal(adoptSite({ pages: { '/': real } }).design.stale, undefined)
 })
+
+test('Korean wording from the salon runs: "확정되는 것은 아닙니다" is the not-a-booking note, a bare "카드" is not a promise while card payment still is', async () => {
+  const { formConsentIssues } = await import('../src/design/form-consent.mjs')
+  const { riskReason } = await import('../src/design/claims.mjs')
+  const tree = (text) => parseDesignHtml('<main><form data-sb-form="contact"><input type="checkbox" name="consent" required><button type="submit">보내기</button></form><p>' + text + '</p></main>').tree
+  assert.deepEqual(formConsentIssues(tree('문의를 보내도 예약이 확정되는 것은 아닙니다.'), 'care', 'ko'), [], '아닙니다 is read')
+  assert.deepEqual(formConsentIssues(tree('문의를 보내도 예약이 확정되지 않습니다.'), 'care', 'ko'), [])
+  assert.deepEqual(formConsentIssues(tree('감사합니다.'), 'care', 'ko').map(({ code }) => code), ['DESIGN_FORM_NO_NOTE'], 'a form with no such sentence still asks for it')
+  for (const plain of ['예약 문의 카드에 적어 주세요.', '상담 카드를 먼저 읽어 보세요.']) assert.notEqual(riskReason(plain), 'promise', plain)
+  for (const promise of ['카드 결제 가능합니다.', '신용카드를 받습니다.', '카드 사용이 가능해요.']) assert.equal(riskReason(promise), 'promise', promise)
+})
+
+test('a closed-day sentence restates the opening hours when the hours close that day, and still waits for the owner when they do not', async () => {
+  const { addedSentences } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (text) => parseDesignHtml('<main><p>' + text + '</p></main>').tree
+  const hours = '화요일부터 일요일까지 오전 10시부터 오후 7시까지'
+  assert.deepEqual(addedSentences(tree('월요일은 쉽니다.'), [{ hours }], { hours }), [], 'Monday is outside the hours: the sentence says what they say')
+  assert.deepEqual(addedSentences(tree('화요일은 쉽니다.'), [{ hours }], { hours }), ['화요일은 쉽니다.'], 'Tuesday is open: the sentence contradicts them')
+  assert.deepEqual(addedSentences(tree('월요일은 쉽니다.'), [{ hours: '' }], { hours: '' }), ['월요일은 쉽니다.'], 'no hours given: it is the designer\'s claim')
+})

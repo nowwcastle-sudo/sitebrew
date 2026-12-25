@@ -163,7 +163,7 @@ export function addedTextOf(view) {
   const accepted = new Set(reviewOf(view.design).accepted)
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
     const tree = designTree(view, source)
-    const found = addedSentences(tree, briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
+    const found = addedSentences(tree, briefOf(view), { limit: 200, hours: view.verifiedFacts?.hours }).filter((sentence) => !accepted.has(sentence))
     const high = found.filter((sentence) => sentenceRisk(sentence) === 'high')
     const low = found.filter((sentence) => sentenceRisk(sentence) === 'low')
     // `sentences` are the keys the owner's decision names; `shown` is the same sentence with the owner's values filled in.

@@ -1,9 +1,10 @@
 import { ASSURANCE_WORDS, occurrences, onlyDenies, restatesOwnerLimit } from './limits.mjs'
+import { openNowPlan } from './pieces.mjs'
 
 // Finds promises and figures an agent wrote into a design that the owner never gave. Literal text only:
 // text that comes from {{bindings}} is the owner's own value and is not audited here.
 export const RISK = [
-  '결제', '카드', '현금', '배송', '택배', '환불', '교환', '보증', '보장', '무료', '최저가', '인증', '수상', '1위', '무첨가', '유기농',
+  '결제', '신용카드', '체크카드', '카드결제', '카드 가능', '카드가능', '카드 사용', '카드사용', '카드 받', '카드만', '카드 불가', '현금', '배송', '택배', '환불', '교환', '보증', '보장', '무료', '최저가', '인증', '수상', '1위', '무첨가', '유기농',
   '훈련받', '숙련된', '자격을 갖', '자격을 가진', '검증된', '알레르기', '할인', '쿠폰', '예약금', '픽업', '당일', '포장', '주차', '와이파이', '반려견 동반', '반려동물 동반', '반려동물 출입',
   'refund', 'guarantee', 'warranty', 'free delivery', 'free shipping', 'free trial', 'free consultation', 'free quote', 'free estimate', 'free parking', 'free wifi', 'free class', 'free of charge', 'for free', 'complimentary', 'certified', 'award', 'organic', 'delivery', 'shipping', 'discount', 'coupon', 'deposit',
   'insured', 'licensed', 'trained', 'qualified', 'vetted', 'background-checked', 'background checked', 'best price', 'cheapest', 'no hidden', 'same-day', 'parking', 'wifi', 'pet-friendly', 'allerg',
@@ -152,7 +153,17 @@ export const tokensOf = (text) => {
 export const PROCEDURE = /먼저(?=\s*(?:전화|연락|문의|예약|문자))|꼭(?!\s*필요)|반드시|미리|항상|언제나|즉시|바로|무조건|당일|\b(?:first|always|never|must|immediately|same[- ]day|guarantee[sd]?|promise[sd]?|within|only)\b/i
 const letters = (text) => String(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
-export function addedSentences(tree, brief, { limit = 12 } = {}) {
+// "월요일은 쉽니다" says only what the opening hours already say when the hours close that day: it restates them.
+const KO_DAYS = { 일: 0, 월: 1, 화: 2, 수: 3, 목: 4, 금: 5, 토: 6 }
+function restatesClosedDays(sentence, hours) {
+  if (!hours || !/쉽니다|쉬어요|쉬어|쉬는|휴무|휴진|닫습니다|닫아요/.test(sentence)) return false
+  const named = [...sentence.matchAll(/([일월화수목금토])요일/g)].map(([, day]) => KO_DAYS[day])
+  if (!named.length) return false
+  const week = openNowPlan({ hours }, 'ko').config?.week
+  return Boolean(week) && named.every((day) => week[day] === null)
+}
+
+export function addedSentences(tree, brief, { limit = 12, hours } = {}) {
   const ownerText = corpusOf(brief).join(' ')
   const corpusText = letters(ownerText)
   const known = new Set(tokensOf(ownerText))
@@ -160,7 +171,7 @@ export function addedSentences(tree, brief, { limit = 12 } = {}) {
   // What only names a drawing ("illustration of a wheel") is not a statement about the business.
   for (const { text } of textEntries(tree).filter((entry) => !entry.drawingLabel)) {
     for (const sentence of text.split(/(?<=[.!?。])\s+|\n/).map((part) => part.trim()).filter(Boolean)) {
-      if (restatesOwnerLimit(sentence, RISK, ownerText, PROCEDURE)) continue
+      if (restatesOwnerLimit(sentence, RISK, ownerText, PROCEDURE) || restatesClosedDays(sentence, hours)) continue
       const tokens = tokensOf(sentence)
       if (tokens.length >= 3 && PROCEDURE.test(sentence) && !corpusText.includes(letters(sentence).replace(/[.!?。]+$/, '')) && !found.includes(sentence)) { found.push(sentence); continue }
       // Short labels and headings are not statements; a full sentence (or a long line) is.
