@@ -26,11 +26,12 @@ export function restatesOwnerLimit(sentence, risky, ownerText, procedure) {
   return words.every((word) => occurrences(sentence, word).every(Boolean) && occurrences(ownerText, word).some(Boolean))
 }
 
-// A sentence that only denies: every risky word in it sits inside a negation ("We do not guarantee results"), it has no figure and
-// no rule for the visitor. It promises nothing, so it is no promise to audit and no important sentence for the owner.
+// Only a denial of an assurance counts as no promise: "we do not guarantee results", "no refund promise". A denial about price, privacy,
+// parking, delivery or treatment ("we do not charge", "no hidden fees", "we never share your data") is a claim the owner must confirm.
+export const ASSURANCE_WORDS = ['guarantee', 'warranty', 'refund', '보장', '보증', '환불']
 export function onlyDenies(sentence, risky, procedure) {
   const lower = String(sentence).toLowerCase()
   const words = risky.filter((word) => lower.includes(word))
-  return words.length > 0 && !/\d/.test(sentence) && !procedure.test(withoutNegationWords(sentence)) &&
-    words.every((word) => occurrences(sentence, word).every(Boolean))
+  return words.length > 0 && words.every((word) => ASSURANCE_WORDS.includes(word)) && !/\d/.test(sentence) &&
+    !procedure.test(withoutNegationWords(sentence)) && words.every((word) => occurrences(sentence, word).every(Boolean))
 }

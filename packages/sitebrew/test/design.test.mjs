@@ -1047,3 +1047,20 @@ test('checklist piece: a checkbox per item, a counter and a print button written
   const { parseDesignHtml } = await import('../src/design/html.mjs')
   assert.equal(pieceProblems(parseDesignHtml(bad.candidates.a.design.pages['/']).tree, resolveCandidate(bad, 'a')).length, 2)
 })
+
+test('only a denial of an assurance is harmless; a denial about price, privacy, parking or treatment stays an important sentence', async () => {
+  const { sentenceRisk, auditDesignClaims, addedSentences } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  for (const harmless of ['We do not guarantee results.', '환불은 약속하지 않아요.', 'We cannot promise a refund.', '결과를 보장하지 않아요.']) assert.equal(sentenceRisk(harmless), 'low', harmless)
+  for (const claim of ['We do not charge for the first visit.', 'No hidden fees.', 'We never share your data.', "It doesn't hurt.", 'There are no extra charges.',
+    '첫 방문 비용은 받지 않아요.', '아프지 않아요.', '개인정보는 공유하지 않아요.', '추가 비용이 없어요.', '숨은 비용은 없어요.', 'We do not offer free parking.', 'No parking on site.', '주차는 되지 않아요.']) {
+    assert.equal(sentenceRisk(claim), 'high', claim)
+  }
+  // The audit still blocks a denial that is really a claim; only an assurance denial passes without the owner's word.
+  const blocked = (html) => auditDesignClaims(parseDesignHtml(html).tree, {}).map(({ text }) => text)
+  assert.deepEqual(blocked('<p>We do not guarantee any result.</p>'), [])
+  assert.ok(blocked('<p>We do not offer free parking.</p>').includes('free parking'))
+  assert.ok(blocked('<p>주차는 되지 않아요.</p>').includes('주차'))
+  // and such a sentence is a proposal the owner must settle.
+  assert.equal(addedSentences(parseDesignHtml('<p>첫 방문 비용은 받지 않아요 그래서 걱정 마세요.</p>').tree, { bio: '작은 병원입니다.' }).length, 1)
+})
