@@ -586,6 +586,17 @@ test('svg: patterns, masks, symbols, clean filters are allowed; a filter cannot 
   assert.deepEqual(addedSentences(parseDesignHtml('<svg role="img" aria-label="Hand drawn illustration of a potter at her wheel in the studio" viewBox="0 0 9 9"><path d="M0 0"/></svg>').tree, owner), [])
 })
 
+test('svg: a link around a drawn shape keeps its shapes and follows the same link rules as a page link', () => {
+  const kept = parseDesignHtml('<svg viewBox="0 0 10 10" role="img" aria-label="Map"><a href="#poa" class="shape"><title>Practice area</title><circle cx="5" cy="5" r="3"/></a></svg>')
+  assert.deepEqual(kept.issues, [])
+  const link = kept.tree[0].children[0]
+  assert.equal(link.tag, 'a')
+  assert.ok(link.children.some((child) => child.tag === 'circle'), 'the shape inside the link survives')
+  const bad = parseDesignHtml('<svg viewBox="0 0 10 10"><a href="javascript:x" onclick="x"><rect width="2" height="2"/></a></svg>')
+  assert.ok(bad.issues.some(({ code }) => code === 'DESIGN_ATTR_REJECTED'), 'a script address is refused')
+  assert.ok(bad.issues.some(({ code }) => code === 'DESIGN_ATTR_BLOCKED'), 'an event handler is blocked')
+})
+
 test('svg: namespace attributes of a standalone .svg file are dropped, other values and xlink:href are still refused', () => {
   const ok = parseDesignHtml('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>')
   assert.deepEqual(ok.issues, [])

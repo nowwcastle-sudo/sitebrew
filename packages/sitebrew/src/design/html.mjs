@@ -9,7 +9,7 @@ const HTML_TAGS = new Set(('div span section article header footer main nav asid
 const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'title', 'head', 'frame', 'frameset', 'applet', 'xmp', 'math'])
 // Drawing, gradients, patterns, masks and filters. A filter may blur, shift, recolour or add grain; it cannot load a file
 // (no feImage) and `use` may only repeat a shape from the same drawing.
-const SVG_TAGS = new Map(['svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'defs', 'linearGradient',
+const SVG_TAGS = new Map(['svg', 'a', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'defs', 'linearGradient',
   'radialGradient', 'stop', 'clipPath', 'text', 'tspan', 'pattern', 'mask', 'symbol', 'use', 'filter', 'feGaussianBlur', 'feOffset',
   'textPath', 'title', 'desc', 'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
   .map((tag) => [tag.toLowerCase(), tag]))
@@ -98,6 +98,8 @@ function cleanAttrs(tag, svg, raw, issue) {
     else if (name === 'data-sb-craft') rule = craftDeviceRule()
     else if (/^aria-[\w-]+$/.test(name)) rule = token
     else if (/^data-(?!sb-)[\w-]+$/.test(name)) rule = token
+    // A link drawn inside a picture (a shape that goes to a section) follows the same address rules as any other link.
+    else if (svg && tag === 'a' && PER_TAG.a[name]) rule = PER_TAG.a[name]
     else if (svg) { key = rawName; rule = SVG_ATTRS[rawName] ?? SVG_ATTRS[name] ?? GLOBAL[name]; if (SVG_ATTRS[name]) key = name }
     else rule = PER_TAG[tag]?.[name] ?? GLOBAL[name]
     // A binding like href="tel:{{facts.phone}}" is checked again after the value is filled in.
