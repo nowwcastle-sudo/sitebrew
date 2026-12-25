@@ -1219,7 +1219,7 @@ test('a design\'s own font name is swapped for the catalog family it is part of,
   const adopted = adoptSite({ pages: { '/': '<style>@font-face{font-family:"Hanken";src:url(h.woff2)}body{font:400 1rem/1.5 Hanken,sans-serif}</style><h1>x</h1>' } })
   assert.ok(adopted.design.css.includes('"Hanken Grotesk",sans-serif') && adopted.design.fonts.includes('Hanken Grotesk'))
   assert.equal(parseDesignHtml('<svg viewBox="0 0 9 9"><defs><path id="r" d="M0 0A4 4 0 1 1 9 0"/></defs><text><textPath href="#r">CALDER</textPath></text></svg>').issues.length, 0)
-  assert.equal(mergeRuns('<div><p class="status">Open now</p></div>', '<div><p class="status">Closed now</p></div>').html, '<div></div>')
+  assert.equal(mergeRuns('<div><p class="status">Open now</p></div>', '<div><p class="status">Closed now</p></div>').html, '')
 })
 
 test('links between the pages of an ordinary website become routes, and unrelated links stay as written', async () => {
@@ -1227,4 +1227,12 @@ test('links between the pages of an ordinary website become routes, and unrelate
   const { design } = adoptSite({ pages: { '/': '<a href="visit.html">v</a><a href="docs/">d</a><a href="https://x.test">x</a>', '/visit': '<a href="../index.html#top">h</a>', '/docs': 'x' } })
   assert.equal(design.pages['/'], '<a href="/visit">v</a><a href="/docs">d</a><a href="https://x.test">x</a>')
   assert.equal(design.pages['/visit'], '<a href="/#top">h</a>')
+})
+
+test('the freeze removes the whole status line when only a dot is left, and the page root fills the window', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const html = (text) => `<div><p class="status"><span class="dot"></span><span data-s="1">${text}</span></p><p>keep</p></div>`
+  assert.equal(mergeRuns(html('Open'), html('Closed')).html, '<div><p>keep</p></div>')
+  const { baseDesignCss } = await import('../src/design/css.mjs')
+  assert.match(baseDesignCss('a'), /\[data-sbd="a"\]\{min-height:100vh/)
 })

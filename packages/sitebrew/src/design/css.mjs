@@ -103,6 +103,8 @@ export function scopeDesignCss(source, scope) {
 export const baseDesignCss = (scope) => {
   const root = '[data-sbd="' + scope + '"]'
   return [
+    // The page's own background (set on body or html in the agent's stylesheet lands on this root) reaches the bottom of the window, as it does on a real body.
+    `${root}{min-height:100vh;min-height:100dvh}`,
     `${root} :where(a[href^="tel:"]){white-space:nowrap}`,
     `${root} :where(input[type=checkbox],input[type=radio]){width:1.5rem;height:1.5rem}`,
     // Never smaller than a tap target, whatever the stylesheet says: a checkbox of 14 px cannot be hit on a phone.

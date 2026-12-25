@@ -69,7 +69,8 @@ export function mergeRuns(...runs) {
   // An element whose only text was blanked (a status line with its dot) goes too, so no bare marker is left behind.
   const VOID_TAGS = new Set(['br', 'hr', 'img', 'input', 'wbr', 'meta', 'link'])
   const KEEPERS = /^<(?:svg|img|input|button|textarea|select|video|canvas)\b/i
-  for (const at of emptied) {
+  const queue = [...emptied]
+  for (let at = queue.shift(); at !== undefined; at = queue.shift()) {
     let depth = 0, open = -1
     for (let k = at - 1; k >= 0; k--) {
       const token = merged[k]
@@ -91,6 +92,7 @@ export function mergeRuns(...runs) {
     const inside = merged.slice(open + 1, close)
     if (inside.some((token) => token.startsWith('<') ? KEEPERS.test(token) : token.trim())) continue
     for (let k = open; k <= close; k++) merged[k] = ''
+    queue.push(open)
   }
   return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)] }
 }
