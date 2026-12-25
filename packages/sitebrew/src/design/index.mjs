@@ -3,7 +3,8 @@ import { addedSentences, auditDesignClaims, literalTexts, sentenceDisplays, sent
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { scopeDesignCss } from './css.mjs'
-import { cartoonIssues, contactRouteIssues, formConsentIssues, headlineIssues } from './home.mjs'
+import { formConsentIssues } from './form-consent.mjs'
+import { cartoonIssues, contactRouteIssues, headlineIssues } from './home.mjs'
 import { bindDesignTree, bindingsIn, fillBindings, imageSources, parseDesignHtml } from './html.mjs'
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u

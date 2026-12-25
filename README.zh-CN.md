@@ -6,7 +6,7 @@
 
 Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要自己写代码，开始时也不需要 API 密钥。但 Sitebrew 在 Claude Code 或 Codex 中运行，所以需要其中之一，以及 Node.js。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
 
-当前版本 `v2.0.0` · MIT 许可证 · Windows、macOS 和 Linux
+当前版本 `v2.1.0` · MIT 许可证 · Windows、macOS 和 Linux
 
 ## 配方展示
 
@@ -67,14 +67,14 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 在 Claude Code 中：
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
 /plugin install sitebrew@sitebrew
 ```
 
 在 Codex 中：
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -142,8 +142,8 @@ npm run dev
 也可以只把部件加到另一个 Next.js 项目中。地址里一定要带上标签：
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
 ```
 
 ## 参与贡献
@@ -158,6 +158,7 @@ MIT。见 [LICENSE](LICENSE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md
 
 | 标签 | 日期 | 变更 | 记录 |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-25 | 智能体现在可以把整页设计成文件夹里的普通文件(`design/a`、`b`、`c`),也可以交出一个普通网站由 Sitebrew 接收。Sitebrew 把每条事实绑定到同一份记录,在真实浏览器中检查页面(手机宽度、缺失的事实、内容过薄的页面),并且只有在店主逐条确认设计师新增的句子之后才会发布。Studio 默认打开干净的预览,并显示等待确认的句子数量。已连接的表单缺少隐私政策页面,或含有被禁止的医疗广告用语时,发布会停止;compile 现在会询问您选了哪个候选。安装器、插件运行时和静态站点可在 Node.js 22.12 上运行;服务器输出和 Launch Add-on 仍需要 24.13。在测试过的七个行业的盲测中,外观接近普通 Claude,且没有编造有风险的说法。税务、医疗等由信任决定的网站是已知的弱点:外观仍明显落后于普通 Claude。 | — |
 | `v2.0.0` | 2026-12-09 | 六类首屏共 22 种纯 AST 布局。每套配方都有符合 WCAG AA 的浅色和深色配色，可即时切换。Studio 精简为五个控件，编辑浮窗紧贴所选元素。缺失图片明确留空，密钥设置对话框让密钥远离聊天。扩展了真实浏览器 DOM 和韩文排版检查，更新了精简技能，并支持 Gemini、OpenAI 和 xAI 密钥。 | — |
 | `v1.0.0` | 2026-12-08 | 新增 Windows、macOS 和 Linux 上无需克隆仓库的 `sitebrew` MCP 运行时、Sitebrew Studio、七个部署目标、三项技能和 `optbrew` 交接。安装程序固定到不可变的提交并验证套件摘要，限制凭据传递范围，新增三张配方截图。 | — |
 | `v0.2.9` | 2026-11-27 | 新增仅供测试的 Toss Payments 订阅组装和模拟付款流程；尚不支持生产付款，也未完成官方测试商店验证。 | — |
