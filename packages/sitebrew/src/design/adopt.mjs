@@ -2,6 +2,7 @@
 // fonts and a little script) and Sitebrew takes it in. What it can take in becomes a checked design: styles move to the
 // scoped stylesheet, owner values become bindings, forms become the built-in form, fonts map to the catalog.
 // What it cannot take in is listed in the report; nothing is dropped silently.
+import { mapInteractions } from './script-map.mjs'
 import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss, splitTop } from './css.mjs'
 import { fillBindings } from './html.mjs'
@@ -164,6 +165,9 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
       return ''
     })
     html = html.replace(/<(?:!doctype|\/?html|\/?head|\/?body|meta|title|link)\b[^>]*>/gi, '')
+    const mapped = mapInteractions(html)
+    html = mapped.html
+    for (const item of mapped.carried) report.swapped.push({ route, kind: item.kind, count: item.count, to: item.as })
     const styled = inlineStylesToClasses(html, css, counter)
     html = styled.html
     if (styled.moved) report.moved.push({ route, what: 'inline style attributes', count: styled.moved, to: 'scoped classes' })

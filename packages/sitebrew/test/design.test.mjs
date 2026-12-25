@@ -1326,3 +1326,19 @@ test('design folder: a plain drawing used as a stylesheet background is taken in
     assert.equal(issues.length, 1, 'only the drawing with a script is refused: ' + JSON.stringify(issues))
   })
 })
+
+test('adopt: a folding button with its hidden panel becomes details, tabs show every panel, a far-away panel is shown open', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<div><button class="q" aria-expanded="false" aria-controls="a1" type="button"><span>Fees?</span></button><div id="a1" class="ans" hidden><p>Free call</p><div>x</div></div></div>' +
+    '<div class="tabs"><div role="tablist"><button role="tab" aria-controls="p1">Wills</button><button role="tab" aria-controls="p2">Trusts</button></div><div role="tabpanel" id="p1"><p>w</p></div><div role="tabpanel" id="p2" hidden><h4>Own</h4><p>t</p></div></div>' +
+    '<button aria-expanded="false" aria-controls="z">Far</button><p>mid</p><div id="z" hidden>far panel</div>'
+  const { design, report } = adoptSite({ pages: { '/': page } })
+  const html = design.pages['/']
+  assert.match(html, /<details><summary class="q"><span>Fees\?<\/span><\/summary><div class="ans"><p>Free call<\/p><div>x<\/div><\/div><\/details>/)
+  assert.doesNotMatch(html, /role="tablist"|\shidden/)
+  assert.match(html, /<div role="tabpanel" id="p1"><h3>Wills<\/h3><p>w<\/p>/)
+  assert.match(html, /<div role="tabpanel" id="p2"><h4>Own<\/h4>/, 'a panel that has its own heading gets no second one')
+  assert.deepEqual(report.swapped.map(({ kind }) => kind).sort(), ['disclosure', 'disclosure-elsewhere', 'tabs'])
+  const plainPage = adoptSite({ pages: { '/': '<button aria-expanded="false">Menu</button><p>Hello</p><div class="x">no panel</div>' } })
+  assert.equal(plainPage.report.swapped.length, 0, 'a button with no panel and an ordinary page are left alone')
+})

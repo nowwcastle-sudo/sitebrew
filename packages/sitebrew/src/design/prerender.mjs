@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { stopTree } from '../qa/smoke.mjs'
+import { behavioursIn } from './script-map.mjs'
 import { REFUSED, judgeNetwork, networkOnly } from './prerender-network.mjs'
 
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
@@ -172,7 +173,9 @@ export async function prerenderScripted(read, { root, chromePath }) {
       const merged = mergeRuns(...runs.map((dom) => dom.replace(SCRIPT_TAGS, '')))
       if (!merged) { note('what this page\'s script draws depends on the time of day in its structure, so it is not frozen into the page; what it draws is missing'); continue }
       adopt.pages[route] = merged.html.replace(/^<!doctype[^>]*>/i, '').replace(SCRIPT_TAGS, '').replace(/<noscript\b[\s\S]*?<\/noscript\s*>/gi, '')
+      const lost = behavioursIn(scriptText(html, join(root, id)))
       note('the page\'s script was run offline and what it had drawn at load was kept; the script itself is not part of the site (no interaction)' +
+        (lost.length ? '. Not carried over: ' + lost.join('; ') : '') +
         (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : '') +
         (merged.dropped.length ? '. Attributes that differ by time of day or screen width were removed (' + merged.dropped.join(', ') + ')' : ''))
     } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {

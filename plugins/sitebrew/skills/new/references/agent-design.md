@@ -162,7 +162,7 @@ If you design better as a plain website (full HTML documents with `<style>`, `st
 - strips scripts and event handlers, external stylesheets and unknown fonts, and lists every such item in `data.adoptionReport.<id>.notTakenIn` with a hint (`open-now` piece, CSS-only alternative). Nothing is dropped silently;
 - then runs every check on this page as on a designed one.
 
-Use it when the design needs freedom (many inline styles, custom structure); tabs, filters and steppers must become CSS-only (radio, `:has`, `details`) because scripts are not taken in. Adopted pages tend to carry more text, so expect more proposals; keep high-risk sentences few and check the page on a phone, where rich pages break most (see `TEXT_CRUSHED`, `TEXT_AT_EDGE`).
+Use it when the design needs freedom (many inline styles, custom structure); tabs, filters and steppers must become CSS-only (radio, `:has`, `details`) because scripts are not taken in. A button that shows the hidden panel right after it is taken in as native `details`/`summary`, and tab rows as their panels one after another under the tab labels (listed in `adoptionReport.swapped`); other script behaviour is named as not carried over. Adopted pages tend to carry more text, so expect more proposals; keep high-risk sentences few and check the page on a phone, where rich pages break most (see `TEXT_CRUSHED`, `TEXT_AT_EDGE`).
 
 ## Revise
 
