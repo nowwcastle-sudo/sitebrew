@@ -6,7 +6,7 @@
 
 Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas escribir código ni una clave de API para empezar. Sí necesitas Claude Code o Codex y Node.js, porque Sitebrew funciona dentro de ellos. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
 
-Versión actual `v2.0.0` · licencia MIT · Windows, macOS y Linux
+Versión actual `v2.0.1` · licencia MIT · Windows, macOS y Linux
 
 ## Galería de recetas
 
@@ -48,7 +48,7 @@ El camino más corto es el plugin (la forma 1 de abajo). Necesita Claude Code o 
 | Git | Última | Sí | `winget install Git.Git` |
 | Chrome | Última | No | `winget install Google.Chrome` |
 
-El plugin inicia el entorno de ejecución MCP `sitebrew@2.0.0` sin clonar el repositorio. El modo servidor de Launch Add-on requiere Node >=24.13.0. Ejecuta el instalador de PowerShell como usuario normal.
+El plugin inicia el entorno de ejecución MCP `sitebrew@2.0.1` sin clonar el repositorio. El modo servidor de Launch Add-on requiere Node >=24.13.0. Ejecuta el instalador de PowerShell como usuario normal.
 
 ### Elige una de cinco formas
 
@@ -67,14 +67,14 @@ La opción del plugin inicia el entorno desde npm. Los instaladores de npm, npx 
 En Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.1
 /plugin install sitebrew@sitebrew
 ```
 
 En Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.1
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -91,13 +91,13 @@ Si una instalación se detiene, su código de salida y lo que debes hacer están
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.0.0 sitebrew
+npm create sitebrew@2.0.1 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.0.0 sitebrew
+npx create-sitebrew@2.0.1 sitebrew
 ```
 
 Las dos aceptan las mismas opciones: `--dry-run` muestra el plan sin cambiar nada, `--yes` responde que sí a todas las preguntas y `--tool` elige `claude`, `codex` o `both`.
@@ -142,8 +142,8 @@ La comprobación antes de una fusión es `npm run ci:verify`. La guía para agen
 También puedes añadir las piezas a otro proyecto de Next.js. Fija siempre la etiqueta:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.1 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.1 -y -o
 ```
 
 ## Contribuir
@@ -158,6 +158,7 @@ MIT. Consulta [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.
 
 | Etiqueta | Fecha | Cambios | Registro |
 |---|---|---|---|
+| `v2.0.1` | 2026-12-27 | Tras una instalación con npm por versión, Node inicia MCP directamente. Cada aplicación gestiona su propia sesión. | — |
 | `v2.0.0` | 2026-12-09 | 22 diseños en AST puro repartidos en seis familias de portadas. Cada receta tiene paletas clara y oscura que cumplen WCAG AA, con cambio instantáneo. Studio reúne cinco controles y paneles de edición anclados al elemento seleccionado. Los espacios sin imagen quedan señalados y el diálogo de configuración mantiene las claves fuera del chat. Se amplían las pruebas del DOM en un navegador real y de tipografía coreana. Se actualizan las habilidades compactas y se admiten claves de Gemini, OpenAI y xAI. | — |
 | `v1.0.0` | 2026-12-08 | Entorno MCP `sitebrew` sin clonar el repositorio en Windows, macOS y Linux, Sitebrew Studio, siete destinos de despliegue, tres habilidades e integración con `optbrew`. Los instaladores usan un commit inmutable y verifican los resúmenes criptográficos del kit. Se limita el alcance de las credenciales y se añaden tres capturas de recetas. | — |
 | `v0.2.9` | 2026-11-27 | Se añaden el ensamblaje de suscripciones de prueba de Toss Payments y flujos de pago simulados; los pagos de producción y la verificación en la tienda de prueba oficial aún no están disponibles. | — |
