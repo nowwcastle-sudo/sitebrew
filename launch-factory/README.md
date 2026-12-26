@@ -4,7 +4,7 @@
 
 This repository is the launch kit that pairs with web-factory, the repository of screen blocks. It owns the back end: auth, data, payments, email, analytics, and jobs. A product starts by copying `template/`, then receives security patches by raising only the version of the `@launch-factory/*` packages.
 
-Current version `v2.0.0` · web-factory pin `v0.2.8` · blocks `bc19ef84` · contract `bc19ef84` (blocks and contract are pinned to the Part 1 security backport commit)
+Current version `v2.0.1` · web-factory pin `v0.2.8` · blocks `bc19ef84` · contract `bc19ef84` (blocks and contract are pinned to the Part 1 security backport commit)
 
 - Blocks know nothing about providers. Adapters implement the web-factory ports. The same conformance suite checks that an adapter reproduces the same scenarios as the mock.
 - A feature bundle (adapter, server actions, webhook routes, schema, migrations) is one entry in `registry.json`. The record of pinned versions is in [`docs/versions.md`](docs/versions.md).
@@ -125,6 +125,7 @@ Follow the steps in [`docs/RELEASING.md`](docs/RELEASING.md). Updating the READM
 
 | Tag | Date | Changes | Record |
 |---|---|---|---|
+| `v2.0.1` | 2026-12-27 | Launch Add-on follows Sitebrew 2.0.1. Block and contract pins are unchanged. | — |
 | `v2.0.0` | 2026-12-09 | Launch Add-on release aligned with Sitebrew 2.0.0. The template block and contract pins carry forward. | — |
 | `v1.0.0` | 2026-12-08 | Launch Add-on release aligned with Sitebrew 1.0.0. | — |
 | `v0.2.9` | 2026-11-27 | Test-only Toss Payments subscription assembly and mock billing flows; production payments and official test-store verification are not supported yet. | — |

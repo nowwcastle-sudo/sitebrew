@@ -1,12 +1,15 @@
 {
   "mcpServers": {
     "sitebrew": {
-      "command": "npx",
+      "command": "node",
       "args": [
-        "-y",
-        "sitebrew@2.0.0",
+        "--input-type=module",
+        "--eval",
+        "await (async function start() {\n  const fs = await import('node:fs')\n  const { homedir } = await import('node:os')\n  const { join, isAbsolute } = await import('node:path')\n  const { pathToFileURL } = await import('node:url')\n  const [, pin, mode] = process.argv\n  if (!/^sitebrew@\\d+\\.\\d+\\.\\d+$/.test(pin) || mode !== 'mcp') throw Error('Invalid Sitebrew MCP pin')\n  const version = pin.slice('sitebrew@'.length)\n  const home = homedir()\n  if (!isAbsolute(home)) throw Error('Sitebrew needs a user home directory')\n  const base = join(fs.realpathSync(home), '.cache', 'sitebrew', 'mcp-v1')\n  const dest = join(base, version)\n  function entry(root) {\n    const pkg = join(root, 'node_modules', 'sitebrew')\n    const meta = JSON.parse(fs.readFileSync(join(pkg, 'package.json'), 'utf8'))\n    const bin = join(pkg, 'bin', 'sitebrew.mjs')\n    if (meta.name !== 'sitebrew' || meta.version !== version || meta.bin?.sitebrew !== 'bin/sitebrew.mjs' ||\n        [root, join(root, 'node_modules'), pkg, join(pkg, 'bin')].some(dir => !fs.lstatSync(dir).isDirectory()) ||\n        !fs.lstatSync(bin).isFile()) {\n      throw Error('Invalid cached Sitebrew runtime for ' + pin)\n    }\n    return bin\n  }\n  if (!fs.existsSync(dest)) {\n    fs.mkdirSync(base, { recursive: true, mode: 0o700 })\n    const temp = fs.mkdtempSync(join(base, 'install-'))\n    try {\n      const { execFileSync } = await import('node:child_process')\n      const args = ['install', '--prefix', '.', '--ignore-scripts', '--no-audit', '--no-fund',\n        '--no-package-lock', '--no-save', '--prefer-offline', '--no-bin-links', pin]\n      const win = process.platform === 'win32'\n      execFileSync(win ? join(process.env.SystemRoot, 'System32', 'cmd.exe') : 'npm', win ? ['/d', '/c', 'npm.cmd', ...args] : args,\n        { cwd: temp, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] })\n      entry(temp)\n      // Two hosts can install the same release at once. Only publish complete trees.\n      try { fs.renameSync(temp, dest) } catch (error) { if (!fs.existsSync(dest)) throw error }\n    } finally {\n      fs.rmSync(temp, { recursive: true, force: true })\n    }\n  }\n  const bin = entry(dest)\n  process.argv[1] = bin\n  await import(pathToFileURL(bin).href)\n})()",
+        "sitebrew@2.0.1",
         "mcp"
-      ]
+      ],
+      "startup_timeout_sec": 60
     }
   }
 }
