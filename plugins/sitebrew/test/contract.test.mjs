@@ -7,6 +7,11 @@ import { plan, NAMES } from '../scripts/env-bridge.mjs'
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 const json = (path) => JSON.parse(read(path))
 const skills = ['deliver', 'new', 'revise']
+// Budget for the three SKILL.md files together. v1.0 set 7168 bytes (docs/designs/v100-architecture.md) to end the 137 KB
+// eight-skill prompt. No host requires it; ci/directory-check.mjs checks only front matter. Raised to 9216 on 2026-12-24 so the
+// skills can carry decision rules (who sees the site, which target, shared or one-candidate edits) that skill-judge scored as thin.
+// Long tables stay in references/, which load only on demand. Keep this equal to the cap in packages/sitebrew/test/v1-benchmark.test.mjs.
+const SKILL_BYTES_MAX = 9216
 
 test('three compact skills use only implemented MCP tools', (t) => {
   assert.deepEqual(readdirSync(new URL('../skills/', import.meta.url)).sort(), skills)
@@ -14,15 +19,24 @@ test('three compact skills use only implemented MCP tools', (t) => {
   let size = 0
   for (const skill of skills) {
     const source = read('skills/' + skill + '/SKILL.md')
-    size += Buffer.byteLength(source)
+    size += Buffer.byteLength(source.replaceAll('\r\n', '\n')) // LF bytes: a Windows checkout adds one byte per line
     assert.match(source.replaceAll('\r\n', '\n'), new RegExp('^---\\nname: ' + skill + '\\ndescription: [^\\n]+\\n---\\n'))
     assert.doesNotMatch(source, /chatbot mode/i)
     const calls = source.match(/\bsitebrew_[a-z_]+/g) ?? []
     assert.ok(calls.length >= 3)
     for (const call of calls) assert.ok(tools.has(call), call)
   }
-  assert.ok(size <= 7168)
+  assert.ok(size <= SKILL_BYTES_MAX, 'SKILL.md total ' + size + ' > ' + SKILL_BYTES_MAX)
   t.diagnostic('SKILL.md total: ' + size + ' bytes')
+})
+
+test('the skill copies of the two agent guides equal docs/guides', () => {
+  // The plugin ships without docs/, so the new skill carries copies. A drift guard keeps them the same.
+  for (const [guide, copy] of [['brief.md', 'brief-fields.md'], ['agent-design.md', 'agent-design.md']]) {
+    const source = readFileSync(new URL('../../../docs/guides/' + guide, import.meta.url), 'utf8')
+    assert.equal(read('skills/new/references/' + copy), source, copy)
+    assert.equal(readFileSync(new URL('../../sitebrew-directory/skills/new/references/' + copy, import.meta.url), 'utf8'), source, copy)
+  }
 })
 
 test('Claude and Codex start the matching pinned runtime', () => {

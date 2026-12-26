@@ -1,4 +1,6 @@
 
+import { VARIANT_TOPOLOGIES } from './sections-variants.mjs'
+
 export const text = (value) => typeof value === 'string' && value.trim() ? value : null
 const scalar = (value) => Number.isFinite(value) ? String(value) : text(value)
 const list = (value) => Array.isArray(value) ? value : []
@@ -33,11 +35,18 @@ export function richGroups(region, n, href, topologyId) {
       switch (group) {
         case 'items': {
           if (region.widget === 'widget-menu-filter' || !(text(title) || text(body))) return null
-          const index = part('span', 'index', item.tag ?? item.eyebrow ?? String(i + 1).padStart(2, '0'), { className: 'sb-card-index' })
+          if (topologyId === 'features/price-list') {
+            return n('article', id, { className: 'sb-price-row' },
+              part('h3', 'title', title), n('span', id + '-leader', { className: 'sb-price-leader', 'aria-hidden': 'true' }),
+              part('p', 'meta', item.meta, { className: 'sb-card-meta' }), part('p', 'body', body), link())
+          }
+          // Auto numbers are structural only in ledger/zigzag rows; in card grids they read as generated filler.
+          const numbered = zigzag || topologyId === 'features/spec-ledger'
+          const index = part('span', 'index', item.tag ?? item.eyebrow ?? (numbered ? String(i + 1).padStart(2, '0') : null), { className: 'sb-card-index' })
           return n('article', id, { className: 'sb-card sb-surface' },
             zigzag ? n('div', id + '-accent', { className: 'sb-zigzag-accent' }, index) : index,
             n('div', id + '-copy', { className: 'sb-card-copy' },
-              part('h3', 'title', title), part('p', 'body', body), part('small', 'meta', item.meta), link()))
+              part('h3', 'title', title), part('p', 'body', body), part('p', 'meta', item.meta, { className: 'sb-card-meta' }), link()))
         }
         case 'metrics': {
           const value = part('p', 'value', item.value ?? item.amount ?? item.number, { className: 'sb-metric-value' })
@@ -62,6 +71,9 @@ export function richGroups(region, n, href, topologyId) {
             part('blockquote', 'quote', quote), part('figcaption', 'attribution', attribution)) : null
         }
         case 'faqs':
+          if (topologyId === 'faq/open-grid' && text(item.question ?? title) && text(item.answer ?? body)) {
+            return n('article', id, { className: 'sb-qa' }, part('h3', 'question', item.question ?? title), part('p', 'answer', item.answer ?? body))
+          }
           return region.widget !== 'widget-faq-search' && text(item.question ?? title) && text(item.answer ?? body)
             ? n('details', id, {}, part('summary', 'question', item.question ?? title), part('p', 'answer', item.answer ?? body)) : null
       }
@@ -101,4 +113,5 @@ export const SECTION_TOPOLOGIES = Object.freeze({
       h('div', 'contact-intro', {}, head, facts), contact, rich, media),
   ],
   'content/editorial': standard,
+  ...VARIANT_TOPOLOGIES,
 })

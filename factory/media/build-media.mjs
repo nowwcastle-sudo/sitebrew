@@ -7,7 +7,7 @@
 //   기록       public/media/credits.json(자산마다 한 줄: recipe·slot·file·source·url·author·license·licenseUrl·fetchedAt) ·
 //              public/media/manifest.json(히어로가 읽는 크기·파일 목록 — heroes/media.ts 가 ImageSlot·VideoSlot 으로 바꾼다).
 // ffmpeg 는 PATH 에서, sharp 는 저장소 의존(next 가 싣는다)에서. 결과 표(파일·크기)를 찍고 합계를 낸다. 종료 0 = 모두 예산 안, 1 = 예산 초과·도구 실패.
-import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, statSync, existsSync, rmSync, renameSync } from 'node:fs'
 import { join, dirname, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -27,7 +27,10 @@ export const HF_LICENSE_URL = 'https://www.apache.org/licenses/LICENSE-2.0'
 export const STILL_BUDGET =250 * 1024 // 가장 큰 WebP(1440) 한 장
 export const VIDEO_BUDGET = 3 * 1024 * 1024 // 8초 영상 한 형식
 export const GLB_BUDGET = 2 * 1024 * 1024 // 3D 모델(GLB) 한 개 — object-3d-orbit 계약, 줄이는 도구는 optimize-glb.mjs
-export const STILL_Q = { webp: [76, 70, 64, 58, 52], avif: 50 }
+// 품질 사다리. 기본 다섯 단(76~52)에서 예산에 못 들면 더 낮은 세 단(46·40·34)을 쓰고, 그래도 넘으면 STILL_FALLBACK_WIDTHS 의 낮은 폭으로 물러난다 —
+// 세부가 많은 Pexels 사진(v0.2.6 landing-2 실측 326 KB @ q52)이 05 미디어 단계를 멈추지 않게 한다.
+export const STILL_Q = { webp: [76, 70, 64, 58, 52, 46, 40, 34], avif: 50 }
+export const STILL_FALLBACK_WIDTHS = [1280, 1080, 960]
 export const REPO_TARGET = 40 * 1024 * 1024
 
 // 파일 이름(순수). public/media 기준 상대 경로.
@@ -86,21 +89,39 @@ const size = (p) => statSync(p).size
 const ff = (args) => execFileSync('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] })
 
 // 정지 그림 폭별 AVIF + WebP → <outDir>/<recipe>/<slot>-<w>.*(기본 public/media). 찍어내기(05-media)는 후보 폴더를 넘긴다.
+// 가장 큰 WebP 한 장을 예산 안에 넣는다: 폭마다 품질 사다리를 끝까지 내려 보고, 그래도 넘으면 다음 낮은 폭으로 물러난다(원본보다 큰 폭은 후보가 아니다).
+// 어느 폭·품질에서도 못 들면 마지막 시도(가장 작은 폭·가장 낮은 품질)를 그대로 두어 호출한 쪽의 overBudget 이 막는다.
+export async function fitMaxStill(sharp, src, outPath, maxWidth, { budget = STILL_BUDGET, fallbackWidths = STILL_FALLBACK_WIDTHS, qualities = STILL_Q.webp } = {}) {
+  const tries = [maxWidth, ...fallbackWidths.filter((w) => w < maxWidth)]
+  let last
+  for (const w of tries) {
+    for (const quality of qualities) {
+      await sharp(src).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality, effort: 5 }).toFile(outPath)
+      last = { w, q: quality }
+      if (size(outPath) <= budget) return last
+    }
+  }
+  return last
+}
+
 export async function stills(sharp, src, recipe, slot, widths, { poster = false, outDir = OUT_DIR } = {}) {
   const meta = await sharp(src).metadata()
-  const ws = planWidths(widths, meta.width)
+  let ws = planWidths(widths, meta.width)
   const files = []
   mkdirSync(join(outDir, recipe), { recursive: true })
+  // 가장 큰 폭부터 맞춘다 — 물러나면 그 아래 폭들만 남고, 큰 폭은 목록에서 빠진다(늘리지 않는다).
+  const maxWebp = stillName(recipe, slot, ws[0], 'webp', poster)
+  const fit = await fitMaxStill(sharp, src, join(outDir, maxWebp), ws[0])
+  if (fit.w !== ws[0]) {
+    renameSync(join(outDir, maxWebp), join(outDir, stillName(recipe, slot, fit.w, 'webp', poster))) // 물러난 폭의 이름으로 옮긴다
+    ws = [fit.w, ...ws.filter((w) => w < fit.w)]
+  }
   for (const w of ws) {
     const webp = stillName(recipe, slot, w, 'webp', poster), avif = stillName(recipe, slot, w, 'avif', poster)
-    let q = 0
-    for (;;) {
-      await sharp(src).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: STILL_Q.webp[q], effort: 5 }).toFile(join(outDir, webp))
-      if (w !== ws[0] || size(join(outDir, webp)) <= STILL_BUDGET || q === STILL_Q.webp.length - 1) break
-      q++
-    }
+    const q = w === ws[0] ? fit.q : STILL_Q.webp[0]
+    if (w !== ws[0]) await sharp(src).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: q, effort: 5 }).toFile(join(outDir, webp))
     await sharp(src).rotate().resize({ width: w, withoutEnlargement: true }).avif({ quality: STILL_Q.avif, effort: 5 }).toFile(join(outDir, avif))
-    files.push({ file: webp, bytes: size(join(outDir, webp)), role: w === ws[0] ? 'still-max' : 'still', w, q: STILL_Q.webp[q] }, { file: avif, bytes: size(join(outDir, avif)), role: 'still', w })
+    files.push({ file: webp, bytes: size(join(outDir, webp)), role: w === ws[0] ? 'still-max' : 'still', w, q }, { file: avif, bytes: size(join(outDir, avif)), role: 'still', w })
   }
   const h = Math.round((meta.height / meta.width) * ws[0])
   return { width: ws[0], height: h, widths: ws, files }

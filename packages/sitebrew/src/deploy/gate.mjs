@@ -25,8 +25,20 @@ const approvalCode = /^[a-f0-9]{64}$/
 const completedStatuses = ['deployed', 'temporary', 'exported']
 const success = (summary, nextAction, data) => ({ ok: true, summary, nextAction, data, blockers: [] })
 const blocked = (summary, blockers, data = null) => ({ ok: false, summary, nextAction: 'resolve_blockers', data, blockers })
-const errorResult = (error) => blocked(error.code ? error.message : 'Deployment failed.',
-  [{ code: error.code ?? 'DEPLOY_FAILED', ...error.details }])
+const errorResult = (error, extra) => blocked(error.code ? error.message : 'Deployment failed.',
+  [{ code: error.code ?? 'DEPLOY_FAILED', ...error.details, ...extra }])
+
+// After a failed execute the owner is told what is live and what to do next, in words the agent can pass on.
+function afterFailure({ remoteStarted, deployId, target, redeploySafe }) {
+  if (!remoteStarted) {
+    return { published: 'no', deployId,
+      next: 'Nothing reached the provider, so nothing is live. Fix the cause named above, then sitebrew_deploy_prepare again, get a new yes, and execute.' }
+  }
+  return { published: 'unknown', deployId,
+    next: `The upload to ${target} had started, so the site may already be live. Look at the provider's dashboard for deploy id ${deployId} before anything else. ` +
+      (redeploySafe ? 'If it is not there, prepare and execute again: one upload is one deployment.'
+        : 'If it is there, tell the owner the address and stop. If it is not, prepare again and execute with retryUnresolved true.') }
+}
 
 function targetFor(target, visibility, manifest) {
   if (!Object.hasOwn(DEPLOY_TARGETS, target)) throw errorWithCode('INVALID_DEPLOY_TARGET', 'Select a supported deployment target.')
@@ -42,7 +54,7 @@ function targetFor(target, visibility, manifest) {
 function assertProject({ ir, manifest }, { projectId, expectedRevision }) {
   if (!ir || !manifest || ir.projectId !== projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Register and compile this project first.')
   if (!isRevision(expectedRevision)) throw errorWithCode('INVALID_INPUT', 'Provide the expected compiled revision.')
-  if (ir.revision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', 'The project revision has changed.',
+  if (ir.revision !== expectedRevision) throw errorWithCode('REVISION_CONFLICT', `The project is at revision ${ir.revision}, not ${expectedRevision}. Compile again, then retry with expectedRevision ${ir.revision}.`,
     { currentRevision: ir.revision })
 }
 
@@ -183,9 +195,13 @@ function active(pid) {
   }
 }
 
+const RECOVERY_HELP = (previous) => `A ${previous.target ?? 'remote'} deployment (sitebrewDeployId ${previous.deployId}) started but never finished, ` +
+  'and Sitebrew cannot see it at the provider. Open the provider dashboard. If a deployment with that id exists, the site is live: tell the owner. ' +
+  'If none exists, call sitebrew_deploy_execute again with retryUnresolved true.'
+
 export async function executeDeploy({ projectRoot, projectId, approvalId, confirmation, registry = projectRegistry,
   adapters = deployAdapters, env = process.env, nodeVersion = process.versions.node, runner = runCommand, dryRun = false,
-  session, startTunnel }) {
+  session, startTunnel, retryUnresolved = false }) {
   let stage, disposeStage, closeShare, previous, approval, deployId
   let exportHashes = {}
   let remoteProjectId, remoteStarted = false
@@ -246,7 +262,11 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
         if (active(previous.pid)) throw errorWithCode('DEPLOY_IN_PROGRESS', 'A deployment is running.')
         if (previous.artifactHash !== artifactHash || previous.visibility !== visibility ||
             (previous.target ?? manifest.adapterId ?? target) !== target) {
-          throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', 'Resolve the pending deployment for its original target and artifact first.')
+          // A different target or artifact supersedes an interrupted deployment only when nothing may be live remotely
+          // (never reached the provider, or the provider keeps one deployment per upload), or the owner checked the provider.
+          const original = adapters[previous.target ?? manifest.adapterId ?? target]
+          if (!(retryUnresolved || !previous.remoteStarted || original?.redeploySafe)) throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', RECOVERY_HELP(previous))
+          previous = undefined
         }
       } else previous = undefined
       const adapter = Object.hasOwn(adapters, target) && adapters[target]
@@ -305,10 +325,9 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
     let outcome
     if (previous?.status === 'pending') {
       outcome = await start.adapter.checkRemoteStatus?.(previous, options)
-      if (!outcome) {
-        throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', 'The pending remote deployment is unresolved. Check the provider before retrying.')
-      }
-      outcome = { ...outcome, recovered: true }
+      if (outcome) outcome = { ...outcome, recovered: true }
+      else if (retryUnresolved || !previous.remoteStarted || start.adapter.redeploySafe) outcome = await start.adapter.deploy(options)
+      else throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', RECOVERY_HELP(previous))
     } else outcome = await start.adapter.deploy(options)
     if (!completedStatuses.includes(outcome?.status)) throw errorWithCode('DEPLOY_FAILED', 'The adapter did not complete.')
     const receipt = finish(outcome.status, { ...outcome, truthPassed: start.truthGate.allowExternalPublish })
@@ -330,7 +349,8 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
         } else finish('failed')
       }
     }
-    return errorResult(error)
+    return errorResult(error, deployId && approval ? afterFailure({ remoteStarted: remoteStarted || Boolean(previous?.remoteStarted), deployId, target: approval.target,
+      redeploySafe: Object.hasOwn(adapters, approval.target) && adapters[approval.target]?.redeploySafe === true }) : undefined)
   } finally {
     disposeStage?.()
   }

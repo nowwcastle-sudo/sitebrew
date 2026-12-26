@@ -48,7 +48,8 @@ test('auto candidates span hero families, keep structural distance and reserve N
     const styles = Object.values(candidates)
     assert.equal(new Set(styles.map(({ heroTopology }) => heroTopology)).size, 3)
     assert.ok(new Set(styles.map(({ heroTopology }) => TOPOLOGY_FAMILIES[heroTopology])).size >= 2)
-    assert.equal(candidates.c.brandOverrides.mode, 'dark')
+    // Food, care, wellness and professional trades stay light: dark reads as tech there.
+    assert.equal(candidates.c.brandOverrides?.mode, archetypePreset === 'restaurant' ? undefined : 'dark')
     assert.equal(styles.some(({ recipeId }) => recipeId === 'r11-nocturne'), archetypePreset === 'dashboard')
     for (const { diffAxes } of Object.values(candidateDistances(candidates))) {
       assert.ok(diffAxes.filter((axis) => axis !== 'mode').length >= 2)
@@ -84,7 +85,7 @@ test('the five widgets share semantic markup and identities between preview and 
     assert.ok(html.includes(token), token)
   }
   assert.match(html, /function handleWidgetEvent/)
-  const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 1, outputMode: 'static' }, registry)
+  const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 1, outputMode: 'static', acceptDefaultCandidate: true }, registry)
   assert.equal(compiled.ok, true)
   const { buildRenderTree } = await import(pathToFileURL(join(projectRoot, 'components/sitebrew/render-tree.mjs')))
   const render = buildRenderTree(compiled.data.parityModel.documents[0])

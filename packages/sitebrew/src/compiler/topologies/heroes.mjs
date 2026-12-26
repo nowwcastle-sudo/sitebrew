@@ -14,7 +14,7 @@ export const HERO_TOPOLOGIES = Object.freeze({
   'hero/banded-full-bleed': (h, { lead, actions, facts, media }) => [
     h('div', 'hero-band', { className: 'sb-full-bleed sb-hero-band' },
       h('div', 'hero-grid', { className: 'sb-container sb-hero-grid' },
-        copy(h, lead), h('div', 'hero-bar', { className: 'sb-hero-bar' }, actions, facts))),
+        copy(h, [...lead, actions]), h('div', 'hero-bar', { className: 'sb-hero-bar' }, facts))),
     stage(h, media),
   ],
   'hero/editorial-statement': (h, { lead, actions, facts, media }) => [

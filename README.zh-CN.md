@@ -4,9 +4,9 @@
 
 **回答几个问题，得到三个完成的网站，留下你喜欢的那一个。**
 
-Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要自己写代码，开始时也不需要 API 密钥。但 Sitebrew 在 Claude Code 或 Codex 中运行，所以需要其中之一，以及 Node.js。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
+Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要自己写代码，开始时也不需要 API 密钥。但 Sitebrew 在 Claude Code 或 Codex 中运行，所以需要其中之一，以及 Node.js。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
 
-当前版本 `v2.0.0` · MIT 许可证 · Windows、macOS 和 Linux
+当前版本 `v2.1.0` · MIT 许可证 · Windows、macOS 和 Linux
 
 ## 配方展示
 
@@ -18,7 +18,7 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 
 ## 为什么用 Sitebrew
 
-- **三个候选，而不是一次猜测。** 不必一遍遍改写同一个提示，而是把三个完成的候选并排比较。
+- **三个真实的选项，而不是一次猜测。** 不必一遍遍改写同一个提示，而是把三个完成的候选并排比较。
 - **属于你的代码。** 结果是放在你文件夹里的 Next.js 和 shadcn/ui 项目。没有托管的搭建器，也不会被绑定。
 - **不编造内容。** 你没有提供的事实（例如电话号码）会留作有标记的空白。法律页面在检查之前一直带有标记。
 - **没有密钥也能用。** 没有密钥时，网站以预览模式生成。可选的密钥会加入真实照片、经过检查的法律页面和预览链接。
@@ -38,17 +38,17 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 
 ### 需要什么
 
-最短的路径是插件（下面的第 1 种）。它需要 Claude Code 或 Codex，以及 Node >=22.12.0。不会安装完整套件，也不需要 API 密钥。下表列出完整套件和 Windows 安装程序所需的内容。
+最短的路径是插件（下面的第 1 种）。它需要 Claude Code 或 Codex，以及 Node >=22.12.0，不需要 API 密钥。安装程序同样可在 Node >=22.12.0 上运行。下表列出完整套件和 Windows 安装程序所需的内容。
 
 | 项目 | 版本 | 必需 | 在 Windows 上安装 |
 |---|---|---|---|
 | Claude Code 或 Codex | 最新 | 二选一 | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | 是 | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 推荐，>=22.12.0 最低 | 是 | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | 是 | 随 Node 一起安装 |
 | Git | 最新 | 是 | `winget install Git.Git` |
 | Chrome | 最新 | 否 | `winget install Google.Chrome` |
 
-插件无需克隆仓库即可启动 `sitebrew@2.0.0` MCP 运行时。Launch Add-on 的服务器输出需要 Node >=24.13.0。请以普通用户身份运行 PowerShell 安装程序。
+插件无需克隆仓库即可启动 `sitebrew@2.0.0` MCP 运行时。完整套件推荐使用 Node >=24.13.0，服务器输出和 Launch Add-on 则必须使用。请以普通用户身份运行 PowerShell 安装程序。
 
 ### 五种方式任选其一
 
@@ -67,14 +67,14 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 在 Claude Code 中：
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
 /plugin install sitebrew@sitebrew
 ```
 
 在 Codex 中：
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -142,8 +142,8 @@ npm run dev
 也可以只把部件加到另一个 Next.js 项目中。地址里一定要带上标签：
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
 ```
 
 ## 参与贡献
@@ -158,6 +158,7 @@ MIT。见 [LICENSE](LICENSE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md
 
 | 标签 | 日期 | 变更 | 记录 |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-26 | 智能体现在可以用普通文件设计整页,或交出一个普通网站由 Sitebrew 接收。Sitebrew 绑定您提供的事实,在真实浏览器中检查页面,并等您确认设计师新增的句子。新的发布检查:首页要有联系方式和营业时间;护理和专业服务的联系表单需要同意框和“这不是预约”的说明;已连接的表单需要隐私政策页面。`compile` 现在会询问您选了哪个候选。新增:KakaoTalk 和 Naver 按钮、地图链接和经营者信息;仅用事实生成的 LocalBusiness 数据和所有权验证标签;删除照片中的位置信息;字体由您的网站自身提供。安装器、插件和静态站点可在 Node.js 22.12 上运行(服务器输出和 Launch Add-on 需要 24.13)。在由 AI 评审的 72 对盲测中(对照:使用 frontend-design 技能的 Claude),高风险的编造说法为 7 对 120(最后几项修复之前的版本);外观没有明显胜出。 | — |
 | `v2.0.0` | 2026-12-09 | 六类首屏共 22 种纯 AST 布局。每套配方都有符合 WCAG AA 的浅色和深色配色，可即时切换。Studio 精简为五个控件，编辑浮窗紧贴所选元素。缺失图片明确留空，密钥设置对话框让密钥远离聊天。扩展了真实浏览器 DOM 和韩文排版检查，更新了精简技能，并支持 Gemini、OpenAI 和 xAI 密钥。 | — |
 | `v1.0.0` | 2026-12-08 | 新增 Windows、macOS 和 Linux 上无需克隆仓库的 `sitebrew` MCP 运行时、Sitebrew Studio、七个部署目标、三项技能和 `optbrew` 交接。安装程序固定到不可变的提交并验证套件摘要，限制凭据传递范围，新增三张配方截图。 | — |
 | `v0.2.9` | 2026-11-27 | 新增仅供测试的 Toss Payments 订阅组装和模拟付款流程；尚不支持生产付款，也未完成官方测试商店验证。 | — |

@@ -2096,7 +2096,7 @@
   "files": {
     "components/theme-provider.tsx": "86d9517da24b16ceb107fb922582baba5e4b6ee04f1b6f751dfe6c9fe023d854",
     "content/content-core.ts": "f7be8311f087b7689dc3b38c171b66affbe92560122082c128f843d900ccd5e0",
-    "design-catalog.json": "dab1b949682f31e40b8cc9ef7ea2e8b5b283cf02ef3d69ef2440be6a93f25602",
+    "design-catalog.json": "cfc02928505e1079255dd76ac901a561555f6100d2d42d04ec9df8f8cdd1b496",
     "hooks/use-mobile.ts": "ad0936f84f1df79d3697bfbff9c18f8ad58431c1cbaf2359c6a853b0fcc9f28b",
     "icons/icon.tsx": "323d0e684d359cf529452860f1028935c992c5ee9dc908054ef33fea683db961",
     "icons/index.ts": "5bda2ed2cb83af9fa764fd1f4428427b7632526181bbfe3e8edb046d31b5c3ff",
@@ -2186,7 +2186,7 @@
     "styles/axes/texture/x6-cardboard-c.css": "3de4111fe63d2e5c658bc4aa8ca6de308ef8de090e320ca80a2a39b45bce63d2",
     "styles/axes/texture/x7-glass-a.css": "20b75981a9655b7670790cb53810b37fd1f2bf100057daaffb53c9651a0db94d",
     "styles/axes/texture/x8-glass-b.css": "a6cc240bdf6db4c6ef208195e1bf00124ef5182db6b97fdcb571ef3690ca7edd",
-    "styles/base.css": "08e1f704a4b302bdf5475efe508580540d1c1d823d8786495812b81eb183123c",
+    "styles/base.css": "a332ee9d673689f958d01994ac573478cca09101b9e49b7f01ed07a559bf28e4",
     "styles/compat.json": "fa5905f6bb7978a0ce3d5a5f9582cc861802f9db4f01bc9d5a0b182017ed1872",
     "styles/motion.css": "989fdd5e24d95c4ffd34dd1ceab2e32a3372d450cc35c463faefda74b96250ca",
     "textures/glass-grain-dark.webp": "dd152064323e6c056e89c5a582108f2d63c9b1582c547cc9543a7d25bd59a523",

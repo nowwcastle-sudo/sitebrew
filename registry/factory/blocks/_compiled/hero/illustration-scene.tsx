@@ -57,7 +57,7 @@ export function HeroIllustrationScene({ copy, locale, id = "hero", className, me
         <div className="relative flex flex-col md:block">
           {/* 그림(생성 허용 칸): 첫 칠·LCP. 서버 렌더 첫 화면에서는 흐림→선명 등장을 끝 상태로 둔다(keep). */}
           <div aria-hidden={media ? undefined : "true"} data-enter="keep" className="relative aspect-[4/5] overflow-clip rounded-xl bg-muted shadow-(--wf-shadow-surface) md:aspect-[21/9] is-art">
-            <div className="size-full [&_picture]:block [&_picture]:size-full is-art-k">{media ? <MediaImage locale={locale} m={media} sizes="100vw" priority badge={false} /> : <span className="block size-full bg-muted" />}</div>
+            <div className="size-full [&_picture]:block [&_picture]:size-full is-art-k">{media ? <MediaImage locale={locale} m={media} sizes="100vw" priority badge={false} /> : <span className="block size-full [background:radial-gradient(circle_at_80%_24%,color-mix(in_oklch,var(--primary)_20%,transparent)_0_18%,transparent_18.4%),repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_7%,transparent)_0_0.0625rem,transparent_0.0625rem_0.875rem),color-mix(in_oklch,var(--primary)_10%,var(--muted))]" />}</div>
           </div>
           <MediaPreviewBadge m={media} />
           <div data-enter="keep" className="order-first mb-4 flex flex-col gap-5 rounded-lg bg-background p-6 text-foreground shadow-(--wf-shadow-surface) md:order-none md:absolute md:end-6 md:bottom-6 md:mb-0 md:max-w-[26rem] is-card">

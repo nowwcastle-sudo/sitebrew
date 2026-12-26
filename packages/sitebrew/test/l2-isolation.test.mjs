@@ -59,7 +59,7 @@ test('isolated verify promotes a checked module, compiles it and rolls back the 
     const preview = renderPreviewHtml(ir)
     assert.match(preview, /data-sb-l2-module="l2-/)
     assert.match(preview, /Monday to Friday/)
-    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static' }, registry)
+    const compiled = await callTool('sitebrew_compile', { projectId, expectedRevision: 2, outputMode: 'static', acceptDefaultCandidate: true }, registry)
     assert.equal(compiled.ok, true)
     assert.equal(compiled.data.parityModel.documents[0].sections[0].custom.tag, 'div')
     const restored = registry.undoRevision({ projectRoot: root, expectedRevision: 3, targetRevision: 1 })
@@ -185,4 +185,15 @@ test('React L2 rejects unsafe APIs, missing imports and malformed JSX before pro
     } }), { code: 'L2_UNSAFE_CODE' })
   }
   assert.equal(options.registry.readProject(root).ir.revision, 1)
+}))
+
+test('a stock photo in a real-photo slot does not fail isolated verification; it only blocks publishing', () => withTemp(async (root) => {
+  const options = await setup(root)
+  const { ir } = options.registry.readProject(root, 1)
+  options.registry.commitRevision({ projectRoot: root, expectedRevision: 1, summary: 'Add an empty photo slot',
+    nextIR: { ...ir, assets: { shop: { id: 'shop', slotType: 'real-required', source: 'pexels', path: 'stock.jpg', alt: 'The shop front', previewOnly: true } } } })
+  const base = { ...options, expectedRevision: 2 }
+  const prepare = prepareL2Revision({ ...base, payload: { targetSectionId: 'hero' } })
+  const result = await verifyL2Revision({ ...base, payload: { l2SessionId: prepare.l2SessionId, stagedFiles: { [prepare.allowedPaths[0]]: component } } })
+  assert.equal(result.revision, 3)
 }))

@@ -11,6 +11,7 @@ import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree } from '../compiler/render-tree.mjs'
 import { HERO_TOPOLOGIES, isHeroRegion, normalizeCtaHref, SECTION_TOPOLOGIES } from '../compiler/topologies/index.mjs'
 import { confirmDeployInStudio, listDeployApprovals } from '../deploy/gate.mjs'
+import { reviewDesign } from '../core/l1.mjs'
 import { themeContrast } from '../qa/gates.mjs'
 import { describeCandidateDesign, renderControlHtml } from './control.mjs'
 import { renderPreviewHtml } from './shell.mjs'
@@ -277,7 +278,7 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       }
       const action = {
         'PATCH /api/ir/dial': 'dial', 'POST /api/pick': 'pick', 'POST /api/undo': 'undo',
-        'POST /api/pins': 'pin', 'POST /api/deploy/approve': 'approve',
+        'POST /api/pins': 'pin', 'POST /api/design/review': 'review', 'POST /api/deploy/approve': 'approve',
       }[method + ' ' + path]
       if (!action) return notFound(res)
       const body = await readBody(req)
@@ -305,10 +306,12 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
       if (action === 'pick' && (!CANDIDATE_IDS.includes(candidateId) || !Object.hasOwn(ir.candidates ?? {}, candidateId))) {
         throw invalid('Choose a candidate: a, b or c.')
       }
-      const nextIR = action === 'pick' ? { ...ir, selectedCandidate: candidateId } : dialPatch(ir, patch)
+      if (action === 'review' && (!CANDIDATE_IDS.includes(candidateId) || !isRecord(body.review))) throw invalid('Choose a candidate and a review decision.')
+      const nextIR = action === 'pick' ? { ...ir, selectedCandidate: candidateId }
+        : action === 'review' ? reviewDesign(ir, candidateId, body.review, 'studio') : dialPatch(ir, patch)
       delete nextIR.restoredFromRevision
       const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR,
-        summary: action === 'pick' ? 'Pick candidate ' + candidateId : 'Apply Design Dial patch' })
+        summary: action === 'pick' ? 'Pick candidate ' + candidateId : action === 'review' ? 'Owner settles added text' : 'Apply Design Dial patch' })
       respond(res, 200, onRevision(state))
     } catch (error) {
       if (res.destroyed || res.headersSent) return
@@ -323,13 +326,13 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
   const preview = createServer((req, res) => {
     if (!hostMatch(req, res, HOST + ':' + previewPort)) return
     try {
-      const { path } = parseTarget(req.url)
+      const { path, query } = parseTarget(req.url)
       if (req.method !== 'GET') return notFound(res)
       const routeMatch = /^\/preview\/([abc])(\/.*)?$/.exec(path)
       if (routeMatch) {
         const [, candidateId, route = '/'] = routeMatch
         return respond(res, 200, renderPreviewHtml(previewIR, { candidateId, route, previewOrigin, controlOrigin,
-          pinNonce, enablePinScript: true }), {
+          pinNonce, enablePinScript: true, markProposals: query.get('marks') === '1' }), {
           'Content-Type': 'text/html; charset=utf-8',
           'Content-Security-Policy': 'frame-ancestors ' + controlOrigin + "; default-src 'self' 'unsafe-inline' data:; " +
             "script-src 'nonce-" + pinNonce + "'; object-src 'none'; frame-src 'none'; base-uri 'none'; " +

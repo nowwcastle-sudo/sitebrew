@@ -7,7 +7,7 @@ import {
   atomicWriteFileSafe, ensureSafeDirectory, isSafeRelativePath, localDirectory, lstatIfPresent,
   readLocalInputFile, resolveSafeWritePath, safeRemoveFile,
 } from './safe-path.mjs'
-import { CANDIDATE_IDS, isRecord, isRevision, nonempty, resolveCandidate, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
+import { CANDIDATE_IDS, describeIrErrors, isRecord, isRevision, nonempty, resolveCandidate, SCHEMA_VERSION, validateSiteIR } from './ir.mjs'
 import { migrateIR, migrateManifest } from './migration.mjs'
 import { runTruthGate } from './truth.mjs'
 import { isHeroRegion, resolveHeroTopology } from '../compiler/topologies/index.mjs'
@@ -47,7 +47,7 @@ const snapshotPath = (revision) => SNAPSHOTS + '/' + revision
 
 function assertIR(ir) {
   const { valid, errors } = validateSiteIR(ir)
-  if (!valid) throw errorWithCode('INVALID_SITE_IR', 'Site IR validation failed.', { errors })
+  if (!valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(errors), { errors })
 }
 
 function assertManifest(manifest, projectId) {
@@ -294,6 +294,8 @@ function commitState(root, current, next, changes, summary, customPaths = new Se
   return next
 }
 
+const REVISION_HELP = (current, expected) => `The project is at revision ${current}, not ${expected}. Re-read it, then retry with expectedRevision ${current}.`
+
 export class ProjectRegistry {
   #byId = new Map()
   #byRoot = new Map()
@@ -364,7 +366,7 @@ export class ProjectRegistry {
     const state = this.#state(project)
     const currentRevision = state.ir?.revision ?? 0
     if (currentRevision !== expected) {
-      throw errorWithCode('REVISION_CONFLICT', 'The project revision has changed.', { currentRevision })
+      throw errorWithCode('REVISION_CONFLICT', REVISION_HELP(currentRevision, expected), { currentRevision })
     }
     return state
   }

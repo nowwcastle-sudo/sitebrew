@@ -99,7 +99,7 @@ export function HeroKineticTypeVideo({ copy, locale, id = "hero", className, med
                       </div>
                     </div>
                   ) : (
-                    <span className="block size-full bg-muted" />
+                    <span className="block size-full [background:radial-gradient(circle_at_80%_24%,color-mix(in_oklch,var(--primary)_20%,transparent)_0_18%,transparent_18.4%),repeating-linear-gradient(135deg,color-mix(in_oklch,var(--foreground)_7%,transparent)_0_0.0625rem,transparent_0.0625rem_0.875rem),color-mix(in_oklch,var(--primary)_10%,var(--muted))]" />
                   )}
                 </div>
               </div>

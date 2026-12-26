@@ -44,6 +44,8 @@ export const githubPages = {
 }
 
 export const netlify = {
+  // One upload makes one deployment of identical content, so a retry after an interruption cannot publish anything new.
+  redeploySafe: true,
   async deploy(options) {
     const { cwd, env, runner, dryRun, visibility, writeExport } = options
     const files = { 'netlify.toml': netlifyConfig }
@@ -51,7 +53,7 @@ export const netlify = {
     const id = env.NETLIFY_SITE_ID
     if (!id) {
       if (visibility === 'production') return { status: 'exported', files: writeExport(files) }
-      throw errorWithCode('NETLIFY_SITE_REQUIRED', 'Set NETLIFY_SITE_ID to deploy a Netlify preview.')
+      throw errorWithCode('NETLIFY_SITE_REQUIRED', 'Set NETLIFY_SITE_ID to the site id of an existing Netlify site (Site configuration, Site ID), run netlify login, restart this session, and prepare a fresh approval.')
     }
     await buildNext(options)
     atomicWriteFileSafe(cwd, 'netlify.toml', netlifyConfig, 'utf8')

@@ -4,9 +4,9 @@
 
 **몇 가지 질문에 답하면, 완성된 웹사이트 세 개가 나옵니다. 마음에 드는 하나를 가지세요.**
 
-Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코드를 직접 쓸 필요는 없고, 처음 시작할 때 API 키도 필요 없습니다. 다만 Sitebrew는 Claude Code나 Codex 안에서 돌아가므로 둘 중 하나와 Node.js는 필요합니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
+Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코드를 직접 쓸 필요는 없고, 처음 시작할 때 API 키도 필요 없습니다. 다만 Sitebrew는 Claude Code나 Codex 안에서 돌아가므로 둘 중 하나와 Node.js는 필요합니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
 
-현재 버전 `v2.0.0` · MIT 라이선스 · Windows, macOS, Linux
+현재 버전 `v2.1.0` · MIT 라이선스 · Windows, macOS, Linux
 
 ## 레시피 쇼케이스
 
@@ -18,7 +18,7 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 
 ## 왜 Sitebrew인가
 
-- **추측 하나가 아니라 후보 셋.** 프롬프트 하나를 몇 번이고 다시 쓰는 대신, 완성된 후보 세 개를 나란히 놓고 비교합니다.
+- **추측 하나가 아니라 진짜 선택지 셋.** 프롬프트 하나를 몇 번이고 다시 쓰는 대신, 완성된 후보 세 개를 나란히 놓고 비교합니다.
 - **내 것이 되는 코드.** 결과물은 내 폴더에 들어오는 Next.js·shadcn/ui 프로젝트입니다. 호스팅 빌더도, 종속도 없습니다.
 - **지어내지 않습니다.** 전화번호처럼 알려 주지 않은 사실은 표시된 빈칸으로 남깁니다. 법률 문서는 검토되기 전까지 표시가 붙습니다.
 - **키 없이도 돌아갑니다.** 키가 없으면 미리보기 모드로 만듭니다. 선택 키를 넣으면 실사 사진, 검토된 법률 문서, 미리보기 링크가 더해집니다.
@@ -38,17 +38,17 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 
 ### 필요한 것
 
-가장 짧은 길은 플러그인(아래 1번)입니다. Claude Code 또는 Codex와 Node >=22.12.0이 필요합니다. 전체 키트를 설치하지 않고 API 키도 필요 없습니다. 표는 전체 키트와 Windows 설치 프로그램에 필요한 것입니다.
+가장 짧은 길은 플러그인(아래 1번)입니다. Claude Code 또는 Codex와 Node >=22.12.0이 필요하고 API 키는 필요 없습니다. 설치 프로그램도 Node >=22.12.0에서 돌아갑니다. 표는 전체 키트와 Windows 설치 프로그램에 필요한 것입니다.
 
 | 항목 | 버전 | 필수 | Windows 설치 |
 |---|---|---|---|
 | Claude Code 또는 Codex | 최신 | 둘 중 하나 | `winget install Anthropic.ClaudeCode` / `winget install OpenAI.Codex` |
-| Node | >=24.13.0 | 예 | `winget install OpenJS.NodeJS.LTS` |
+| Node | >=24.13.0 권장, >=22.12.0 최소 | 예 | `winget install OpenJS.NodeJS.LTS` |
 | npm | >=11.6.2 | 예 | Node와 함께 설치됨 |
 | Git | 최신 | 예 | `winget install Git.Git` |
 | Chrome | 최신 | 아니오 | `winget install Google.Chrome` |
 
-플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. Launch Add-on 서버 출력에는 Node >=24.13.0이 필요합니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
+플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. 전체 키트에는 Node >=24.13.0을 권장하고, 서버 출력과 Launch Add-on에는 필수입니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
 
 ### 다섯 가지 중 하나를 고르세요
 
@@ -67,14 +67,14 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 Claude Code에서:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex에서:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -142,8 +142,8 @@ npm run dev
 부품만 다른 Next.js 프로젝트에 넣을 수도 있습니다. 주소에는 늘 태그를 붙이세요.
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
 ```
 
 ## 기여하기
@@ -158,6 +158,7 @@ MIT. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 �
 
 | 태그 | 날짜 | 바뀐 것 | 기록 |
 |---|---|---|---|
+| `v2.1.0` | 2026-12-26 | 에이전트가 페이지 전체를 일반 파일로 설계하거나, 일반 웹사이트를 넘기면 Sitebrew가 받아들입니다. Sitebrew는 주신 사실을 묶어 두고, 실제 브라우저에서 페이지를 검사하며, 디자이너가 덧붙인 문장은 주인이 정할 때까지 기다립니다. 새 게시 검사: 첫 화면에 연락처와 영업시간이 있어야 하고, 돌봄·전문직 문의 양식에는 동의 칸과 '예약이 아닙니다' 안내가 필요하며, 연결된 양식에는 개인정보 처리방침 쪽이 필요합니다. `compile`은 어느 후보를 골랐는지 되묻습니다. 카카오톡·네이버 버튼, 지도 링크, 사업자 정보, 사실만으로 쓰는 LocalBusiness 데이터와 소유 확인 태그, 사진의 위치 정보 삭제, 사이트에서 직접 제공하는 글꼴도 새로 들어갔습니다. 설치기·플러그인·정적 사이트는 Node.js 22.12에서 돌아갑니다(서버 출력과 Launch Add-on은 24.13). AI가 채점한 72쌍의 블라인드 비교(상대: frontend-design 스킬을 쓴 Claude)에서 위험하게 지어낸 주장은 7건 대 120건이었습니다(마지막 수정 전 빌드). 겉모습은 뚜렷이 앞서지 못했습니다. | — |
 | `v2.0.0` | 2026-12-09 | 6개 히어로 계열의 순수 AST 레이아웃 22종을 제공합니다. 레시피별 라이트·다크 팔레트는 WCAG AA를 충족하며 즉시 전환할 수 있습니다. Studio는 조작부 5개와 선택한 요소에 붙는 편집창을 제공합니다. 이미지가 없으면 빈칸으로 표시하고, 키 설정 안내창은 키를 채팅에 노출하지 않습니다. 실제 브라우저의 DOM과 한글 타이포그래피 검사를 확대하고, 간결한 스킬을 갱신했으며 Gemini·OpenAI·xAI 키를 지원합니다. | — |
 | `v1.0.0` | 2026-12-08 | Windows, macOS, Linux에서 저장소 복제 없이 쓰는 `sitebrew` MCP 런타임, Sitebrew Studio, 배포 대상 7종, 스킬 3개, `optbrew` 인계. 설치 커밋을 고정하고 키트 해시를 검증합니다. 자격 증명 전달 범위를 제한하고 레시피 화면 3종을 추가했습니다. | — |
 | `v0.2.9` | 2026-11-27 | 토스페이먼츠 시험 전용 구독 조립과 모의 결제 흐름 추가; 운영 결제 및 공식 테스트 상점 검증은 아직 지원하지 않음. | — |

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { agentView } from '../src/cli/agent-view.mjs'
 import { callTool, failure } from '../src/cli/facade.mjs'
 import { isRecord } from '../src/core/ir.mjs'
 import { COMPILER_VERSION, ProjectRegistry, errorWithCode } from '../src/core/project.mjs'
@@ -14,6 +15,7 @@ const HELP = [
   '  --host 127.0.0.1            Studio loopback host (the default and only allowed value).',
   '  --input <jsonFile>          Read tool arguments from a JSON object.',
   '  --media <dir>               Optional local media directory.',
+  '  --accept-default-candidate true  deliver: build candidate a when none was picked in Studio.',
   '  --browser <bool>            Inspect local browsers during preflight.',
   '  --require-server <bool>     Use the server Node minimum; --node is an alias.',
   '  --create <bool>             Create a missing project directory during preflight.',
@@ -21,11 +23,16 @@ const HELP = [
   '  deploy --target <name> [--visibility <scope>] prepares an approval.',
   '  deploy --approval-id <id> executes a Studio approval, or pass --target, --visibility and --artifact-hash after confirmation.',
   '  --help, --version           Print help or the package version.',
+  'Input files (--input), one JSON object per command; the field names are the MCP tool arguments:',
+  '  new      {"brief":{"name":"..."},"contentCore":{},"designFolder":"design","dryRun":true}   dryRun checks and saves nothing; leave it out to compose once.',
+  '  revise   {"mode":"L1","expectedRevision":1,"payload":{"designFolder":"design"}}   or payload {"selectedCandidate":"a"}, {"verifiedFacts":{...}}.',
+  '  Take projectId from the preflight answer; --project <dir> finds it for you. Fields of the brief: docs/guides/brief.md.',
 ].join('\n')
 
 const BOOL_OPTIONS = {
   '--node': 'requireServer', '--require-server': 'requireServer',
   '--browser': 'checkBrowser', '--check-browser': 'checkBrowser', '--create': 'create',
+  '--accept-default-candidate': 'acceptDefaultCandidate',
 }
 const VALUE_OPTIONS = {
   '--project': 'projectDir', '--media': 'mediaDir', '--input': 'input', '--mode': 'mode',
@@ -78,7 +85,7 @@ async function execute(command, { input, ...options }, registry, context) {
   const projectDir = args.projectDir ?? process.cwd()
   if (command === 'preflight') return callTool('sitebrew_preflight', { ...args, projectDir }, registry)
   if (command === 'new') {
-    const { brief = {}, contentCore = {}, deltas = {}, referenceDna, runBrowserSmoke,
+    const { brief = {}, contentCore = {}, deltas = {}, referenceDna, runBrowserSmoke, dryRun, designFolder,
       create = true, projectId: _projectId, ...preflight } = args
     const result = await callTool('sitebrew_preflight', { ...preflight, projectDir, create }, registry)
     if (!result.ok) return result
@@ -86,6 +93,8 @@ async function execute(command, { input, ...options }, registry, context) {
       projectId: result.data.projectId, brief, contentCore, deltas,
       ...(referenceDna === undefined ? {} : { referenceDna }),
       ...(runBrowserSmoke === undefined ? {} : { runBrowserSmoke }),
+      ...(dryRun === undefined ? {} : { dryRun }),
+      ...(designFolder === undefined ? {} : { designFolder }),
     }, registry)
   }
 
@@ -152,7 +161,7 @@ if (command === '--version' && argv.length === 0) {
     result = failure(code, code === 'OPERATION_FAILED' ? 'The project operation failed.' : error.message)
   }
   try {
-    if (argv.includes('--json')) process.stdout.write(JSON.stringify(result) + '\n')
+    if (argv.includes('--json')) process.stdout.write(JSON.stringify(agentView(result)) + '\n')
     else if (command === 'studio' && result.ok) {
       process.stdout.write('Open Sitebrew Studio: ' + result.data.launchUrl + '\n')
     } else if (command === 'deploy' && result.ok) {

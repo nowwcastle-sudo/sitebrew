@@ -57,7 +57,7 @@ export function HeroIllustrationScene({ copy, locale, id = "hero", className, me
         <div className="cn-block-hero-illustration-scene-stage">
           {/* 그림(생성 허용 칸): 첫 칠·LCP. 서버 렌더 첫 화면에서는 흐림→선명 등장을 끝 상태로 둔다(keep). */}
           <div aria-hidden={media ? undefined : "true"} data-enter="keep" className="cn-block-hero-illustration-scene-art is-art">
-            <div className="cn-block-hero-illustration-scene-art-k is-art-k">{media ? <MediaImage locale={locale} m={media} sizes="100vw" priority badge={false} /> : <span className="cn-block-hero-illustration-scene-fallback" />}</div>
+            <div className="cn-block-hero-illustration-scene-art-k is-art-k">{media ? <MediaImage locale={locale} m={media} sizes="100vw" priority badge={false} /> : <span className="cn-block-hero-illustration-scene-fallback cn-block-media-ground" />}</div>
           </div>
           <MediaPreviewBadge m={media} />
           <div data-enter="keep" className="cn-block-hero-illustration-scene-card is-card">

@@ -4,15 +4,19 @@ import { mediaType, readMediaAsset } from '../core/media.mjs'
 import { isSafeRelativePath, readLocalInputFile } from '../core/safe-path.mjs'
 import { checkL2Source, isCustomComponentPath, resolveL2Assets } from '../core/l2-source.mjs'
 import { errorWithCode, projectRegistry } from '../core/project.mjs'
-import { buildThemeCss, resolveDesignTokens, resolveFontLinks } from '../core/tokens.mjs'
+import { buildThemeCss, catalogFamilies, resolveDesignTokens, resolveFontLinks } from '../core/tokens.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { analyzeOwnershipConflicts } from './ownership.mjs'
 import { buildRenderDocument } from './render-model.mjs'
 import { designAttributes } from './render-tree.mjs'
+import { DESIGN_RESET_CSS, designHead } from '../design/head.mjs'
 import { canonicalSiteUrl, ogAndCrawlFiles, optbrewHandoff, routeHref } from './og-i18n.mjs'
+import { formStatus } from '../core/form-status.mjs'
 import { formFiles } from './forms.mjs'
 import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addon.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT } from './theme-script.mjs'
+import { jsonLdText, searchReadiness } from './search-ready.mjs'
+import { FONT_CSS, usedWeights } from './font-host.mjs'
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
 
@@ -47,6 +51,7 @@ const renderer = (hasForm, hasCustom) => `
 import { createElement } from 'react'
 import type { ReactNode } from 'react'
 import { buildRenderTree, mediaUrl } from './render-tree.mjs'
+import { nodeHtml } from './node-html.mjs'
 import ThemeToggle from './ThemeToggle'
 import WidgetBoundary from './WidgetBoundary'
 import type siteModel from '@/lib/site-model.json'
@@ -72,6 +77,8 @@ export default function SiteRenderer({ document, basePath }: { document: Documen
     const children = node.children.map(render)
     if ('data-sb-theme-toggle' in node.attributes) return <ThemeToggle key={key} attributes={node.attributes}>{children}</ThemeToggle>
     if ('data-sb-widget' in node.attributes) return <WidgetBoundary key={key} attributes={node.attributes}>{children}</WidgetBoundary>
+    // A built-in piece is finished by the page script before React hydrates, so React must leave its children alone.
+    if ('data-sb-piece' in node.attributes) return createElement(node.tag, { ...props, suppressHydrationWarning: true, dangerouslySetInnerHTML: { __html: node.children.map(nodeHtml).join('') } })
     return createElement(node.tag, props, ...children)
   }
 
@@ -90,11 +97,19 @@ function pageFile(route) {
   return ['app', ...segments, 'page.tsx'].join('/')
 }
 
-function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens) {
+// Next's metadata field for the search-console ownership tags (they must sit in <head>, which this field guarantees).
+const verificationMetadata = ({ google, naver } = {}) => google || naver
+  ? { verification: { ...(google ? { google } : {}), ...(naver ? { other: { 'naver-site-verification': naver } } : {}) } } : {}
+
+function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, search, hostedFonts) {
   const isStatic = outputMode === 'static'
   const basePath = siteUrl ? new URL(siteUrl).pathname.replace(/\/$/, '') : ''
   const main = documents.find(({ page }) => page.route === '/')?.page ?? documents[0].page
-  const fonts = resolveFontLinks(tokens)
+  const design = documents.every(({ design: item }) => item) ? designHead(documents[0].design) : null
+  const allFonts = design ? design.fonts : resolveFontLinks(tokens)
+  // Hosted families are served from the site itself; a family that could not be fetched keeps its CDN link.
+  const gone = new Set([...(hostedFonts?.hostedLinks ?? []), ...(hostedFonts?.droppedLinks ?? [])])
+  const fonts = hostedFonts?.css ? [basePath + '/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))] : allFonts
   const textures = ['light', 'dark'].map((mode) => 'glass-grain-' + mode + '.webp')
   const grainCss = ':root {' + ['light', 'dark'].map((mode, index) =>
     '--sb-grain-' + mode + ': url(' + JSON.stringify(basePath + '/textures/' + textures[index]) + ');').join(' ') + '}'
@@ -123,11 +138,27 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens) 
       exclude: ['node_modules'],
     }),
     'app/globals.css': css,
-    'app/layout.tsx': `import type { ReactNode } from 'react'
+    'app/layout.tsx': design ? `import type { ReactNode } from 'react'
 import './utilities.css'
 import './globals.css'
 
-export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '' })}
+export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
+const fontLinks: string[] = ${JSON.stringify(fonts)}
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang={${JSON.stringify(view.locale)}}>
+    <head>
+      {fontLinks.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+      <style>{${JSON.stringify(design.css)}}</style>
+    </head>
+    <body>{children}<script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(design.script)} }} /></body>
+  </html>
+}
+` : `import type { ReactNode } from 'react'
+import './utilities.css'
+import './globals.css'
+
+export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
 const initialThemeAttr = ${JSON.stringify(tokens.mode === 'system' ? {} : { 'data-sb-theme': tokens.mode })}
 const fontLinks: string[] = ${JSON.stringify(fonts)}
 
@@ -148,6 +179,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     'components/sitebrew/WidgetBoundary.tsx': widgetBoundary,
     'components/sitebrew/theme-script.mjs': readFileSync(new URL('./theme-script.mjs', import.meta.url)),
     'components/sitebrew/render-tree.mjs': readFileSync(new URL('./render-tree.mjs', import.meta.url)),
+    'components/sitebrew/node-html.mjs': readFileSync(new URL('./node-html.mjs', import.meta.url)),
     'components/sitebrew/widgets.mjs': readFileSync(new URL('./widgets.mjs', import.meta.url)),
     ...Object.fromEntries(readdirSync(topologies).filter((path) => path.endsWith('.mjs'))
       .map((path) => ['components/sitebrew/topologies/' + path, readFileSync(new URL(path, topologies))])),
@@ -181,7 +213,7 @@ import documents from '@/lib/site-model.json'
 export const metadata = ${JSON.stringify(metadata)}
 
 export default function Page() {
-  return <>${relativeMetadata}
+  return <>${relativeMetadata}${page.route === '/' && locale === view.locale && search.jsonLd ? '\n    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ' + JSON.stringify(jsonLdText(search.jsonLd)) + ' }} />' : ''}
     ${locale === view.locale ? contents : '<div lang={' + JSON.stringify(locale) + '}>' + contents + '</div>'}
   </>
 }
@@ -218,7 +250,7 @@ function customOutput(projectRoot, view, documents) {
 }
 
 export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, outputMode, launchAddons = [], siteUrl,
-  target, allowMissingDbPlan = false, registry = projectRegistry, nodeVersion = process.versions.node, env = process.env }) {
+  target, allowMissingDbPlan = false, registry = projectRegistry, nodeVersion = process.versions.node, env = process.env, hostedFonts }) {
   if (!['static', 'server'].includes(outputMode)) throw errorWithCode('INVALID_INPUT', 'Choose static or server output.')
   const preflight = validateLaunchAddonPreflight({ outputMode, target, launchAddons, nodeVersion, env, allowMissingDbPlan })
   if (!preflight.ok) return { ok: false, summary: 'Launch Add-on preflight found blockers.', nextAction: 'resolve_blockers',
@@ -230,22 +262,24 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
     throw errorWithCode('INVALID_INPUT', 'Provide the expected project revision.')
   }
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
-  const { files, documents, css, truthGate, handoff } = buildNextjsOutput({
-    projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env,
+  const { files, documents, css, truthGate, handoff, searchReady } = buildNextjsOutput({
+    projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env, hostedFonts,
   })
   analyzeOwnershipConflicts({ projectRoot, manifest, files })
   const launchAddon = outputMode === 'server' ? launchAddonManifest({ projectRoot, launchAddons, manifest, files }) : undefined
   const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: ir,
     outputMode, filesToWrite: files, compilation: { handoff, launchAddon }, summary: 'Compile Next.js source' })
   return {
-    ok: true, summary: 'Next.js source written.', nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
+    ok: true, summary: 'Next.js source written.' + (hostedFonts?.fellBack.length
+      ? ' ' + hostedFonts.fellBack.length + ' font(s) still load from a font server: see data.fonts.notice.' : ''), nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
     data: { projectId, revision: state.ir.revision, outputMode, routes: handoff.routes,
-      writtenFiles: Object.keys(files), truthGate, parityModel: { documents, css } },
+      outputDir: projectRoot, builtCandidate: ir.selectedCandidate ?? 'a', writtenFiles: Object.keys(files), truthGate,
+      ...(hostedFonts ? { fonts: { hosted: hostedFonts.hosted, fellBack: hostedFonts.fellBack, notice: hostedFonts.notice } } : {}), forms: formStatus(ir.forms), searchReady, parityModel: { documents, css } },
     blockers: truthGate.blockers,
   }
 }
 
-export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env }) {
+export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env, hostedFonts }) {
   const { valid, errors } = validateSiteIR(ir)
   if (!valid) throw errorWithCode('INVALID_SITE_IR', 'Invalid Site IR.', { errors })
   if (projectId !== ir.projectId) throw errorWithCode('UNKNOWN_PROJECT_ID', 'Site IR belongs to another project.')
@@ -255,12 +289,15 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   const locales = [view.locale, ...(view.locales ?? []).filter((locale) => locale !== view.locale)]
   const documents = locales.flatMap((locale) => view.pages.map(({ route }) =>
     buildRenderDocument(view, route, { locale, includeAlternates: locales.length > 1, includeEmptyMedia: false })))
-  const css = buildThemeCss(tokens)
+  const css = documents.every(({ design }) => design) ? DESIGN_RESET_CSS : buildThemeCss(tokens)
   const crawlFiles = ogAndCrawlFiles({ documents, tokens, siteUrl })
   const custom = customOutput(projectRoot, view, documents)
-  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens), ...crawlFiles, ...formFiles(documents) }
-  for (const { header, sections, footer } of documents) {
-    for (const asset of [header, ...sections, footer].flatMap((section) => section.hidden ? [] : section.assets)) {
+  const search = searchReadiness(view, { siteUrl })
+  const files = { ...sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, search, hostedFonts), ...crawlFiles, ...formFiles(documents),
+    ...(hostedFonts?.files ?? {}) }
+  for (const { header, sections, footer, design } of documents) {
+    const designAssetsUsed = design?.assets ?? []
+    for (const asset of [...designAssetsUsed, ...[header, ...sections, footer].flatMap((section) => section.hidden ? [] : section.assets)]) {
       if (!mediaType(asset.path)) throw errorWithCode('INVALID_INPUT', 'Unsupported media path.', { assetId: asset.id })
       const path = 'public/media/' + asset.path.replaceAll('\\', '/')
       if (!Object.hasOwn(files, path)) {
@@ -270,5 +307,29 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   }
   const truthGate = runTruthGate(ir, [documents, crawlFiles], { env })
   const handoff = optbrewHandoff({ projectRoot, view, documents, siteUrl, truthGate, archetypePreset: ir.archetypePreset })
-  return { files, documents, css, truthGate, handoff }
+  return { files, documents, css, truthGate, handoff, searchReady: search.report, fontNeeds: fontNeedsOf(documents, tokens, files) }
+}
+
+// What the font hosting step needs to know about a built site: the catalog links it loads, every string that ships (so only the
+// slices holding a used letter are kept), and, for an agent-designed site whose stylesheet is complete, the weights it uses.
+function fontNeedsOf(documents, tokens, files) {
+  const designed = documents.every(({ design }) => design)
+  const text = Object.values(files).filter((value) => typeof value === 'string').join('\n')
+  if (designed) return { links: designHead(documents[0].design).fonts, unused: [], text, weights: usedWeights(text) }
+  // A font stack lists fallbacks ("Pretendard Variable", "Pretendard", "SUIT Variable", "Noto Sans KR"). A browser only reaches for one when
+  // the family before it lacks a letter, so what follows the first family that holds Korean is never used and is not copied.
+  const korean = new Set(catalogFamilies().filter(({ korean: ko }) => ko).map(({ family }) => family))
+  const cut = Object.fromEntries(Object.entries(tokens.fonts).map(([role, stack]) => {
+    const names = stack.split(',').map((name) => name.trim())
+    const end = names.findIndex((name) => korean.has(name.replace(/^(['"])(.*)\1$/, '$2')))
+    return [role, end < 0 ? stack : names.slice(0, end + 1).join(', ')]
+  }))
+  const links = resolveFontLinks({ ...tokens, fonts: cut })
+  return { links, unused: resolveFontLinks(tokens).filter((link) => !links.includes(link)), text, weights: null }
+}
+
+// Dry build used before compiling, to learn what the font hosting step has to fetch.
+export function fontNeeds({ projectRoot, projectId, expectedRevision, outputMode, siteUrl, registry = projectRegistry, env = process.env }) {
+  const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
+  return buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env }).fontNeeds
 }

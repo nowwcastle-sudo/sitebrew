@@ -1,13 +1,27 @@
 import { errorWithCode } from './project.mjs'
 
 const tags = new Set(('div section article header footer aside p h1 h2 h3 h4 h5 h6 span strong em small b i ' +
-  'ul ol li dl dt dd table caption thead tbody tfoot tr th td details summary fieldset legend button output br hr').split(' '))
+  'ul ol li dl dt dd table caption thead tbody tfoot tr th td details summary fieldset legend button output br hr ' +
+  'svg g path circle ellipse rect line polygon polyline').split(' '))
 const voidTags = new Set(['br', 'hr'])
 const attrName = /^(?:className|id|title|role|lang|dir|scope|colSpan|rowSpan|data-[\w-]+|aria-[\w-]+|open|disabled|type)$/
 const blockedAttr = /^data-sb-/i
+// Inline SVG is limited to static shapes. Colour comes from className (theme classes), never from attributes,
+// so there are no url(), href, style, script, event handler or foreignObject paths.
+const number = /^-?\d+(?:\.\d+)?%?$/
+const svgValue = {
+  viewBox: /^-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}$/,
+  preserveAspectRatio: /^x(?:Min|Mid|Max)Y(?:Min|Mid|Max)(?: (?:meet|slice))?$/,
+  d: /^[MmLlHhVvCcSsQqTtAaZz\d\s.,-]{1,4000}$/,
+  points: /^[\d\s.,-]{1,2000}$/,
+  transform: /^(?:(?:translate|rotate|scale|skewX|skewY)\([\d\s.,-]{1,40}\)\s*){1,4}$/,
+  focusable: /^false$/,
+  ...Object.fromEntries(['cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'x1', 'y1', 'x2', 'y2'].map((key) => [key, number])),
+}
 const unsafe = () => errorWithCode('L2_UNSAFE_CODE', 'Use a default-exported component with static semantic JSX.')
-const attrAllowed = (name) => attrName.test(name) && !blockedAttr.test(name)
-const safeValue = (key, value) => key === 'type' ? value === 'button'
+const attrAllowed = (name) => (attrName.test(name) || Object.hasOwn(svgValue, name)) && !blockedAttr.test(name)
+const safeValue = (key, value) => Object.hasOwn(svgValue, key) ? typeof value === 'string' && svgValue[key].test(value)
+  : key === 'type' ? value === 'button'
   : (['open', 'disabled'].includes(key) ? value === true : typeof value === 'string')
 
 // Parse a static JSX subset so verification does not execute submitted JavaScript.

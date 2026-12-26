@@ -1,15 +1,24 @@
 ---
 name: new
-description: Create three website candidates from a short conversation and compare them in Sitebrew Studio.
+description: Use when someone wants a new website, landing page, homepage, shop or portfolio ("make me a site", "홈페이지 만들어줘"). Designs three different site concepts from a short chat and opens Studio to compare. Not for editing a project (revise) or going live (deliver).
 ---
 
-Use plain, non-technical words in user-facing chat. Never mention IR, VDOM, recipe codes such as r11-nocturne, token names, hex codes, or CSS internals.
+Use plain words in chat; never IR, VDOM, recipe codes, token names or CSS.
 
-Ask for the site's purpose, audience, main action, language, and needed business facts. Use the local project folder the user chooses. Leave unknown facts empty.
+Ask once, skipping what the user said: purpose, audience, the one action a visitor should take, language, a reference site or image. Before step 3 `references/concepts.md` has you ask once for the few facts that help most; carry on if unanswered. Use only facts the user gives; leave the rest empty (an honest gap). Use a new empty folder.
 
-1. Call `sitebrew_preflight` with `projectDir` and `create: true` for a new folder. Keep the returned `projectId`.
-2. If the user supplies a URL or local image for inspiration, call `sitebrew_extract_reference` with one reference and pass its result as `referenceDna`.
-3. Call `sitebrew_compose_candidates` with `projectId`, `brief`, and `contentCore`. Explain any blockers and ask for the facts needed to resolve them.
-4. Inspect `missingMediaSlots`. For mood, illustrative, or editorial slots, use the host's native image generator (such as `image-generator` or `image_gen`) when available. Use the prompt hint and recommended aspect ratio. Save crisp raster images in a safe project subfolder and import each immediately via `sitebrew_revise` with `mode: "media_import"`, the latest `expectedRevision`, and `payload: { slotId, filePath, source: "agent-gen" }`. Use the slot's `assetId` as `slotId`.
-5. For `real-required` slots (actual products or premises), or if native generation is unavailable, keep the honest empty slot. Never fake a photo or reuse procedural stock. Ask the user to drop photos into chat for import as `source: "user-file"`, or open Studio's image-key guide (`<dialog id="media-key-guide">`, “대화창에 요청하기”). Never ask for raw API keys in chat. Only genuine photos fill slots that require them.
-6. Call `sitebrew_studio_open` in `compare` mode. Share the local preview link and ask the user to pick a candidate in Studio.
+1. `sitebrew_preflight` with `projectDir` and `create: true`; keep `projectId`. Blockers: `NODE_VERSION_UNSUPPORTED` (user installs the `minimum` Node), `UNSAFE_PATH` (other folder).
+2. Optional: `sitebrew_extract_reference` with `url` or `imagePath`. Keep `referenceDna`. Borrow mood only, never text, logo or photos.
+3. Read `references/concepts.md` and find three concepts from this owner's facts, name and customers. Do not start HTML until its tests pass.
+4. Write all three concepts, each complete (every page, the form, the phone layout), as ordinary websites in the project folder: `design/a/index.html`, more pages, a `style.css`, drawings as `.svg`, a `concept.txt` line. Type the owner's phone, hours, address, email and name as plain text; Sitebrew binds them. Until all three exist read nothing else. Then read `references/page-craft.md` and `references/agent-design.md` and call `sitebrew_compose_candidates` once with `dryRun: true`, `designFolder: "design"`, `brief` (`references/brief-fields.md`), `contentCore: {}`: it measures them (`data.qaPreview`) and lists what it could not take in. Fix only `designBlockers` and `qaPreview` flags, keeping each concept's idea and layout, then call again without `dryRun`.
+5. Read `qaReport.blockingReasons`, `blockers`, `adoptionReport`, `screenshots` (`page-craft.md`, "Before you send"). Fix defects by editing the files, then `sitebrew_revise`, `mode: "L1"`, `expectedRevision` from the last result, `payload: { designFolder: "design" }`, up to three times. `awaitingOwner` sentences are not defects: keep them. Tell the owner what `ignored`, `warnings` and `inputReport.forms` say (`not-connected`: nothing is collected). `qaReport` blockers are saved: fix them by revise, not compose.
+6. `data.missingMediaSlots` not empty: `references/media-slots.md`, else do not load it. `references/brief-shapes.md` only if the owner wants a quick plain draft without designs.
+7. `sitebrew_studio_open` with `mode: "compare"`; share the link. List the owner's proposals. Say each concept in one plain sentence in the owner's language, then which you prefer. In chat the pick is `sitebrew_revise`, `mode: "L1"`, `expectedRevision` = latest, `payload: { selectedCandidate: "a" }`. Offer `sitebrew:revise` or `:deliver`.
+
+NEVER:
+- Reuse one concept in three colours.
+- Type a price, hour, promise or review the owner did not give. The audit blocks it.
+- Draw a photo or fill a photo slot with a stock or generated image: visitors take it for the real place.
+- Say a field is on the site while `inputReport.ignored` lists it.
+- Ask for API keys in chat.
+- Compose twice in one folder (`REVISION_CONFLICT`).

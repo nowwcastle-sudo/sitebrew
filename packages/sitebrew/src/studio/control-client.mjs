@@ -17,6 +17,7 @@ export function studioApp(config, normalizeCtaHref) {
   let state, route = initial.route, candidateId = initial.candidateId
   let pin, editField, assetId, pinMode = false, busy = false, refreshPending = false, generation = 0
   let notes = [], frameOrigin = initial.frameOrigin ?? previewOrigin
+  let showMarks = false
   let loaded = frameKey(initial.revision)
   const currentView = () => state.candidates[candidateId]
   const report = (error) => { message.textContent = error.message ?? t.requestFailed }
@@ -27,7 +28,7 @@ export function studioApp(config, normalizeCtaHref) {
   }
 
   function frameKey(revision) {
-    return [frameOrigin, candidateId, route, revision].join('|')
+    return [frameOrigin, candidateId, route, revision, showMarks ? 'marks' : 'clean'].join('|')
   }
 
   async function api(path, method = 'GET', data) {
@@ -66,7 +67,7 @@ export function studioApp(config, normalizeCtaHref) {
       frameMessage('sitebrew:set-theme', { theme: activeTheme(currentView().brand.mode), revision: state.revision })
     } else {
       frame.src = frameOrigin + '/preview/' + candidateId + route.split('/').map(encodeURIComponent).join('/') +
-        '?revision=' + state.revision
+        '?revision=' + state.revision + (showMarks ? '&marks=1' : '')
     }
     loaded = key
   }
@@ -92,11 +93,68 @@ export function studioApp(config, normalizeCtaHref) {
       button.querySelector('[data-recipe-name]').textContent = design.recipeName
       button.querySelector('[data-mood]').textContent = design.mood
       for (const dot of button.querySelectorAll('[data-swatch]')) {
-        dot.style.setProperty('--swatch', design[activeTheme(design.mode)][dot.dataset.swatch])
+        dot.style.setProperty('--swatch', design[activeTheme(design.mode)][dot.dataset.swatch] ?? 'transparent')
+        dot.hidden = Boolean(design.designed)
       }
     })
     document.querySelectorAll('[data-brand]').forEach((button) =>
       button.setAttribute('aria-pressed', String(brand[button.dataset.brand] === button.value)))
+    const added = state.designs[candidateId].addedText ?? []
+    get('added-text').hidden = !added.length
+    const everyone = Object.values(state.designs).reduce((count, design) => count + (design.addedText?.length ?? 0), 0)
+    get('waiting-count').textContent = t.waiting.replace('{n}', added.length).replace('{all}', everyone)
+    const toggle = get('marks-toggle')
+    toggle.textContent = showMarks ? toggle.dataset.hide : toggle.dataset.show
+    toggle.setAttribute('aria-pressed', String(showMarks))
+    toggle.onclick = () => { showMarks = !showMarks; updateView() }
+    const decideItem = (text, action, extra = {}) => mutate('design/review', 'POST', { candidateId, review: { action, sentence: text, ...extra } })
+    const row = ({ route, text, shown, why }) => {
+      const item = document.createElement('li')
+      const label = document.createElement('span')
+      label.textContent = (shown ?? text) + (route === '/' ? '' : ' (' + route + ')')
+      if (why && t.why?.[why]) { const reason = document.createElement('small'); reason.textContent = ' — ' + t.why[why]; label.append(reason) }
+      const button = (name, run) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', run); return b }
+      const field = document.createElement('input')
+      field.value = text; field.hidden = true; field.setAttribute('aria-label', t.reviewEdit)
+      const save = button(t.save, () => { if (field.value.trim()) decideItem(text, 'edit', { text: field.value }) })
+      save.hidden = true
+      const edit = button(t.reviewEdit, () => { field.hidden = false; save.hidden = false; field.focus() })
+      item.append(label, ' ', button(t.reviewAccept, () => decideItem(text, 'accept')), ' ', edit, ' ', button(t.reviewRemove, () => decideItem(text, 'remove')), ' ', field, save)
+      return item
+    }
+    const high = added.filter((item) => item.risk === 'high')
+    const low = added.filter((item) => item.risk !== 'high')
+    const lowBox = document.createElement('li')
+    if (low.length) {
+      const details = document.createElement('details')
+      const summary = document.createElement('summary')
+      summary.textContent = t.reviewLow + ' (' + low.length + ')'
+      const inner = document.createElement('ul')
+      inner.replaceChildren(...low.map(row))
+      const all = document.createElement('button')
+      all.type = 'button'; all.textContent = t.reviewAcceptLow
+      all.addEventListener('click', () => mutate('design/review', 'POST', { candidateId, review: { action: 'accept-low' } }))
+      details.append(summary, inner, all)
+      lowBox.append(details)
+    }
+    // Important sentences are settled by kind, so the owner makes a handful of decisions, not one per sentence.
+    const kinds = [...new Set(high.map((item) => item.why ?? 'rule'))]
+    const groupBox = (kind) => {
+      const members = high.filter((item) => (item.why ?? 'rule') === kind)
+      const box = document.createElement('li')
+      const details = document.createElement('details')
+      details.open = true
+      const summary = document.createElement('summary')
+      summary.textContent = (t.why?.[kind] ?? kind) + ' (' + members.length + ')'
+      const inner = document.createElement('ul')
+      inner.replaceChildren(...members.map(row))
+      const button = (name, action) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', () => mutate('design/review', 'POST', { candidateId, review: { action, reason: kind } })); return b }
+      details.append(summary, inner, button(t.reviewAcceptGroup, 'accept-reason'), ' ', button(t.reviewRemoveGroup, 'remove-reason'))
+      box.append(details)
+      return box
+    }
+    get('added-text-list').replaceChildren(...kinds.map(groupBox), ...(low.length ? [lowBox] : []))
+    get('style-toggle').hidden = Boolean(state.designs[candidateId].designed)
     loadFrame(themeRevision)
   }
 
