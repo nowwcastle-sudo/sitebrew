@@ -6,8 +6,10 @@ export const TRUST_TRADES = new Set(['care', 'professional'])
 // A form that collects a visitor's details at a clinic or an adviser's office needs a consent box, and a sentence that says
 // sending it is not a booking or an engagement: what is typed there can be sensitive, and people wait for an answer that was never promised.
 const NOT_A_BOOKING = new RegExp([
-  // Korean: "예약이 확정되지 않아요", "사건 수임이 되지도 않아요", "접수만 되고 계약은 아니에요"
-  '(?:예약|접수|수임|계약|확정|상담)[^.。!?]{0,16}(?:되지|아니|않)',
+  // Korean: "예약이 확정되지 않아요", "사건 수임이 되지도 않아요", "접수만 되고 계약은 아니에요", "확정되는 것은 아닙니다"
+  '(?:예약|접수|수임|계약|확정|상담)[^.。!?]{0,16}(?:되지|아니|아닙|않)',
+  // "날짜와 시간이 정해지지는 않아요", "일정이 잡히지 않습니다": nothing is fixed by sending
+  '(?:정해|잡히|확정)지?[^.。!?]{0,4}지는?\\s*(?:않|아니)',
   // English: "is not a booking", "does not create an engagement", "no attorney-client relationship", "doesn't confirm an appointment"
   "\\b(?:not|n't|never|no)\\b[^.!?]{0,40}\\b(?:book\\w*|appointment|engag\\w*|retain\\w*|confirm\\w*|reserv\\w*|attorney[- ]client|client relationship)\\b",
   '\\b(?:book\\w*|appointment|engag\\w*|retainer|confirmation|reservation)\\b[^.!?]{0,30}\\b(?:not|n\'t)\\b',

@@ -94,23 +94,89 @@ function fontsIndex(fonts, used) {
     ['Nanum Gothic', true, [400, 700, 800]], ['Nanum Myeongjo', true, [400, 700, 800]],
     ['Noto Sans KR', true, range(100, 900)], ['Noto Serif KR', true, range(200, 900)],
   ]
+  // Latin families an agent-written design may load beyond the recipe fonts: serif and display faces, grotesques,
+  // typewriter and handwriting (paperwork and craft concepts). All OFL, delivered by the Google Fonts CSS API.
+  const agentFamilies = [
+    ['Fraunces', 'Fraunces:wght@100..900', range(100, 900)],
+    ['Playfair Display', 'Playfair+Display:wght@400..900', range(400, 900)],
+    ['DM Serif Display', 'DM+Serif+Display', [400]],
+    ['Instrument Serif', 'Instrument+Serif', [400]],
+    ['Cormorant Garamond', 'Cormorant+Garamond:wght@300..700', range(300, 700)],
+    ['Lora', 'Lora:wght@400..700', range(400, 700)],
+    ['Crimson Pro', 'Crimson+Pro:wght@200..900', range(200, 900)],
+    ['Libre Baskerville', 'Libre+Baskerville:wght@400..700', range(400, 700)],
+    ['Gloock', 'Gloock', [400]],
+    ['Abril Fatface', 'Abril+Fatface', [400]],
+    ['Marcellus', 'Marcellus', [400]],
+    ['Literata', 'Literata:wght@200..900', range(200, 900)],
+    ['Source Serif 4', 'Source+Serif+4:wght@200..900', range(200, 900)],
+    ['Bitter', 'Bitter:wght@100..900', range(100, 900)],
+    ['DM Sans', 'DM+Sans:wght@100..1000', range(100, 1000)],
+    ['Manrope', 'Manrope:wght@200..800', range(200, 800)],
+    ['Outfit', 'Outfit:wght@100..900', range(100, 900)],
+    ['Plus Jakarta Sans', 'Plus+Jakarta+Sans:wght@200..800', range(200, 800)],
+    ['Figtree', 'Figtree:wght@300..900', range(300, 900)],
+    ['Instrument Sans', 'Instrument+Sans:wght@400..700', range(400, 700)],
+    ['Space Grotesk', 'Space+Grotesk:wght@300..700', range(300, 700)],
+    ['Syne', 'Syne:wght@400..800', range(400, 800)],
+    ['Work Sans', 'Work+Sans:wght@100..900', range(100, 900)],
+    ['Epilogue', 'Epilogue:wght@100..900', range(100, 900)],
+    ['Bebas Neue', 'Bebas+Neue', [400]],
+    ['Special Elite', 'Special+Elite', [400]],
+    ['Courier Prime', 'Courier+Prime:wght@400;700', [400, 700]],
+    ['Caveat', 'Caveat:wght@400..700', range(400, 700)],
+    ['Kalam', 'Kalam:wght@300;400;700', [300, 400, 700]],
+    ['Patrick Hand', 'Patrick+Hand', [400]],
+    ['Anybody', 'Anybody:wght@100..900', range(100, 900)],
+    ['Albert Sans', 'Albert+Sans:wght@100..900', range(100, 900)],
+    ['Hanken Grotesk', 'Hanken+Grotesk:wght@100..900', range(100, 900)],
+    ['Atkinson Hyperlegible', 'Atkinson+Hyperlegible:wght@400;700', [400, 700]],
+    ['Atkinson Hyperlegible Next', 'Atkinson+Hyperlegible+Next:wght@200..800', range(200, 800)],
+    ['Inter', 'Inter:wght@100..900', range(100, 900)],
+    ['Inter Tight', 'Inter+Tight:wght@100..900', range(100, 900)],
+    ['Schibsted Grotesk', 'Schibsted+Grotesk:wght@400..900', range(400, 900)],
+    ['Onest', 'Onest:wght@100..900', range(100, 900)],
+    ['Red Hat Display', 'Red+Hat+Display:wght@300..900', range(300, 900)],
+    ['Public Sans', 'Public+Sans:wght@100..900', range(100, 900)],
+    ['Lexend', 'Lexend:wght@100..900', range(100, 900)],
+    ['Urbanist', 'Urbanist:wght@100..900', range(100, 900)],
+    ['Overpass', 'Overpass:wght@100..900', range(100, 900)],
+    ['Zilla Slab', 'Zilla+Slab:wght@300;400;500;600;700', range(300, 700)],
+    ['Ysabeau', 'Ysabeau:wght@100..900', range(100, 900)],
+    ['Roboto Slab', 'Roboto+Slab:wght@100..900', range(100, 900)],
+    ['Nunito', 'Nunito:wght@200..900', range(200, 900)],
+    ['Nunito Sans', 'Nunito+Sans:wght@200..900', range(200, 900)],
+    ['Source Sans 3', 'Source+Sans+3:wght@200..900', range(200, 900)],
+    ['Alegreya Sans', 'Alegreya+Sans:wght@100;300;400;500;700;800;900', [100, 300, 400, 500, 700, 800, 900]],
+    ['Libre Franklin', 'Libre+Franklin:wght@100..900', range(100, 900)],
+    ['Caprasimo', 'Caprasimo', [400]],
+    ['Gabarito', 'Gabarito:wght@400..900', range(400, 900)],
+    ['Sofia Sans', 'Sofia+Sans:wght@100..900', range(100, 900)],
+    ['Sofia Sans Extra Condensed', 'Sofia+Sans+Extra+Condensed:wght@100..900', range(100, 900)],
+    ['Gowun Dodum', 'Gowun+Dodum', [400], true],
+    ['Jua', 'Jua', [400], true],
+  ]
   const ofl = { type: 'OFL-1.1', webEmbedding: true }
   const supplemental = [
     ...Object.keys(koreanFontCdn).concat('Pretendard GOV').map((family) => ({
       family, script: 'ko+latin', weights: range(100, 900), license: ofl,
     })),
+    ...agentFamilies.map(([family, google, weights, korean]) => ({ family, script: korean ? 'ko+latin' : 'latin', weights, license: ofl, delivery: { google } })),
     ...googleFamilies.map(([family, korean, weights]) => ({
       family, script: korean ? 'ko+latin' : 'latin', weights, license: ofl,
       delivery: { google: family.replaceAll(' ', '+') + (weights.length > 1 ? ':wght@' + weights.join(';') : '') },
     })),
   ]
   const sources = new Map([...supplemental, ...fonts].map((entry) => [entry.family, entry]))
+  for (const [family] of agentFamilies) if (!used.has(family)) used.set(family, new Set([400]))
   const knownKorean = new Set(['BM Euljiro', 'PyeojinGothic', 'Pretendard GOV', 'NaturalSans', 'SeochoBatang'])
   return Object.fromEntries([...used.keys()].sort(compareText).map((family) => {
     const entry = sources.get(family)
     const google = entry?.delivery?.google
-    const url = koreanFontCdn[family] ?? (entry?.license?.webEmbedding && google
-      ? 'https://fonts.googleapis.com/css2?family=' + google + '&display=swap' : null)
+    // Families with a width axis ask for it, so `font-variation-settings: "wdth" 82` works as the designer wrote it.
+    const widthAxis = { 'Bricolage Grotesque': 'Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800', Anybody: 'Anybody:wdth,wght@50..150,100..900', Archivo: 'Archivo:wdth,wght@62..125,100..900' }[family]
+    const url = koreanFontCdn[family] ?? (entry?.license?.webEmbedding && (widthAxis ?? google)
+      ? 'https://fonts.googleapis.com/css2?family=' + (widthAxis ?? google) + '&display=swap' : null)
     return [family, { family, weights: entry?.weights ?? [...used.get(family)].sort((a, b) => a - b),
       korean: entry?.script?.includes('ko') || knownKorean.has(family),
       cdnUrl: isFontCdnUrl(url) ? url : null, fallbackMetrics: koreanFallbacks[family] ?? entry?.fallbackMetrics ?? null,

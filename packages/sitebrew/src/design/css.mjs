@@ -1,9 +1,27 @@
 // Agent-written stylesheet: checked, then scoped under one attribute selector so it can only style its own page.
 const BAD_VALUE = /expression\s*\(|javascript:|@import|behavior\s*:|-moz-binding|\\|<|>|url\s*\((?!\s*["']?#[\w-]+["']?\s*\))|image-set\s*\(|\bsrc\s*:/i
-const PROP = /^(?:--[\w-]+|-webkit-(?:text-stroke|text-stroke-width|text-stroke-color|mask|background-clip|text-fill-color|line-clamp|box-orient)|[a-z][a-z-]*)$/
+const PROP = /^(?:--[\w-]+|-webkit-(?:text-stroke|text-stroke-width|text-stroke-color|mask|background-clip|text-fill-color|line-clamp|box-orient|appearance|text-size-adjust|font-smoothing|tap-highlight-color|box-decoration-break)|-moz-(?:appearance|osx-font-smoothing)|[a-z][a-z-]*)$/
+
+// A picture drawn as an SVG data URI (a pattern, a texture, a divider) cannot run script or load anything when it is a CSS
+// background, but only a plain drawing is taken: no script, style, image, use or foreignObject, no link of any kind.
+const SVG_UNSAFE = /<\s*(?:script|foreignobject|image|style|iframe|embed|object|use|a)\b|\bon\w+\s*=|href\s*=|xlink|javascript:|@import|url\s*\(|&#|<!/i
+function safeSvgData(payload, base64) {
+  let svg
+  try { svg = base64 ? Buffer.from(payload, 'base64').toString('utf8') : decodeURIComponent(payload) } catch { return false }
+  return /^\s*<svg\b/i.test(svg) && !SVG_UNSAFE.test(svg) && !/[<>]/.test(payload)
+}
+const SVG_URL = [/url\(\s*"data:image\/svg\+xml(;base64)?(?:;(?:utf8|charset=utf-8))?,([^"]{1,4500})"\s*\)/gi, /url\(\s*'data:image\/svg\+xml(;base64)?(?:;(?:utf8|charset=utf-8))?,([^']{1,4500})'\s*\)/gi]
+// Quoted strings may carry hex escapes (content: "\25C6"), which stand for one character and nothing else.
+const QUOTED = /(["'])((?:\\[0-9a-fA-F]{1,6} ?|[^"'\\<>])*)\1/g
+export function valueAllowed(value) {
+  let rest = value
+  for (const pattern of SVG_URL) rest = rest.replace(pattern, (all, base64, payload) => safeSvgData(payload, Boolean(base64)) ? 'none' : all)
+  rest = rest.replace(QUOTED, '""')
+  return !BAD_VALUE.test(rest)
+}
 const NESTED = new Set(['media', 'keyframes'])
 
-function splitTop(text, delimiter) {
+export function splitTop(text, delimiter) {
   const parts = []
   let depth = 0, quote = '', start = 0
   for (let i = 0; i < text.length; i++) {
@@ -48,7 +66,9 @@ export function scopeDesignCss(source, scope) {
     const trimmed = selector.trim()
     if (/^(?:html|:root|body)$/i.test(trimmed)) return root
     if (/^(?:html|:root|body)\b[\s>+~]/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
-    if (/\[data-sb(?!-(?:holiday|piece|form|menu|print|checklist-bar|wide)\b)|(?<![\w-])sb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
+    // A pseudo-element of the page (body::before, a margin stripe or a texture) is the root's own pseudo-element.
+    if (/^(?:html|:root|body)::?(?:before|after)$/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
+    if (/\[data-sb(?!-(?:holiday|piece|form|menu|print|checklist-bar|wide|craft)\b)|(?<![\w-])sb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
     return root + ' ' + trimmed
   }
   const declarations = (body) => splitTop(body, ';').map((declaration) => {
@@ -56,7 +76,7 @@ export function scopeDesignCss(source, scope) {
     if (at < 1) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
     const property = declaration.slice(0, at).trim().toLowerCase()
     const value = declaration.slice(at + 1).trim()
-    if (!PROP.test(property) || BAD_VALUE.test(value) || value.length > 600) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
+    if (!PROP.test(property) || !valueAllowed(value) || value.length > (/data:image\/svg/i.test(value) ? 4800 : 600)) { issue('DESIGN_DECLARATION_REJECTED', declaration); return null }
     return property + ':' + value
   }).filter(Boolean).join(';')
   const rules = (list, nested) => list.map(({ prelude, body }) => {
@@ -71,10 +91,15 @@ export function scopeDesignCss(source, scope) {
       }
       return prelude.replace(/[{}<>]/g, '') + '{' + rules(blocks(body), true) + '}'
     }
-    const selectors = splitTop(prelude, ',').map(selectorOf)
+    const written = splitTop(prelude, ',')
+    const selectors = written.map(selectorOf)
     if (selectors.includes(null)) return ''
     const content = declarations(body)
-    return content ? selectors.join(',') + '{' + content + '}' : ''
+    // A background written for body or html belongs to the whole page, edge to edge and (for a fixed one) in a full-page picture too:
+    // the same declarations also go on the real body, but only on a page that holds this design.
+    const page = written.some((selector) => /^(?:html|:root|body)$/i.test(selector.trim()))
+      ? content.split(';').filter((declaration) => /^(?:background[\w-]*|--[\w-]+):/.test(declaration)).join(';') : ''
+    return content ? selectors.join(',') + '{' + content + '}' + (page ? `body:has(${root}){${page}}` : '') : ''
   }).join('\n')
   const css = rules(blocks(text.replace(/\/\*[\s\S]*?\*\//g, '')), false)
   return { css, issues }
@@ -85,14 +110,17 @@ export function scopeDesignCss(source, scope) {
 export const baseDesignCss = (scope) => {
   const root = '[data-sbd="' + scope + '"]'
   return [
+    // The page's own background (set on body or html in the agent's stylesheet lands on this root) reaches the bottom of the window, as it does on a real body.
+    `${root}{min-height:100vh;min-height:100dvh}`,
     `${root} :where(a[href^="tel:"]){white-space:nowrap}`,
     `${root} :where(input[type=checkbox],input[type=radio]){width:1.5rem;height:1.5rem}`,
     // Never smaller than a tap target, whatever the stylesheet says: a checkbox of 14 px cannot be hit on a phone.
     `${root} input[type=checkbox],${root} input[type=radio]{min-width:24px!important;min-height:24px!important}`,
     `${root} :where(button,select,textarea,summary,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:24px}`,
+    `${root} :where(button:disabled){cursor:not-allowed}`,
     `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px;min-width:24px}`,
     // Links and short facts that sit next to each other in a footer, address or menu must not run together ("phone" "email").
-    `${root} :where(footer,address,nav) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,
+    `${root} :where(footer,address) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,
     // The built-in checklist and its print button, plain but finished; any rule the agent writes wins.
     `${root} :where([data-sb-piece="checklist"]){list-style:none;padding-inline-start:0}`,
     // The piece draws the real checkbox; a drawn box of the agent's own (li::before) would stand beside it as a second, dead one.

@@ -1,4 +1,7 @@
 
+import { join } from 'node:path'
+import { contactSheet } from '../qa/sheet.mjs'
+import { measuredByCandidate, orderBlockers } from '../qa/fix-first.mjs'
 import { CANDIDATE_IDS, describeIrErrors, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
 import { BRIEF_REFERENCE, normalizeBrief } from '../core/brief.mjs'
@@ -22,10 +25,15 @@ import { previewDesignQa } from '../qa/dry-run-qa.mjs'
 import { standInsOnly } from '../qa/stand-ins.mjs'
 import { takeDraftShots } from '../qa/shots.mjs'
 import { withFileMedia } from '../qa/shot-media.mjs'
-import { designFolderPatch, readDesignFolder } from '../design/folder.mjs'
+import { designFolderPatch, prerenderDesignFolder, readDesignFolder } from '../design/folder.mjs'
 import { HOW_TO_CONNECT_FORM } from '../core/form-status.mjs'
 import { splitOwnerPending } from '../core/truth.mjs'
 import { adoptSite } from '../design/adopt.mjs'
+import { riskReason } from '../design/claims.mjs'
+import { compareAdoption } from '../qa/compare-shots.mjs'
+import { renderPreviewHtml } from '../studio/shell.mjs'
+import { craftKit, craftModes } from '../design/craft-base.mjs'
+import { openingIdeas } from '../design/openings.mjs'
 import { designBlockers, designData, suggestPages } from '../design/index.mjs'
 import { pieceAvailability, timezoneAssumption } from '../design/pieces.mjs'
 
@@ -123,20 +131,21 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   const waiting = awaiting.flatMap(({ route, high = [], low = [] }) => [...high, ...low].map(() => route))
   const important = awaiting.reduce((count, { high = [] }) => count + high.length, 0)
   // What the owner really decides: each important sentence on its own, and all plain description of a candidate in one action.
-  const decisions = Object.fromEntries(awaiting.reduce((map, { candidateId, high = [], low = [] }) => {
-    const now = map.get(candidateId) ?? { important: 0, plainGroup: 0 }
+  const decisions = Object.fromEntries(awaiting.reduce((map, { candidateId, high = [], low = [], why = {} }) => {
+    const now = map.get(candidateId) ?? { important: 0, kinds: new Set(), plainGroup: 0 }
     now.important += high.length
+    for (const sentence of high) now.kinds.add(why[sentence] ?? riskReason(sentence))
     now.plainGroup = Math.max(now.plainGroup, low.length ? 1 : 0, now.plainGroup)
     return map.set(candidateId, now)
   }, new Map()))
   const toConfirm = waiting.length
-    ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner across the candidates (${important} important, one by one; plain description together, one action per candidate). Leave them in and show them to the owner (data.awaitingOwner, data.ownerDecisions).` : ''
+    ? ` ${waiting.length} sentence${waiting.length === 1 ? '' : 's'} to confirm with the owner across the candidates (${important} important, settled by kind: one decision per kind of sentence; plain description together, one action per candidate). Leave them in and show them to the owner (data.awaitingOwner, data.ownerDecisions).` : ''
   return {
     ok, summary: summary + toConfirm, nextAction: !ok ? 'resolve_blockers' : waiting.length && !blockers.length ? 'confirm_with_owner' : 'studio_open',
     data: {
       projectId: ir.projectId, revision: ir.revision, ir, manifest, truthGate,
       ...(timezoneAssumption(ir) ? { timezoneToConfirm: timezoneAssumption(ir) } : {}),
-      ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, plainGroup }]) => [id, { importantOneByOne: n, plainDescriptionInOneAction: plainGroup, total: n + plainGroup }])) } : {}),
+      ...(awaiting.length ? { ownerDecisions: Object.fromEntries(Object.entries(decisions).map(([id, { important: n, kinds, plainGroup }]) => [id, { importantSentences: n, importantKinds: [...kinds], plainDescriptionInOneAction: plainGroup, decisions: kinds.size + plainGroup }])) } : {}),
       ...(awaiting.length ? { awaitingOwner: awaiting.map(({ candidateId, route, sentences, high, low, shown, why }) => ({ candidateId, route, sentences, high, low, ...(shown ? { shown } : {}), ...(why ? { why } : {}) })) } : {}),
       ...(includeCandidates ? { candidates: views, truthByCandidate, tokenDeltaMetrics: computeDeltaMetrics(ir) } : {}),
       ...(ir.restoredFromRevision === undefined ? {} : { restoredFromRevision: ir.restoredFromRevision }),
@@ -163,8 +172,12 @@ async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir)
   return { ...rest, ir, renderedByCandidate, ...scoreDraft({ ir, renderedByCandidate, browserResult, env }), browserResult }
 }
 
-const qaSummary = ({ ir, status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) =>
-  ({ status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied,
+const qaSummary = ({ ir, status, score, gatesPassed, gatesTotal, blockingReasons, hardGates, passesRun, fixesApplied, browserResult }) => {
+  const { ordered, fixFirst } = orderBlockers(blockingReasons)
+  return qaSummaryOf({ ir, status, score, gatesPassed, gatesTotal, blockingReasons: ordered, ...(fixFirst.length ? { fixFirst } : {}), hardGates, passesRun, fixesApplied, browserResult })
+}
+const qaSummaryOf = ({ ir, status, score, gatesPassed, gatesTotal, blockingReasons, fixFirst, hardGates, passesRun, fixesApplied, browserResult }) =>
+  ({ status, score, gatesPassed, gatesTotal, ...(fixFirst ? { fixFirst } : {}), blockingReasons, hardGates, passesRun, fixesApplied,
     ...(standInsOnly(blockingReasons, ir) ? { standIns: standInsOnly(blockingReasons, ir) } : {}),
     ...(hardGates?.truthGate?.awaitingOwner?.length ? { awaitingOwner: hardGates.truthGate.awaitingOwner } : {}), ...(browserResult ? { browserResult } : {}) })
 
@@ -179,6 +192,13 @@ function missingMediaSlots(ir) {
       promptHint: slot.promptHint ?? slot.query ?? slot.alt,
     }
   })
+}
+
+// After adoption: does the page Sitebrew shows still look like the page the agent wrote? One picture pair per candidate (the home page).
+async function adoptionCompare(folderRead, ir, chromePath) {
+  const pairs = Object.entries(folderRead?.sources ?? {}).flatMap(([candidate, routes]) => routes['/'] && ir.candidates?.[candidate]?.design ? [{
+    candidate, route: '/', originalFile: routes['/'], adoptedHtml: renderPreviewHtml(ir, { candidateId: candidate, route: '/' }) }] : [])
+  return pairs.length && chromePath ? compareAdoption({ chromePath, pairs }) : undefined
 }
 
 export async function callTool(name, args, registry = projectRegistry, context = {}) {
@@ -215,6 +235,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
         let folderRead
         if (args.designFolder !== undefined) {
           folderRead = readDesignFolder(projectRoot, args.designFolder)
+          await prerenderDesignFolder(folderRead, projectRoot, args.designFolder, runPreflight({ env: context.env ?? process.env }).data.browser.path)
           const given = Object.keys(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {}).filter((id) => folderRead.candidates[id])
           if (given.length) throw errorWithCode('INVALID_INPUT', `Candidate ${given.join(', ')} comes from designFolder and from contentCore.candidates. Use one.`)
           args = { ...args, contentCore: { ...args.contentCore, candidates: { ...args.contentCore?.candidates, ...folderRead.candidates } } }
@@ -268,6 +289,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
             bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
               assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
               pieces: pieceAvailability(resolveCandidate(draft, 'a')),
+              ...(craftKit() ? { craftKit: craftKit() } : {}),
+              ...(craftModes().has('ideas') ? { openingIdeas: openingIdeas(resolveCandidate(draft, 'a')) } : {}),
               suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
             ...(Object.keys(qaPreview).length ? { qaPreview } : {}),
             ...(previewPictures ? { screenshots: previewPictures } : {}),
@@ -275,7 +298,8 @@ export async function callTool(name, args, registry = projectRegistry, context =
             ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
               .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
             inputReport: normalized.report, ...(Object.keys(adoptions).length ? { adoptionReport: adoptions } : {}),
-            ...(folderRead ? { designFolder: { found: folderRead.found, notes: folderRead.notes } } : {}) })
+            ...(folderRead ? { designFolder: { found: folderRead.found, notes: folderRead.notes } } : {}),
+            ...(folderRead && !process.env.SITEBREW_NO_BROWSER ? { adoptionCompare: await adoptionCompare(folderRead, draft, runPreflight({ env: context.env ?? process.env }).data.browser.path) } : {}) })
         }
         const env = context.env ?? process.env
         const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
@@ -292,11 +316,20 @@ export async function callTool(name, args, registry = projectRegistry, context =
           filesToWrite, summary: 'Compose candidates' })
         notifyRevision(state)
         const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
-        result.data.qaReport = qaReport
+        result.data.qaReport = { ...qaReport, measuredByCandidate: measuredByCandidate(finalReport.blockingReasons) }
+        result.summary += orderBlockers(finalReport.blockingReasons).line
         const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(finalReport.renderedByCandidate ?? renderCandidates(state.ir), [projectRoot, mediaRoot]), ir: state.ir,
           chromePath: runPreflight({ env }).data.browser.path, projectRoot })
-        if (screenshots) result.data.screenshots = screenshots
+        if (screenshots) {
+          // One contact sheet of the first screens, for a chooser that must not read a dozen pictures.
+          const sheet = await contactSheet({ chromePath: runPreflight({ env }).data.browser.path, files: screenshots.files, outDir: join(projectRoot, '.sitebrew', 'shots') }).catch(() => null)
+          result.data.screenshots = sheet ? { ...screenshots, sheet } : screenshots
+        }
         result.data.inputReport = designFormReport(normalized.report, state.ir)
+        if (folderRead && !process.env.SITEBREW_NO_BROWSER) {
+          const compared = await adoptionCompare(folderRead, state.ir, runPreflight({ env }).data.browser.path)
+          if (compared) result.data.adoptionCompare = compared
+        }
         if (Object.keys(adoptions).length) result.data.adoptionReport = adoptions
         if (folderRead) result.data.designFolder = { found: folderRead.found, notes: folderRead.notes }
         result.data.missingMediaSlots = missingMediaSlots(state.ir)
@@ -333,7 +366,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           return draftResult(state, 'Media imported.', false)
         }
         const { ackPinIds = [], ...asked } = payload ?? {}
-        const folded = asked.designFolder === undefined ? { patch: asked } : designFolderPatch(ir, projectRoot, asked)
+        const folded = asked.designFolder === undefined ? { patch: asked } : await designFolderPatch(ir, projectRoot, asked, { chromePath: runPreflight({ env: context.env ?? process.env }).data.browser.path })
         const patch = folded.patch
         const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
           summary: 'Apply L1 patch' })
@@ -346,6 +379,7 @@ export async function callTool(name, args, registry = projectRegistry, context =
           const env = context.env ?? process.env
           const measured = await measureInBrowser({ ir: state.ir }, env)
           saved.data.qaReport = qaSummary(measured)
+          saved.summary += orderBlockers(measured.blockingReasons).line
           const named = Object.keys(patch.design).filter((id) => CANDIDATE_IDS.includes(id))
           const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(measured.renderedByCandidate, [projectRoot, mediaRoot]), ir: state.ir,
             chromePath: runPreflight({ env }).data.browser.path, projectRoot, only: patch.design.all ? undefined : named })

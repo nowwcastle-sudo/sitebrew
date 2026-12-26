@@ -127,7 +127,7 @@ test('browser measures what a design really draws: low contrast, tiny targets an
   assert.ok((await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:320px}', clip))).reasons.includes('CONTROL_CLIPPED'))
   assert.ok(!(await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:100%}', clip))).reasons.includes('CONTROL_CLIPPED'))
   const stacked = '<main><h1 class="a">하루 제과점 이야기</h1><p class="b">매일 아침 직접 굽는 빵을 팝니다.</p></main>'
-  assert.ok((await run(page(css + '.a{position:relative;height:30px}.b{position:relative;top:-24px}', stacked))).reasons.includes('TEXT_OVERLAP'))
+  assert.ok((await run(page(css + '.a{position:relative;height:30px}.b{position:relative;top:-30px}', stacked))).reasons.includes('TEXT_OVERLAP'))
   assert.ok(!(await run(page(css, stacked))).reasons.includes('TEXT_OVERLAP'))
 })
 
@@ -499,6 +499,13 @@ test('a main-colour request reaches every candidate through shared custom proper
   assert.throws(() => l1Patch(ir, { design: { all: { vars: { color: 'red' } } } }), /Invalid custom property/)
 })
 
+test('adopt: an inline style keeps beating the page rules (important), except where Sitebrew keeps its own floor', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { design } = adoptSite({ pages: { '/': '<style>.info .v{white-space:nowrap}</style><a class="v" style="font-size:1.1rem;white-space:normal;background:url(&quot;data:image/svg+xml;utf8,&lt;svg/&gt;&quot;)">x</a><p style="animation-duration:3s;min-height:4px;outline:0;color:red !important">y</p>' } })
+  assert.match(design.css, /\.sbx-1\{font-size:1\.1rem !important;white-space:normal !important;background:[^}]*!important\}/)
+  assert.match(design.css, /\.sbx-2\{animation-duration:3s;min-height:4px;outline:0;color:red !important\}/, 'motion, minimum sizes and the focus ring stay under the floors')
+})
+
 test('adopt: every route becomes a page, inline-style classes do not collide across pages', async () => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { adoptSite } = await import('../src/design/adopt.mjs')
@@ -584,6 +591,17 @@ test('svg: patterns, masks, symbols, clean filters are allowed; a filter cannot 
   assert.deepEqual(found('<svg aria-hidden="true" viewBox="0 0 9 9"><text x="1" y="2">5,000원</text><text x="1" y="5">EST. 2012</text><text x="1" y="7">08:00</text></svg>').sort(), ['08:00', '2012', '5,000원'])
   assert.deepEqual(found('<p>100</p>'), ['100'], 'visible text outside a hidden drawing is still audited')
   assert.deepEqual(addedSentences(parseDesignHtml('<svg role="img" aria-label="Hand drawn illustration of a potter at her wheel in the studio" viewBox="0 0 9 9"><path d="M0 0"/></svg>').tree, owner), [])
+})
+
+test('svg: a link around a drawn shape keeps its shapes and follows the same link rules as a page link', () => {
+  const kept = parseDesignHtml('<svg viewBox="0 0 10 10" role="img" aria-label="Map"><a href="#poa" class="shape"><title>Practice area</title><circle cx="5" cy="5" r="3"/></a></svg>')
+  assert.deepEqual(kept.issues, [])
+  const link = kept.tree[0].children[0]
+  assert.equal(link.tag, 'a')
+  assert.ok(link.children.some((child) => child.tag === 'circle'), 'the shape inside the link survives')
+  const bad = parseDesignHtml('<svg viewBox="0 0 10 10"><a href="javascript:x" onclick="x"><rect width="2" height="2"/></a></svg>')
+  assert.ok(bad.issues.some(({ code }) => code === 'DESIGN_ATTR_REJECTED'), 'a script address is refused')
+  assert.ok(bad.issues.some(({ code }) => code === 'DESIGN_ATTR_BLOCKED'), 'an event handler is blocked')
 })
 
 test('svg: namespace attributes of a standalone .svg file are dropped, other values and xlink:href are still refused', () => {
@@ -700,6 +718,9 @@ test('hours are read only when the text says one thing: a closed day stays close
   }
   assert.equal(week('매일 7시 – 19시'), Array(7).fill('420-1140').join(' '), '19시 says 24-hour, so 7시 to 19시 is read')
   assert.equal(week('월요일–토요일 8시–18시, 일요일 휴무'), ['x', ...Array(6).fill('480-1080')].join(' '))
+  // "화요일부터 일요일까지" (day span with 부터/까지), a closing note in brackets, and the closed day after a comma.
+  assert.equal(week('화요일부터 일요일까지 오전 10시부터 오후 7시까지, 월요일 휴무'), ['600-1140', 'x', ...Array(5).fill('600-1140')].join(' '))
+  assert.equal(week('화요일부터 일요일까지 10:00–19:00 (월요일 휴무)'), ['600-1140', 'x', ...Array(5).fill('600-1140')].join(' '))
   // Days and times written as two comma-separated parts, in either order.
   assert.equal(week('Monday to Friday, 9 am to 5 pm', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.equal(week('9 am to 5 pm, Monday to Friday', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
@@ -779,7 +800,7 @@ test('adopt lists every family of a font-family list; the owner reads a waiting 
     const plain = first.low.find((sentence) => /오래 자라온/.test(sentence))
     assert.ok(plain && !plain.includes('하루 제과점'), 'the key has no value in it')
     assert.match(first.shown[plain], /^하루 제과점은 이웃과/, 'the owner reads the name')
-    assert.deepEqual(composed.data.ownerDecisions.a, { importantOneByOne: 1, plainDescriptionInOneAction: 1, total: 2 })
+    assert.deepEqual(composed.data.ownerDecisions.a, { importantSentences: 1, importantKinds: ['rule'], plainDescriptionInOneAction: 1, decisions: 2 })
   })
 })
 
@@ -1145,4 +1166,459 @@ test('claims about who the staff are (trained, qualified, vetted) wait for the o
   const blocked = (html, owner) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ text }) => text)
   assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', {}), ['trained'])
   assert.deepEqual(blocked('<p>Our helpers are trained in first aid.</p>', { bio: 'Our helpers are trained in first aid.' }), [], 'the owner\'s own word passes')
+})
+
+test('craft layers are off unless switched on; when on, devices are allowed, their css ships under the agent\'s own, and the dry run lists the kit and opening ideas', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { prepareDesign } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const html = '<main><h1 data-sb-craft="marker">{{brand.name}}</h1><p data-sb-craft="nope">x</p></main>'
+  const issuesOf = () => parseDesignHtml(html).issues.map(({ detail }) => detail.split('>')[0])
+  const css = () => prepareDesign(resolveCandidate(composeSiteIRFromBrief(brief(html, 'h1{color:red}')), 'a'), '/').css
+  const saved = process.env.SITEBREW_CRAFT
+  try {
+    delete process.env.SITEBREW_CRAFT
+    assert.deepEqual(issuesOf(), ['<h1 data-sb-craft', '<p data-sb-craft'])
+    assert.ok(!css().includes('--step-3'))
+    process.env.SITEBREW_CRAFT = 'tokens,devices,ideas'
+    assert.deepEqual(issuesOf(), ['<p data-sb-craft'], 'only the unknown device is refused')
+    const shipped = css()
+    assert.ok(shipped.includes('--step-3') && shipped.includes('data-sb-craft="marker"'))
+    const { callTool } = await import('../src/cli/facade.mjs')
+    const { ProjectRegistry } = await import('../src/core/project.mjs')
+    const { withTemp } = await import('./helpers.mjs')
+    await withTemp(async (root) => {
+      const registry = new ProjectRegistry()
+      const { projectId } = registry.registerProject({ projectDir: root })
+      const result = await callTool('sitebrew_compose_candidates', { projectId, dryRun: true, brief: {}, contentCore: brief('x').contentCore }, registry)
+      assert.ok(result.data.bindable.craftKit.devices.stamp)
+      assert.ok(result.data.bindable.openingIdeas.ideas.some(({ id }) => id === 'plain-answer'))
+      assert.equal(result.data.bindable.openingIdeas.sectionOrders.length, 3)
+    })
+  } finally {
+    if (saved === undefined) delete process.env.SITEBREW_CRAFT
+    else process.env.SITEBREW_CRAFT = saved
+  }
+})
+
+test('a font named in the font: shorthand is checked like font-family, and a stylesheet may select the craft attribute', async () => {
+  const { fontProblems } = await import('../src/design/index.mjs')
+  const codes = (css, fonts) => fontProblems({ css, fonts }).map(({ code }) => code)
+  assert.deepEqual(codes('h1{font:700 2rem/1.1 "Fraunces",serif}', []), ['DESIGN_FONT_NOT_LISTED'])
+  assert.deepEqual(codes('h1{font:700 2rem/1.1 "Fraunces",serif}', ['Fraunces']), [])
+  assert.deepEqual(codes('button{font:inherit}p{font:1rem system-ui}', []), [])
+  assert.deepEqual(scopeDesignCss('[data-sb-craft="marker"]{color:red}', 'a').issues, [])
+})
+
+test('the dialect takes in plain SVG backgrounds, hex escapes in strings and unknown tags without their text, and still refuses anything that can load or run', () => {
+  const ok = (css) => scopeDesignCss(css, 'a').issues.length === 0
+  const svg = (inner) => `.a{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E${inner}%3C/svg%3E")}`
+  assert.ok(ok(svg('%3Crect width=\'4\' height=\'4\'/%3E')))
+  assert.ok(!ok(svg('%3Cscript%3Ealert(1)%3C/script%3E')) && !ok(svg('%3Cimage href=\'http://x.test/a.png\'/%3E')))
+  assert.ok(!ok('.a{background:url(https://x.test/a.png)}') && !ok('.a{background:url("data:image/png;base64,AAAA")}'))
+  assert.ok(ok('.a::before{content:"\\25C6 "}') && !ok('.a{color:red\\}') && !ok('.a::before{content:"</style>"}'))
+  assert.ok(ok('input{-webkit-appearance:none;-webkit-text-size-adjust:100%}'))
+  const parsed = parseDesignHtml('<h1>Put it in <marquee>writing</marquee></h1><script>alert(1)</script><p>a<sup>1</sup></p>')
+  assert.deepEqual(parsed.tree[0].children, ['Put it in ', 'writing'])
+  assert.equal(JSON.stringify(parsed.tree).includes('alert'), false)
+})
+
+test('SVG shapes keep their fill rule and exponent numbers, so a ring cut out of a disc is still a ring', () => {
+  const tree = parseDesignHtml('<svg viewBox="0 0 10 10"><path fill-rule="evenodd" d="M0 0L1e-3 5Z" transform="matrix(1 0 0 1 2 3)"/></svg>')
+  assert.deepEqual(tree.issues, [])
+  assert.equal(tree.tree[0].children[0].attributes['fill-rule'], 'evenodd')
+})
+
+test('a script-built page is frozen only where runs at different times agree: differing text is emptied, a differing structure refuses the freeze', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const merged = mergeRuns('<div><h1>Dial</h1><p id="now">Open now</p></div>', '<div><h1>Dial</h1><p id="now">Closed now</p></div>')
+  assert.equal(merged.html, '<div><h1>Dial</h1></div>')
+  assert.deepEqual(merged.blanked, ['Open now'])
+  assert.equal(mergeRuns('<p class="a open" data-s="yes">x</p>', '<p class="a closed" data-s="no">x</p>').html, '<p class="a">x</p>')
+  assert.equal(mergeRuns('<p>x</p>', '<p>x</p><p>y</p>'), null)
+})
+
+test('a design\'s own font name is swapped for the catalog family it is part of, SVG ring text is kept, and a status line the freeze emptied is removed with its marker', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const adopted = adoptSite({ pages: { '/': '<style>@font-face{font-family:"Hanken";src:url(h.woff2)}body{font:400 1rem/1.5 Hanken,sans-serif}</style><h1>x</h1>' } })
+  assert.ok(adopted.design.css.includes('"Hanken Grotesk",sans-serif') && adopted.design.fonts.includes('Hanken Grotesk'))
+  assert.equal(parseDesignHtml('<svg viewBox="0 0 9 9"><defs><path id="r" d="M0 0A4 4 0 1 1 9 0"/></defs><text><textPath href="#r">CALDER</textPath></text></svg>').issues.length, 0)
+  assert.equal(mergeRuns('<div><p class="status">Open now</p></div>', '<div><p class="status">Closed now</p></div>').html, '')
+})
+
+test('links between the pages of an ordinary website become routes, and unrelated links stay as written', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { design } = adoptSite({ pages: { '/': '<a href="visit.html">v</a><a href="docs/">d</a><a href="https://x.test">x</a>', '/visit': '<a href="../index.html#top">h</a>', '/docs': 'x' } })
+  assert.equal(design.pages['/'], '<a href="/visit">v</a><a href="/docs">d</a><a href="https://x.test">x</a>')
+  assert.equal(design.pages['/visit'], '<a href="/#top">h</a>')
+})
+
+test('the freeze removes the whole status line when only a dot is left, and the page root fills the window', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const html = (text) => `<div><p class="status"><span class="dot"></span><span data-s="1">${text}</span></p><p>keep</p></div>`
+  assert.equal(mergeRuns(html('Open'), html('Closed')).html, '<div><p>keep</p></div>')
+  const { baseDesignCss } = await import('../src/design/css.mjs')
+  assert.match(baseDesignCss('a'), /\[data-sbd="a"\]\{min-height:100vh/)
+})
+
+test('the owner settles important sentences by kind: one decision covers every sentence of that kind and nothing else', async () => {
+  const { reviewDesign } = await import('../src/core/l1.mjs')
+  const { addedTextOf } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const html = '<main><h1>{{brand.name}}</h1><p>We always answer within one hour of your message.</p><p>A will names who carries out your wishes after you die.</p><p>The fee for a first meeting is 120 dollars.</p><p>Our lovely little place sits on a quiet street nearby.</p></main>'
+  const ir = composeSiteIRFromBrief(brief(html, 'h1{color:red}'))
+  const waiting = () => addedTextOf(resolveCandidate(ir, 'a')).flatMap(({ high, low }) => ({ high, low }))
+  const before = waiting()
+  assert.ok(before[0].high.length >= 3, 'rule, advice and figure sentences are important')
+  const after = reviewDesign(ir, 'a', { action: 'accept-reason', reason: 'figure', ownerQuote: 'yes the fee is right' }, 'chat')
+  const left = addedTextOf(resolveCandidate(after, 'a')).flatMap(({ high }) => high)
+  assert.equal(left.length, before[0].high.length - 1, 'only the figure sentence was settled')
+  assert.throws(() => reviewDesign(ir, 'a', { action: 'accept-reason', reason: 'plain', ownerQuote: 'okay fine' }, 'chat'), /review\.reason/)
+})
+
+test('a background written for body also reaches the real page behind the design, and only a page that holds it', () => {
+  const { css, issues } = scopeDesignCss('body{margin:0;background:#123;background-attachment:fixed}.a{background:red}', 'a')
+  assert.deepEqual(issues, [])
+  assert.ok(css.includes('body:has([data-sbd="a"]){background:#123;background-attachment:fixed}'))
+  assert.equal((css.match(/body:has/g) ?? []).length, 1, 'a class rule gets no page rule')
+})
+
+test('what the owner told the designer is context: it cannot be bound as public page text, and a limit said in the business\'s own voice still counts as shown', async () => {
+  const { designData, designBlockers } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const html = (text) => `<main><h1>{{brand.name}}</h1><p>${text}</p><p>{{facts.hours}} {{facts.phone}}</p></main>`
+  const ir = composeSiteIRFromBrief(brief(html('{{facts.context-notes}}')))
+  ir.verifiedFacts['context-notes'] = 'Please do not promise results or refunds.'
+  assert.ok(!('context-notes' in designData(resolveCandidate(ir, 'a')).facts))
+  assert.ok(designBlockers(resolveCandidate(ir, 'a')).some(({ code, path }) => code === 'DESIGN_BINDING_MISSING' && /context-notes/.test(path)))
+  const own = composeSiteIRFromBrief(brief(html('We do not promise results or refunds.')))
+  own.verifiedFacts['context-notes'] = 'Please do not promise results or refunds.'
+  const shown = designBlockers(resolveCandidate(own, 'a')).filter(({ code }) => code === 'DESIGN_LIMIT_NOT_SHOWN')
+  assert.deepEqual(shown, [])
+  const silent = composeSiteIRFromBrief(brief(html('We bake bread every morning.')))
+  silent.verifiedFacts['context-notes'] = 'Please do not promise results or refunds.'
+  assert.ok(designBlockers(resolveCandidate(silent, 'a')).some(({ code }) => code === 'DESIGN_LIMIT_NOT_SHOWN'), 'a page that omits the limit is still blocked')
+})
+
+test('claims: a time-of-day choice inside the stated hours is a slot, one outside them or without hours is still a figure', async () => {
+  const { auditDesignClaims } = await import('../src/design/claims.mjs')
+  const form = (times) => parseDesignHtml('<form><select>' + times.map((time) => '<option>' + time + '</option>').join('') + '</select></form>').tree
+  const found = (times, hours) => auditDesignClaims(form(times), { name: 'x', hours }, { hours }).map(({ text }) => text)
+  const hours = 'Monday to Friday, 9 am to 5 pm'
+  assert.deepEqual(found(['10 AM', '2:00 PM', '4 pm'], hours), [])
+  assert.deepEqual(found(['10 AM', '7 PM'], hours), ['7 PM'])
+  assert.deepEqual(found(['10 AM'], undefined), ['10 AM'])
+})
+
+test('design folder: a plain drawing used as a stylesheet background is taken in, one with script is still refused', async () => {
+  const { readDesignFolder } = await import('../src/design/folder.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const dir = join(root, 'design', 'a')
+    mkdirSync(join(dir, 'css'), { recursive: true })
+    mkdirSync(join(dir, 'img'))
+    writeFileSync(join(dir, 'css', 'style.css'), 'body{background:url(../img/paper.svg)}.x{background:url(../img/bad.svg)}')
+    writeFileSync(join(dir, 'img', 'paper.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path d="M0 8L8 0" stroke="#ccc"/></svg>')
+    writeFileSync(join(dir, 'img', 'bad.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>')
+    writeFileSync(join(dir, 'concept.txt'), 'c')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head><link rel="stylesheet" href="css/style.css"></head><body><p class="x">x</p></body></html>')
+    const { design } = adoptSite({ pages: readDesignFolder(root, 'design').candidates.a.adopt.pages })
+    const { scopeDesignCss } = await import('../src/design/css.mjs')
+    const { css, issues } = scopeDesignCss(design.css, 'a')
+    assert.match(css, /background:\s*url\("data:image\/svg\+xml,/)
+    assert.equal(issues.length, 1, 'only the drawing with a script is refused: ' + JSON.stringify(issues))
+  })
+})
+
+test('adopt: a folding button with its hidden panel becomes details, tabs show every panel, a far-away panel is shown open', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<div><button class="q" aria-expanded="false" aria-controls="a1" type="button"><span>Fees?</span></button><div id="a1" class="ans" hidden><p>Free call</p><div>x</div></div></div>' +
+    '<div class="tabs"><div role="tablist"><button role="tab" aria-controls="p1">Wills</button><button role="tab" aria-controls="p2">Trusts</button></div><div role="tabpanel" id="p1"><p>w</p></div><div role="tabpanel" id="p2" hidden><h4>Own</h4><p>t</p></div></div>' +
+    '<button aria-expanded="false" aria-controls="z">Far</button><p>mid</p><div id="z" hidden>far panel</div>'
+  const { design, report } = adoptSite({ pages: { '/': page } })
+  const html = design.pages['/']
+  assert.match(html, /<details><summary class="q"><span>Fees\?<\/span><\/summary><div id="a1" class="ans"><p>Free call<\/p><div>x<\/div><\/div><\/details>/)
+  assert.doesNotMatch(html, /role="tablist"|\shidden/)
+  assert.match(html, /<div role="tabpanel" id="p1"><h3>Wills<\/h3><p>w<\/p>/)
+  assert.match(html, /<div role="tabpanel" id="p2"><h4>Own<\/h4>/, 'a panel that has its own heading gets no second one')
+  assert.deepEqual(report.swapped.map(({ kind }) => kind).sort(), ['dead-button', 'disclosure', 'disclosure-elsewhere', 'tabs'], 'the far-away button has no panel next to it, so it is disabled')
+  const plainPage = adoptSite({ pages: { '/': '<button aria-expanded="false">Menu</button><p>Hello</p><div class="x">no panel</div>' } })
+  assert.deepEqual(plainPage.report.swapped.map(({ kind }) => kind), ['dead-button'], 'a button with nothing to open does nothing, so it is disabled and reported; the rest of the page is left alone')
+})
+
+test('adopt: a drawer whose button sits in a face box, with its panel after the box, becomes details with the face as summary', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<ul><li class="drawer is-open"><div class="face"><button class="holder" aria-expanded="true" aria-controls="in1">Wills</button><span class="handle" aria-hidden="true"></span></div><div class="inside" id="in1"><p>one</p></div></li>' +
+    '<li class="drawer"><div class="face"><button class="holder" aria-expanded="false" aria-controls="in2">Trusts</button></div><div class="inside" id="in2" hidden><p>two</p></div></li></ul>'
+  const html = adoptSite({ pages: { '/': page } }).design.pages['/']
+  assert.match(html, /<li class="drawer is-open"><details open><summary class="face"><span class="holder">Wills<\/span><span class="handle" aria-hidden="true"><\/span><\/summary><div class="inside" id="in1"><p>one<\/p><\/div><\/details><\/li>/)
+  assert.match(html, /<details><summary class="face"><span class="holder">Trusts<\/span><\/summary><div class="inside" id="in2"><p>two<\/p><\/div><\/details>/, 'the closed drawer stays closed and loses its hidden attribute')
+})
+
+test('design folder: a drawing wrapped in a provenance blob is taken in as a stylesheet background once the blob is removed', async () => {
+  const { readDesignFolder } = await import('../src/design/folder.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { scopeDesignCss } = await import('../src/design/css.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  await withTemp(async (root) => {
+    const dir = join(root, 'design', 'a')
+    mkdirSync(dir, { recursive: true })
+    const blob = 'A'.repeat(7000)
+    writeFileSync(join(dir, 'pad.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 16" xmlns:c2pa="http://c2pa.org/manifest">\n  <rect width="28" height="16" fill="#e8b4ad"/>\n<!-- made by a tool -->\n<metadata><c2pa:manifest>${blob}</c2pa:manifest></metadata>\n</svg>`)
+    writeFileSync(join(dir, 'concept.txt'), 'c')
+    writeFileSync(join(dir, 'index.html'), '<!doctype html><html><head><style>body{background:url(pad.svg) repeat-x}</style></head><body><p>x</p></body></html>')
+    const { design } = adoptSite({ pages: readDesignFolder(root, 'design').candidates.a.adopt.pages })
+    const { css, issues } = scopeDesignCss(design.css, 'a')
+    assert.equal(issues.length, 0, JSON.stringify(issues))
+    assert.match(css, /url\("data:image\/svg\+xml,%3Csvg xmlns=/)
+    assert.doesNotMatch(css, /c2pa|AAAA/)
+  })
+})
+
+test('fonts: a font shorthand with a size function names the family after it, not parts of the function', async () => {
+  const { shorthandFamilies } = await import('../src/design/font-shorthand.mjs')
+  assert.deepEqual(shorthandFamilies('700 clamp(2.1rem, 2vw + 1rem, 3rem)/1.12 "Fraunces", serif'), ['Fraunces', 'serif'])
+  assert.deepEqual(shorthandFamilies('clamp(2rem, calc(1rem + 3vw), 4rem)/1 var(--head)'), ['var(--head)'])
+  assert.deepEqual(shorthandFamilies('italic 600 1.1rem/1.4 Lora, Georgia'), ['Lora', 'Georgia'])
+})
+
+test('html: pathLength on a drawn shape is kept, so a dash pattern written for it still draws the same arc', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { tree, issues } = parseDesignHtml('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32" pathLength="360" stroke-dasharray="240 120"/></svg>')
+  assert.equal(tree[0].children[0].attributes.pathLength, '360')
+  assert.equal(issues.length, 0)
+  assert.ok(parseDesignHtml('<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="32" pathLength="javascript:1"/></svg>').issues.length > 0)
+})
+
+test('css: body::before (a margin stripe, a texture) lands on the design root, not on a body that cannot be inside it', async () => {
+  const { scopeDesignCss } = await import('../src/design/css.mjs')
+  const { css, issues } = scopeDesignCss('body::before{content:"";position:absolute;top:0;bottom:0;left:2rem;width:3px;background:#c00}html:after{content:""}.card{color:red}', 'a')
+  assert.equal(issues.length, 0, JSON.stringify(issues))
+  assert.match(css, /\[data-sbd="a"\]::before\{content:""/)
+  assert.match(css, /\[data-sbd="a"\]:after\{/)
+  assert.doesNotMatch(css, /body::before/)
+})
+
+test('adopt: the page title goes, a drawing\'s own title stays as its accessible name', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const page = '<!doctype html><html><head><title>Dials | Calder</title></head><body><svg viewBox="0 0 10 10" role="img" aria-labelledby="d1"><title id="d1">A dial of office hours</title><circle cx="5" cy="5" r="4"/></svg></body></html>'
+  const { design, titles } = adoptSite({ pages: { '/': page } })
+  assert.equal(titles['/'], 'Dials | Calder')
+  assert.doesNotMatch(design.pages['/'], /Dials \| Calder/)
+  assert.match(design.pages['/'], /<svg[^>]*aria-labelledby="d1"[^>]*><title id="d1">A dial of office hours<\/title>/)
+  assert.equal(parseDesignHtml(design.pages['/']).tree[0].children[0].tag, 'title', 'the drawing keeps its title element after parsing')
+  const bare = adoptSite({ pages: { '/': '<title>Hello</title><svg viewBox="0 0 10 10" role="img"><title>Drawing</title></svg>' } })
+  assert.equal(bare.titles['/'], 'Hello')
+  assert.match(bare.design.pages['/'], /<title>Drawing<\/title>/)
+})
+
+test('qa: the fixable blockers lead the list and are named once with where, the owner-only ones go last', async () => {
+  const { orderBlockers } = await import('../src/qa/fix-first.mjs')
+  const reasons = [
+    { gate: 'truthGate', candidateId: 'a', code: 'TRUTH_PLACEHOLDER_TEXT', found: [{ text: '.example' }] },
+    { gate: 'mobileOverflow', code: 'LOW_CONTRAST', width: 1440, samples: [{ scope: 'c', text: 'hours', ratio: 1.97 }] },
+    { gate: 'mobileOverflow', code: 'LOW_CONTRAST', width: 375, samples: [{ scope: 'c', text: 'hours', ratio: 1.97 }] },
+    { gate: 'antiSlop', code: 'PLACEHOLDER_TEXT', candidateId: 'a', route: '/' },
+    { gate: 'mobileOverflow', code: 'TEXT_COVERED', width: 375, samples: [{ scope: 'b', text: 'Call us', by: 'div.bar' }] },
+  ]
+  const { ordered, fixFirst, line } = orderBlockers(reasons)
+  assert.deepEqual(ordered.map(({ code }) => code), ['LOW_CONTRAST', 'LOW_CONTRAST', 'TEXT_COVERED', 'TRUTH_PLACEHOLDER_TEXT', 'PLACEHOLDER_TEXT'])
+  assert.deepEqual(fixFirst.map(({ code, where }) => [code, where]), [['LOW_CONTRAST', ['c 1440px', 'c 375px']], ['TEXT_COVERED', ['b 375px']]])
+  assert.match(line, /Fix first .*LOW_CONTRAST \(c 1440px; c 375px\) "hours" contrast 1\.97, TEXT_COVERED \(b 375px\) "Call us" under div\.bar\./)
+  assert.equal(orderBlockers([{ code: 'TRUTH_PLACEHOLDER_TEXT' }]).line, '', 'only owner-gated blockers: nothing to fix first')
+})
+
+test('adopt: a button outside a form that only the designer\'s script gave a job is marked disabled and reported, form buttons are left alone', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<p>Tap a word</p><button type="button" class="word" data-pick="a" aria-pressed="false">meal</button><form><button type="submit">Send</button></form><details><summary>Q</summary><p>A</p></details>'
+  const { design, report } = adoptSite({ pages: { '/': page } })
+  assert.match(design.pages['/'], /<button disabled type="button" class="word" data-pick="a">meal<\/button>/)
+  assert.match(design.pages['/'], /<form><button type="submit">Send<\/button>/)
+  assert.deepEqual(report.swapped.filter(({ kind }) => kind === 'dead-button').map(({ count }) => count), [1])
+})
+
+test('one change of the phone or email reaches the visible text, every spelling, the links and the labels of an adopted page', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { parseDesignHtml, bindDesignTree } = await import('../src/design/html.mjs')
+  const { contactLinkIssues } = await import('../src/design/contact-links.mjs')
+  const facts = { phone: '(512) 555-0124', email: 'hello@calderfinch.example' }
+  const page = '<header><a href="tel:+15125550124" aria-label="Call (512) 555-0124">(512) 555-0124</a> <a href="mailto:Hello@CalderFinch.example?subject=Hi">Hello@CalderFinch.example</a></header>' +
+    '<main><p>Call 512.555.0124 or +1 512 555 0124 any weekday. In an emergency call <a href="tel:911">911</a>. Visit since 2012-05-30.</p><a href="tel:5125550199">Second line</a></main>'
+  const { design, report } = adoptSite({ pages: { '/': page }, facts })
+  const tree = parseDesignHtml(design.pages['/']).tree
+  const { tree: filled } = bindDesignTree(tree, { facts: { phone: '(608) 555-0177', email: 'office@new.example' } })
+  const out = JSON.stringify(filled)
+  assert.equal(out.match(/512[\s.)-]*555[\s.-]*0124|5125550124/g)?.length ?? 0, 0, 'no trace of the old number anywhere in the rendered output: ' + out.slice(0, 600))
+  assert.equal(/calderfinch/i.test(out), false, 'no trace of the old address')
+  assert.equal((out.match(/tel:6085550177/g) ?? []).length, 1, 'the tel link carries the new number')
+  assert.ok((out.match(/\(608\) 555-0177/g) ?? []).length >= 4, 'every spelling in the text and the label shows the new number')
+  assert.deepEqual(contactLinkIssues(tree).map(({ href }) => href), ['tel:5125550199'], 'a link to a number that is not the owner\'s is named; 911 is not')
+  assert.ok(report.bound.some(({ fact }) => fact === 'phone'))
+  // The address written as an entity, with %40, or split by <wbr> is bound too; one left spelled out in a sentence is a blocker.
+  const odd = adoptSite({ pages: { '/': '<p>Write to hello&#64;calderfinch.example or hello<wbr>@calderfinch.example</p><a href="mailto:hello%40calderfinch.example">mail</a>' }, facts }).design.pages['/']
+  assert.equal(/calderfinch/i.test(odd), false, odd)
+  const { contactTextIssues } = await import('../src/design/contact-links.mjs')
+  assert.deepEqual(contactTextIssues(['This button opens an email to Hello@CalderFinch.example with your request filled in.', 'Call 512.555.0124'], facts).map(({ fact }) => fact), ['email', 'phone'])
+  assert.deepEqual(contactTextIssues(['Open since 2012-05-30. Call 911.', 'Write to {{facts.email}}'], facts), [], 'bound text and unrelated numbers are fine')
+})
+
+test('prerender: an attribute that only differs between the wide and the narrow runs keeps its wide value, one that differs by time is dropped', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const run = (box, state) => `<svg class="scene" viewBox="${box}" data-state="${state}"><circle r="4"/></svg>`
+  const wide = '0 0 1500 460', narrow = '210 0 420 460'
+  const merged = mergeRuns(run(wide, 'a'), run(narrow, 'b'), run(wide, 'c'), run(narrow, 'd'))
+  assert.equal(merged.html, `<svg class="scene" viewBox="${wide}"><circle r="4"/></svg>`)
+  assert.deepEqual(merged.widthKept, ['viewBox'])
+  assert.deepEqual(merged.dropped, ['data-state'])
+  const timed = mergeRuns(run(wide, 'a'), run(wide, 'b'), run(narrow, 'a'), run(narrow, 'b'))
+  assert.equal(timed.html.includes('viewBox'), false, 'a value that changes within one width is not a width effect')
+})
+
+test('html: a range slider is kept as written (its look stays), a made-up input type is still refused', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const kept = parseDesignHtml('<label for="h">Hour</label><input id="h" name="hour" type="range" min="8" max="17" step="1">')
+  assert.equal(kept.issues.length, 0, JSON.stringify(kept.issues))
+  assert.equal(kept.tree[1].attributes.type, 'range')
+  assert.ok(parseDesignHtml('<input name="x" type="file">').issues.length > 0)
+})
+
+test('prerender: a tag that is hidden in some runs (a "Today" label on one row of a week) stays hidden', async () => {
+  const { mergeRuns } = await import('../src/design/prerender.mjs')
+  const row = (day, today) => `<li><span>${day}</span><span class="tag"${today ? '' : ' hidden'}>Today</span></li>`
+  const week = (today) => ['Mon', 'Tue', 'Wed'].map((day, at) => row(day, at === today)).join('')
+  const merged = mergeRuns(week(0), week(1), week(2), week(0))
+  assert.equal((merged.html.match(/ hidden/g) ?? []).length, 3, 'every row keeps its hidden tag')
+})
+
+test('l1: the contact link follows the email or phone fact it was made from, an explicitly different link stays', async () => {
+  const { l1Patch } = await import('../src/core/l1.mjs')
+  const ir = { verifiedFacts: { email: 'hello@old.example', phone: '(512) 555-0124' }, forms: { contactLink: { type: 'mailto', value: 'hello@old.example' } }, brand: {}, sections: {} }
+  assert.equal(l1Patch(ir, { patch: { verifiedFacts: { email: 'office@new.example', phone: '(512) 555-0124' } } }).forms.contactLink.value, 'office@new.example')
+  const own = { ...ir, forms: { contactLink: { type: 'mailto', value: 'sales@elsewhere.example' } } }
+  assert.equal(l1Patch(own, { patch: { verifiedFacts: { email: 'office@new.example' } } }).forms.contactLink.value, 'sales@elsewhere.example')
+  const tel = { ...ir, forms: { contactLink: { type: 'tel', value: '5125550124' } } }
+  assert.equal(l1Patch(tel, { patch: { verifiedFacts: { phone: '(608) 555-0177' } } }).forms.contactLink.value, '(608) 555-0177')
+})
+
+test('adopt: a button that does nothing is reported with the sentence that tells visitors to use it', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const page = '<p>Tap a word to add it to your call request. Nothing added yet.</p><button type="button" class="word">meal preparation</button><button type="button" class="word">companionship</button><p>We help at home.</p>'
+  const { report } = adoptSite({ pages: { '/': page } })
+  const items = report.notTakenIn.filter(({ kind }) => kind === 'button').map(({ item }) => item)
+  assert.deepEqual(items, ['meal preparation | companionship', 'Tap a word to add it to your call request.'])
+  assert.equal(adoptSite({ pages: { '/': '<p>Tap the button below.</p><form><button type="submit">Send</button></form>' } }).report.notTakenIn.length, 0, 'a form button works, so nothing is reported')
+})
+
+test('adopt: a type=button inside a form is a dead button, a submit button is not, and sentences left by a dropped script are named; a link carrying aria-pressed is a blocker', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { linkAriaIssues } = await import('../src/design/contact-links.mjs')
+  const page = '<section><form><p>Flip on what you need.</p><button type="button" class="chip">Mark up the plan</button><button type="submit">Send</button></form><p>Your checked items are collected for the call.</p></section><script>document.querySelector(".chip").onclick=()=>1</script>'
+  const { design, report } = adoptSite({ pages: { '/': page } })
+  assert.match(design.pages['/'], /<button disabled[^>]*class="chip"|<button disabled type="button"|<button disabled[^>]*type="button"/, 'the type=button chip is disabled')
+  assert.doesNotMatch(design.pages['/'], /<button disabled[^>]*type="submit"/, 'the submit button stays')
+  const items = report.notTakenIn.filter(({ kind }) => kind === 'button' || kind === 'sentence').map(({ item }) => item)
+  assert.ok(items.includes('Flip on what you need.') && items.includes('Your checked items are collected for the call.'), JSON.stringify(items))
+  assert.equal(linkAriaIssues(parseDesignHtml('<a href="/x" aria-pressed="true">Mark</a><a href="/y" aria-current="page">Home</a>').tree).length, 1)
+  // The sentences stay on the design and block until they are gone from the page.
+  const { staleInstructionIssues } = await import('../src/design/contact-links.mjs')
+  assert.deepEqual(design.stale, ['Flip on what you need.', 'Your checked items are collected for the call.'])
+  assert.equal(staleInstructionIssues(['Flip on what you need.', 'Open daily'], design.stale).length, 1)
+  assert.deepEqual(staleInstructionIssues(['Open daily'], design.stale), [], 'once removed it no longer blocks')
+})
+
+test('adopt: a button that only ticked a checkbox of the page becomes a label for it, a button that names no checkbox stays a dead button', async () => {
+  const { mapInteractions } = await import('../src/design/script-map.mjs')
+  const html = '<div><button type="button" class="chip">Colour</button><button type="button">Nothing like it</button></div><form><label><input type="checkbox" name="svc" value="Haircut"> Haircut</label><label for="c2">Colour</label><input id="c2" type="checkbox"><button type="submit">Send</button></form>'
+  const { html: out, carried } = mapInteractions(html)
+  assert.match(out, /<label for="c2" class="chip">Colour<\/label>/)
+  assert.match(out, /<button disabled type="button">Nothing like it<\/button>/)
+  assert.match(out, /<button type="submit">Send<\/button>/)
+  assert.deepEqual(carried.map(({ kind, count }) => [kind, count]), [['button-to-label', 1], ['dead-button', 1]])
+})
+
+test('adopt: wording and markup of the real salon cases: strand buttons become labels, orphan checkboxes and a replaced memo form leave stale sentences, real checkboxes in the form do not', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const script = '<script>document.querySelectorAll("[data-svc]").forEach(function(b){b.onclick=function(){}})</script>'
+  // Buttons named "<service> 문의에 담기" tick the checkbox whose value is the data-svc value.
+  const strands = '<div class="strands"><button type="button" class="strand" data-svc="커트" aria-pressed="false"><span class="w">커트</span><span class="add">문의에 담기</span> <span class="state">담김</span></button><button type="button" class="strand" data-svc="펌"><span class="w">펌</span></button></div>' +
+    '<form><label><input type="checkbox" name="svc" value="커트"> 커트</label><label><input type="checkbox" name="svc" value="펌"> 펌</label><textarea name="m"></textarea><button type="submit">보내기</button></form>' + script
+  const c = adoptSite({ pages: { '/': strands } })
+  assert.equal((c.design.pages['/'].match(/<label for="/g) ?? []).length, 2, c.design.pages['/'])
+  assert.doesNotMatch(c.design.pages['/'], /<button[^>]*data-svc/)
+  // Checkboxes outside the form: the sentence that says they are collected below is stale.
+  const outside = '<section><div><h2>시술</h2><p>체크하면 아래 예약 문의 장에 담깁니다.</p></div><ul><li><label><input type="checkbox" data-pick="커트"><span class="nm">커트</span><span class="hint">문의에 담기</span></label></li></ul></section><form><label><input type="checkbox" name="svc" value="커트"> 커트</label><button type="submit">보내기</button></form>' + script
+  assert.deepEqual(adoptSite({ pages: { '/': outside } }).design.stale, ['체크하면 아래 예약 문의 장에 담깁니다.'])
+  // A memo form the built-in form replaced no longer moves anything into another form.
+  const memo = '<section class="memo"><div><h2>상담 때 이야기할 것</h2><p>적은 내용은 예약 문의 폼으로 옮겨집니다.</p></div><form data-memo><textarea id="m1"></textarea><button type="submit">예약 문의로 옮기기</button></form></section>' + script
+  assert.deepEqual(adoptSite({ pages: { '/': memo } }).design.stale, ['적은 내용은 예약 문의 폼으로 옮겨집니다.'])
+  // Real checkboxes inside the form make "Flip on what you need" true: nothing is reported.
+  const real = '<section><p>Flip on what you need.</p><form><div class="sw"><input type="checkbox" id="j1" name="job" value="Lighting"><label for="j1">Lighting</label></div><textarea name="m"></textarea><button type="submit">Send</button></form></section>' + script
+  assert.equal(adoptSite({ pages: { '/': real } }).design.stale, undefined)
+})
+
+test('Korean wording from the salon runs: "확정되는 것은 아닙니다" is the not-a-booking note, a bare "카드" is not a promise while card payment still is', async () => {
+  const { formConsentIssues } = await import('../src/design/form-consent.mjs')
+  const { riskReason } = await import('../src/design/claims.mjs')
+  const tree = (text) => parseDesignHtml('<main><form data-sb-form="contact"><input type="checkbox" name="consent" required><button type="submit">보내기</button></form><p>' + text + '</p></main>').tree
+  assert.deepEqual(formConsentIssues(tree('문의를 보내도 예약이 확정되는 것은 아닙니다.'), 'care', 'ko'), [], '아닙니다 is read')
+  assert.deepEqual(formConsentIssues(tree('문의를 보내도 예약이 확정되지 않습니다.'), 'care', 'ko'), [])
+  assert.deepEqual(formConsentIssues(tree('날짜와 시간이 정해지지는 않아요.'), 'care', 'ko'), [], '정해지지는 않아요 is read')
+  assert.deepEqual(formConsentIssues(tree('일정이 잡히지 않습니다.'), 'care', 'ko'), [])
+  assert.deepEqual(formConsentIssues(tree('감사합니다.'), 'care', 'ko').map(({ code }) => code), ['DESIGN_FORM_NO_NOTE'], 'a form with no such sentence still asks for it')
+  for (const plain of ['예약 문의 카드에 적어 주세요.', '상담 카드를 먼저 읽어 보세요.']) assert.notEqual(riskReason(plain), 'promise', plain)
+  for (const promise of ['카드 결제 가능합니다.', '신용카드를 받습니다.', '카드 사용이 가능해요.']) assert.equal(riskReason(promise), 'promise', promise)
+})
+
+test('a closed-day sentence restates the opening hours when the hours close that day, and still waits for the owner when they do not', async () => {
+  const { addedSentences } = await import('../src/design/claims.mjs')
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const tree = (text) => parseDesignHtml('<main><p>' + text + '</p></main>').tree
+  const hours = '화요일부터 일요일까지 오전 10시부터 오후 7시까지'
+  assert.deepEqual(addedSentences(tree('월요일은 쉽니다.'), [{ hours }], { hours }), [], 'Monday is outside the hours: the sentence says what they say')
+  assert.deepEqual(addedSentences(tree('화요일은 쉽니다.'), [{ hours }], { hours }), ['화요일은 쉽니다.'], 'Tuesday is open: the sentence contradicts them')
+  assert.deepEqual(addedSentences(tree('월요일은 쉽니다.'), [{ hours: '' }], { hours: '' }), ['월요일은 쉽니다.'], 'no hours given: it is the designer\'s claim')
+})
+
+test('a11y repair: a list given another role, an empty link and a spoken name without the shown words are fixed; valid markup is untouched', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { repairA11y } = await import('../src/design/a11y-repair.mjs')
+  const run = (html) => JSON.stringify(repairA11y(parseDesignHtml(html).tree))
+  assert.doesNotMatch(run('<ol class="panes" role="img" aria-label="하루"><li>1</li></ol>'), /"role"/)
+  assert.match(run('<a class="count" href="#ask" aria-live="polite"></a>'), /"tag":"span"/)
+  assert.doesNotMatch(run('<button aria-label="일요일, 쉽니다"><b>일</b><em>쉽니다</em></button>'), /aria-label/)
+  for (const valid of ['<ul role="list"><li>a</li></ul>', '<ul role="tablist"><li role="tab">a</li></ul>', '<a href="tel:+8242">전화</a>',
+    '<a href="#x" aria-label="instagram"></a>', '<button aria-label="월요일, 오전 9시"><b>월</b></button>', '<button aria-label="닫기">×</button>', '<a href="/">Call <svg><title>phone</title></svg> us</a>']) {
+    assert.equal(run(valid), JSON.stringify(parseDesignHtml(valid).tree), valid)
+  }
+})
+
+test('statement claims: a use limit, a delivery claim and a promise to tell block; honest wording, owner words and accepted sentences do not', async () => {
+  const { statementClaims } = await import('../src/design/statement-claims.mjs')
+  const bad = ['이름과 연락처를 문의 답변에만 쓰는 데 동의해요.', '보내기를 누르면 메일 앱이 열리고, 적어 주신 내용이 이메일로 전달됩니다.',
+    'If your car needs one of these, we will say so at the start.']
+  assert.equal(statementClaims(bad).length, 3)
+  const fine = ['문의에 답하는 데 이름과 연락처를 쓰는 데 동의해요.', '메일 앱에서 보내기를 눌러야 문의가 전달돼요.', 'Your mail app opens. Press send there to deliver your message.',
+    'We will reply by email or phone to confirm a slot.', '상담 후 연락드릴게요.']
+  assert.deepEqual(statementClaims(fine), [])
+  assert.deepEqual(statementClaims([bad[0]], { ownerText: '연락처는 문의 답변에만 쓰겠습니다' }), [])
+  assert.deepEqual(statementClaims([bad[2]], { accepted: [bad[2]] }), [])
+  assert.deepEqual(statementClaims([bad[1]], { posts: true }), [], 'a form that posts to a service does deliver')
+})
+
+test('a number split by <br> is named so the guard writes it as one fact; a whole or bound number is not', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { splitPhoneIssues } = await import('../src/design/contact-links.mjs')
+  const facts = { phone: '042-555-0137' }
+  const issues = (html) => splitPhoneIssues(parseDesignHtml(html).tree, facts)
+  assert.equal(issues('<main><a href="tel:{{facts.phone}}"><span>042<br>-555<br>-0137</span></a></main>').length, 1)
+  assert.deepEqual(issues('<main><p>042-555-0137</p><a href="tel:{{facts.phone}}">{{facts.phone}}</a></main>'), [])
+  assert.deepEqual(issues('<ul><li>9시</li><li>18시</li></ul>'), [])
 })

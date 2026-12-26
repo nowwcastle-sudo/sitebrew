@@ -137,7 +137,23 @@ export function studioApp(config, normalizeCtaHref) {
       details.append(summary, inner, all)
       lowBox.append(details)
     }
-    get('added-text-list').replaceChildren(...high.map(row), ...(low.length ? [lowBox] : []))
+    // Important sentences are settled by kind, so the owner makes a handful of decisions, not one per sentence.
+    const kinds = [...new Set(high.map((item) => item.why ?? 'rule'))]
+    const groupBox = (kind) => {
+      const members = high.filter((item) => (item.why ?? 'rule') === kind)
+      const box = document.createElement('li')
+      const details = document.createElement('details')
+      details.open = true
+      const summary = document.createElement('summary')
+      summary.textContent = (t.why?.[kind] ?? kind) + ' (' + members.length + ')'
+      const inner = document.createElement('ul')
+      inner.replaceChildren(...members.map(row))
+      const button = (name, action) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.addEventListener('click', () => mutate('design/review', 'POST', { candidateId, review: { action, reason: kind } })); return b }
+      details.append(summary, inner, button(t.reviewAcceptGroup, 'accept-reason'), ' ', button(t.reviewRemoveGroup, 'remove-reason'))
+      box.append(details)
+      return box
+    }
+    get('added-text-list').replaceChildren(...kinds.map(groupBox), ...(low.length ? [lowBox] : []))
     get('style-toggle').hidden = Boolean(state.designs[candidateId].designed)
     loadFrame(themeRevision)
   }

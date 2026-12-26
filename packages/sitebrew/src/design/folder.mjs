@@ -6,6 +6,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { errorWithCode } from '../core/project.mjs'
 import { localDirectory, readLocalInputFile } from '../core/safe-path.mjs'
 import { adoptSite } from './adopt.mjs'
+import { prerenderScripted } from './prerender.mjs'
 
 const MAX_FILE = 300 * 1024
 const MAX_PAGES = 12
@@ -36,12 +37,40 @@ function localFile(folder, from, href) {
   return inside.startsWith('..') || isAbsolute(inside) ? null : target
 }
 
+// A drawing the stylesheet uses as a background (url(paper.svg)) becomes the same drawing as an inline data address, which the
+// stylesheet reader accepts when the drawing is plain. A path is read from the stylesheet that names it. A large or unreadable
+// drawing stays as written and is refused by the stylesheet reader as before.
+const SVG_FILE_URL = /url\(\s*(["']?)([^)"'\s]+\.svg)(?:[?#][^)"'\s]*)?\1\s*\)/gi
+// A drawing as it comes from a generator can carry a provenance blob, comments or unused namespaces (7 KB of metadata around a
+// 300-byte drawing): those are removed, and only the characters a quoted data address cannot hold are escaped, so a plain drawing
+// stays under the stylesheet reader's size limit.
+function drawingForUrl(svg) {
+  let out = svg.replace(/<\?xml[^>]*>|<!doctype[^>]*>/gi, '').replace(/<!--[\s\S]*?-->/g, '').replace(/<metadata\b[\s\S]*?<\/metadata\s*>/gi, '').trim()
+  for (const [, prefix] of [...out.matchAll(/\sxmlns:([\w-]+)=/g)]) {
+    if (!new RegExp('[<\\s/]' + prefix + ':|\\s' + prefix + ':').test(out.replace(new RegExp('\\sxmlns:' + prefix + '="[^"]*"'), ''))) out = out.replace(new RegExp('\\sxmlns:' + prefix + '=("[^"]*"|\'[^\']*\')'), '')
+  }
+  return out.replace(/\s+/g, ' ').replace(/> </g, '><')
+}
+const escapeForUrl = (svg) => svg.replace(/%/g, '%25').replace(/#/g, '%23').replace(/</g, '%3C').replace(/>/g, '%3E').replace(/"/g, '%22').replace(/'/g, '%27')
+function inlineSvgUrls(css, folder, from) {
+  return css.replace(SVG_FILE_URL, (all, quote, href) => {
+    const target = localFile(folder, from, href)
+    if (!target) return all
+    try {
+      const svg = drawingForUrl(text(target))
+      const payload = escapeForUrl(svg)
+      return /^<svg\b/i.test(svg) && payload.length <= 4500 ? 'url("data:image/svg+xml,' + payload + '")' : all
+    } catch { return all }
+  })
+}
+
 function inlineLocalFiles(html, folder, file, notes) {
-  let out = html.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi, (tag) => {
+  let out = html.replace(/<style>([\s\S]*?)<\/style>/gi, (all, css) => '<style>' + inlineSvgUrls(css, folder, file) + '</style>')
+  out = out.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi, (tag) => {
     const href = /href=["']([^"']+)["']/i.exec(tag)?.[1]
     const target = localFile(folder, file, href)
     if (!target) return tag
-    try { return '<style>' + text(target).replace(/<\/style/gi, '') + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
+    try { return '<style>' + inlineSvgUrls(text(target).replace(/<\/style/gi, ''), folder, relative(folder, target).replace(/\\/g, '/')) + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
   })
   let inlined = false
   out = out.replace(/<img\b[^>]*\bsrc=["']([^"']+\.svg)["'][^>]*>/gi, (tag, src) => {
@@ -79,6 +108,7 @@ export function readDesignFolder(projectRoot, name) {
   const candidates = {}
   const notes = []
   const found = {}
+  const sources = {}
   for (const id of CANDIDATES) {
     let folder
     try { folder = localDirectory(join(root, id)) } catch { continue }
@@ -87,7 +117,9 @@ export function readDesignFolder(projectRoot, name) {
     if (!htmlFiles.length) { notes.push({ candidate: id, why: 'no .html page in this folder' }); continue }
     if (!htmlFiles.some((file) => routeOf(file) === '/')) notes.push({ candidate: id, why: 'there is no index.html: the home page is missing' })
     const pages = {}
+    sources[id] = {}
     for (const file of htmlFiles) {
+      sources[id][routeOf(file)] = join(folder, file)
       try { pages[routeOf(file)] = inlineLocalFiles(text(join(folder, file)), folder, file, notes) } catch (error) {
         notes.push({ candidate: id, file, why: error.reason === 'tooLarge' ? `larger than ${MAX_FILE / 1024} KB` : 'could not be read' })
       }
@@ -100,14 +132,18 @@ export function readDesignFolder(projectRoot, name) {
   if (!Object.keys(candidates).length) {
     throw errorWithCode('INVALID_INPUT', `designFolder "${name}" has no candidate folder (a, b or c) with an .html page.`, { notes })
   }
-  return { candidates, notes, found }
+  return { candidates, notes, found, sources }
 }
 
 // A revise that names the folder again: the files of every candidate that already has a design replace its pages and
 // style, so editing ordinary files and asking for a revise is the whole loop. New routes become pages of the site.
-export function designFolderPatch(ir, projectRoot, patch) {
+// Pages with a script are run once, offline, and the markup they draw at load is kept (see prerender.mjs).
+export const prerenderDesignFolder = (read, projectRoot, name, chromePath) => prerenderScripted(read, { root: localDirectory(join(projectRoot, name)), chromePath })
+
+export async function designFolderPatch(ir, projectRoot, patch, { chromePath } = {}) {
   const { designFolder, ...rest } = patch
   const folder = readDesignFolder(projectRoot, designFolder)
+  await prerenderDesignFolder(folder, projectRoot, designFolder, chromePath)
   const design = { ...(rest.design && typeof rest.design === 'object' ? rest.design : {}) }
   const known = new Set((ir.pages ?? []).map(({ route }) => route))
   const addPages = [...(Array.isArray(rest.addPages) ? rest.addPages : [])]
@@ -117,7 +153,7 @@ export function designFolderPatch(ir, projectRoot, patch) {
     if (!ir.candidates?.[id]?.design) continue
     const adopted = adoptSite({ pages: adopt.pages, concept: adopt.concept, facts: ir.verifiedFacts ?? {}, brandName: ir.brand?.name ?? '' })
     design[id] = { ...design[id], ...(adopted.design.concept ? { concept: adopted.design.concept } : {}),
-      css: adopted.design.css, fonts: adopted.design.fonts, pages: adopted.design.pages }
+      css: adopted.design.css, fonts: adopted.design.fonts, pages: adopted.design.pages, ...(adopted.design.stale ? { stale: adopted.design.stale } : { stale: undefined }) }
     adoptionReport[id] = adopted.report
     for (const [route, title] of Object.entries(adopted.titles)) {
       if (title && titles[route] === undefined) titles[route] = title

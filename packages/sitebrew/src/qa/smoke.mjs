@@ -12,11 +12,15 @@ const escapeAttribute = (value) => value.replace(/[&<>"']/g, (char) =>
 const unmeasured = (reason) => ({
   status: 'unmeasured', reason, viewports: Object.fromEntries(widths.map((width) => [width, 'unmeasured'])),
 })
-const policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+// The page may load its own web fonts, from the three hosts Sitebrew's font links name and nothing else: width, wrapping and overlap
+// are measured with the fonts a visitor gets, not with a fallback that is wider or narrower than the real face.
+const policy = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src data:; form-action 'none'; base-uri 'none'"
 
-function collectMeasurements() {
+async function collectMeasurements() {
   const frames = [...document.querySelectorAll('iframe')]
   const report = {}
+  // Web fonts come after the load event; measure once they are in (or after a short wait when they cannot be reached).
+  await Promise.all(frames.map((frame) => { const fonts = frame.contentDocument?.fonts; return fonts ? Promise.race([fonts.ready, new Promise((done) => setTimeout(done, 2500))]) : null }))
   for (const frame of frames) {
     const doc = frame.contentDocument
     const root = doc?.documentElement
@@ -52,11 +56,13 @@ function collectMeasurements() {
     if (extra ? extra.minTarget < 24 : minHitTarget < 44) reasons.push('TAP_TARGET_TOO_SMALL')
     if (extra?.fails.length) reasons.push('LOW_CONTRAST')
     if (extra?.covered.length) reasons.push('CONTROL_COVERED')
+    if (extra?.textCovered.length) reasons.push('TEXT_COVERED')
     if (extra?.clipped.length) reasons.push('CONTROL_CLIPPED')
     if (extra?.overlaps.length) reasons.push('TEXT_OVERLAP')
     if (extra?.crushed.length) reasons.push('TEXT_CRUSHED')
     if (extra?.edgeText.length) reasons.push('TEXT_AT_EDGE')
     if (extra?.phoneWrapped.length) reasons.push('PHONE_WRAPPED')
+    if (extra?.wordBroken.length) reasons.push('WORD_BROKEN')
     if (extra?.navStacked.length) reasons.push('NAV_STACKED')
     // A finished page names the business at the top, links to its other pages, uses the screen and draws something.
     const shape = []
@@ -64,8 +70,8 @@ function collectMeasurements() {
     if (extra && extra.layout.pageCount > 1 && extra.layout.navLinks < extra.layout.pageCount - 1) shape.push('NO_NAV')
     if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
     const pageRoute = doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/'
-    // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600).
-    if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < 1000) shape.push('THIN_PAGE')
+    // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600); Korean packs more into a character, and only a page clearly under the line blocks, one just under it is left alone so the guard does not pad it with new sentences.
+    if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < (extra.layout.hangulChars > extra.layout.textChars * 0.3 ? 350 : 700)) shape.push('THIN_PAGE')
     reasons.push(...shape)
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
     const hero = doc.querySelector('.sb-hero')
@@ -126,8 +132,10 @@ function collectMeasurements() {
         crushed: [...(row.design?.crushed ?? []), ...extra.crushed].slice(0, 8),
         edgeText: [...(row.design?.edgeText ?? []), ...extra.edgeText].slice(0, 8),
         phoneWrapped: [...(row.design?.phoneWrapped ?? []), ...extra.phoneWrapped].slice(0, 8),
+        wordBroken: [...(row.design?.wordBroken ?? []), ...extra.wordBroken].slice(0, 8),
         navStacked: [...(row.design?.navStacked ?? []), ...extra.navStacked].slice(0, 8),
-        covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
+        covered: [...(row.design?.covered ?? []), ...extra.covered].slice(0, 8),
+        textCovered: [...(row.design?.textCovered ?? []), ...extra.textCovered].slice(0, 8), bodyMedianPx: extra.bodyMedianPx }
     }
     row.reasons = [...new Set([...row.reasons, ...reasons])]
     if (heroFold) {
@@ -184,7 +192,7 @@ export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 
       '--disable-dev-shm-usage', '--mute-audio',
       '--disable-extensions', '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-breakpad',
       '--disable-crash-reporter', '--window-size=1500,1000', '--user-data-dir=' + join(temp, 'profile'),
-      '--dump-dom', pathToFileURL(file).href], {
+      '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(file).href], {
       env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
     })
     closed = new Promise((resolve) => {

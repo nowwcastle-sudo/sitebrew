@@ -1,9 +1,15 @@
 import { designFormTarget } from '../core/form-status.mjs'
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
+import { repairA11y } from './a11y-repair.mjs'
+import { statementClaims } from './statement-claims.mjs'
+import { addedSentences, auditDesignClaims, corpusOf, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
+import { shorthandFamilies } from './font-shorthand.mjs'
+import { contactLinkIssues, contactTextIssues, linkAriaIssues, splitPhoneIssues, staleInstructionIssues } from './contact-links.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { baseDesignCss, scopeDesignCss } from './css.mjs'
+import { craftBaseCss, craftDevicesCss, craftModes, craftTokensCss } from './craft-base.mjs'
+import { craftWarnings } from './craft-check.mjs'
 import { formConsentIssues } from './form-consent.mjs'
 import { businessInfoIssues } from './business-info-check.mjs'
 import { contactRouteIssues, homeFormIssues } from './home.mjs'
@@ -56,13 +62,19 @@ function resolveAssetIds(tree, assets) {
   }
   return tree.map(walk)
 }
-export const designTree = (view, source) => resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets)
+export const designTree = (view, source) => repairA11y(resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets))
 
 export function designData(view) {
   return {
-    facts: view.verifiedFacts, brand: { name: view.brand?.name }, locale: view.locale,
+    // What the owner told the designer (context-notes, context-mainAction ...) steers the copy; it is never public text a page can bind.
+    facts: Object.fromEntries(Object.entries(view.verifiedFacts ?? {}).filter(([key]) => !key.startsWith('context-'))), brand: { name: view.brand?.name }, locale: view.locale,
     sections: Object.fromEntries(Object.entries(view.sections).map(([id, section]) => [id, { props: section.props }])),
   }
+}
+
+const craftLayers = (scope) => {
+  const modes = craftModes()
+  return [modes.has('tokens') && craftTokensCss(scope), modes.has('base') && craftBaseCss(scope), modes.has('devices') && craftDevicesCss(scope)].filter(Boolean).map((css) => '\n' + css).join('')
 }
 
 // What the renderer needs for one route: safe bound tree, scoped CSS, font links. null when the candidate has no design.
@@ -72,7 +84,7 @@ export function prepareDesign(view, route, { markProposals: mark = false } = {})
   const scope = view.candidateId
   const { tree: bound } = bindDesignTree(designTree(view, source), designData(view))
   const contact = view.forms?.contactLink
-  return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
+  return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + craftLayers(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
     fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
       ...designFormTarget(view.forms?.submitForm), locale: view.locale, brandName: view.brand?.name ?? '' } }
@@ -93,7 +105,8 @@ export function designAssets(view, route) {
 
 const SYSTEM_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace',
   'inherit', 'initial', 'unset', '-apple-system', 'blinkmacsystemfont', 'apple sd gothic neo', 'malgun gothic', 'arial', 'helvetica', 'georgia',
-  'times new roman', 'segoe ui', 'courier new'])
+  'times new roman', 'segoe ui', 'courier new', 'arial black', 'arial narrow', 'impact', 'verdana', 'tahoma', 'trebuchet ms', 'palatino', 'palatino linotype', 'garamond', 'cambria', 'calibri',
+  'consolas', 'menlo', 'monaco', 'helvetica neue', 'lucida grande', 'book antiqua', 'courier', 'optima', 'avenir', 'avenir next', 'gill sans', 'baskerville', 'didot', 'times', 'ui-rounded', 'sf pro', 'sf mono', 'cantarell', 'noto sans', 'noto serif', 'dejavu sans', 'liberation sans', 'sans'])
 
 // Words that tell a visitor how the site is built. They belong to the maker, not to the page.
 const TECH_TEXT = /\b(?:this|the) site (?:has|runs on|is) (?:no|without)\b[^.]{0,20}\b(?:server|backend|database)|\bno (?:form )?(?:server|backend)\b|\bwithout a (?:server|backend)\b|\bmailto\b|\blocalhost\b|서버가\s*없|백엔드|이 사이트는[^.。]{0,12}서버/i
@@ -103,7 +116,10 @@ const knownImages = (view) => Object.entries(view.assets ?? {}).filter(([, asset
 export function fontProblems(design) {
   const known = new Set(catalogFamilies().map(({ family }) => family.toLowerCase()))
   const listed = new Set((design.fonts ?? []).map((name) => name.toLowerCase()))
-  const used = [...String(design.css ?? '').matchAll(/font-family\s*:\s*([^;}]+)/gi)]
+  const css = String(design.css ?? '')
+  // The `font:` shorthand names a family too: after the size (and an optional /line-height) comes the family list.
+  const shorthand = [...css.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/gi)].map(([, value]) => [null, shorthandFamilies(value).join(',')])
+  const used = [...css.matchAll(/font-family\s*:\s*([^;}]+)/gi), ...shorthand]
     .flatMap(([, list]) => list.split(',').map((name) => name.trim().replace(/^(['"])(.*)\1$/, '$2')))
     .filter((name) => name && !name.startsWith('var(') && !SYSTEM_FONTS.has(name.toLowerCase()))
   return [...new Set([
@@ -149,7 +165,7 @@ export function addedTextOf(view) {
   const accepted = new Set(reviewOf(view.design).accepted)
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
     const tree = designTree(view, source)
-    const found = addedSentences(tree, briefOf(view), { limit: 200 }).filter((sentence) => !accepted.has(sentence))
+    const found = addedSentences(tree, briefOf(view), { limit: 200, hours: view.verifiedFacts?.hours }).filter((sentence) => !accepted.has(sentence))
     const high = found.filter((sentence) => sentenceRisk(sentence) === 'high')
     const low = found.filter((sentence) => sentenceRisk(sentence) === 'low')
     // `sentences` are the keys the owner's decision names; `shown` is the same sentence with the owner's values filled in.
@@ -182,12 +198,16 @@ export function limitIssues(view) {
   const trees = Object.values(view.design?.pages ?? {}).map((page) => bindDesignTree(designTree(view, page), designData(view)).tree)
   const missing = limitsNotShown(briefOf(view), trees)
   return missing.length ? [{ code: 'DESIGN_LIMIT_NOT_SHOWN', sentences: missing,
-    detail: 'The owner set limits (what the business does not promise or offer). Show each on a page in the owner\'s words, as trust content; bind it with {{facts.context-notes}} or type it close to word for word.' }] : []
+    detail: 'The owner set limits (what the business does not promise or offer). Show each on a page in the owner\'s words, as trust content; say it in the business\'s own voice ("We do not promise refunds"), close to the owner\'s words. A note to the designer is never bound as page text.' }] : []
 }
 
 // Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
+  const craft = craftModes().has('check') ? craftWarnings(view.design) : []
+  return [...craft, ...pageWarnings(view)]
+}
+const pageWarnings = (view) => {
   return Object.entries(view.design.pages ?? {}).flatMap(([route, source]) => {
     const seen = new Map()
     for (const text of literalTexts(bindDesignTree(designTree(view, source), designData(view)).tree)) {
@@ -205,7 +225,7 @@ export function designBlockers(view) {
   const blockers = []
   for (const issue of checkDesign(view.design)) blockers.push({ code: 'DESIGN_' + (issue.code.startsWith('DESIGN_') ? issue.code.slice(7) : issue.code), detail: issue.detail })
   for (const { route } of view.pages) {
-    if (!Object.hasOwn(view.design.pages ?? {}, route)) blockers.push({ code: 'DESIGN_PAGE_MISSING', route })
+    if (!Object.hasOwn(view.design.pages ?? {}, route)) blockers.push({ code: 'DESIGN_PAGE_MISSING', route, detail: 'Every candidate needs every page of the site. Write this page for this candidate too (the same facts in this concept\'s look), or remove the page from the other candidates.' })
   }
   for (const problem of fontProblems(view.design)) {
     blockers.push({ ...problem, allowed: problem.code === 'DESIGN_FONT_UNKNOWN' ? catalogFamilies().map(({ family }) => family) : undefined })
@@ -216,8 +236,15 @@ export function designBlockers(view) {
     const { missing, unsafe } = bindDesignTree(tree, data)
     for (const path of missing) blockers.push({ code: 'DESIGN_BINDING_MISSING', route, path })
     for (const href of unsafe) blockers.push({ code: 'DESIGN_LINK_UNSAFE', route, href })
+    for (const issue of contactLinkIssues(tree)) blockers.push({ ...issue, route })
+    for (const issue of contactTextIssues(literalTexts(tree), view.verifiedFacts)) blockers.push({ ...issue, route })
+    for (const issue of linkAriaIssues(tree)) blockers.push({ ...issue, route })
+    for (const issue of staleInstructionIssues(literalTexts(tree), view.design.stale)) blockers.push({ ...issue, route })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src, known: knownImages(view), note: 'This picture does not exist: the page would show an empty frame. Use one of `known` (an asset id or its file path), or remove the picture.' })
-    for (const finding of auditDesignClaims(tree, briefOf(view))) blockers.push({ ...finding, route })
+    for (const finding of auditDesignClaims(tree, briefOf(view), { hours: view.verifiedFacts?.hours })) blockers.push({ ...finding, route })
+    for (const finding of statementClaims(literalTexts(tree), { ownerText: corpusOf(briefOf(view)).join(' '), accepted: reviewOf(view.design).accepted,
+      posts: Boolean(designFormTarget(view.forms?.submitForm).endpoint) })) blockers.push({ ...finding, route })
+    for (const issue of splitPhoneIssues(tree, view.verifiedFacts)) blockers.push({ ...issue, route })
     for (const text of literalTexts(bindDesignTree(tree, data).tree)) if (TECH_TEXT.test(text)) { blockers.push({ code: 'DESIGN_TECH_TEXT', route, text: text.slice(0, 80), detail: 'This sentence explains how the site is built. A visitor needs to know what happens when they press send ("your mail app opens"), not that there is no server.' }); break }
     for (const issue of [...formConsentIssues(bindDesignTree(tree, data).tree, view.trade, view.locale), ...emergencyIssues(bindDesignTree(tree, data).tree, view.trade)]) blockers.push({ ...issue, route })
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })

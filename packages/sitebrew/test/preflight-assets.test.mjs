@@ -95,7 +95,7 @@ test('sync-assets --check verifies the exact inventory, dependency closure and S
 
 test('the design catalog is compact and preserves AA pairs, curated fonts and bilingual presets', () => {
   const bytes = readFileSync(join(packageDir, 'assets', 'design-catalog.json'))
-  assert.ok(bytes.length >= 50_000 && bytes.length <= 120_000, String(bytes.length))
+  assert.ok(bytes.length >= 50_000 && bytes.length <= 140_000, String(bytes.length))
   const { palettes, fontPairs, fontsIndex, presets, sectionRhythms } = JSON.parse(bytes)
   assert.ok(palettes.length >= 24 && palettes.length <= 40)
   assert.equal(new Set(palettes.map(({ id }) => id)).size, palettes.length)

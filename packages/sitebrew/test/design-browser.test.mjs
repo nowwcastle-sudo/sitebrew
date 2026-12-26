@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
@@ -257,6 +261,142 @@ test('browser: a decorative word hidden from readers is still measured for contr
   assert.ok(!(await run('#3f6b57')).reasons.includes('LOW_CONTRAST'))
 })
 
+test('browser: a skip link waiting off the edge is not a clipped control, but a link cut off by its card still is', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem;overflow-x:hidden}main{padding:0 20px}.skip{position:absolute;left:-999px;top:0}.skip:focus{left:8px}'
+  const skip = await run(page(base, '<a class="skip" href="#main">Skip to main content</a><main id="main"><h1>하루 제과점</h1><p>매일 굽는 빵</p></main>'))
+  assert.ok(!skip.reasons.includes('CONTROL_CLIPPED'))
+  const cut = await run(page(base + '.card{width:200px;overflow:hidden}.card a{display:block;width:300px}', '<main><h1>하루 제과점</h1><div class="card"><a href="tel:0212345678">전화 02-1234-5678로 주문하기</a></div></main>'))
+  assert.ok(cut.reasons.includes('CONTROL_CLIPPED'))
+})
+
+test('browser: a script that restores saved state from storage is frozen as the first-visit page', async (t) => {
+  const { prerenderScripted } = await import('../src/design/prerender.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const html = '<!doctype html><html><head><title>t</title></head><body><ul id="l"></ul><script>var s={};try{s=JSON.parse(localStorage.getItem("c")||"{}")}catch(e){}["Passport","Pay slips"].forEach(function(x,i){var li=document.createElement("li");li.textContent=x+(s[i]?" done":"");document.getElementById("l").appendChild(li)})</script></body></html>'
+  const read = { candidates: { a: { adopt: { pages: { '/': html } } } }, notes: [] }
+  const root = mkdtempSync(join(tmpdir(), 'sb-pre-test-'))
+  mkdirSync(join(root, 'a'))
+  try { await prerenderScripted(read, { root, chromePath }) } finally { rmSync(root, { recursive: true, force: true }) }
+  assert.match(read.candidates.a.adopt.pages['/'], /<li>Passport<\/li><li>Pay slips<\/li>/)
+})
+
+test('browser: a script that asks the network is frozen only when its picture does not depend on the answer, and a dependent one is reported by name', async (t) => {
+  const { prerenderScripted } = await import('../src/design/prerender.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (script) => `<!doctype html><html><head><title>t</title></head><body><div id="dial"></div><section class="card" id="card">waiting</section><script>${script}</script></body></html>`
+  const alike = page('document.getElementById("dial").innerHTML="<svg width=40 height=40><circle cx=20 cy=20 r=18></circle></svg>";fetch("hits.json").then(function(r){return r.json()}).catch(function(){})')
+  const depends = page('fetch("data.json").then(function(r){return r.json()}).then(function(){document.getElementById("card").textContent="loaded"}).catch(function(){document.getElementById("card").textContent="offline"})')
+  const read = { candidates: { a: { adopt: { pages: { '/': alike } } }, b: { adopt: { pages: { '/': depends } } } }, notes: [] }
+  const root = mkdtempSync(join(tmpdir(), 'sb-pre-net-'))
+  mkdirSync(join(root, 'a'))
+  mkdirSync(join(root, 'b'))
+  try { await prerenderScripted(read, { root, chromePath }) } finally { rmSync(root, { recursive: true, force: true }) }
+  assert.match(read.candidates.a.adopt.pages['/'], /<circle/, 'the same picture refused or answered: kept')
+  assert.doesNotMatch(read.candidates.a.adopt.pages['/'], /<script/)
+  assert.match(read.candidates.b.adopt.pages['/'], /waiting/, 'a picture that needs the answer is left as written, not frozen')
+  const note = read.notes.find(({ candidate }) => candidate === 'b')
+  assert.match(note.why, /depends on the answer/)
+  assert.match(note.why, /#card stays empty/, 'the empty place is named')
+})
+
+test('the places where two renderings of a page differ are named by the closest id or class', async () => {
+  const { differingSpots } = await import('../src/design/prerender-network.mjs')
+  assert.deepEqual(differingSpots('<main><div class="deck wide"><p>one</p></div></main>', '<main><div class="deck wide"><p>two</p></div></main>'), ['.deck'])
+  assert.deepEqual(differingSpots('<section id="card"><p>a</p></section>', '<section id="card"><p>b</p></section>'), ['#card'])
+  assert.deepEqual(differingSpots('<p>same</p>', '<p>same</p>'), [])
+})
+
+test('browser: text kept for screen readers only is not text at the edge, plain text at the edge still is', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0 20px}.sr{position:absolute;left:0;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}'
+  const hidden = await run(page(base, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p><span class="sr">Opening hours for the week</span></main>'))
+  assert.ok(!hidden.reasons.includes('TEXT_AT_EDGE'), JSON.stringify(hidden.design.edgeText))
+  const parked = await run(page(base + '.skip{position:absolute;left:-999px;top:0}', '<a class="skip" href="#m">Skip to main content</a><main id="m"><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
+  assert.ok(!parked.reasons.includes('TEXT_AT_EDGE'), 'a skip link parked off the page is not text at the edge: ' + JSON.stringify(parked.design.edgeText))
+  const shown = await run(page('body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0}', '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
+  assert.ok(shown.reasons.includes('TEXT_AT_EDGE'))
+  // A wide window: a block pushed flush to the window side is reported, the same page with its margin is not.
+  const wide = async (css) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 768: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 375: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')] } })).viewports[1440]
+  assert.ok((await wide(base.replace('main{padding:0 20px}', 'main{padding:0}'))).reasons.includes('TEXT_AT_EDGE'), 'text flush to the window edge on desktop')
+  assert.ok(!(await wide(base.replace('main{padding:0 20px}', 'main{padding:0 5vw}'))).reasons.includes('TEXT_AT_EDGE'), 'padded text on desktop is fine')
+})
+
+test('browser: text under a picture or a fixed bar is reported, text laid over a picture is not', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:20px}.wrap{position:relative;height:200px}'
+  const over = '<main><div class="wrap"><h2>오늘의 빵은 일곱 시에 나와요</h2><svg class="art" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#c33"/></svg></div></main>'
+  assert.ok((await run(page(base + '.art{position:absolute;left:0;top:0;width:300px;height:100px;pointer-events:none}', over))).reasons.includes('TEXT_COVERED'), 'a drawing on top of a heading hides it')
+  const behind = '<main><div class="wrap"><svg class="art" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#fcb"/></svg><h2>오늘의 빵은 일곱 시에 나와요</h2></div></main>'
+  assert.ok(!(await run(page(base + '.art{position:absolute;left:0;top:0;width:300px;height:100px}h2{position:relative}', behind))).reasons.includes('TEXT_COVERED'), 'a drawing behind the heading is intended')
+  const bar = '<main><h1>하루 제과점</h1><p class="last">마지막 줄이에요 마지막 줄이에요</p></main><div class="bar">전화 02-1234-5678</div>'
+  assert.ok((await run(page(base + '.last{margin-top:1400px}.bar{position:fixed;bottom:0;left:0;right:0;height:60px;background:#2a1b10;color:#fff}', bar))).reasons.includes('TEXT_COVERED'), 'a fixed bar lands on the last line')
+})
+
+test('browser: drawn letters that run into the page text are reported, a label inside its own drawing is not', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:20px}.wrap{position:relative;height:180px}.dial{position:absolute;left:0;top:0;width:260px;height:120px}'
+  const dial = '<svg class="dial" viewBox="0 0 260 120"><text x="20" y="80" font-size="60">45 min</text></svg>'
+  const onText = '<main><div class="wrap">' + dial + '<p class="lede">첫 방문은 무료이고 사십오 분쯤 걸려요.</p></div></main>'
+  assert.ok((await run(page(base + '.lede{position:absolute;left:10px;top:30px;margin:0}', onText))).reasons.includes('TEXT_OVERLAP'), 'drawn letters over a paragraph')
+  const apart = '<main><div class="wrap">' + dial + '<p class="lede">첫 방문은 무료이고 사십오 분쯤 걸려요.</p></div></main>'
+  assert.ok(!(await run(page(base + '.lede{position:absolute;left:10px;top:140px;margin:0}', apart))).reasons.includes('TEXT_OVERLAP'), 'the same drawing with the paragraph below it')
+})
+
+test('browser: contrast is measured on a cream page with a drawn texture; a photo behind the text is still left to the person', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const texture = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 8L8 0' stroke='%23e9e2d0'/%3E%3C/svg%3E\")"
+  const body = '<main><h1>하루 제과점</h1><p class="small">매일 아침 직접 굽는 빵을 팔아요. 오늘도 일곱 시부터 문을 열어요.</p></main>'
+  const base = `body{background-color:#f6f1e4;background-image:${texture};color:#2a1b10;font-size:1.1rem}`
+  assert.ok((await run(page(base + '.small{color:#6f7f6a;font-size:.9rem}', body))).reasons.includes('LOW_CONTRAST'), 'small pale-green text on cream with a texture')
+  assert.ok(!(await run(page(base + '.small{color:#2a1b10}', body))).reasons.includes('LOW_CONTRAST'), 'good contrast with a texture passes')
+  const gradient = 'body{background:linear-gradient(#f6f1e4,#2a1b10);color:#f0e6d2;font-size:1.1rem}'
+  assert.ok(!(await run(page(gradient, body))).reasons.includes('LOW_CONTRAST'), 'a gradient is judged by its best stop, so it is not reported when one end suits the text')
+})
+
+test('browser: a heading word cut across two lines is reported, a heading that wraps between words is not', async (t) => {
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const page = (css, body) => renderPreviewHtml(composeSiteIRFromBrief(brief(body, css)), { candidateId: 'a' })
+  const run = async (html) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [html], 768: [html], 375: [html] } })).viewports[375]
+  const base = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0 20px}h1{font-size:2.6rem;margin:0}'
+  const cut = await run(page(base + 'h1{width:6.5rem;word-break:break-all}', '<main><h1>Circuit directory</h1><p>Licensed electricians</p></main>'))
+  assert.ok(cut.reasons.includes('WORD_BROKEN'), JSON.stringify(cut.design.wordBroken))
+  const fine = await run(page(base, '<main><h1>Circuit directory for homes</h1><p>Licensed electricians</p></main>'))
+  assert.ok(!fine.reasons.includes('WORD_BROKEN'), JSON.stringify(fine.design.wordBroken))
+})
+
 test('dry run pictures: the home page of each drawn concept, and only a concept that changed is drawn again', async (t) => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { ProjectRegistry } = await import('../src/core/project.mjs')
@@ -303,4 +443,45 @@ test('dry run: a paragraph repeated on a page is reported as a warning before co
     assert.ok(code(dry.data.qaPreview.warnings).includes('DESIGN_REPEATED_TEXT'), JSON.stringify(dry.data.qaPreview.warnings))
     assert.ok(code(Object.fromEntries(Object.entries(real.data.truthByCandidate).map(([id, truth]) => [id, truth.warnings]))).includes('DESIGN_REPEATED_TEXT'))
   })
+})
+
+test('browser: a form whose fields are marked aria-required only is not sent empty, focus goes to the first missing field, a valid one is sent once', async (t) => {
+  const { designRuntime } = await import('../src/design/runtime.mjs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { execFileSync } = await import('node:child_process')
+  const chromePath = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chromePath || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  const root = mkdtempSync(join(tmpdir(), 'sb-required-'))
+  try {
+    const form = '<form data-sb-form="contact"><label for="n">Your name</label><input id="n" name="name" aria-required="true"><label for="e">Email</label><input id="e" name="email" type="email" required>' +
+      '<textarea id="m" name="message" aria-label="Message" aria-required="true"></textarea><div role="radiogroup" aria-label="How" aria-required="true"><input type="radio" name="how" value="call"><input type="radio" name="how" value="mail"></div>' +
+      '<input type="checkbox" name="svc" value="a" aria-required="true"><input type="checkbox" name="svc" value="b" aria-required="true"><input type="checkbox" id="ok" name="ok" aria-required="true"><button type="submit">Send</button></form>'
+    // Nothing leaves the page: fetch is replaced by a counter before the runtime loads.
+    const stub = 'window.__sent=[];window.fetch=function(u,o){window.__sent.push(o.body);return Promise.resolve({ok:true})};'
+    const run = `function set(n,v){var x=document.querySelector('[name='+n+']');x.value=v}
+function go(){var f=document.querySelector('form');f.requestSubmit();var s=f.querySelector('[data-sb-form-status]');return {sent:window.__sent.length,active:document.activeElement&&(document.activeElement.name||document.activeElement.id),status:s?s.textContent:'',invalid:[].map.call(f.querySelectorAll('[aria-invalid]'),function(x){return x.name||x.getAttribute('aria-label')})}}
+var out={};out.empty=go();
+set('email','ana@example.com');out.noName=go();set('name','Ana');out.noMessage=go();
+set('message','Hello');out.noGroups=go();
+document.querySelector('[name=how]').checked=true;document.querySelector('[name=svc]').checked=true;out.noConsent=go();
+document.getElementById('ok').checked=true;out.valid=go();
+document.getElementById('o').textContent=JSON.stringify(out)`
+    const page = '<!doctype html><meta charset="utf-8"><body>' + form + '<pre id="o"></pre><script>' + stub + '</script><script>' + designRuntime({ endpoint: 'https://forms.invalid/send', locale: 'en', brandName: 'Test' }) + '</script><script>setTimeout(function(){' + run + '},50)</script>'
+    writeFileSync(join(root, 'page.html'), page)
+    const dom = execFileSync(chromePath, ['--headless=new', '--disable-gpu', '--user-data-dir=' + join(root, 'p'), '--dump-dom', '--virtual-time-budget=3000', pathToFileURL(join(root, 'page.html')).href], { encoding: 'utf8', timeout: 30000 })
+    const result = JSON.parse(/<pre id="o">([\s\S]*?)<\/pre>/.exec(dom)[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'))
+    assert.equal(result.empty.sent, 0, 'an empty form is not sent (the browser stops it on the field that has required)')
+    assert.equal(result.noName.sent, 0, 'with only the name and message missing nothing is sent')
+    assert.equal(result.noName.active, 'name', 'focus goes to the first missing field')
+    assert.match(result.noName.status, /^Please fill in: Your name, Message/)
+    assert.deepEqual(result.noMessage.invalid, ['message', 'how', 'svc', 'ok'], 'every missing field is marked once, a group by its first input')
+    assert.equal(result.noMessage.sent, 0)
+    assert.equal(result.noGroups.sent, 0, 'a radio group and a checkbox group need one choice each, not every box')
+    assert.deepEqual(result.noGroups.invalid, ['how', 'svc', 'ok'], 'the filled field is no longer marked')
+    assert.equal(result.noConsent.sent, 0, 'a single required checkbox must be ticked')
+    assert.equal(result.noConsent.active, 'ok')
+    assert.deepEqual(result.noConsent.invalid, ['ok'], 'one choice in each group is enough')
+    assert.equal(result.valid.sent, 1, 'a valid form is sent once')
+    assert.deepEqual(result.valid.invalid, [], 'nothing is marked once the form is complete')
+  } finally { rmSync(root, { recursive: true, force: true }) }
 })
