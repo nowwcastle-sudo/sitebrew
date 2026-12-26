@@ -125,7 +125,7 @@ Follow the steps in [`docs/RELEASING.md`](docs/RELEASING.md). Updating the READM
 
 | Tag | Date | Changes | Record |
 |---|---|---|---|
-| `v2.1.0` | 2026-12-25 | Launch Add-on release aligned with Sitebrew 2.1.0. Template blocks and the contract follow web-factory (hero blocks and base styles); dependency updates and the esbuild security exception renewed to 2027-03-31. The add-on modules are unchanged. | — |
+| `v2.1.0` | 2026-12-26 | Launch Add-on release aligned with Sitebrew 2.1.0. Template blocks and the contract follow web-factory (hero blocks and base styles); dependency updates and the esbuild security exception renewed to 2027-03-31. The add-on modules are unchanged. | — |
 | `v2.0.0` | 2026-12-09 | Launch Add-on release aligned with Sitebrew 2.0.0. The template block and contract pins carry forward. | — |
 | `v1.0.0` | 2026-12-08 | Launch Add-on release aligned with Sitebrew 1.0.0. | — |
 | `v0.2.9` | 2026-11-27 | Test-only Toss Payments subscription assembly and mock billing flows; production payments and official test-store verification are not supported yet. | — |
