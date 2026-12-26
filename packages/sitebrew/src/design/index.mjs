@@ -1,9 +1,11 @@
 import { designFormTarget } from '../core/form-status.mjs'
 import { catalogFamilies, catalogFontLinks } from '../core/tokens.mjs'
-import { addedSentences, auditDesignClaims, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
+import { repairA11y } from './a11y-repair.mjs'
+import { statementClaims } from './statement-claims.mjs'
+import { addedSentences, auditDesignClaims, corpusOf, literalTexts, riskReason, sentenceDisplays, sentenceKey, sentenceRisk } from './claims.mjs'
 import { applyPieces, pieceProblems } from './pieces.mjs'
 import { shorthandFamilies } from './font-shorthand.mjs'
-import { contactLinkIssues, contactTextIssues, linkAriaIssues, staleInstructionIssues } from './contact-links.mjs'
+import { contactLinkIssues, contactTextIssues, linkAriaIssues, splitPhoneIssues, staleInstructionIssues } from './contact-links.mjs'
 import { applyReview, markProposals, reviewOf } from './review.mjs'
 import { baseDesignCss, scopeDesignCss } from './css.mjs'
 import { craftBaseCss, craftDevicesCss, craftModes, craftTokensCss } from './craft-base.mjs'
@@ -60,7 +62,7 @@ function resolveAssetIds(tree, assets) {
   }
   return tree.map(walk)
 }
-export const designTree = (view, source) => resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets)
+export const designTree = (view, source) => repairA11y(resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets))
 
 export function designData(view) {
   return {
@@ -240,6 +242,9 @@ export function designBlockers(view) {
     for (const issue of staleInstructionIssues(literalTexts(tree), view.design.stale)) blockers.push({ ...issue, route })
     for (const src of designAssets(view, route).unknown) blockers.push({ code: 'DESIGN_IMAGE_UNKNOWN', route, src, known: knownImages(view), note: 'This picture does not exist: the page would show an empty frame. Use one of `known` (an asset id or its file path), or remove the picture.' })
     for (const finding of auditDesignClaims(tree, briefOf(view), { hours: view.verifiedFacts?.hours })) blockers.push({ ...finding, route })
+    for (const finding of statementClaims(literalTexts(tree), { ownerText: corpusOf(briefOf(view)).join(' '), accepted: reviewOf(view.design).accepted,
+      posts: Boolean(designFormTarget(view.forms?.submitForm).endpoint) })) blockers.push({ ...finding, route })
+    for (const issue of splitPhoneIssues(tree, view.verifiedFacts)) blockers.push({ ...issue, route })
     for (const text of literalTexts(bindDesignTree(tree, data).tree)) if (TECH_TEXT.test(text)) { blockers.push({ code: 'DESIGN_TECH_TEXT', route, text: text.slice(0, 80), detail: 'This sentence explains how the site is built. A visitor needs to know what happens when they press send ("your mail app opens"), not that there is no server.' }); break }
     for (const issue of [...formConsentIssues(bindDesignTree(tree, data).tree, view.trade, view.locale), ...emergencyIssues(bindDesignTree(tree, data).tree, view.trade)]) blockers.push({ ...issue, route })
     for (const { piece, detail } of pieceProblems(bindDesignTree(tree, data).tree, view)) blockers.push({ code: 'DESIGN_PIECE_INVALID', route, piece, detail })

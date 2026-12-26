@@ -44,3 +44,25 @@ export function staleInstructionIssues(texts, stale = []) {
     .map((sentence) => ({ code: 'DESIGN_STALE_INSTRUCTION', text: sentence.slice(0, 120),
       detail: 'This sentence describes what the designer\'s script did; the script is not carried, so it now promises something the page does not do. Remove it, or rewrite it to what the page really does (a link, a form field, a details/summary).' }))
 }
+
+// The owner's number broken into pieces by <br> or other tags inside one box: no text node holds it, so it is not bound and a change of
+// the number leaves the old one on screen (and the link changes, the digits do not). The smallest box that shows it whole is named.
+export function splitPhoneIssues(tree, facts = {}) {
+  const wanted = digits(facts.phone).replace(/^0+/, '')
+  if (wanted.length < 7) return []
+  const found = []
+  const holds = (text) => [...text.matchAll(/\+?\(?\d[\d\s().-]{5,17}\d/g)].some(([part]) => { const x = digits(part).replace(/^0+/, ''); return x === wanted || (x.endsWith(wanted) && x.length - wanted.length <= 3) })
+  // Returns the joined text of the node and whether a box below already shows the whole number.
+  const walk = (node) => {
+    if (typeof node === 'string') return { text: node, reported: holds(node) }
+    const parts = node.children.map(walk)
+    const text = parts.map((part) => part.text).join('')
+    if (parts.some((part) => part.reported)) return { text, reported: true }
+    if (!holds(text)) return { text, reported: false }
+    found.push({ code: 'DESIGN_FACT_SPELLED_OUT', fact: 'phone', text: text.replace(/\s+/g, ' ').trim().slice(0, 80),
+      detail: 'This number is split by tags (such as <br>), so a change of the phone would leave the old one on screen. Write it as one {{facts.phone}} and break or size the line with CSS.' })
+    return { text, reported: true }
+  }
+  tree.forEach(walk)
+  return found.slice(0, 6)
+}

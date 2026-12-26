@@ -1586,3 +1586,39 @@ test('a closed-day sentence restates the opening hours when the hours close that
   assert.deepEqual(addedSentences(tree('화요일은 쉽니다.'), [{ hours }], { hours }), ['화요일은 쉽니다.'], 'Tuesday is open: the sentence contradicts them')
   assert.deepEqual(addedSentences(tree('월요일은 쉽니다.'), [{ hours: '' }], { hours: '' }), ['월요일은 쉽니다.'], 'no hours given: it is the designer\'s claim')
 })
+
+test('a11y repair: a list given another role, an empty link and a spoken name without the shown words are fixed; valid markup is untouched', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { repairA11y } = await import('../src/design/a11y-repair.mjs')
+  const run = (html) => JSON.stringify(repairA11y(parseDesignHtml(html).tree))
+  assert.doesNotMatch(run('<ol class="panes" role="img" aria-label="하루"><li>1</li></ol>'), /"role"/)
+  assert.match(run('<a class="count" href="#ask" aria-live="polite"></a>'), /"tag":"span"/)
+  assert.doesNotMatch(run('<button aria-label="일요일, 쉽니다"><b>일</b><em>쉽니다</em></button>'), /aria-label/)
+  for (const valid of ['<ul role="list"><li>a</li></ul>', '<ul role="tablist"><li role="tab">a</li></ul>', '<a href="tel:+8242">전화</a>',
+    '<a href="#x" aria-label="instagram"></a>', '<button aria-label="월요일, 오전 9시"><b>월</b></button>', '<button aria-label="닫기">×</button>', '<a href="/">Call <svg><title>phone</title></svg> us</a>']) {
+    assert.equal(run(valid), JSON.stringify(parseDesignHtml(valid).tree), valid)
+  }
+})
+
+test('statement claims: a use limit, a delivery claim and a promise to tell block; honest wording, owner words and accepted sentences do not', async () => {
+  const { statementClaims } = await import('../src/design/statement-claims.mjs')
+  const bad = ['이름과 연락처를 문의 답변에만 쓰는 데 동의해요.', '보내기를 누르면 메일 앱이 열리고, 적어 주신 내용이 이메일로 전달됩니다.',
+    'If your car needs one of these, we will say so at the start.']
+  assert.equal(statementClaims(bad).length, 3)
+  const fine = ['문의에 답하는 데 이름과 연락처를 쓰는 데 동의해요.', '메일 앱에서 보내기를 눌러야 문의가 전달돼요.', 'Your mail app opens. Press send there to deliver your message.',
+    'We will reply by email or phone to confirm a slot.', '상담 후 연락드릴게요.']
+  assert.deepEqual(statementClaims(fine), [])
+  assert.deepEqual(statementClaims([bad[0]], { ownerText: '연락처는 문의 답변에만 쓰겠습니다' }), [])
+  assert.deepEqual(statementClaims([bad[2]], { accepted: [bad[2]] }), [])
+  assert.deepEqual(statementClaims([bad[1]], { posts: true }), [], 'a form that posts to a service does deliver')
+})
+
+test('a number split by <br> is named so the guard writes it as one fact; a whole or bound number is not', async () => {
+  const { parseDesignHtml } = await import('../src/design/html.mjs')
+  const { splitPhoneIssues } = await import('../src/design/contact-links.mjs')
+  const facts = { phone: '042-555-0137' }
+  const issues = (html) => splitPhoneIssues(parseDesignHtml(html).tree, facts)
+  assert.equal(issues('<main><a href="tel:{{facts.phone}}"><span>042<br>-555<br>-0137</span></a></main>').length, 1)
+  assert.deepEqual(issues('<main><p>042-555-0137</p><a href="tel:{{facts.phone}}">{{facts.phone}}</a></main>'), [])
+  assert.deepEqual(issues('<ul><li>9시</li><li>18시</li></ul>'), [])
+})
