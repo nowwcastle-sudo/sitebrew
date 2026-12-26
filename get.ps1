@@ -14,8 +14,8 @@
   $ErrorActionPreference = 'Stop'
   function T([string]$hex) { return (-join ($hex -split ' ' | ForEach-Object { [char][Convert]::ToInt32($_, 16) })) }
   $owner = 'nowwcastle-sudo'
-  $tag = 'v2.0.0'
-  $installerSha256 = 'ee64d23bfcb8554f2ea0624b2efdb29726b549ef0322ad810d67f9c18b9787c4'
+  $tag = 'v2.0.1'
+  $installerSha256 = '59ab51dc50a874bf934360e205a7e01fac55bc1129722d757af3ad5b8839c6f4'
   if ($owner -eq ('__' + 'OWNER__')) {
     Write-Host (T 'C774 20 C124 CE58 20 C548 B0B4 B294 20 C544 C9C1 20 AC8C C2DC 20 C804 20 D310 C785 B2C8 B2E4 20 2D 20 AC8C C2DC B41C 20 C800 C7A5 C18C C758 20 C548 B0B4 B97C 20 C4F0 C138 C694 2E')
     Write-Host '  This install line is a version from before publication - use the instructions in the published repository.' -ForegroundColor DarkGray
