@@ -1,6 +1,7 @@
 {
   "name": "sitebrew",
   "version": "2.1.0",
+  "icon": "./.claude-plugin/icon.png",
   "description": "Make a website from a short conversation: compare three candidates in local Sitebrew Studio, revise with pins, and deliver owned Next.js code.",
   "author": {
     "name": "Sitebrew maintainers",
