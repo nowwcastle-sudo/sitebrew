@@ -125,7 +125,7 @@ Se siguen los pasos de [`docs/RELEASING.md`](docs/RELEASING.md). Actualizar el R
 
 | Etiqueta | Fecha | Contenido | Registro |
 |---|---|---|---|
-| `v2.1.0` | 2026-12-26 | Versión del Launch Add-on alineada con Sitebrew 2.1.0. Los bloques de plantilla y el contrato siguen a web-factory (bloques de héroe y estilos base); dependencias actualizadas y la excepción de seguridad de esbuild renovada hasta 2027-03-31. Los módulos del add-on no cambian. | — |
+| `v2.1.0` | 2026-12-28 | Versión del Launch Add-on alineada con Sitebrew 2.1.0. Los bloques de plantilla y el contrato siguen a web-factory (bloques de héroe y estilos base); dependencias actualizadas y la excepción de seguridad de esbuild renovada hasta 2027-03-31. Los módulos del add-on no cambian. | — |
 | `v2.0.1` | 2026-12-27 | Launch Add-on se actualiza con Sitebrew 2.0.1. Se mantienen las versiones fijadas de bloques y contratos. | — |
 | `v2.0.0` | 2026-12-09 | Launch Add-on se publica junto con Sitebrew 2.0.0. Se mantienen las versiones fijadas de los bloques de la plantilla y del contrato. | — |
 | `v1.0.0` | 2026-12-08 | Lanzamiento de Launch Add-on junto con Sitebrew 1.0.0. | — |

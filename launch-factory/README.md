@@ -125,7 +125,7 @@ Follow the steps in [`docs/RELEASING.md`](docs/RELEASING.md). Updating the READM
 
 | Tag | Date | Changes | Record |
 |---|---|---|---|
-| `v2.1.0` | 2026-12-26 | Launch Add-on release aligned with Sitebrew 2.1.0. Template blocks and the contract follow web-factory (hero blocks and base styles); dependency updates and the esbuild security exception renewed to 2027-03-31. The add-on modules are unchanged. | — |
+| `v2.1.0` | 2026-12-28 | Launch Add-on release aligned with Sitebrew 2.1.0. Template blocks and the contract follow web-factory (hero blocks and base styles); dependency updates and the esbuild security exception renewed to 2027-03-31. The add-on modules are unchanged. | — |
 | `v2.0.1` | 2026-12-27 | Launch Add-on follows Sitebrew 2.0.1. Block and contract pins are unchanged. | — |
 | `v2.0.0` | 2026-12-09 | Launch Add-on release aligned with Sitebrew 2.0.0. The template block and contract pins carry forward. | — |
 | `v1.0.0` | 2026-12-08 | Launch Add-on release aligned with Sitebrew 1.0.0. | — |
