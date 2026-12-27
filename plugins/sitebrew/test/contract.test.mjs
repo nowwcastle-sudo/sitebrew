@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { TOOLS } from '../../../packages/sitebrew/src/cli/facade.mjs'
+import { launcher } from '../../../ci/plugin-launcher.mjs'
 import { plan, NAMES } from '../scripts/env-bridge.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -36,7 +37,7 @@ test('Claude and Codex start the matching pinned runtime', () => {
   assert.equal(codex.mcpServers, './.mcp.json')
   for (const [manifest, servers] of [[claude, claude.mcpServers], [codex, json(codex.mcpServers).mcpServers]]) {
     assert.equal(manifest.version, version)
-    assert.deepEqual(servers.sitebrew, { command: 'npx', args: ['-y', 'sitebrew@' + version, 'mcp'] })
+    assert.deepEqual(servers.sitebrew, manifest === codex ? { ...launcher(version), startup_timeout_sec: 60 } : launcher(version))
   }
   const prompts = codex.interface.defaultPrompt
   assert.equal(prompts.length, 3)

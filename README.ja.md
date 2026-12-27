@@ -6,7 +6,7 @@
 
 Sitebrew は Claude Code と Codex で使うプラグインです。作りたいサイトをふだんの言葉で説明すると、候補を三つ作ります。一つを選び、会話で直して、コードを自分のフォルダーに持ち帰ります。自分でコードを書く必要も、始めるときの API キーもいりません。ただし Sitebrew は Claude Code か Codex の中で動くため、どちらかと Node.js は必要です。 Sitebrew Studio を開き、ブラウザーで三つの案を比較できます。七つのデプロイ先から選び、検索や AI 検索での見つけやすさの監査を `optbrew` に引き継げます。
 
-現在のバージョン `v2.0.0` · MIT ライセンス · Windows、macOS、Linux
+現在のバージョン `v2.0.1` · MIT ライセンス · Windows、macOS、Linux
 
 ## レシピのショーケース
 
@@ -48,7 +48,7 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 | Git | 最新 | はい | `winget install Git.Git` |
 | Chrome | 最新 | いいえ | `winget install Google.Chrome` |
 
-プラグインはリポジトリをクローンせずに `sitebrew@2.0.0` MCP ランタイムを起動します。Launch Add-on のサーバー出力には Node >=24.13.0 が必要です。PowerShell インストーラーは一般ユーザーとして実行してください。
+プラグインはリポジトリをクローンせずに `sitebrew@2.0.1` MCP ランタイムを起動します。Launch Add-on のサーバー出力には Node >=24.13.0 が必要です。PowerShell インストーラーは一般ユーザーとして実行してください。
 
 ### 五つの方法から一つを選ぶ
 
@@ -67,14 +67,14 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 Claude Code で:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.0.1
 /plugin install sitebrew@sitebrew
 ```
 
 Codex で:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.0.1
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -91,13 +91,13 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.0.0 sitebrew
+npm create sitebrew@2.0.1 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.0.0 sitebrew
+npx create-sitebrew@2.0.1 sitebrew
 ```
 
 どちらも同じオプションを使えます。`--dry-run` は何も変えずに計画だけを表示し、`--yes` はすべての質問に「はい」と答え、`--tool` は `claude`、`codex`、`both` から選びます。
@@ -142,8 +142,8 @@ npm run dev
 部品だけを別の Next.js プロジェクトに入れることもできます。アドレスには必ずタグを付けてください。
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.0 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.0.1 -y -o
+npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.0.1 -y -o
 ```
 
 ## コントリビュート
@@ -158,6 +158,7 @@ MIT。[LICENSE](LICENSE) と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) �
 
 | タグ | 日付 | 変更点 | 記録 |
 |---|---|---|---|
+| `v2.0.1` | 2026-12-27 | バージョンごとに npm で一度インストールすると、Node が MCP を直接起動します。各アプリがセッションを管理します。 | — |
 | `v2.0.0` | 2026-12-09 | 6 系統のヒーローに対応する純粋な AST レイアウト 22 種。各レシピに WCAG AA 準拠のライト・ダーク配色があり、すぐに切り替えられます。Studio の操作は 5 つに絞り、編集ポップオーバーは選択した要素のそばに開きます。画像がない枠は空のまま示し、キー設定の案内ダイアログからチャットに秘密情報を出さずに設定できます。実ブラウザーの DOM と韓国語組版の検査を拡充し、簡潔なスキルを更新して Gemini・OpenAI・xAI のキーに対応しました。 | — |
 | `v1.0.0` | 2026-12-08 | Windows、macOS、Linux でクローン不要の `sitebrew` MCP ランタイム、Sitebrew Studio、七つのデプロイ先、三つのスキル、`optbrew` への引き継ぎ。インストーラーのコミットを固定し、キットのダイジェストを検証します。認証情報の受け渡し範囲を制限し、レシピ画像を三つ追加しました。 | — |
 | `v0.2.9` | 2026-11-27 | Toss Payments のテスト専用サブスクリプション組み立てと模擬決済フローを追加。本番決済には未対応で、公式テスト店舗での検証も未完了。 | — |

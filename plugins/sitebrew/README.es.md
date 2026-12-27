@@ -4,8 +4,8 @@ Una conversación breve basta para crear tres propuestas de sitio web y comparar
 
 Usa **new** para crear propuestas, **revise** para aplicar las notas de Studio o restaurar una revisión, y **deliver** para generar el código Next.js. Antes de desplegar, confirma el destino, la visibilidad y el hash del artefacto. La salida de servidor requiere Node.js 24.13 o posterior.
 
-Para iniciar MCP directamente:
+El complemento prepara cada versión una vez con npm y la ejecuta con Node. Cada aplicación gestiona su propio proceso. Al desactivar el complemento se evitan nuevos inicios. Para iniciar MCP manualmente, usa este comando.
 
 ```sh
-npx -y sitebrew@2.0.0 mcp
+npx -y sitebrew@2.0.1 mcp
 ```
