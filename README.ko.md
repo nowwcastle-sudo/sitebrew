@@ -48,7 +48,7 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 | Git | 최신 | 예 | `winget install Git.Git` |
 | Chrome | 최신 | 아니오 | `winget install Google.Chrome` |
 
-플러그인은 저장소를 복제하지 않고 `sitebrew@2.0.0` MCP 런타임을 실행합니다. 전체 키트에는 Node >=24.13.0을 권장하고, 서버 출력과 Launch Add-on에는 필수입니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
+플러그인은 저장소를 복제하지 않고 `sitebrew@2.1.0` MCP 런타임을 실행합니다. 전체 키트에는 Node >=24.13.0을 권장하고, 서버 출력과 Launch Add-on에는 필수입니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
 
 ### 다섯 가지 중 하나를 고르세요
 
@@ -91,13 +91,13 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.0.0 sitebrew
+npm create sitebrew@2.1.0 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.0.0 sitebrew
+npx create-sitebrew@2.1.0 sitebrew
 ```
 
 두 방식은 옵션이 같습니다. `--dry-run` 은 아무것도 바꾸지 않고 할 일만 보여 줍니다. `--yes` 는 모든 질문에 「예」로 답합니다. `--tool` 은 `claude`, `codex`, `both` 중에서 고릅니다.
@@ -105,14 +105,14 @@ npx create-sitebrew@2.0.0 sitebrew
 #### 5. PowerShell
 
 ```powershell
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '52f9041b1a424ccb20dbe4515a68d086ad5aa7ae'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/52f9041b1a424ccb20dbe4515a68d086ad5aa7ae/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 아무것도 설치하지 않고 할 일만 보려면:
 
 ```powershell
 $env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '52f9041b1a424ccb20dbe4515a68d086ad5aa7ae'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/52f9041b1a424ccb20dbe4515a68d086ad5aa7ae/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 Remove-Item Env:SITEBREW_WHATIF
 ```
 
@@ -159,6 +159,7 @@ MIT. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 �
 | 태그 | 날짜 | 바뀐 것 | 기록 |
 |---|---|---|---|
 | `v2.1.0` | 2026-12-26 | 에이전트가 페이지 전체를 일반 파일로 설계하거나, 일반 웹사이트를 넘기면 Sitebrew가 받아들입니다. Sitebrew는 주신 사실을 묶어 두고, 실제 브라우저에서 페이지를 검사하며, 디자이너가 덧붙인 문장은 주인이 정할 때까지 기다립니다. 새 게시 검사: 첫 화면에 연락처와 영업시간이 있어야 하고, 돌봄·전문직 문의 양식에는 동의 칸과 '예약이 아닙니다' 안내가 필요하며, 연결된 양식에는 개인정보 처리방침 쪽이 필요합니다. `compile`은 어느 후보를 골랐는지 되묻습니다. 카카오톡·네이버 버튼, 지도 링크, 사업자 정보, 사실만으로 쓰는 LocalBusiness 데이터와 소유 확인 태그, 사진의 위치 정보 삭제, 사이트에서 직접 제공하는 글꼴도 새로 들어갔습니다. 설치기·플러그인·정적 사이트는 Node.js 22.12에서 돌아갑니다(서버 출력과 Launch Add-on은 24.13). AI가 채점한 72쌍의 블라인드 비교(상대: frontend-design 스킬을 쓴 Claude)에서 위험하게 지어낸 주장은 7건 대 120건이었습니다(마지막 수정 전 빌드). 겉모습은 뚜렷이 앞서지 못했습니다. | — |
+| `v2.0.1` | 2026-12-27 | 버전마다 npm으로 한 번 설치한 뒤 Node가 MCP를 직접 실행합니다. 각 앱이 자체 세션을 관리합니다. | — |
 | `v2.0.0` | 2026-12-09 | 6개 히어로 계열의 순수 AST 레이아웃 22종을 제공합니다. 레시피별 라이트·다크 팔레트는 WCAG AA를 충족하며 즉시 전환할 수 있습니다. Studio는 조작부 5개와 선택한 요소에 붙는 편집창을 제공합니다. 이미지가 없으면 빈칸으로 표시하고, 키 설정 안내창은 키를 채팅에 노출하지 않습니다. 실제 브라우저의 DOM과 한글 타이포그래피 검사를 확대하고, 간결한 스킬을 갱신했으며 Gemini·OpenAI·xAI 키를 지원합니다. | — |
 | `v1.0.0` | 2026-12-08 | Windows, macOS, Linux에서 저장소 복제 없이 쓰는 `sitebrew` MCP 런타임, Sitebrew Studio, 배포 대상 7종, 스킬 3개, `optbrew` 인계. 설치 커밋을 고정하고 키트 해시를 검증합니다. 자격 증명 전달 범위를 제한하고 레시피 화면 3종을 추가했습니다. | — |
 | `v0.2.9` | 2026-11-27 | 토스페이먼츠 시험 전용 구독 조립과 모의 결제 흐름 추가; 운영 결제 및 공식 테스트 상점 검증은 아직 지원하지 않음. | — |

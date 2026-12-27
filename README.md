@@ -48,7 +48,7 @@ The shortest path is the plugin (way 1 below). It needs Claude Code or Codex and
 | Git | Latest | Yes | `winget install Git.Git` |
 | Chrome | Latest | No | `winget install Google.Chrome` |
 
-The plugin starts the `sitebrew@2.0.0` MCP runtime without cloning this repository. Node >=24.13.0 is recommended for the full kit, and it is required for server output and the Launch Add-on. Run the PowerShell installer as a regular user.
+The plugin starts the `sitebrew@2.1.0` MCP runtime without cloning this repository. Node >=24.13.0 is recommended for the full kit, and it is required for server output and the Launch Add-on. Run the PowerShell installer as a regular user.
 
 ### Pick one of five ways
 
@@ -91,13 +91,13 @@ If an install stops, its exit code and what to do are in [AGENT_INSTALL.md](AGEN
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.0.0 sitebrew
+npm create sitebrew@2.1.0 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.0.0 sitebrew
+npx create-sitebrew@2.1.0 sitebrew
 ```
 
 Both take the same options: `--dry-run` shows the plan and changes nothing, `--yes` answers yes to every question, and `--tool` chooses `claude`, `codex` or `both`.
@@ -105,14 +105,14 @@ Both take the same options: `--dry-run` shows the plan and changes nothing, `--y
 #### 5. PowerShell
 
 ```powershell
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '52f9041b1a424ccb20dbe4515a68d086ad5aa7ae'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/52f9041b1a424ccb20dbe4515a68d086ad5aa7ae/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 To see what it would do without installing anything:
 
 ```powershell
 $env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '52f9041b1a424ccb20dbe4515a68d086ad5aa7ae'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/52f9041b1a424ccb20dbe4515a68d086ad5aa7ae/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 Remove-Item Env:SITEBREW_WHATIF
 ```
 
@@ -159,6 +159,7 @@ MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 | Tag | Date | Changes | Record |
 |---|---|---|---|
 | `v2.1.0` | 2026-12-26 | Agents now design whole pages as ordinary files, or hand over an ordinary website for Sitebrew to adopt. Sitebrew binds the facts you gave, checks the pages in a real browser, and waits for you to settle the sentences the designer added. New publish checks: the home page carries your contact details and hours; care and professional contact forms need a consent box and a not-a-booking note; connected forms need a privacy page. `compile` now asks which candidate you picked. Also new: KakaoTalk and Naver buttons, map links and business information; LocalBusiness data and ownership tags from your facts; location data removed from photos; fonts served from your own site. The installer, plugin and static sites run on Node.js 22.12 (server output and the Launch Add-on need 24.13). In a blind comparison of 72 pairs judged by AI against Claude with its frontend-design skill, Sitebrew designs had 7 risky invented claims against 120 (build before the last fixes); looks did not clearly beat it. | — |
+| `v2.0.1` | 2026-12-27 | Sitebrew starts MCP directly with Node after one npm installation per release. Each host controls its own session. | — |
 | `v2.0.0` | 2026-12-09 | 22 layouts built as pure ASTs across six hero families. Each recipe has WCAG AA light and dark palettes with instant switching. Studio has five controls and editing popovers anchored to the selected element. Missing images stay visibly empty, and the key setup dialog keeps secrets out of chat. Expanded QA checks the DOM in a real browser and tests Korean typography. Updated compact skills and support for Gemini, OpenAI, and xAI keys. | — |
 | `v1.0.0` | 2026-12-08 | Zero-clone `sitebrew` MCP runtime for Windows, macOS, and Linux, Sitebrew Studio, seven deployment targets, three skills, and `optbrew` handoff. Installers use an immutable commit and verify kit digests. Credentials stay scoped. Three recipe screenshots added. | — |
 | `v0.2.9` | 2026-11-27 | Test-only Toss Payments subscription assembly and mock billing flows; production payments and official test-store verification are not supported yet. | — |
