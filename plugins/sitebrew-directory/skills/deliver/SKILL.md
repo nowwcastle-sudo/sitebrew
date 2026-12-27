@@ -21,7 +21,7 @@ Read `references/targets.md` before step 1. Read `references/errors-and-recovery
 4. `sitebrew_deploy_prepare` with `target`, `visibility`, `expectedRevision`. Tell the user the target, who can see it, and the version check code (the artifact hash).
 5. Get a clear yes to those three things, in chat or in Studio. "Looks good" about the design is not that yes.
 6. `sitebrew_deploy_execute` with `approvalId`. For a chat yes also pass `target`, `visibility`, `artifactHash`.
-7. Report `url` (live), `files` (export folder, not live yet) or `lifetime` (share expiry). Ask the user to open it, and to send a test message if the site has a form. Offer an `optbrew` audit once if the result has `optbrewHint`.
+7. Report `url` (live), `files` (export folder, not live yet) or `lifetime` (share expiry). Ask the user to open it, and to send a test message if the site has a form.
 
 NEVER:
 - Reuse an approval after a recompile or edit. The hash no longer matches.

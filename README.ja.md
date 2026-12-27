@@ -48,7 +48,7 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 | Git | 最新 | はい | `winget install Git.Git` |
 | Chrome | 最新 | いいえ | `winget install Google.Chrome` |
 
-プラグインはリポジトリをクローンせずに `sitebrew@2.0.0` MCP ランタイムを起動します。フルキットには Node >=24.13.0 を推奨し、サーバー出力と Launch Add-on では必須です。PowerShell インストーラーは一般ユーザーとして実行してください。
+プラグインはリポジトリをクローンせずに `sitebrew@2.1.0` MCP ランタイムを起動します。フルキットには Node >=24.13.0 を推奨し、サーバー出力と Launch Add-on では必須です。PowerShell インストーラーは一般ユーザーとして実行してください。
 
 ### 五つの方法から一つを選ぶ
 
@@ -91,13 +91,13 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.0.0 sitebrew
+npm create sitebrew@2.1.0 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.0.0 sitebrew
+npx create-sitebrew@2.1.0 sitebrew
 ```
 
 どちらも同じオプションを使えます。`--dry-run` は何も変えずに計画だけを表示し、`--yes` はすべての質問に「はい」と答え、`--tool` は `claude`、`codex`、`both` から選びます。
@@ -105,14 +105,14 @@ npx create-sitebrew@2.0.0 sitebrew
 #### 5. PowerShell
 
 ```powershell
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '52f9041b1a424ccb20dbe4515a68d086ad5aa7ae'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/52f9041b1a424ccb20dbe4515a68d086ad5aa7ae/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 ```
 
 何もインストールせずに、することだけを見るには:
 
 ```powershell
 $env:SITEBREW_WHATIF = '1'
-$env:SITEBREW_COMMIT = '91085a3347ea05e5144e1ab898bfdb00863f1b5d'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/91085a3347ea05e5144e1ab898bfdb00863f1b5d/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
+$env:SITEBREW_COMMIT = '52f9041b1a424ccb20dbe4515a68d086ad5aa7ae'; irm https://raw.githubusercontent.com/nowwcastle-sudo/sitebrew/52f9041b1a424ccb20dbe4515a68d086ad5aa7ae/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT
 Remove-Item Env:SITEBREW_WHATIF
 ```
 
@@ -159,6 +159,7 @@ MIT。[LICENSE](LICENSE) と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) �
 | タグ | 日付 | 変更点 | 記録 |
 |---|---|---|---|
 | `v2.1.0` | 2026-12-26 | エージェントがページ全体を通常のファイルとして設計するか、通常のウェブサイトを渡して Sitebrew に取り込ませることができます。Sitebrew は提供された事実を結び付け、実際のブラウザでページを検査し、デザイナーが加えた文はオーナーが確定するまで待ちます。新しい公開チェック:トップページに連絡先と営業時間があること、介護・専門サービスの問い合わせフォームには同意欄と「予約ではない」旨の注記が必要、接続済みフォームにはプライバシーポリシーのページが必要です。`compile` はどの候補を選んだかを確認します。ほかに KakaoTalk と Naver のボタン、地図リンクと事業者情報、事実のみから作る LocalBusiness データと所有権確認タグ、写真の位置情報の削除、自サイトから配信するフォントが追加されました。インストーラー、プラグイン、静的サイトは Node.js 22.12 で動作します(サーバー出力と Launch Add-on は 24.13)。AI が採点した 72 組のブラインド比較(相手は frontend-design スキルを使う Claude)では、リスクのある作り話は 7 件対 120 件でした(最後の修正前のビルド)。見た目ははっきり上回りませんでした。 | — |
+| `v2.0.1` | 2026-12-27 | バージョンごとに npm で一度インストールすると、Node が MCP を直接起動します。各アプリがセッションを管理します。 | — |
 | `v2.0.0` | 2026-12-09 | 6 系統のヒーローに対応する純粋な AST レイアウト 22 種。各レシピに WCAG AA 準拠のライト・ダーク配色があり、すぐに切り替えられます。Studio の操作は 5 つに絞り、編集ポップオーバーは選択した要素のそばに開きます。画像がない枠は空のまま示し、キー設定の案内ダイアログからチャットに秘密情報を出さずに設定できます。実ブラウザーの DOM と韓国語組版の検査を拡充し、簡潔なスキルを更新して Gemini・OpenAI・xAI のキーに対応しました。 | — |
 | `v1.0.0` | 2026-12-08 | Windows、macOS、Linux でクローン不要の `sitebrew` MCP ランタイム、Sitebrew Studio、七つのデプロイ先、三つのスキル、`optbrew` への引き継ぎ。インストーラーのコミットを固定し、キットのダイジェストを検証します。認証情報の受け渡し範囲を制限し、レシピ画像を三つ追加しました。 | — |
 | `v0.2.9` | 2026-11-27 | Toss Payments のテスト専用サブスクリプション組み立てと模擬決済フローを追加。本番決済には未対応で、公式テスト店舗での検証も未完了。 | — |
