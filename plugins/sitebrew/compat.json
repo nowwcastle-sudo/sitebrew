@@ -13,7 +13,7 @@
       "sitebrew": { "tag": "v2.0.1", "commit": "52f9041b1a424ccb20dbe4515a68d086ad5aa7ae", "status": "released", "range": ">=2.0.0 <3.0.0" }
     },
     "2.1.0": {
-      "sitebrew": { "tag": "v2.1.0", "commit": "91085a3347ea05e5144e1ab898bfdb00863f1b5d", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }
+      "sitebrew": { "tag": "v2.1.0", "commit": "52f9041b1a424ccb20dbe4515a68d086ad5aa7ae", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }
     },
     "2.0.0": {
       "sitebrew": { "tag": "v2.0.0", "commit": "91085a3347ea05e5144e1ab898bfdb00863f1b5d", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }
