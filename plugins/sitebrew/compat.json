@@ -3,9 +3,9 @@
   "repository": "https://github.com/nowwcastle-sudo/sitebrew.git",
   "kitIntegrity": {
     "algorithm": "sha256-tree-v1",
-    "factory": "5be4d0affc87f577ab65f37969073586f7d233f84054056ddb8102c8359b18bc",
-    "packageJson": "6f55d1333ca9e96ea3ed4db6d42e802c5e970fcaf1a62a3f8cd38881d9fe9f5e",
-    "packageLock": "96231f0f4724e9cf2d2dc61b4f32150c06696992c69f21b4628512d2ec856b7d"
+    "factory": "2c09cef5f1f5648ff39a3d80bb5a31e6e1cd4b2e5466ea539a78d724a7a44bd3",
+    "packageJson": "cc2f6778ef095418b17432abb2d861689fda408e3d8678bd9c11d06d58ee23f3",
+    "packageLock": "84a7aa811e42d5378e77c6764355fede467fd4a2a9f0806cb16a87d751fc13c8"
   },
   "engines": { "node": ">=24.13.0", "npm": ">=11.6.2" },
   "guides": {
@@ -13,7 +13,7 @@
       "sitebrew": { "tag": "v2.0.1", "commit": "52f9041b1a424ccb20dbe4515a68d086ad5aa7ae", "status": "released", "range": ">=2.0.0 <3.0.0" }
     },
     "2.1.0": {
-      "sitebrew": { "tag": "v2.1.0", "commit": "52f9041b1a424ccb20dbe4515a68d086ad5aa7ae", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }
+      "sitebrew": { "tag": "v2.1.0", "commit": "86a9320a5bc9eb7043ce079629f945b8cc0d6b8c", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }
     },
     "2.0.0": {
       "sitebrew": { "tag": "v2.0.0", "commit": "91085a3347ea05e5144e1ab898bfdb00863f1b5d", "status": "pending-release", "range": ">=2.0.0 <3.0.0" }

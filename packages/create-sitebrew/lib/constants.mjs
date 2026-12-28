@@ -1,7 +1,7 @@
 // Values that change between releases live here (the export step renders v0.2.10).
 export const TAG = 'v2.1.0'
 // The immutable commit published for TAG. ci/fill-install-commit.mjs updates this after the release tag is created and before npm publish.
-export const COMMIT = '52f9041b1a424ccb20dbe4515a68d086ad5aa7ae'
+export const COMMIT = '86a9320a5bc9eb7043ce079629f945b8cc0d6b8c'
 // The GitHub account that hosts Sitebrew. In the sources it is a placeholder (underscores are not allowed in a GitHub name); while it is left, the CLI stops before it downloads anything.
 export const DEFAULT_OWNER = 'nowwcastle-sudo'
 // compared with a split literal so that the fill-in cannot change the comparison
