@@ -52,3 +52,76 @@ test('measured defects are listed per candidate from the scope of their samples,
     { code: 'HORIZONTAL_OVERFLOW' }, { code: 'DESIGN_PROMISE_NOT_IN_BRIEF', candidateId: 'a' }, { code: 'PLACEHOLDER_TEXT' }])
   assert.deepEqual(out, { b: { TEXT_OVERLAP: 1, LOW_CONTRAST: 1 }, a: { LOW_CONTRAST: 1 }, page: { HORIZONTAL_OVERFLOW: 1 } })
 })
+
+test('pure-Node PNG codec and contactSheet composite desktop and phone shots without Chrome', async () => {
+  const { createCanvas, decodePng, diffRgbaBands, encodePng, fillRect } = await import('../src/qa/png.mjs')
+  const { contactSheet } = await import('../src/qa/sheet.mjs')
+  await withTemp(async (root) => {
+    const desk = createCanvas(1280, 900, [255, 220, 180, 255])
+    fillRect(desk, 40, 40, 200, 100, [20, 30, 40, 255])
+    const phone = createCanvas(375, 1000, [210, 240, 255, 255])
+    const dPath = join(root, 'a-home-desktop-1.png')
+    const pPath = join(root, 'a-home-phone-1.png')
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(dPath, encodePng(desk))
+    writeFileSync(pPath, encodePng(phone))
+
+    const files = [
+      { candidate: 'a', route: '/', view: 'desktop', scrolledTo: 0, path: dPath },
+      { candidate: 'a', route: '/', view: 'phone', scrolledTo: 0, path: pPath },
+    ]
+    const sheetPath = await contactSheet({ files, outDir: join(root, 'out') })
+    assert.ok(sheetPath)
+    const decoded = decodePng(readFileSync(sheetPath))
+    assert.ok(decoded.width > 460 && decoded.height > 600)
+    const diff = diffRgbaBands(desk, createCanvas(1280, 900, [255, 220, 180, 255]), 12)
+    assert.ok(diff.bands[0] > 0 && diff.bands[11] === 0)
+  })
+})
+
+test('diffRgbaBands returns 1 for 100%-different 25x25 and 1x1 PNGs (RGB vs RGBA)', async () => {
+  const { crc32, deflateSync } = await import('node:zlib')
+  const { createCanvas, decodePng, diffRgbaBands, encodePng } = await import('../src/qa/png.mjs')
+
+  // Build an 8-bit RGB (colorType 2) black PNG to test cross-colorType decoding + odd-height band partitioning
+  const encodeRgbPng = (width, height, [r, g, b]) => {
+    const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    const chunk = (type, data) => {
+      const len = Buffer.allocUnsafe(4); len.writeUInt32BE(data.length, 0)
+      const body = Buffer.concat([Buffer.from(type, 'ascii'), data])
+      const crc = Buffer.allocUnsafe(4); crc.writeUInt32BE(crc32(body) >>> 0, 0)
+      return Buffer.concat([len, body, crc])
+    }
+    const ihdr = Buffer.allocUnsafe(13)
+    ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4)
+    ihdr[8] = 8; ihdr[9] = 2; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0
+    const raw = Buffer.allocUnsafe(height * (1 + width * 3))
+    for (let y = 0; y < height; y++) {
+      const row = y * (1 + width * 3)
+      raw[row] = 0
+      for (let x = 0; x < width; x++) {
+        const p = row + 1 + x * 3
+        raw[p] = r; raw[p + 1] = g; raw[p + 2] = b
+      }
+    }
+    return Buffer.concat([sig, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))])
+  }
+
+  for (const size of [25, 1]) {
+    const blackRgb = decodePng(encodeRgbPng(size, size, [0, 0, 0]))
+    const whiteRgba = decodePng(encodePng(createCanvas(size, size, [255, 255, 255, 255])))
+    const res = diffRgbaBands(blackRgb, whiteRgba, 12)
+    assert.equal(res.diff, 1, `${size}x${size} 100%-different PNGs must have diff === 1`)
+    assert.ok(res.bands.every((band) => band === 1))
+  }
+})
+
+test('compareAdoption static sanitizer strips scripts, unquoted/slash handlers, embeds, and external links while injecting strict CSP', async () => {
+  const { sanitizeOriginalHtml } = await import('../src/qa/compare-shots.mjs')
+  const dirty = '<!doctype html><html><head><base href="https://evil.test/"><link rel="stylesheet" href="https://evil.test/s.css"></head>' +
+    '<body onload=alert(1)><script>evil()</script><iframe src="https://evil.test/f"></iframe><img/onerror=alert(2) src="https://evil.test/p.png"><img src="data:image/png;base64,AA=="></body></html>'
+  const clean = sanitizeOriginalHtml(dirty)
+  assert.match(clean, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none';/)
+  assert.doesNotMatch(clean, /<script|<iframe|<base|onload=|onerror=|evil\.test/i)
+  assert.match(clean, /data:image\/png;base64,AA==/)
+})

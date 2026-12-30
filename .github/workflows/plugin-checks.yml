@@ -1,8 +1,6 @@
 name: plugin-checks
 
-# plugins/, packages/, install.ps1 and the two marketplace files are not part of web-factory (ci.yml ignores them) and not part of launch-factory
-# (launch-factory-ci.yml). Without this workflow a change to them ran no check at all. It runs the plugin's own contract tests (the skills against the kit
-# they install) and the single-version check on every pull request and push that touches those files.
+# plugins/, packages/, install.ps1 and the two marketplace files run plugin contract tests and the single-version check on every pull request and push that touches those files.
 on:
   pull_request:
     paths:
@@ -54,13 +52,8 @@ jobs:
           node-version-file: .nvmrc
       - name: one release number in every place
         run: node ci/check-single-version.mjs
-      # the contract tests that run against the kit import its own packages (zod in factory/stamp), so the root dependencies must be there first
-      - name: install the repository packages
-        run: npm ci --no-audit --no-fund
       - name: plugin contract tests
         run: node --test --test-force-exit --test-timeout=300000 "plugins/sitebrew/test/*.test.mjs" ci/plugin-launcher.test.mjs
       # the automated rules of Anthropic's plugin directory (submit with plugin path plugins/sitebrew): a finding that blocks the portal fails here first
       - name: plugin directory rules
         run: node ci/directory-check.mjs --repo . --plugin plugins/sitebrew
-      - name: plugin directory bundle rules
-        run: node ci/directory-check.mjs --repo . --plugin plugins/sitebrew-directory

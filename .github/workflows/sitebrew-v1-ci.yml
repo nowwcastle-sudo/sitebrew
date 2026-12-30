@@ -20,7 +20,6 @@ on:
       - 'references/palettes/**'
       - 'references/styles/**'
       - 'references/textures/**'
-      - 'factory/scripts/recipe.mjs'
       - '.github/workflows/sitebrew-v1-ci.yml'
   push:
     branches: [main]
@@ -41,7 +40,6 @@ on:
       - 'references/palettes/**'
       - 'references/styles/**'
       - 'references/textures/**'
-      - 'factory/scripts/recipe.mjs'
       - '.github/workflows/sitebrew-v1-ci.yml'
   workflow_dispatch:
 

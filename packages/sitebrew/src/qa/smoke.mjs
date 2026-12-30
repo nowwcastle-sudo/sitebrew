@@ -1,9 +1,11 @@
-import { spawn, spawnSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { createBrowserPool, stopTree } from './browser-pool.mjs'
 import { designMeasure } from './design-measure.mjs'
+
+export { stopTree }
 
 const widths = [1440, 768, 375]
 const viewportHeight = (width) => width === 375 ? 812 : 900
@@ -12,9 +14,9 @@ const escapeAttribute = (value) => value.replace(/[&<>"']/g, (char) =>
 const unmeasured = (reason) => ({
   status: 'unmeasured', reason, viewports: Object.fromEntries(widths.map((width) => [width, 'unmeasured'])),
 })
-// The page may load its own web fonts, from the three hosts Sitebrew's font links name and nothing else: width, wrapping and overlap
-// are measured with the fonts a visitor gets, not with a fallback that is wider or narrower than the real face.
-const policy = "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src data:; form-action 'none'; base-uri 'none'"
+// The page may load its own web fonts, from the two Google Font hosts and jsDelivr CSS/fonts only; external scripts,
+// connections, and objects are explicitly blocked by CSP.
+const policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
 
 async function collectMeasurements() {
   const frames = [...document.querySelectorAll('iframe')]
@@ -165,60 +167,36 @@ function documentFor(htmlByViewport) {
     children.join('') + '<script>' + designMeasure.toString() + '\naddEventListener("load", ' + collectMeasurements.toString() + ')</script>'
 }
 
-export function stopTree(child, exited) {
-  if (!child?.pid) return
-  if (process.platform === 'win32') {
-    if (!exited) {
-      spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
-        ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 5000, stdio: 'ignore' })
-    }
-  } else {
-    // The group may already be gone (ESRCH) or, on macOS, be a defunct process Chrome left behind (EPERM): both mean nothing is left to stop.
-    try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (!['ESRCH', 'EPERM'].includes(error.code)) throw error }
-  }
-  if (!exited) child.kill('SIGKILL')
-}
-
-export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 25000 } = {}) {
-  if (!chromePath) return unmeasured('NO_BROWSER')
+export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 25000, browserPool } = {}) {
+  if (!browserPool && !chromePath) return unmeasured('NO_BROWSER')
   const temp = await mkdtemp(join(tmpdir(), 'sitebrew-chrome-'))
-  let child, closed, timer, exited = false
+  const ownPool = !browserPool
+  const pool = browserPool ?? createBrowserPool(chromePath)
   try {
     const file = join(temp, 'preview.html')
     await writeFile(file, documentFor(htmlByViewport), 'utf8')
-    const env = Object.fromEntries(['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH']
-      .filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
-    child = spawn(chromePath, ['--headless=new', '--disable-gpu', '--disable-background-networking',
-      '--disable-dev-shm-usage', '--mute-audio',
-      '--disable-extensions', '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-breakpad',
-      '--disable-crash-reporter', '--window-size=1500,1000', '--user-data-dir=' + join(temp, 'profile'),
-      '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(file).href], {
-      env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
+    const deadline = Date.now() + timeoutMs
+    let timedOut = false
+    const measured = await pool.withTab({ width: 1500, height: 1000, timeoutMs }, async ({ call, waitForLoad }) => {
+      await call('Page.enable')
+      const loaded = waitForLoad(Math.min(timeoutMs, 10000))
+      await call('Page.navigate', { url: pathToFileURL(file).href })
+      await loaded
+      while (Date.now() < deadline) {
+        const { result } = await call('Runtime.evaluate', {
+          expression: "document.getElementById('sitebrew-smoke')?.textContent || ''",
+          returnByValue: true,
+        })
+        if (result?.value) {
+          try { return JSON.parse(result.value) } catch { /* wait */ }
+        }
+        await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+      timedOut = true
+      return null
     })
-    closed = new Promise((resolve) => {
-      child.once('error', () => resolve(-1))
-      child.once('exit', () => { exited = true })
-      child.once('close', resolve)
-    })
-    let measured, tail = ''
-    const deadline = new Promise((resolve) => {
-      timer = setTimeout(() => resolve('timeout'), timeoutMs)
-      child.stdout.setEncoding('utf8').on('data', (chunk) => {
-        if (measured) return
-        tail += chunk
-        const marker = /<pre id="sitebrew-smoke">(\{[^<]+\})<\/pre>/.exec(tail)?.[1]
-        tail = tail.slice(-8192)
-        if (!marker) return
-        try { measured = JSON.parse(marker) } catch { return }
-        // Chrome can keep running after dumping the complete report.
-        clearTimeout(timer)
-        timer = setTimeout(() => resolve('measured'), 500)
-      })
-    })
-    const code = await Promise.race([closed, deadline])
-    if (!measured || (code !== 0 && code !== 'measured')) {
-      return unmeasured(code === 'timeout' ? 'BROWSER_TIMEOUT' : 'BROWSER_MEASUREMENT_FAILED')
-    }
+    if (timedOut) return unmeasured('BROWSER_TIMEOUT')
+    if (!measured) return unmeasured('BROWSER_MEASUREMENT_FAILED')
     const viewports = Object.fromEntries(widths.map((width) => {
       const row = measured[width]
       if (!row || ![row.scrollWidth, row.clientWidth, row.minHitTarget].every(Number.isFinite) ||
@@ -228,15 +206,10 @@ export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 
     const rows = Object.values(viewports)
     return { status: rows.some((row) => row.status === 'fail') ? 'fail'
       : rows.includes('unmeasured') ? 'unmeasured' : 'pass', viewports }
-  } catch {
-    return unmeasured('BROWSER_MEASUREMENT_FAILED')
+  } catch (error) {
+    return unmeasured(/timed out/i.test(error?.message) ? 'BROWSER_TIMEOUT' : 'BROWSER_MEASUREMENT_FAILED')
   } finally {
-    clearTimeout(timer)
-    try {
-      stopTree(child, exited)
-      await closed
-    } finally {
-      await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
-    }
+    if (ownPool) await pool.close()
+    await rm(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 }

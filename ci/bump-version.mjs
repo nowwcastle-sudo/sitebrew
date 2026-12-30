@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Sets the one release number everywhere (the same places ci/check-single-version.mjs reads), then runs that check.
 //   node ci/bump-version.mjs X.Y.Z [--root <repository folder>]
-// Updates plugin README launcher pins. Add root and launch-factory README release rows by hand (see docs/RELEASING.md).
+// Updates plugin README launcher pins. Add root README release rows by hand (see ci/RELEASING.md).
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'

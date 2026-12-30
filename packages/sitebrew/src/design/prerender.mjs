@@ -3,14 +3,17 @@
 // Chrome (no network but the three font hosts a page may name, empty profile, file origin) and the markup it has after loading is kept as the page. The script
 // itself is still dropped and reported; only what it drew at load survives. A page whose script reads the network
 // or the cookies is not baked (the result would be stale or wrong); storage is read empty, so a script that restores saved state draws its first-visit state, and that is reported too.
-import { spawn } from 'node:child_process'
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { stopTree } from '../qa/smoke.mjs'
+import { createBrowserPool } from '../qa/browser-pool.mjs'
 import { behavioursIn } from './script-map.mjs'
 import { REFUSED, judgeNetwork, networkOnly } from './prerender-network.mjs'
+
+const PRERENDER_POLICY = "default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline' 'self' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src data: https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src data: 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'"
+const PRERENDER_CSP = `<meta data-sb-prerender-csp http-equiv="Content-Security-Policy" content="${PRERENDER_POLICY}">`
+const PRERENDER_CSP_TAG = /<meta\b[^>]*data-sb-prerender-csp[^>]*>/gi
 
 const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi
 const SCRIPT_TAGS = /<script\b[\s\S]*?<\/script\s*>/gi
@@ -115,82 +118,92 @@ export function mergeRuns(...runs) {
   return broken ? null : { html: merged.join(''), blanked: blanked.filter(Boolean), dropped: [...new Set(dropped)], widthKept: [...new Set(widthKept)] }
 }
 
-function dumpDom({ chromePath, file, width = 1440, timeoutMs = 20000 }) {
-  return new Promise((resolve) => {
-    const profile = mkdtempSync(join(tmpdir(), 'sb-prerender-profile-'))
-    const env = Object.fromEntries(['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH', 'DISPLAY']
-      .filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
-    const child = spawn(chromePath, ['--headless=new', '--disable-gpu', '--disable-dev-shm-usage', '--mute-audio', '--disable-extensions',
-      '--disable-sync', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-breakpad',
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE fonts.googleapis.com, EXCLUDE fonts.gstatic.com, EXCLUDE cdn.jsdelivr.net', '--user-data-dir=' + profile, `--window-size=${width},900`, '--virtual-time-budget=3000',
-      '--dump-dom', pathToFileURL(file).href], { env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
-    let out = '', exited = false, done = false
-    const finish = (value) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      try { stopTree(child, exited) } catch { /* already gone */ }
-      try { rmSync(profile, { recursive: true, force: true }) } catch { /* temp only */ }
-      resolve(value)
-    }
-    const timer = setTimeout(() => finish(null), timeoutMs)
-    child.stdout.setEncoding('utf8').on('data', (chunk) => { if (out.length < 2_000_000) out += chunk })
-    child.once('error', () => finish(null))
-    child.once('exit', () => { exited = true })
-    child.once('close', (code) => finish(code === 0 && /<html/i.test(out) ? out : null))
-  })
+async function dumpDom(pool, { file, width = 1440, timeoutMs = 20000 }) {
+  try {
+    return await pool.withTab({ width, height: 900, timeoutMs }, async ({ call, waitForLoad }) => {
+      await call('Page.enable')
+      const loaded = waitForLoad(8000)
+      await call('Page.navigate', { url: pathToFileURL(file).href })
+      await loaded
+      await call('Runtime.evaluate', {
+        expression: 'Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]).then(() => new Promise(r => setTimeout(r, 150)))',
+        awaitPromise: true,
+      })
+      const { result } = await call('Runtime.evaluate', {
+        expression: 'document.documentElement.outerHTML',
+        returnByValue: true,
+      })
+      return typeof result?.value === 'string' && /<html/i.test(result.value) ? result.value : null
+    })
+  } catch {
+    return null
+  }
 }
 
+const injectPrerenderHead = (html, ms, prelude) => /<head\b[^>]*>/i.test(html)
+  ? html.replace(/<head\b[^>]*>/i, (tag) => tag + PRERENDER_CSP + FIXED_CLOCK(ms) + prelude)
+  : PRERENDER_CSP + FIXED_CLOCK(ms) + prelude + html
+
 // read: { candidates: { id: { adopt: { pages } } }, notes } from readDesignFolder. Changes the pages in place.
-export async function prerenderScripted(read, { root, chromePath }) {
+export async function prerenderScripted(read, { root, chromePath, browserPool }) {
   const todo = Object.entries(read.candidates).flatMap(([id, { adopt }]) =>
     Object.entries(adopt.pages).filter(([, html]) => scripts(html).length).map(([route, html]) => ({ id, adopt, route, html })))
   if (!todo.length) return read
-  for (const { id, adopt, route, html } of todo) {
-    const note = (why) => read.notes.push({ candidate: id, file: route, why })
-    if (!chromePath) { note('this page has a script and no browser was found to run it once: what the script draws is missing'); continue }
-    const text = scriptText(html, join(root, id))
-    const askedNetwork = UNSTABLE.test(text)
-    if (askedNetwork && !networkOnly(text)) {
-      note('this page\'s script reads the network, so its result is not frozen into the page; what it draws is missing')
-      continue
-    }
-    const temp = mkdtempSync(join(tmpdir(), 'sb-prerender-'))
-    try {
-      cpSync(join(root, id), temp, { recursive: true, filter: (source) => !/(^|[\\/])\./.test(source.slice(join(root, id).length)) })
-      const file = join(temp, '__page.html')
-      const runs = []
-      // A script that only asks the network is frozen when what it draws is the same whether it is refused or answered with nothing.
-      if (askedNetwork) {
-        const verdict = await judgeNetwork(async (prelude) => {
-          writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => tag + FIXED_CLOCK(TIMES[0]) + prelude) : FIXED_CLOCK(TIMES[0]) + prelude + html)
-          return dumpDom({ chromePath, file })
-        })
-        if (!verdict.frozen) {
-          note('this page\'s script asks the network and what it draws depends on the answer, so it is not frozen into the page; what it draws is missing' +
-            (verdict.spots?.length ? ' (' + verdict.spots.join(', ') + ' stays empty: write that content into the page as text)' : '') + (verdict.why ? '. ' + verdict.why : ''))
-          continue
+  const ownPool = !browserPool && Boolean(chromePath)
+  const pool = browserPool ?? (chromePath ? createBrowserPool(chromePath) : null)
+  try {
+    for (const { id, adopt, route, html } of todo) {
+      const note = (why) => read.notes.push({ candidate: id, file: route, why })
+      if (!pool) { note('this page has a script and no browser was found to run it once: what the script draws is missing'); continue }
+      const text = scriptText(html, join(root, id))
+      const askedNetwork = UNSTABLE.test(text)
+      if (askedNetwork && !networkOnly(text)) {
+        note('this page\'s script reads the network, so its result is not frozen into the page; what it draws is missing')
+        continue
+      }
+      const temp = mkdtempSync(join(tmpdir(), 'sb-prerender-'))
+      try {
+        cpSync(join(root, id), temp, { recursive: true, filter: (source) => !/(^|[\\/])\./.test(source.slice(join(root, id).length)) })
+        const file = join(temp, '__page.html')
+        const runs = []
+        // A script that only asks the network is frozen when what it draws is the same whether it is refused or answered with nothing.
+        if (askedNetwork) {
+          const verdict = await judgeNetwork(async (prelude) => {
+            writeFileSync(file, injectPrerenderHead(html, TIMES[0], prelude))
+            return dumpDom(pool, { file })
+          })
+          if (!verdict.frozen) {
+            note('this page\'s script asks the network and what it draws depends on the answer, so its result is not frozen into the page; what it draws is missing' +
+              (verdict.spots?.length ? ' (' + verdict.spots.join(', ') + ' stays empty: write that content into the page as text)' : '') + (verdict.why ? '. ' + verdict.why : ''))
+            continue
+          }
         }
+        const prelude = askedNetwork ? REFUSED : ''
+        // Alternate desktop and phone width: what a script measured for one width and baked into a style would be wrong for the other.
+        for (const [at, ms] of TIMES.entries()) {
+          writeFileSync(file, injectPrerenderHead(html, ms, prelude))
+          runs.push(await dumpDom(pool, { file, width: at % 2 ? 390 : 1440 }))
+        }
+        if (runs.some((dom) => !dom || dom.length < html.length / 4)) { note('the page\'s script could not be run once; what it draws is missing'); continue }
+        const merged = mergeRuns(...runs.map((dom) => dom.replace(SCRIPT_TAGS, '')))
+        if (!merged) { note('what this page\'s script draws depends on the time of day in its structure, so it is not frozen into the page; what it draws is missing'); continue }
+        adopt.pages[route] = merged.html
+          .replace(/^<!doctype[^>]*>/i, '')
+          .replace(PRERENDER_CSP_TAG, '')
+          .replace(SCRIPT_TAGS, '')
+          .replace(/<noscript\b[\s\S]*?<\/noscript\s*>/gi, '')
+        const lost = behavioursIn(scriptText(html, join(root, id)))
+        note('the page\'s script was run offline and what it had drawn at load was kept; the script itself is not part of the site (no interaction)' +
+          (lost.length ? '. Not carried over: ' + lost.join('; ') : '') +
+          (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : '') +
+          (merged.dropped.length ? '. Attributes that differ by time of day were removed (' + merged.dropped.join(', ') + ')' : '') +
+          (merged.widthKept.length ? '. Attributes the script set for the screen it measured keep their desktop value (' + merged.widthKept.join(', ') + ')' : ''))
+      } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {
+        try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
       }
-      const prelude = askedNetwork ? REFUSED : ''
-      // Alternate desktop and phone width: what a script measured for one width and baked into a style would be wrong for the other.
-      for (const [at, ms] of TIMES.entries()) {
-        writeFileSync(file, /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (tag) => tag + FIXED_CLOCK(ms) + prelude) : FIXED_CLOCK(ms) + prelude + html)
-        runs.push(await dumpDom({ chromePath, file, width: at % 2 ? 390 : 1440 }))
-      }
-      if (runs.some((dom) => !dom || dom.length < html.length / 4)) { note('the page\'s script could not be run once; what it draws is missing'); continue }
-      const merged = mergeRuns(...runs.map((dom) => dom.replace(SCRIPT_TAGS, '')))
-      if (!merged) { note('what this page\'s script draws depends on the time of day in its structure, so it is not frozen into the page; what it draws is missing'); continue }
-      adopt.pages[route] = merged.html.replace(/^<!doctype[^>]*>/i, '').replace(SCRIPT_TAGS, '').replace(/<noscript\b[\s\S]*?<\/noscript\s*>/gi, '')
-      const lost = behavioursIn(scriptText(html, join(root, id)))
-      note('the page\'s script was run offline and what it had drawn at load was kept; the script itself is not part of the site (no interaction)' +
-        (lost.length ? '. Not carried over: ' + lost.join('; ') : '') +
-        (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : '') +
-        (merged.dropped.length ? '. Attributes that differ by time of day were removed (' + merged.dropped.join(', ') + ')' : '') +
-        (merged.widthKept.length ? '. Attributes the script set for the screen it measured keep their desktop value (' + merged.widthKept.join(', ') + ')' : ''))
-    } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {
-      try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
     }
+    return read
+  } finally {
+    if (ownPool) await pool.close()
   }
-  return read
 }

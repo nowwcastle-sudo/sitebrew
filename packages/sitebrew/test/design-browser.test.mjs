@@ -485,3 +485,103 @@ document.getElementById('o').textContent=JSON.stringify(out)`
     assert.deepEqual(result.valid.invalid, [], 'nothing is marked once the form is complete')
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
+
+test('browser pool: shared pool runs prerender, smoke, shots, and compareAdoption in 1 Chrome launch, blocking external JS via CSP', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { createBrowserPool } = await import('../src/qa/browser-pool.mjs')
+  const { prerenderScripted } = await import('../src/design/prerender.mjs')
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { takeShots } = await import('../src/qa/shots.mjs')
+  const { compareAdoption } = await import('../src/qa/compare-shots.mjs')
+  const { decodePng } = await import('../src/qa/png.mjs')
+  const { readFileSync } = await import('node:fs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+
+  const dir = mkdtempSync(join(tmpdir(), 'sb-pool-'))
+  mkdirSync(join(dir, 'a'))
+  mkdirSync(join(dir, 'shots'))
+  const pool = createBrowserPool(chrome)
+  try {
+    const htmlWithExternal = '<!doctype html><html><head><title>Pool</title></head><body>' +
+      '<header style="position:fixed;top:0;left:0;right:0;height:60px;background:#111;color:#fff">HDR</header>' +
+      '<main style="padding-top:80px"><h1>Bakery</h1><div id="drawn" style="height:900px;background:#fc0"></div><div style="height:900px;background:#0cf">slice2</div></main>' +
+      '<script>document.getElementById("drawn").textContent="INLINE_RAN"</script>' +
+      '<script src="https://cdn.jsdelivr.net/npm/evil/x.js"></script></body></html>'
+    writeFileSync(join(dir, 'a', 'index.html'), htmlWithExternal)
+
+    const read = { candidates: { a: { adopt: { pages: { '/': htmlWithExternal } } } }, notes: [] }
+    await prerenderScripted(read, { root: dir, chromePath: chrome, browserPool: pool })
+    assert.match(read.candidates.a.adopt.pages['/'], /INLINE_RAN/)
+    assert.doesNotMatch(read.candidates.a.adopt.pages['/'], /<script/)
+
+    const smoke = await runBrowserSmoke({
+      chromePath: chrome,
+      htmlByViewport: { 1440: [htmlWithExternal], 768: [htmlWithExternal], 375: [htmlWithExternal] },
+      browserPool: pool,
+    })
+    assert.ok(['pass', 'fail'].includes(smoke.status))
+
+    const shots = await takeShots({
+      chromePath: chrome,
+      pages: [{ candidate: 'a', route: '/', html: htmlWithExternal }],
+      outDir: join(dir, 'shots'),
+      browserPool: pool,
+    })
+    assert.equal(shots.status, 'taken')
+    const slice1 = shots.files.find((f) => f.view === 'desktop' && f.scrolledTo === 0)
+    const slice2 = shots.files.find((f) => f.view === 'desktop' && f.scrolledTo === 900)
+    assert.ok(slice1 && slice2)
+    // Verify slice 1 shows the #111 fixed header at y=20, while slice 2 at y=900 captures cleanly via CDP clip without header overlap
+    const png1 = decodePng(readFileSync(slice1.path))
+    const png2 = decodePng(readFileSync(slice2.path))
+    const top1 = (20 * png1.width + 100) * 4
+    const top2 = (20 * png2.width + 100) * 4
+    const mid2 = (300 * png2.width + 100) * 4
+    assert.deepEqual([png1.data[top1], png1.data[top1 + 1], png1.data[top1 + 2]], [17, 17, 17], 'slice 1 top shows fixed header')
+    assert.ok(png2.data[top2] > 200 && png2.data[top2 + 2] < 50, 'slice 2 top shows #fc0 without fixed header distortion')
+    assert.ok(png2.data[mid2] < 50 && png2.data[mid2 + 2] > 200, 'slice 2 mid shows #0cf band')
+
+    const cmp = await compareAdoption({
+      chromePath: chrome,
+      pairs: [{ candidate: 'a', route: '/', originalFile: join(dir, 'a', 'index.html'), adoptedHtml: htmlWithExternal }],
+      browserPool: pool,
+    })
+    assert.equal(cmp[0].measured, true)
+    assert.equal(pool.launches, 1, 'entire pipeline used a single Chrome process')
+  } finally {
+    await pool.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('browser pool: repeated createBrowserPool -> throwing withTab -> normal withTab -> close leaves zero temp profile dirs', async (t) => {
+  const { existsSync } = await import('node:fs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { createBrowserPool } = await import('../src/qa/browser-pool.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+
+  for (let round = 0; round < 3; round++) {
+    const pool = createBrowserPool(chrome)
+    try {
+      await assert.rejects(
+        pool.withTab({ width: 800, height: 600 }, async () => {
+          throw new Error('intentional tab failure')
+        }),
+        /intentional tab failure/,
+      )
+      const title = await pool.withTab({ width: 800, height: 600 }, async ({ call }) => {
+        await call('Page.enable')
+        await call('Page.setDocumentContent', { frameId: (await call('Page.getFrameTree')).frameTree.frame.id, html: '<title>ok</title>' })
+        const { result } = await call('Runtime.evaluate', { expression: 'document.title', returnByValue: true })
+        return result.value
+      })
+      assert.equal(title, 'ok')
+      assert.ok(pool.profile && existsSync(pool.profile), 'profile exists while pool is open')
+    } finally {
+      await pool.close()
+    }
+    assert.equal(existsSync(pool.profile), false, `round ${round}: profile directory deleted immediately after pool.close()`)
+  }
+})

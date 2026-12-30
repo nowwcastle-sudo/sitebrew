@@ -34,9 +34,8 @@ test('three compact skills use only implemented MCP tools', (t) => {
 test('the skill copies of the two agent guides equal docs/guides', () => {
   // The plugin ships without docs/, so the new skill carries copies. A drift guard keeps them the same.
   for (const [guide, copy] of [['brief.md', 'brief-fields.md'], ['agent-design.md', 'agent-design.md']]) {
-    const source = readFileSync(new URL('../../../docs/guides/' + guide, import.meta.url), 'utf8')
-    assert.equal(read('skills/new/references/' + copy), source, copy)
-    assert.equal(readFileSync(new URL('../../sitebrew-directory/skills/new/references/' + copy, import.meta.url), 'utf8'), source, copy)
+    const source = readFileSync(new URL('../../../docs/guides/' + guide, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
+    assert.equal(read('skills/new/references/' + copy).replaceAll('\r\n', '\n'), source, copy)
   }
 })
 

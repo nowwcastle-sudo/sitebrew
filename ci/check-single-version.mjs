@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// One release number for the whole repository: a tag vX.Y.Z covers web-factory (the root), launch-factory/, plugins/sitebrew, packages/create-sitebrew and the
+// One release number for the whole repository: a tag vX.Y.Z covers sitebrew (the root), plugins/sitebrew, packages/create-sitebrew, packages/sitebrew and the
 // marketplace files. This check fails when one of those places names another number, or when the Node/npm requirement differs between the parts.
 //   node ci/check-single-version.mjs [--root <repository folder>] [--tag vX.Y.Z]     exit 0 = one number everywhere, 1 = a place differs, 2 = usage / unreadable file
 // The number is the root package.json "version". --tag (a release run) must equal it. ci/bump-version.mjs writes the same places this file reads (SITES).
@@ -77,12 +77,9 @@ const agentGuidePin = (file) => ({
 })
 
 export const SITES = [
-  jsonVersion('package.json', 'web-factory (repository root)'),
-  lockVersion('package-lock.json', 'web-factory lock file'),
-  jsonVersion('launch-factory/package.json', 'launch-factory'),
-  lockVersion('launch-factory/package-lock.json', 'launch-factory lock file'),
+  jsonVersion('package.json', 'sitebrew (repository root)'),
+  lockVersion('package-lock.json', 'sitebrew lock file'),
   jsonVersion('plugins/sitebrew/.claude-plugin/plugin.json', 'plugin (Claude Code)'),
-  jsonVersion('plugins/sitebrew-directory/.claude-plugin/plugin.json', 'plugin (Claude Directory)'),
   jsonVersion('plugins/sitebrew/.codex-plugin/plugin.json', 'plugin (Codex)'),
   jsonVersion('packages/sitebrew/package.json', 'runtime package'),
   mcpPin('plugins/sitebrew/.claude-plugin/plugin.json'),
@@ -120,9 +117,9 @@ export function compatProblems(text, version) {
 }
 
 /**
- * Node and npm requirements: the full kit (root, launch-factory, .nvmrc, compat table) shares one floor.
+ * Node and npm requirements: the repository root (.nvmrc, root package.json, compat table) shares one floor.
  * The npx installer and the plugin runtime (packages/sitebrew) share a lower one, so a Node 22 user gets past the installer;
- * its requirement table (requirements.json) must say the same minimum and name the kit's floor as the recommended version.
+ * its requirement table (requirements.json) must say the same minimum and name the repository floor as the recommended version.
  */
 export function engineProblems(root) {
   const out = []
@@ -130,12 +127,8 @@ export function engineProblems(root) {
   const want = rootPkg.engines ?? {}
   const min = (range) => /(\d+\.\d+\.\d+)/.exec(range ?? '')?.[1]
   const same = (label, got, expected) => { if (got !== expected) out.push(`${label}: ${got ?? 'missing'} (root says ${expected ?? 'missing'})`) }
-  const lfPkg = JSON.parse(read(root, 'launch-factory/package.json'))
-  same('launch-factory/package.json engines.node', lfPkg.engines?.node, want.node)
-  same('launch-factory/package.json engines.npm', lfPkg.engines?.npm, want.npm)
   const nvm = (f) => read(root, f).trim().replace(/^v/, '')
   same('.nvmrc', nvm('.nvmrc'), min(want.node))
-  same('launch-factory/.nvmrc', nvm('launch-factory/.nvmrc'), min(want.node))
   const compat = JSON.parse(read(root, COMPAT))
   same(`${COMPAT} engines.node`, compat.engines?.node, want.node)
   same(`${COMPAT} engines.npm`, compat.engines?.npm, want.npm)

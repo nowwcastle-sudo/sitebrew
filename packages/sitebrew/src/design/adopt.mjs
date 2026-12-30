@@ -162,6 +162,83 @@ function bindFacts(html, facts, brandName, report) {
   return out
 }
 
+function stripEventHandlers(html, onHandler) {
+  let out = ''
+  let i = 0
+  while (i < html.length) {
+    if (html.startsWith('<!--', i)) {
+      const end = html.indexOf('-->', i + 4)
+      const close = end < 0 ? html.length : end + 3
+      out += html.slice(i, close)
+      i = close
+      continue
+    }
+    const lt = html.indexOf('<', i)
+    if (lt < 0) { out += html.slice(i); break }
+    out += html.slice(i, lt)
+    if (lt + 1 >= html.length || !/[A-Za-z]/.test(html[lt + 1])) {
+      out += '<'
+      i = lt + 1
+      continue
+    }
+    let pos = lt + 1
+    while (pos < html.length && /[\w-]/.test(html[pos])) pos++
+    const tagName = html.slice(lt + 1, pos)
+    const attrs = []
+    let selfClose = false
+    while (pos < html.length) {
+      while (pos < html.length && (html[pos] === '/' || /\s/.test(html[pos]))) {
+        if (html[pos] === '/' && html[pos + 1] === '>') { selfClose = true; pos++; break }
+        pos++
+      }
+      if (pos >= html.length || html[pos] === '>') break
+      const nameStart = pos
+      while (pos < html.length && !/[\s=/>"']/.test(html[pos])) pos++
+      const attrName = html.slice(nameStart, pos)
+      if (!attrName) { pos++; continue }
+      while (pos < html.length && /\s/.test(html[pos])) pos++
+      let rawValue = null
+      let quote = ''
+      if (html[pos] === '=') {
+        pos++
+        while (pos < html.length && /\s/.test(html[pos])) pos++
+        if (html[pos] === '"' || html[pos] === "'") {
+          quote = html[pos]
+          pos++
+          const valStart = pos
+          while (pos < html.length && html[pos] !== quote) pos++
+          rawValue = html.slice(valStart, pos)
+          if (html[pos] === quote) pos++
+        } else {
+          const valStart = pos
+          while (pos < html.length && !/[\s>]/.test(html[pos])) {
+            if (html[pos] === '/' && html[pos + 1] === '>') break
+            pos++
+          }
+          rawValue = html.slice(valStart, pos)
+        }
+      }
+      attrs.push({ name: attrName, rawValue, quote })
+    }
+    if (html[pos] === '>') pos++
+    i = pos
+
+    const kept = []
+    for (const attr of attrs) {
+      if (attr.name.toLowerCase().startsWith('on')) {
+        const value = attr.rawValue === null ? '' : `${attr.quote}${attr.rawValue}${attr.quote}`
+        onHandler(attr.name, value)
+        continue
+      }
+      if (attr.rawValue === null) kept.push(attr.name)
+      else if (attr.quote) kept.push(`${attr.name}=${attr.quote}${attr.rawValue}${attr.quote}`)
+      else kept.push(`${attr.name}=${attr.rawValue}`)
+    }
+    out += `<${tagName}${kept.length ? ' ' + kept.join(' ') : ''}${selfClose ? ' /' : ''}>`
+  }
+  return out
+}
+
 // pages: { route: full HTML document or fragment }. Returns { design, report }.
 export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   const report = { bound: [], swapped: [], notTakenIn: [], moved: [] }
@@ -194,9 +271,8 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
     // Only the page's own <title> goes: a <title> inside a drawing is the drawing's accessible name and stays.
     html = (() => { const cut = beforeBody(html).length; return html.slice(0, cut).replace(/<title\b[\s\S]*?<\/title\s*>/gi, '') + html.slice(cut) })()
-    html = html.replace(/\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*')/gi, (all, name, value) => {
-      report.notTakenIn.push({ kind: 'handler', route, item: name + '=' + clip(value, 50), why: 'event handlers are not taken in; use links, details/summary or CSS' })
-      return ''
+    html = stripEventHandlers(html, (name, value) => {
+      report.notTakenIn.push({ kind: 'handler', route, item: value ? name + '=' + clip(value, 50) : name, why: 'event handlers are not taken in; use links, details/summary or CSS' })
     })
     html = html.replace(/<(?:!doctype|\/?html|\/?head|\/?body|meta|link)\b[^>]*>/gi, '')
     const mapped = mapInteractions(html)

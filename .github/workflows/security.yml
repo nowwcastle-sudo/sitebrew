@@ -41,12 +41,7 @@ jobs:
           rc=0
           gitleaks git . --config .gitleaks.toml --redact --no-banner --verbose --exit-code 1 || rc=1
           gitleaks dir . --config .gitleaks.toml --redact --no-banner --verbose --exit-code 1 || rc=1
-          gitleaks dir launch-factory --config launch-factory/.gitleaks.toml --redact --no-banner --verbose --exit-code 1 || rc=1
           exit "$rc"
       - name: osv-scanner (lockfile)
         if: ${{ !cancelled() }}
-        run: |
-          rc=0
-          osv-scanner scan source --lockfile package-lock.json --config osv-scanner.toml || rc=1
-          osv-scanner scan source --lockfile launch-factory/package-lock.json --config launch-factory/osv-scanner.toml || rc=1
-          exit "$rc"
+        run: osv-scanner scan source --lockfile package-lock.json --config osv-scanner.toml

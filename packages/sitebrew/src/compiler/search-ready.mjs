@@ -84,7 +84,8 @@ export function searchReadiness(view, { siteUrl } = {}) {
   const channel = channelPlan(facts)
   const sameAs = [...new Set([
     ...Object.entries(facts).filter(([key, value]) => SOCIAL.test(key) && typeof value === 'string' && /^https:\/\/[^\s\\]+$/.test(value.trim())).map(([, value]) => value.trim()),
-    ...channel.channels.filter(({ id }) => id.startsWith('kakao')).map(({ url }) => url.replace(/\/chat$/, '')),
+    ...channel.channels.filter(({ id }) => id.startsWith('kakao') || id === 'naver-talk' || id === 'naver-booking')
+      .map(({ id, url }) => id.startsWith('kakao') ? url.replace(/\/chat$/, '') : url),
     ...(facts['naver-place'] && channel.maps.find(({ id }) => id === 'naver-place') ? [channel.maps.find(({ id }) => id === 'naver-place').url] : []),
   ])]
   if (sameAs.length) { jsonLd.sameAs = sameAs; included.push('sameAs') }

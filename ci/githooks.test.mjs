@@ -2,12 +2,30 @@
 // 양성 대조: 가짜 gitleaks 가 1(유출 발견)로 끝나면 훅이 실패한다 · 도구가 없으면 설치 방법을 알리고 통과한다 · 인자가 gitleaks 8.30.1 의 실제 플래그다(git --staged · --log-opts).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { findSh } from './lib/posix-sh.mjs'
-import { ROOT } from './lib/split.mjs'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const works = (sh) => spawnSync(sh, ['-c', 'exit 0'], { stdio: 'ignore' }).status === 0
+function findSh() {
+  if (works('sh')) return 'sh'
+  if (process.platform !== 'win32') return null
+  const roots = []
+  const ep = spawnSync('git', ['--exec-path'], { encoding: 'utf8' })
+  if (ep.status === 0 && ep.stdout.trim()) roots.push(resolve(ep.stdout.trim(), '..', '..', '..'))
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!dir || !existsSync(join(dir, 'git.exe'))) continue
+    roots.push(resolve(dir, '..'), resolve(dir, '..', '..'))
+  }
+  for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs')]) {
+    if (base) roots.push(join(base, 'Git'))
+  }
+  for (const root of roots) for (const sh of [join(root, 'bin', 'sh.exe'), join(root, 'usr', 'bin', 'sh.exe')]) if (existsSync(sh) && works(sh)) return sh
+  return null
+}
 
 // Windows PowerShell 에는 PATH 에 sh 가 없다 — Git for Windows 의 sh.exe 를 찾아 쓰고, 정말 없을 때만 이유를 적고 건너뛴다(LFGATE 와 같은 고침)
 const SH = findSh()

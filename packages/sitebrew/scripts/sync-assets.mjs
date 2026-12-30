@@ -190,11 +190,7 @@ for (const path of recipePaths) {
   assets.set('recipes/' + id + '/metadata.json', json(metadata))
 }
 
-const recipeScript = read(join(repo, 'factory', 'scripts', 'recipe.mjs'))
-const catalog = /export const HEROES = \{\n([\s\S]*?)^\}/m.exec(recipeScript)?.[1]
-if (!catalog) throw new Error('Hero catalog not found.')
-const heroes = Object.fromEntries([...catalog.matchAll(/^\s*'([a-z0-9-]+)':\s*\{\s*label:\s*'([^']+)'\s*\},/gm)]
-  .map(([, id, label]) => [id, { label }]))
+const heroes = JSON.parse(read(join(factory, 'recipes', 'heroes.json')))
 for (const recipe of recipes) {
   for (const id of [recipe.hero, recipe.alternateHero].filter(Boolean)) {
     if (!Object.hasOwn(heroes, id)) throw new Error('Unknown hero in ' + recipe.id + ': ' + id)

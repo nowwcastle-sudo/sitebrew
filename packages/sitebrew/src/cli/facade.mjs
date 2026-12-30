@@ -1,6 +1,7 @@
 
 import { join } from 'node:path'
 import { contactSheet } from '../qa/sheet.mjs'
+import { createBrowserPool } from '../qa/browser-pool.mjs'
 import { measuredByCandidate, orderBlockers } from '../qa/fix-first.mjs'
 import { CANDIDATE_IDS, describeIrErrors, isRecord, resolveCandidate, composeSiteIRFromBrief, validateSiteIR } from '../core/ir.mjs'
 import { generateCandidateDeltas } from '../core/grammar.mjs'
@@ -165,10 +166,10 @@ function designFormReport(report, ir) {
 
 const hasDesign = (ir) => Object.values(ir.candidates ?? {}).some((candidate) => candidate?.design)
 
-async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir), ...rest }, env) {
-  const chromePath = runPreflight({ env }).data.browser.path
+async function measureInBrowser({ ir, renderedByCandidate = renderCandidates(ir), ...rest }, env, { chromePath, browserPool } = {}) {
+  const resolvedChrome = chromePath ?? runPreflight({ env }).data.browser.path
   const pages = Object.values(renderedByCandidate).flat().map(({ html }) => html)
-  const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages } })
+  const browserResult = await runBrowserSmoke({ chromePath: resolvedChrome, htmlByViewport: { 1440: pages, 768: pages, 375: pages }, browserPool })
   return { ...rest, ir, renderedByCandidate, ...scoreDraft({ ir, renderedByCandidate, browserResult, env }), browserResult }
 }
 
@@ -195,10 +196,10 @@ function missingMediaSlots(ir) {
 }
 
 // After adoption: does the page Sitebrew shows still look like the page the agent wrote? One picture pair per candidate (the home page).
-async function adoptionCompare(folderRead, ir, chromePath) {
+async function adoptionCompare(folderRead, ir, chromePath, browserPool) {
   const pairs = Object.entries(folderRead?.sources ?? {}).flatMap(([candidate, routes]) => routes['/'] && ir.candidates?.[candidate]?.design ? [{
     candidate, route: '/', originalFile: routes['/'], adoptedHtml: renderPreviewHtml(ir, { candidateId: candidate, route: '/' }) }] : [])
-  return pairs.length && chromePath ? compareAdoption({ chromePath, pairs }) : undefined
+  return pairs.length && (browserPool || chromePath) ? compareAdoption({ chromePath, pairs, browserPool }) : undefined
 }
 
 export async function callTool(name, args, registry = projectRegistry, context = {}) {
@@ -230,111 +231,116 @@ export async function callTool(name, args, registry = projectRegistry, context =
         for (const patch of Object.values(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {})) {
           if (isRecord(patch?.design)) { delete patch.design.reviewedText; delete patch.design.review }
         }
-        // Ordinary files in a design folder come in as adopted candidates, one folder per candidate; a candidate sent in the
-        // input as well is refused so the two never disagree.
-        let folderRead
-        if (args.designFolder !== undefined) {
-          folderRead = readDesignFolder(projectRoot, args.designFolder)
-          await prerenderDesignFolder(folderRead, projectRoot, args.designFolder, runPreflight({ env: context.env ?? process.env }).data.browser.path)
-          const given = Object.keys(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {}).filter((id) => folderRead.candidates[id])
-          if (given.length) throw errorWithCode('INVALID_INPUT', `Candidate ${given.join(', ')} comes from designFolder and from contentCore.candidates. Use one.`)
-          args = { ...args, contentCore: { ...args.contentCore, candidates: { ...args.contentCore?.candidates, ...folderRead.candidates } } }
-        }
-        const normalized = normalizeBrief(args)
-        // "Design freely, then adopt": a candidate may bring an ordinary website; it is taken in and reported on.
-        const adoptions = {}
-        const adoptedRoutes = {}
-        let probe
-        for (const [id, patch] of Object.entries(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {})) {
-          if (!isRecord(patch?.adopt)) continue
-          probe ??= composeSiteIRFromBrief({ projectId, brief: normalized.brief, contentCore: { ...normalized.contentCore, candidates: undefined } })
-          const { design, report, titles } = adoptSite({ pages: patch.adopt.pages, concept: patch.adopt.concept,
-            facts: probe.verifiedFacts ?? {}, brandName: probe.brand?.name ?? '' })
-          const { adopt: _adopt, ...rest } = patch
-          args.contentCore.candidates[id] = { ...rest, design }
-          adoptions[id] = report
-          adoptedRoutes[id] = titles
-        }
-        if (normalized.report.empty) {
-          throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +
-            '(hours, services, contact, ...). Accepted fields: ' + BRIEF_REFERENCE, { inputReport: normalized.report })
-        }
-        args = { ...args, brief: normalized.brief, contentCore: normalized.contentCore }
-        // Every route of an adopted site is a page of the site, home first.
-        const adoptedTitles = Object.assign({}, ...Object.values(adoptedRoutes))
-        if (Object.keys(adoptedTitles).length) {
-          const known = [...(args.contentCore.pages ?? args.brief.pages ?? [])]
-          const added = Object.keys(adoptedTitles).filter((route) => !known.some((page) => page.route === route))
-            .map((route) => ({ id: route === '/' ? 'home' : route.slice(1).replace(/[^\w-]+/g, '-'), route, title: adoptedTitles[route] || args.contentCore.brand?.name || 'Sitebrew', sectionIds: [] }))
-          args.contentCore = { ...args.contentCore, pages: [...known, ...added] }
-        }
-        let deltas
-        try {
-          deltas = generateCandidateDeltas(args)
-        } catch (error) {
-          if (error.code !== 'CANDIDATE_DISTANCE' || !CANDIDATE_IDS.every((id) => isRecord(args.deltas?.[id]))) throw error
-          // A complete prior-format candidate set can enter the existing grammar repair pass.
-          deltas = args.deltas
-        }
-        const draft = migrateIR(composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas }))
-        // dryRun saves nothing: it shows what an agent-written page can bind to, so the design is written against real names.
-        if (args.dryRun) {
-          const check = validateSiteIR(draft)
-          if (!check.valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(check.errors), { errors: check.errors })
-          const env = context.env ?? process.env
-          // Drawn pages get the real compose's browser verdict now, so the agent fixes them before saving anything.
-          const { screenshots: previewPictures, ...qaPreview } = args.runBrowserSmoke === false ? {}
-            : await previewDesignQa({ ir: draft, env, chromePath: runPreflight({ env }).data.browser.path, projectRoot }) ?? {}
-          return success('Dry run: nothing was saved.', 'compose_candidates', {
-            bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
-              assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
-              pieces: pieceAvailability(resolveCandidate(draft, 'a')),
-              ...(craftKit() ? { craftKit: craftKit() } : {}),
-              ...(craftModes().has('ideas') ? { openingIdeas: openingIdeas(resolveCandidate(draft, 'a')) } : {}),
-              suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
-            ...(Object.keys(qaPreview).length ? { qaPreview } : {}),
-            ...(previewPictures ? { screenshots: previewPictures } : {}),
-            // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
-            ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
-              .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
-            inputReport: normalized.report, ...(Object.keys(adoptions).length ? { adoptionReport: adoptions } : {}),
-            ...(folderRead ? { designFolder: { found: folderRead.found, notes: folderRead.notes } } : {}),
-            ...(folderRead && !process.env.SITEBREW_NO_BROWSER ? { adoptionCompare: await adoptionCompare(folderRead, draft, runPreflight({ env: context.env ?? process.env }).data.browser.path) } : {}) })
-        }
         const env = context.env ?? process.env
-        const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
-          aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider,
-          requestImpl: context.requestImpl, lookupImpl: context.lookupImpl })
-        const { valid, errors } = validateSiteIR(ir)
-        if (!valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(errors), { errors })
-        const healed = runSelfHeal({ ir, env })
-        // Agent-written pages are judged on what a browser really draws, so the measurement is on unless switched off.
-        const finalReport = (args.runBrowserSmoke ?? hasDesign(healed.ir)) ? await measureInBrowser(healed, env) : healed
-        const qaReport = qaSummary(finalReport)
-        const { hardGates } = finalReport
-        const state = registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR: healed.ir,
-          filesToWrite, summary: 'Compose candidates' })
-        notifyRevision(state)
-        const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
-        result.data.qaReport = { ...qaReport, measuredByCandidate: measuredByCandidate(finalReport.blockingReasons) }
-        result.summary += orderBlockers(finalReport.blockingReasons).line
-        const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(finalReport.renderedByCandidate ?? renderCandidates(state.ir), [projectRoot, mediaRoot]), ir: state.ir,
-          chromePath: runPreflight({ env }).data.browser.path, projectRoot })
-        if (screenshots) {
-          // One contact sheet of the first screens, for a chooser that must not read a dozen pictures.
-          const sheet = await contactSheet({ chromePath: runPreflight({ env }).data.browser.path, files: screenshots.files, outDir: join(projectRoot, '.sitebrew', 'shots') }).catch(() => null)
-          result.data.screenshots = sheet ? { ...screenshots, sheet } : screenshots
+        const chromePath = runPreflight({ env }).data.browser.path
+        const browserPool = chromePath ? createBrowserPool(chromePath) : undefined
+        try {
+          // Ordinary files in a design folder come in as adopted candidates, one folder per candidate; a candidate sent in the
+          // input as well is refused so the two never disagree.
+          let folderRead
+          if (args.designFolder !== undefined) {
+            folderRead = readDesignFolder(projectRoot, args.designFolder)
+            await prerenderDesignFolder(folderRead, projectRoot, args.designFolder, chromePath, { browserPool })
+            const given = Object.keys(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {}).filter((id) => folderRead.candidates[id])
+            if (given.length) throw errorWithCode('INVALID_INPUT', `Candidate ${given.join(', ')} comes from designFolder and from contentCore.candidates. Use one.`)
+            args = { ...args, contentCore: { ...args.contentCore, candidates: { ...args.contentCore?.candidates, ...folderRead.candidates } } }
+          }
+          const normalized = normalizeBrief(args)
+          // "Design freely, then adopt": a candidate may bring an ordinary website; it is taken in and reported on.
+          const adoptions = {}
+          const adoptedRoutes = {}
+          let probe
+          for (const [id, patch] of Object.entries(isRecord(args.contentCore?.candidates) ? args.contentCore.candidates : {})) {
+            if (!isRecord(patch?.adopt)) continue
+            probe ??= composeSiteIRFromBrief({ projectId, brief: normalized.brief, contentCore: { ...normalized.contentCore, candidates: undefined } })
+            const { design, report, titles } = adoptSite({ pages: patch.adopt.pages, concept: patch.adopt.concept,
+              facts: probe.verifiedFacts ?? {}, brandName: probe.brand?.name ?? '' })
+            const { adopt: _adopt, ...rest } = patch
+            args.contentCore.candidates[id] = { ...rest, design }
+            adoptions[id] = report
+            adoptedRoutes[id] = titles
+          }
+          if (normalized.report.empty) {
+            throw errorWithCode('INVALID_INPUT', 'The brief has no usable content. Give at least name plus the business facts to show ' +
+              '(hours, services, contact, ...). Accepted fields: ' + BRIEF_REFERENCE, { inputReport: normalized.report })
+          }
+          args = { ...args, brief: normalized.brief, contentCore: normalized.contentCore }
+          // Every route of an adopted site is a page of the site, home first.
+          const adoptedTitles = Object.assign({}, ...Object.values(adoptedRoutes))
+          if (Object.keys(adoptedTitles).length) {
+            const known = [...(args.contentCore.pages ?? args.brief.pages ?? [])]
+            const added = Object.keys(adoptedTitles).filter((route) => !known.some((page) => page.route === route))
+              .map((route) => ({ id: route === '/' ? 'home' : route.slice(1).replace(/[^\w-]+/g, '-'), route, title: adoptedTitles[route] || args.contentCore.brand?.name || 'Sitebrew', sectionIds: [] }))
+            args.contentCore = { ...args.contentCore, pages: [...known, ...added] }
+          }
+          let deltas
+          try {
+            deltas = generateCandidateDeltas(args)
+          } catch (error) {
+            if (error.code !== 'CANDIDATE_DISTANCE' || !CANDIDATE_IDS.every((id) => isRecord(args.deltas?.[id]))) throw error
+            // A complete prior-format candidate set can enter the existing grammar repair pass.
+            deltas = args.deltas
+          }
+          const draft = migrateIR(composeSiteIRFromBrief({ projectId, brief: args.brief, contentCore: args.contentCore, deltas }))
+          // dryRun saves nothing: it shows what an agent-written page can bind to, so the design is written against real names.
+          if (args.dryRun) {
+            const check = validateSiteIR(draft)
+            if (!check.valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(check.errors), { errors: check.errors })
+            // Drawn pages get the real compose's browser verdict now, so the agent fixes them before saving anything.
+            const { screenshots: previewPictures, ...qaPreview } = args.runBrowserSmoke === false ? {}
+              : await previewDesignQa({ ir: draft, env, chromePath, projectRoot, browserPool }) ?? {}
+            return success('Dry run: nothing was saved.', 'compose_candidates', {
+              bindable: { ...designData(resolveCandidate(draft, 'a')), pages: draft.pages.map(({ id, route, title, description }) => ({ id, route, title, description })),
+                assets: Object.values(draft.assets).map(({ id, path, source, slotType, alt }) => ({ id, path, source, slotType, alt })),
+                pieces: pieceAvailability(resolveCandidate(draft, 'a')),
+                ...(craftKit() ? { craftKit: craftKit() } : {}),
+                ...(craftModes().has('ideas') ? { openingIdeas: openingIdeas(resolveCandidate(draft, 'a')) } : {}),
+                suggestedPages: suggestPages(resolveCandidate(draft, 'a')) },
+              ...(Object.keys(qaPreview).length ? { qaPreview } : {}),
+              ...(previewPictures ? { screenshots: previewPictures } : {}),
+              // Designs sent with a dry run are checked too, so a page can be fixed before anything is saved.
+              ...(hasDesign(draft) ? { designBlockers: Object.fromEntries(CANDIDATE_IDS.filter((id) => draft.candidates[id]?.design)
+                .map((id) => [id, designBlockers(resolveCandidate(draft, id))])) } : {}),
+              inputReport: normalized.report, ...(Object.keys(adoptions).length ? { adoptionReport: adoptions } : {}),
+              ...(folderRead ? { designFolder: { found: folderRead.found, notes: folderRead.notes } } : {}),
+              ...(folderRead && !process.env.SITEBREW_NO_BROWSER ? { adoptionCompare: await adoptionCompare(folderRead, draft, chromePath, browserPool) } : {}) })
+          }
+          const { ir, filesToWrite, providerWarnings } = await routeMediaSlots({ ir: draft, projectRoot, mediaRoot, env,
+            aiGenerator: context.aiGenerator, pexelsProvider: context.pexelsProvider,
+            requestImpl: context.requestImpl, lookupImpl: context.lookupImpl })
+          const { valid, errors } = validateSiteIR(ir)
+          if (!valid) throw errorWithCode('INVALID_SITE_IR', describeIrErrors(errors), { errors })
+          const healed = runSelfHeal({ ir, env })
+          // Agent-written pages are judged on what a browser really draws, so the measurement is on unless switched off.
+          const finalReport = (args.runBrowserSmoke ?? hasDesign(healed.ir)) ? await measureInBrowser(healed, env, { chromePath, browserPool }) : healed
+          const qaReport = qaSummary(finalReport)
+          const { hardGates } = finalReport
+          const state = registry.commitRevision({ projectRoot, expectedRevision: 0, nextIR: healed.ir,
+            filesToWrite, summary: 'Compose candidates' })
+          notifyRevision(state)
+          const result = draftResult(state, 'Candidate drafts saved.', true, hardGates.truthGate.byCandidate)
+          result.data.qaReport = { ...qaReport, measuredByCandidate: measuredByCandidate(finalReport.blockingReasons) }
+          result.summary += orderBlockers(finalReport.blockingReasons).line
+          const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(finalReport.renderedByCandidate ?? renderCandidates(state.ir), [projectRoot, mediaRoot]), ir: state.ir,
+            chromePath, projectRoot, browserPool })
+          if (screenshots) {
+            // One contact sheet of the first screens, for a chooser that must not read a dozen pictures.
+            const sheet = await contactSheet({ files: screenshots.files, outDir: join(projectRoot, '.sitebrew', 'shots') }).catch(() => null)
+            result.data.screenshots = sheet ? { ...screenshots, sheet } : screenshots
+          }
+          result.data.inputReport = designFormReport(normalized.report, state.ir)
+          if (folderRead && !process.env.SITEBREW_NO_BROWSER) {
+            const compared = await adoptionCompare(folderRead, state.ir, chromePath, browserPool)
+            if (compared) result.data.adoptionCompare = compared
+          }
+          if (Object.keys(adoptions).length) result.data.adoptionReport = adoptions
+          if (folderRead) result.data.designFolder = { found: folderRead.found, notes: folderRead.notes }
+          result.data.missingMediaSlots = missingMediaSlots(state.ir)
+          if (providerWarnings.length) result.data.providerWarnings = providerWarnings
+          return result
+        } finally {
+          await browserPool?.close()
         }
-        result.data.inputReport = designFormReport(normalized.report, state.ir)
-        if (folderRead && !process.env.SITEBREW_NO_BROWSER) {
-          const compared = await adoptionCompare(folderRead, state.ir, runPreflight({ env }).data.browser.path)
-          if (compared) result.data.adoptionCompare = compared
-        }
-        if (Object.keys(adoptions).length) result.data.adoptionReport = adoptions
-        if (folderRead) result.data.designFolder = { found: folderRead.found, notes: folderRead.notes }
-        result.data.missingMediaSlots = missingMediaSlots(state.ir)
-        if (providerWarnings.length) result.data.providerWarnings = providerWarnings
-        return result
       }
       case 'sitebrew_pins_list': return success('Pins loaded.', 'review_pins', { pins: registry.listPins(projectRoot, args.status) })
       case 'sitebrew_pins_ack': {
@@ -366,26 +372,34 @@ export async function callTool(name, args, registry = projectRegistry, context =
           return draftResult(state, 'Media imported.', false)
         }
         const { ackPinIds = [], ...asked } = payload ?? {}
-        const folded = asked.designFolder === undefined ? { patch: asked } : await designFolderPatch(ir, projectRoot, asked, { chromePath: runPreflight({ env: context.env ?? process.env }).data.browser.path })
-        const patch = folded.patch
-        const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
-          summary: 'Apply L1 patch' })
-        notifyRevision(state)
-        const saved = draftResult(state, 'L1 revision saved.', false)
-        if (folded.folder) saved.data.designFolder = { found: folded.folder.found, notes: folded.folder.notes }
-        if (folded.adoptionReport && Object.keys(folded.adoptionReport).length) saved.data.adoptionReport = folded.adoptionReport
-        // An edited design is measured again, so the agent sees contrast, text size and overflow before the owner does.
-        if (patch.design) {
-          const env = context.env ?? process.env
-          const measured = await measureInBrowser({ ir: state.ir }, env)
-          saved.data.qaReport = qaSummary(measured)
-          saved.summary += orderBlockers(measured.blockingReasons).line
-          const named = Object.keys(patch.design).filter((id) => CANDIDATE_IDS.includes(id))
-          const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(measured.renderedByCandidate, [projectRoot, mediaRoot]), ir: state.ir,
-            chromePath: runPreflight({ env }).data.browser.path, projectRoot, only: patch.design.all ? undefined : named })
-          if (screenshots) saved.data.screenshots = screenshots
+        const env = context.env ?? process.env
+        const chromePath = runPreflight({ env }).data.browser.path
+        const browserPool = chromePath ? createBrowserPool(chromePath) : undefined
+        try {
+          const folded = asked.designFolder === undefined
+            ? { patch: asked }
+            : await designFolderPatch(ir, projectRoot, asked, { chromePath, browserPool })
+          const patch = folded.patch
+          const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: l1Patch(ir, patch), ackPinIds,
+            summary: 'Apply L1 patch' })
+          notifyRevision(state)
+          const saved = draftResult(state, 'L1 revision saved.', false)
+          if (folded.folder) saved.data.designFolder = { found: folded.folder.found, notes: folded.folder.notes }
+          if (folded.adoptionReport && Object.keys(folded.adoptionReport).length) saved.data.adoptionReport = folded.adoptionReport
+          // An edited design is measured again, so the agent sees contrast, text size and overflow before the owner does.
+          if (patch.design) {
+            const measured = await measureInBrowser({ ir: state.ir }, env, { chromePath, browserPool })
+            saved.data.qaReport = qaSummary(measured)
+            saved.summary += orderBlockers(measured.blockingReasons).line
+            const named = Object.keys(patch.design).filter((id) => CANDIDATE_IDS.includes(id))
+            const screenshots = await takeDraftShots({ renderedByCandidate: withFileMedia(measured.renderedByCandidate, [projectRoot, mediaRoot]), ir: state.ir,
+              chromePath, projectRoot, only: patch.design.all ? undefined : named, browserPool })
+            if (screenshots) saved.data.screenshots = screenshots
+          }
+          return saved
+        } finally {
+          await browserPool?.close()
         }
-        return saved
       }
       case 'sitebrew_extract_reference': {
         if (Boolean(args.url) === Boolean(args.imagePath)) {

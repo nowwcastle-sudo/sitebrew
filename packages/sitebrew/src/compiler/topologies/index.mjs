@@ -79,8 +79,17 @@ const h = (tag, attributes, ...children) => ({ tag, attributes, children: childr
 export function buildRenderTree(document, { routeUrl = (route) => route, assetUrl = mediaUrl } = {}) {
   // An agent-written page replaces the recipe layout; the tree was checked and bound before it got here.
   if (document.design) {
-    const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img' && /^\/media\//.test(node.attributes.src ?? '')
-      ? { ...node, attributes: { ...node.attributes, src: assetUrl(node.attributes.src.slice(7).split('/').map(decodeURIComponent).join('/')) } }
+    const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img'
+      ? {
+        ...node,
+        attributes: {
+          ...node.attributes,
+          alt: node.attributes.alt ?? '',
+          ...(/^\/media\//.test(node.attributes.src ?? '')
+            ? { src: assetUrl(node.attributes.src.slice(7).split('/').map(decodeURIComponent).join('/')) }
+            : {}),
+        },
+      }
       : { ...node, children: node.children.map(mapImages) }
     return [{ tag: 'div', attributes: { className: 'sbd-root', 'data-sbd': document.design.scope, 'data-sb-page': document.page.id,
       'data-sb-brand': document.brandName ?? '', 'data-sb-route': document.page.route, 'data-sb-pages': String(document.navLinks?.length ?? 1) },
@@ -153,7 +162,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
           'data-sb-open-media-guide': asset.id }, button))
       }
       return n('figure', id + '-figure', { className: 'sb-media-frame sb-surface', 'data-sb-asset': asset.id },
-        n('img', id, { src: assetUrl(asset.path), alt: asset.alt, decoding: 'async' }),
+        n('img', id, { src: assetUrl(asset.path), alt: asset.alt ?? '', decoding: 'async' }),
         asset.previewOnly && asset.slotType === 'real-required'
           ? n('figcaption', id + '-badge', { className: 'sb-preview-badge' }, 'PREVIEW ONLY') : null)
     })
@@ -161,7 +170,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
       ? heroArt(n, document.heroMotif) : null
     const factItems = facts(region, n)
     const factsStrip = factItems.length ? n('div', 'facts', { className: 'sb-facts-strip' }, factItems) : null
-    const groups = index < 0 ? {} : richGroups(region, n, linkHref, topologyId)
+    const groups = index < 0 ? {} : richGroups(region, n, linkHref, topologyId, index > 0 && heading ? 'h3' : 'h2')
     const rich = Object.values(groups).some(Boolean) ? n('div', 'rich', { className: 'sb-rich' }, Object.values(groups)) : null
     return { lead: copy, actions, facts: factsStrip, groups, rich, widget, custom, media: art ? [art, ...media] : media,
       head: n('div', 'section-head', { className: 'sb-section-head' }, copy, actions) }

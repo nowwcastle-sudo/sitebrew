@@ -1,0 +1,176 @@
+// Shared headless Chrome CDP browser pool so a compose/revise/QA run launches Chrome at most once and reuses tabs.
+import { spawn, spawnSync } from 'node:child_process'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const CDP_FLAGS = [
+  '--headless=new',
+  '--disable-gpu',
+  '--disable-dev-shm-usage',
+  '--mute-audio',
+  '--hide-scrollbars',
+  '--disable-extensions',
+  '--disable-sync',
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--disable-breakpad',
+  '--disable-crash-reporter',
+  '--disable-background-networking',
+  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE fonts.googleapis.com, EXCLUDE fonts.gstatic.com, EXCLUDE cdn.jsdelivr.net',
+]
+
+const SAFE_ENV_KEYS = ['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH', 'DISPLAY']
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export function stopTree(child, exited) {
+  if (!child?.pid) return
+  if (process.platform === 'win32') {
+    if (!exited) {
+      spawnSync(join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe'),
+        ['/pid', String(child.pid), '/t', '/f'], { windowsHide: true, timeout: 5000, stdio: 'ignore' })
+    }
+  } else {
+    try { process.kill(-child.pid, 'SIGKILL') } catch (error) { if (!['ESRCH', 'EPERM'].includes(error.code)) throw error }
+  }
+  if (!exited) child.kill('SIGKILL')
+}
+
+export async function acquireBrowserSession(chromePath, { timeoutMs = 15000 } = {}) {
+  if (!chromePath) throw new Error('NO_BROWSER')
+  const env = Object.fromEntries(SAFE_ENV_KEYS.filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
+  const profile = await mkdtemp(join(tmpdir(), 'sitebrew-cdp-'))
+  const child = spawn(chromePath, [...CDP_FLAGS, '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
+    { env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] })
+  let exited = false
+  const closed = new Promise((resolve) => {
+    child.once('error', () => { exited = true; resolve() })
+    child.once('exit', () => { exited = true })
+    child.once('close', () => { exited = true; resolve() })
+  })
+  let socket
+  let closedDone = false
+  const close = async () => {
+    if (closedDone) return
+    closedDone = true
+    try { socket?.close() } catch { /* closed */ }
+    // Kill the entire process tree while child.pid is still alive so Windows helper processes
+    // (GPU/renderer/utility) cannot outlive Browser.close and hold locks on the temp profile.
+    stopTree(child, false)
+    await Promise.race([closed, sleep(2000)])
+    await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
+  }
+  let next = 0
+  const waiting = new Map()
+  const listeners = new Set()
+  const send = (method, params = {}, sessionId, commandTimeoutMs = 20000) => new Promise((resolve, reject) => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      reject(new Error('DevTools not connected'))
+      return
+    }
+    const id = ++next
+    const timer = setTimeout(() => { waiting.delete(id); reject(new Error(method + ' timed out')) }, commandTimeoutMs)
+    waiting.set(id, {
+      resolve: (value) => { clearTimeout(timer); resolve(value) },
+      reject: (error) => { clearTimeout(timer); reject(error) },
+    })
+    socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
+  })
+  try {
+    let endpoint
+    for (let waited = 0; waited < timeoutMs && !endpoint && !exited; waited += 50) {
+      const text = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')
+      const [port, path] = text.split('\n')
+      if (/^\d+$/.test(port) && path?.startsWith('/devtools/')) endpoint = `ws://127.0.0.1:${port}${path}`
+      else await sleep(50)
+    }
+    if (!endpoint || typeof WebSocket !== 'function') throw new Error('no DevTools endpoint')
+    socket = new WebSocket(endpoint)
+    await new Promise((resolve, reject) => {
+      socket.onopen = resolve
+      socket.onerror = () => reject(new Error('DevTools connection failed'))
+    })
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(String(data))
+      if (message.id !== undefined) {
+        const entry = waiting.get(message.id)
+        waiting.delete(message.id)
+        if (entry) message.error ? entry.reject(new Error(message.error.message)) : entry.resolve(message.result ?? {})
+      } else {
+        for (const listener of listeners) listener(message)
+      }
+    }
+    socket.onclose = () => {
+      for (const entry of waiting.values()) entry.reject(new Error('DevTools closed'))
+      waiting.clear()
+    }
+    return { send, listeners, close, profile }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+export function createBrowserPool(chromePath, { launchTimeoutMs = 15000 } = {}) {
+  let sessionPromise = null
+  let closed = false
+  let launches = 0
+  let tabs = 0
+  let profile = null
+  const ensureSession = async () => {
+    if (closed) throw new Error('Browser pool closed')
+    if (!sessionPromise) {
+      launches += 1
+      sessionPromise = acquireBrowserSession(chromePath, { timeoutMs: launchTimeoutMs }).then((session) => {
+        profile = session.profile
+        return session
+      }).catch((error) => {
+        sessionPromise = null
+        throw error
+      })
+    }
+    return sessionPromise
+  }
+  const withTab = async ({ width, height, deviceScaleFactor = 1, mobile = false, timeoutMs = 20000 } = {}, fn) => {
+    const session = await ensureSession()
+    const { targetId } = await session.send('Target.createTarget', { url: 'about:blank' }, undefined, timeoutMs)
+    const { sessionId } = await session.send('Target.attachToTarget', { targetId, flatten: true }, undefined, timeoutMs)
+    tabs += 1
+    const call = (method, params = {}, callTimeoutMs = timeoutMs) => session.send(method, params, sessionId, callTimeoutMs)
+    const waitForLoad = (loadTimeoutMs = Math.min(timeoutMs, 10000)) => new Promise((resolve) => {
+      const done = () => { clearTimeout(timer); session.listeners.delete(listener); resolve() }
+      const listener = (message) => { if (message.sessionId === sessionId && message.method === 'Page.loadEventFired') done() }
+      const timer = setTimeout(done, loadTimeoutMs)
+      session.listeners.add(listener)
+    })
+    try {
+      if (width && height) {
+        await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile })
+      }
+      return await fn({ call, sessionId, listeners: session.listeners, waitForLoad })
+    } finally {
+      await session.send('Target.closeTarget', { targetId }).catch(() => {})
+    }
+  }
+  const close = async () => {
+    if (closed) return
+    closed = true
+    const pending = sessionPromise
+    sessionPromise = null
+    if (!pending) return
+    const session = await pending.catch(() => null)
+    await session?.close()
+  }
+  return {
+    get launches() { return launches },
+    get tabs() { return tabs },
+    get profile() { return profile },
+    withTab,
+    close,
+  }
+}
+
+export async function withBrowser(chromePath, fn, options) {
+  const pool = createBrowserPool(chromePath, options)
+  try { return await fn(pool) } finally { await pool.close() }
+}

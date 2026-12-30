@@ -10,13 +10,16 @@ import { analyzeOwnershipConflicts } from './ownership.mjs'
 import { buildRenderDocument } from './render-model.mjs'
 import { designAttributes } from './render-tree.mjs'
 import { DESIGN_RESET_CSS, designHead } from '../design/head.mjs'
-import { canonicalSiteUrl, ogAndCrawlFiles, optbrewHandoff, routeHref } from './og-i18n.mjs'
+import { canonicalSiteUrl, ogAndCrawlFiles, ogLocale, optbrewHandoff, pageDescription, routeHref } from './og-i18n.mjs'
 import { formStatus } from '../core/form-status.mjs'
 import { formFiles } from './forms.mjs'
 import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addon.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT } from './theme-script.mjs'
 import { jsonLdText, searchReadiness } from './search-ready.mjs'
 import { FONT_CSS, usedWeights } from './font-host.mjs'
+import { buildStaticPreviewFiles, clearStaticPreview, writeStaticPreview } from './static-export.mjs'
+
+export const TARGET_NEXT_VERSION = '16.5.3'
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
 
@@ -104,7 +107,9 @@ const verificationMetadata = ({ google, naver } = {}) => google || naver
 function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, search, hostedFonts) {
   const isStatic = outputMode === 'static'
   const basePath = siteUrl ? new URL(siteUrl).pathname.replace(/\/$/, '') : ''
-  const main = documents.find(({ page }) => page.route === '/')?.page ?? documents[0].page
+  const mainDoc = documents.find(({ page }) => page.route === '/') ?? documents[0]
+  const main = mainDoc.page
+  const mainDescription = pageDescription(view, main, mainDoc.locale)
   const design = documents.every(({ design: item }) => item) ? designHead(documents[0].design) : null
   const allFonts = design ? design.fonts : resolveFontLinks(tokens)
   // Hosted families are served from the site itself; a family that could not be fetched keeps its CDN link.
@@ -119,7 +124,7 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, 
       name: 'sitebrew-site', version: '1.0.0', private: true,
       engines: { node: isStatic ? '>=22.12.0' : '>=24.13.0' },
       scripts: { dev: 'next dev', build: 'next build', start: 'next start' },
-      dependencies: { next: '16.4.6', react: '19.3.1', 'react-dom': '19.3.1', ...custom.dependencies },
+      dependencies: { next: TARGET_NEXT_VERSION, react: '19.3.1', 'react-dom': '19.3.1', ...custom.dependencies },
       devDependencies: { typescript: '^5', '@types/node': '^22', '@types/react': '^19', '@types/react-dom': '^19',
         tailwindcss: '^4', '@tailwindcss/postcss': '^4', postcss: '^8' },
     }),
@@ -142,7 +147,7 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, 
 import './utilities.css'
 import './globals.css'
 
-export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
+export const metadata = ${JSON.stringify({ title: main.title, description: mainDescription, ...verificationMetadata(search.verification) })}
 const fontLinks: string[] = ${JSON.stringify(fonts)}
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -158,7 +163,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 import './utilities.css'
 import './globals.css'
 
-export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
+export const metadata = ${JSON.stringify({ title: main.title, description: mainDescription, ...verificationMetadata(search.verification) })}
 const initialThemeAttr = ${JSON.stringify(tokens.mode === 'system' ? {} : { 'data-sb-theme': tokens.mode })}
 const fontLinks: string[] = ${JSON.stringify(fonts)}
 
@@ -195,15 +200,23 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     if (routes.has(key)) throw errorWithCode('INVALID_ROUTE', 'Localized route overlaps another page.', { route: page.route })
     routes.add(key)
     const canonical = routeHref(page.route, siteUrl)
+    const description = pageDescription(view, page, locale)
+    const ogImage = siteUrl ? routeHref('/og-card.svg', siteUrl) : '/og-card.svg'
+    const ogLoc = ogLocale(locale)
     const languages = alternates && Object.fromEntries(Object.entries(alternates)
       .map(([language, route]) => [language, routeHref(route, siteUrl)]))
-    const metadata = { title: page.title, description: page.description ?? '', ...(siteUrl ? {
+    const metadata = { title: page.title, description, ...(siteUrl ? {
       alternates: { canonical, ...(languages ? { languages } : {}) },
-      openGraph: { title: page.title, description: page.description ?? '', url: canonical, images: [routeHref('/og-card.svg', siteUrl)] },
+      openGraph: { title: page.title, description, url: canonical, type: 'website', locale: ogLoc, images: [ogImage] },
     } : {}) }
     const contents = '<SiteRenderer document={documents[' + index + ']} basePath={' + JSON.stringify(basePath) + '} />'
     const relativeMetadata = siteUrl ? '' :
       '\n    <link rel="canonical" href={' + JSON.stringify(canonical) + '} />' +
+      '\n    <meta property="og:title" content={' + JSON.stringify(page.title) + '} />' +
+      '\n    <meta property="og:description" content={' + JSON.stringify(description) + '} />' +
+      '\n    <meta property="og:type" content="website" />' +
+      '\n    <meta property="og:locale" content={' + JSON.stringify(ogLoc) + '} />' +
+      '\n    <meta property="og:url" content={' + JSON.stringify(canonical) + '} />' +
       '\n    <meta property="og:image" content="/og-card.svg" />' +
       Object.entries(languages ?? {}).map(([language, href]) => '\n    <link rel="alternate" hrefLang={' +
         JSON.stringify(language) + '} href={' + JSON.stringify(href) + '} />').join('')
@@ -262,13 +275,15 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
     throw errorWithCode('INVALID_INPUT', 'Provide the expected project revision.')
   }
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
-  const { files, documents, css, truthGate, handoff, searchReady } = buildNextjsOutput({
+  const { files, documents, css, truthGate, handoff, searchReady, staticPreviewFiles } = buildNextjsOutput({
     projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env, hostedFonts,
   })
   analyzeOwnershipConflicts({ projectRoot, manifest, files })
   const launchAddon = outputMode === 'server' ? launchAddonManifest({ projectRoot, launchAddons, manifest, files }) : undefined
   const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: ir,
     outputMode, filesToWrite: files, compilation: { handoff, launchAddon }, summary: 'Compile Next.js source' })
+  if (outputMode === 'static' && staticPreviewFiles) writeStaticPreview({ projectRoot, files: staticPreviewFiles })
+  else clearStaticPreview(projectRoot)
   return {
     ok: true, summary: 'Next.js source written.' + (hostedFonts?.fellBack.length
       ? ' ' + hostedFonts.fellBack.length + ' font(s) still load from a font server: see data.fonts.notice.' : ''), nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
@@ -307,7 +322,10 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   }
   const truthGate = runTruthGate(ir, [documents, crawlFiles], { env })
   const handoff = optbrewHandoff({ projectRoot, view, documents, siteUrl, truthGate, archetypePreset: ir.archetypePreset })
-  return { files, documents, css, truthGate, handoff, searchReady: search.report, fontNeeds: fontNeedsOf(documents, tokens, files) }
+  const staticPreviewFiles = outputMode === 'static'
+    ? buildStaticPreviewFiles({ view, documents, css, siteUrl, search, tokens, hostedFonts, publicFiles: files })
+    : null
+  return { files, documents, css, truthGate, handoff, searchReady: search.report, fontNeeds: fontNeedsOf(documents, tokens, files), staticPreviewFiles }
 }
 
 // What the font hosting step needs to know about a built site: the catalog links it loads, every string that ships (so only the

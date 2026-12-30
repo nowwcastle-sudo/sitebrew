@@ -1,4 +1,4 @@
-// create-sitebrew: check git (and Node), download Sitebrew at its immutable release commit, run the doctor, point to the agent plugin.
+// create-sitebrew: check git (and Node), download Sitebrew at its immutable release commit, point to preflight and the agent plugin.
 // Every user-facing message has a Korean line and an English line. Nothing is installed without a yes (or --yes).
 // Exit codes: 0 done, 1 a command failed, 2 a wrong option or folder, 3 something is missing or needs your answer (nothing is "Next" then), 4 refused to start.
 import fs from 'node:fs'
@@ -148,7 +148,7 @@ async function rememberKit(target, o) {
     process.env.SITEBREW_DIR = target
     say('SITEBREW_DIR 를 저장했어요. 새로 여는 창부터 적용돼요.', 'SITEBREW_DIR is saved. It applies to windows you open from now on.')
   } else {
-    say(`저장하지 않았어요. 다른 폴더에서 열 때는 doctor 와 intake 에 --kit "${target}" 를 붙이세요.`, `Not saved. When you open the agent in another folder, add --kit "${target}" to the doctor and intake commands.`)
+    say(`저장하지 않았어요. 나중에 사용자 환경 변수 SITEBREW_DIR 에 "${target}" 를 설정할 수 있어요.`, `Not saved. You can set SITEBREW_DIR to "${target}" later.`)
   }
 }
 
@@ -248,11 +248,10 @@ async function go(argv) {
   }
   await rememberKit(target, o)
 
-  // 5. doctor (its exit code is shown, never fatal). It is the kit's own check: factory/doctor.mjs, stage "stamp".
-  const doctorArgs = [path.join(target, 'factory', 'doctor.mjs'), '--stage', 'stamp']
-  if (o.dryRun) console.log(`[dry-run] would run: ${show('node', doctorArgs)}`)
-  else if (fs.existsSync(doctorArgs[0])) run(process.execPath, doctorArgs, { inherit: true })
-  else say('doctor 파일을 찾지 못해 건너뛰어요.', 'The doctor file was not found, so it is skipped.')
+  // 5. preflight guidance (Sitebrew runtime check).
+  const preflightCmd = `npx -y sitebrew@${VERSION} preflight`
+  if (o.dryRun) console.log(`[dry-run] next check: ${preflightCmd}`)
+  else say(`준비 상태 점검: ${preflightCmd}`, `Environment check: ${preflightCmd}`)
 
   // 6. agents
   const picked = await chooseTool(o)
@@ -260,7 +259,7 @@ async function go(argv) {
   const lacking = []
   for (const id of agents) if (!(await ensureAgent(id, o))) lacking.push(AGENT_NAME[id])
 
-  say('안내: 4단계(사이트 문구 쓰기)에는 에이전트(Claude Code 또는 Codex)가 필요해요. 숨기지 않고 미리 알려 드려요.', 'Note: step 04 (writing the site copy) needs an agent - Claude Code or Codex. It is not hidden.')
+  say('안내: 사이트 문구를 쓰고 대화로 만들려면 에이전트(Claude Code 또는 Codex)가 필요해요. 숨기지 않고 미리 알려 드려요.', 'Note: an agent (Claude Code or Codex) is needed to write the site copy. It is not hidden.')
   const pluginCmds = agents.flatMap((id) => [[id, ['plugin', 'marketplace', 'add', target]], [id, ['plugin', id === 'claude' ? 'install' : 'add', `${PLUGIN}@${MARKETPLACE}`]]])
   console.log('\n플러그인을 설치하는 명령이에요 / Plugin install commands:')
   for (const [id, args] of pluginCmds) console.log(`  ${show(id, args)}`)

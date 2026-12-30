@@ -44,7 +44,7 @@ export function validateLaunchAddonPreflight({
   return { ok: blockers.length === 0, blockers }
 }
 
-export function launchAddonManifest({ projectRoot, launchAddons, manifest, files }) {
+export function launchAddonManifest({ projectRoot, launchAddons, manifest, files, launchFactoryDir = null }) {
   const existing = []
   function findPages(relative) {
     const dir = resolveSafeWritePath(projectRoot, relative)
@@ -61,9 +61,9 @@ export function launchAddonManifest({ projectRoot, launchAddons, manifest, files
     ...existing, ...Object.keys(files).filter(isPage)])].sort()
   return {
     version: COMPILER_VERSION,
-    bundle: { path: 'launch-factory', ref: 'v' + COMPILER_VERSION },
+    bundle: { path: launchFactoryDir ?? null, ref: 'v' + COMPILER_VERSION },
     launchAddons: [...new Set(launchAddons)],
-    composeProduct: { entry: 'launch-factory/scripts/compose/compose-product.mjs', export: 'composeProduct',
+    composeProduct: { entry: composePath, export: 'composeProduct',
       merge: 'staged', requiresMigrationPlan: launchAddons.some((addon) => databaseAddon.test(addon)) },
     preservePaths,
   }
@@ -408,7 +408,8 @@ export async function applyLaunchAddon({ projectRoot, projectId, expectedRevisio
     analyzeOwnershipConflicts({ projectRoot, manifest, files: filesToWrite, allowCustom: true })
     const ownerByPath = Object.fromEntries(preservedL2Files.filter((path) => Object.hasOwn(filesToWrite, path))
       .map((path) => [path, 'custom']))
-    const launchAddon = { ...launchAddonManifest({ projectRoot, launchAddons, manifest, files: siteFiles }),
+    const launchAddon = { ...launchAddonManifest({ projectRoot, launchAddons, manifest, files: siteFiles,
+      launchFactoryDir: sourceKind === 'local' ? lfDir : null }),
       applied: true, sourceKind, sha256, cached, outcomes, preservedPages, preservedL2Files, smokePassed: true }
     const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: ir, outputMode, filesToWrite,
       ownerByPath, compilation: { handoff: output.handoff, launchAddon }, summary: 'Apply Launch Add-on' })

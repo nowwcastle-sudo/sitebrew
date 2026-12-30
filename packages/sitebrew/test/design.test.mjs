@@ -1622,3 +1622,21 @@ test('a number split by <br> is named so the guard writes it as one fact; a whol
   assert.deepEqual(issues('<main><p>042-555-0137</p><a href="tel:{{facts.phone}}">{{facts.phone}}</a></main>'), [])
   assert.deepEqual(issues('<ul><li>9시</li><li>18시</li></ul>'), [])
 })
+
+test('adopt strips unquoted, slash-separated, and mixed-case on* event handlers and records them in notTakenIn', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const html = '<!doctype html><html><body onload=alert(1)>' +
+    '<img/onerror=alert(2) alt="pic"><img src="/media/a.png"/onerror=alert(3)>' +
+    '<div onClick=foo() onmouseover><p title="a > b">hello</p></div></body></html>'
+  const { design, report } = adoptSite({ pages: { '/': html } })
+  const out = design.pages['/']
+  assert.doesNotMatch(out, /onload|onerror|onClick|onmouseover|alert\(|foo\(/i)
+  assert.match(out, /title="a > b"/)
+  const handlers = report.notTakenIn.filter(({ kind }) => kind === 'handler').map(({ item }) => item)
+  assert.equal(handlers.length, 5)
+  assert.ok(handlers.some((item) => item === 'onload=alert(1)'))
+  assert.ok(handlers.some((item) => item === 'onerror=alert(2)'))
+  assert.ok(handlers.some((item) => item === 'onerror=alert(3)'))
+  assert.ok(handlers.some((item) => item === 'onClick=foo()'))
+  assert.ok(handlers.some((item) => item === 'onmouseover'))
+})
