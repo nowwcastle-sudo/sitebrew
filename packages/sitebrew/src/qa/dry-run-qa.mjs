@@ -22,12 +22,18 @@ export async function previewDesignQa({ ir, env, chromePath, projectRoot, browse
     const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages }, browserPool: pool })
     const scored = scoreDraft({ ir, renderedByCandidate, browserResult, env, candidateIds: ids })
     const { status, blockingReasons, hardGates } = scored
+    let screenshotError
     const screenshots = projectRoot && (pool || chromePath)
-      ? await previewShots({ renderedByCandidate, chromePath, projectRoot, browserPool: pool }).catch(() => undefined)
+      ? await previewShots({ renderedByCandidate, chromePath, projectRoot, browserPool: pool }).catch((error) => {
+        screenshotError = error?.message ? String(error.message).slice(0, 160) : 'preview shots failed'
+        process.stderr.write(`[sitebrew] previewDesignQa screenshots failed: ${screenshotError}\n`)
+        return undefined
+      })
       : undefined
     return {
       // The facade lifts `screenshots` out to data.screenshots, where a real compose puts its pictures too.
       ...(screenshots ? { screenshots } : {}),
+      ...(screenshotError ? { screenshotError } : {}),
       status, measuredCandidates: ids, blockingReasons,
       ...(standInsOnly(blockingReasons, ir) ? { standIns: standInsOnly(blockingReasons, ir) } : {}),
       browser: browserResult.status,

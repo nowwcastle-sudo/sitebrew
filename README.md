@@ -24,7 +24,7 @@ The three samples above use fictional Korean-language content. Sitebrew builds s
 - **Works without keys.** Without keys the site is made in preview mode. Optional keys add real photos, checked legal pages and preview links.
 - **10 kinds of sites.** Brand, local business, online store, product detail, event or waitlist page, portfolio, public office, SaaS, mobile app (PWA) and admin dashboard, in Korean or English.
 - **Motion and 3D.** Heroes can move, and the 3D object hero starts from one image (image → 3D model). Without the tools it falls back to a 2.5D image, then to a poster.
-- **A back end when you need it.** The launch-factory kit in the same repository adds sign-up, payments, email and analytics.
+- **Launch Add-on ready.** When you need sign-up, payments, email, or analytics, `compile` can attach Launch Add-on scaffolding on Node.js `>=24.13.0`.
 
 ## How it works
 
@@ -128,23 +128,24 @@ Open Claude Code in an empty folder and run:
 
 ## For developers
 
-The repository has three parts: the site factory (web-factory) at the root, the back-end kit in `launch-factory/` and the plugin in `plugins/sitebrew/`.
+The repository has three active areas: the MCP runtime and compiler in `packages/sitebrew/`, the installer in `packages/create-sitebrew/`, and the Claude Code & Codex plugin in `plugins/sitebrew/`. Design and recipe sources live in `registry/factory/` and `references/` and are bundled into `packages/sitebrew/assets/` via `npm run sync:assets`.
 
 ```bash
 git clone https://github.com/nowwcastle-sudo/sitebrew.git
 cd sitebrew
-npm run setup
-npm run dev
+npm test
 ```
 
-The check before a merge is `npm run ci:verify`. The guide for agents is [docs/agents/agent-guide.md](docs/agents/agent-guide.md), and the launch kit is described in [launch-factory/README.md](launch-factory/README.md).
-
-You can also add the parts to another Next.js project. Always pin the tag:
+Run the repository checks before opening a pull request:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
+npm run check:assets
+npm run plugin:test
+npm run version:check
+node --test ci/*.test.mjs
 ```
+
+See [CLAUDE.md](CLAUDE.md) for the repository map and [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
 ## Contributing
 

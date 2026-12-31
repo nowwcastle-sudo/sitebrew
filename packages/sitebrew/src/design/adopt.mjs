@@ -6,7 +6,7 @@ import { mapInteractions, sentencesAroundDeadControls } from './script-map.mjs'
 import { shorthandFamilies } from './font-shorthand.mjs'
 import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss, splitTop } from './css.mjs'
-import { fillBindings } from './html.mjs'
+import { fillBindings, replaceStyleBlocks, scanHtmlCommentEnd, scanHtmlTagEnd } from './html.mjs'
 
 // A page <title> written with bindings ("오시는 길 · {{brand.name}}") must not reach the page title as braces:
 // bindings are filled from the same record the page gets, unknown ones are dropped with the separator they leave behind.
@@ -74,14 +74,6 @@ function applyFontAliases(html, report) {
 }
 
 // Links between the pages of an ordinary website are relative files ("visit.html", "../index.html", "menu/"). Here every page is a route.
-// The part of a page before its body (or, with no body tag, before its first drawing): where the page's own <title> lives.
-function beforeBody(html) {
-  const body = /<body\b/i.exec(html)?.index ?? -1
-  const drawing = /<svg\b/i.exec(html)?.index ?? -1
-  const cuts = [body, drawing].filter((at) => at >= 0)
-  return cuts.length ? html.slice(0, Math.min(...cuts)) : html
-}
-
 const routeOfHref = (href, route, known) => {
   if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/|#|\?)/i.test(href)) return null
   const [path, hash = ''] = href.split('#')
@@ -166,16 +158,22 @@ function stripEventHandlers(html, onHandler) {
   let out = ''
   let i = 0
   while (i < html.length) {
-    if (html.startsWith('<!--', i)) {
-      const end = html.indexOf('-->', i + 4)
-      const close = end < 0 ? html.length : end + 3
-      out += html.slice(i, close)
-      i = close
-      continue
-    }
     const lt = html.indexOf('<', i)
     if (lt < 0) { out += html.slice(i); break }
     out += html.slice(i, lt)
+    if (html.startsWith('<!--', lt)) {
+      const close = scanHtmlCommentEnd(html, lt)
+      out += html.slice(lt, close)
+      i = close
+      continue
+    }
+    if (html.startsWith('<!', lt) || html.startsWith('<?', lt)) {
+      const gt = html.indexOf('>', lt + 2)
+      const close = gt < 0 ? html.length : gt + 1
+      out += html.slice(lt, close)
+      i = close
+      continue
+    }
     if (lt + 1 >= html.length || !/[A-Za-z]/.test(html[lt + 1])) {
       out += '<'
       i = lt + 1
@@ -234,9 +232,137 @@ function stripEventHandlers(html, onHandler) {
       else if (attr.quote) kept.push(`${attr.name}=${attr.quote}${attr.rawValue}${attr.quote}`)
       else kept.push(`${attr.name}=${attr.rawValue}`)
     }
+    if (SHELL_TAGS.has(tagName.toLowerCase())) continue
     out += `<${tagName}${kept.length ? ' ' + kept.join(' ') : ''}${selfClose ? ' /' : ''}>`
   }
   return out
+}
+
+const SHELL_TAGS = new Set(['html', 'head', 'body', 'meta', 'link'])
+
+function stripAdoptScriptsAndShell(html, route, facts, brandName, report) {
+  const foreignStack = []
+  const isForeign = () => foreignStack.length > 0 && foreignStack[foreignStack.length - 1] !== 'foreignobject'
+  let out = ''
+  let title = ''
+  let hadTitle = false
+  let hadScript = false
+  let seenBodyOrSvg = false
+  let i = 0
+  while (i < html.length) {
+    const lt = html.indexOf('<', i)
+    if (lt < 0) { out += html.slice(i); break }
+    out += html.slice(i, lt)
+    if (html.startsWith('<!--', lt)) {
+      const close = scanHtmlCommentEnd(html, lt)
+      out += html.slice(lt, close)
+      i = close
+      continue
+    }
+    if (isForeign() && html.startsWith('<![CDATA[', lt)) {
+      const end = html.indexOf(']]>', lt + 9)
+      const close = end < 0 ? html.length : end + 3
+      out += html.slice(lt, close)
+      i = close
+      continue
+    }
+    if (/^<!doctype\b/i.test(html.slice(lt))) {
+      const gt = html.indexOf('>', lt + 2)
+      i = gt < 0 ? html.length : gt + 1
+      continue
+    }
+    if (html.startsWith('<!', lt) || html.startsWith('<?', lt)) {
+      const gt = html.indexOf('>', lt + 2)
+      const close = gt < 0 ? html.length : gt + 1
+      out += html.slice(lt, close)
+      i = close
+      continue
+    }
+    if (html[lt + 1] === '/') {
+      const closeMatch = /^<\/([A-Za-z][\w-]*)(?=[\s/>]|$)[^>]*>/.exec(html.slice(lt))
+      if (!closeMatch) { out += '<'; i = lt + 1; continue }
+      const lowerClose = closeMatch[1].toLowerCase()
+      const close = lt + closeMatch[0].length
+      const idx = foreignStack.lastIndexOf(lowerClose)
+      if (idx >= 0) foreignStack.length = idx
+      i = close
+      if (!SHELL_TAGS.has(lowerClose)) out += html.slice(lt, close)
+      continue
+    }
+    const open = /^<([A-Za-z][\w-]*)(?=[\s/>]|$)/.exec(html.slice(lt))
+    if (!open) { out += '<'; i = lt + 1; continue }
+    const tagName = open[1].toLowerCase()
+    const tagEnd = scanHtmlTagEnd(html, lt + 1 + open[1].length)
+    const rawTag = html.slice(lt, tagEnd)
+    const selfClose = /\/\s*>$/.test(rawTag)
+    const wasForeign = isForeign()
+
+    if (tagName === 'link') {
+      const rel = /\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(rawTag)
+      const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(rawTag)
+      const relVal = rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? ''
+      const hrefVal = href?.[1] ?? href?.[2] ?? href?.[3] ?? ''
+      if (/stylesheet/i.test(relVal) && hrefVal && !/fonts\.googleapis\.com/.test(hrefVal)) {
+        report.notTakenIn.push({ kind: 'stylesheet', route, item: clip(hrefVal), why: 'external stylesheets are not taken in; put the rules in <style>' })
+      }
+      out += rawTag
+      i = tagEnd
+      continue
+    }
+    if (tagName === 'script') {
+      hadScript = true
+      const srcMatch = /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(rawTag)
+      const src = srcMatch?.[1] ?? srcMatch?.[2] ?? srcMatch?.[3]
+      if (src) {
+        report.notTakenIn.push({ kind: 'script', route, item: clip(src), why: 'script files are not taken in: use the built-in pieces (open-now, hours-week, tabs, order-total) or CSS (details/summary, :target, :has)' })
+      }
+      if (wasForeign && selfClose) {
+        i = tagEnd
+        continue
+      }
+      const closer = /<\/script(?=[\s/>])[^>]*>/gi
+      closer.lastIndex = tagEnd
+      const closeMatch = closer.exec(html)
+      const bodyEnd = closeMatch ? closeMatch.index : html.length
+      const body = html.slice(tagEnd, bodyEnd)
+      const script = clip(body, 120)
+      if (script) {
+        const hint = /getHours|getDay|new Date/.test(body) ? 'looks like an open/closed label: place <p data-sb-piece="open-now"></p>'
+          : /submit|FormData|fetch\(/.test(body) ? 'looks like form handling: the built-in contact form does this' : 'interaction not available; use CSS (details/summary, :hover, :target) instead'
+        report.notTakenIn.push({ kind: 'script', route, item: script, why: hint })
+      }
+      i = closeMatch ? closer.lastIndex : html.length
+      continue
+    }
+    if (tagName === 'title' && !wasForeign && !seenBodyOrSvg) {
+      const closer = /<\/title(?=[\s/>])[^>]*>/gi
+      closer.lastIndex = tagEnd
+      const closeMatch = closer.exec(html)
+      const bodyEnd = closeMatch ? closeMatch.index : html.length
+      if (!hadTitle) {
+        hadTitle = true
+        title = clip(fillTitle(html.slice(tagEnd, bodyEnd), facts, brandName), 80)
+      }
+      i = closeMatch ? closer.lastIndex : html.length
+      continue
+    }
+    if (tagName === 'textarea' && !wasForeign && !selfClose) {
+      const closer = /<\/textarea(?=[\s/>])[^>]*>/gi
+      closer.lastIndex = tagEnd
+      const closeMatch = closer.exec(html)
+      const nextEnd = closeMatch ? closer.lastIndex : html.length
+      out += html.slice(lt, nextEnd)
+      i = nextEnd
+      continue
+    }
+    if (tagName === 'body' || tagName === 'svg') seenBodyOrSvg = true
+    if (!selfClose && (tagName === 'svg' || tagName === 'math' || (wasForeign && tagName === 'foreignobject'))) {
+      foreignStack.push(tagName)
+    }
+    i = tagEnd
+    out += rawTag
+  }
+  return { html: out, title, hadScript }
 }
 
 // pages: { route: full HTML document or fragment }. Returns { design, report }.
@@ -249,32 +375,17 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   let fonts = []
   for (const [route, source] of Object.entries(pages ?? {})) {
     let html = applyFontAliases(String(source), report)
-    titles[route] = clip(fillTitle(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(beforeBody(html))?.[1] ?? '', facts, brandName), 80)
     fonts = [...new Set([...fonts, ...fontsFromLinks(html, report)])]
-    for (const [, block] of html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) css.push(block.replace(/@import[^;]*;/gi, ''))
-    html = html.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '')
-    for (const [, href] of html.matchAll(/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["'][^>]*>/gi)) {
-      if (!/fonts\.googleapis\.com/.test(href)) report.notTakenIn.push({ kind: 'stylesheet', route, item: clip(href), why: 'external stylesheets are not taken in; put the rules in <style>' })
-    }
-    for (const [, body] of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\s*>/gi)) {
-      const script = clip(body, 120)
-      if (!script) continue
-      const hint = /getHours|getDay|new Date/.test(body) ? 'looks like an open/closed label: place <p data-sb-piece="open-now"></p>'
-        : /submit|FormData|fetch\(/.test(body) ? 'looks like form handling: the built-in contact form does this' : 'interaction not available; use CSS (details/summary, :hover, :target) instead'
-      report.notTakenIn.push({ kind: 'script', route, item: script, why: hint })
-    }
-    for (const [, src] of html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>/gi)) {
-      report.notTakenIn.push({ kind: 'script', route, item: clip(src), why: 'script files are not taken in: use the built-in pieces (open-now, hours-week, tabs, order-total) or CSS (details/summary, :target, :has)' })
-    }
-    // A script that is not carried leaves sentences behind that describe what it did; they are named so they are removed or rewritten with it.
-    const hadScript = /<script\b/i.test(html)
-    html = html.replace(/<script\b[\s\S]*?<\/script\s*>/gi, '')
-    // Only the page's own <title> goes: a <title> inside a drawing is the drawing's accessible name and stays.
-    html = (() => { const cut = beforeBody(html).length; return html.slice(0, cut).replace(/<title\b[\s\S]*?<\/title\s*>/gi, '') + html.slice(cut) })()
-    html = stripEventHandlers(html, (name, value) => {
+    html = replaceStyleBlocks(html, (_, block) => {
+      css.push(block.replace(/@import\b[^;{}\r\n]*(?:;|\r?\n|(?=\})|$)/gi, ''))
+      return ''
+    })
+    const stripped = stripAdoptScriptsAndShell(html, route, facts, brandName, report)
+    titles[route] = stripped.title
+    const hadScript = stripped.hadScript
+    html = stripEventHandlers(stripped.html, (name, value) => {
       report.notTakenIn.push({ kind: 'handler', route, item: value ? name + '=' + clip(value, 50) : name, why: 'event handlers are not taken in; use links, details/summary or CSS' })
     })
-    html = html.replace(/<(?:!doctype|\/?html|\/?head|\/?body|meta|link)\b[^>]*>/gi, '')
     const mapped = mapInteractions(html)
     html = mapped.html
     for (const item of mapped.carried) report.swapped.push({ route, kind: item.kind, count: item.count, to: item.as })

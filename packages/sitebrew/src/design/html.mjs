@@ -134,7 +134,7 @@ export function parseDesignHtml(source) {
     issue('DESIGN_TOO_LARGE', String(text.length))
     return { tree: [], issues }
   }
-  const pattern = /<!--[\s\S]*?-->|<\/([A-Za-z][\w-]*)\s*>|<([A-Za-z][\w-]*)((?:\s+[^\s=/>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*(\/?)>|([^<]+)|(<)/g
+  const pattern = /<!--(?:>|->|[\s\S]*?(?:-->|--!>|$))|<\/([A-Za-z][\w-]*)\s*>|<([A-Za-z][\w-]*)((?:\s+[^\s=/>"']+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*(\/?)>|([^<]+)|(<)/g
   let match
   while ((match = pattern.exec(text))) {
     const [whole, closing, opening, attrSource, selfClose, literal, stray] = match
@@ -237,3 +237,209 @@ export const textOf = (tree) => tree.map((node) => typeof node === 'string' ? no
 // Every <img> source in a tree, so the caller can check each one points at a real, filled asset.
 export const imageSources = (tree) => tree.flatMap((node) => typeof node === 'string' ? []
   : [...(node.tag === 'img' && node.attributes.src ? [node.attributes.src] : []), ...imageSources(node.children)])
+
+export function scanHtmlCommentEnd(html, lt) {
+  if (html[lt + 4] === '>') return lt + 5
+  if (html.startsWith('--->', lt + 2)) return lt + 6
+  const endStandard = html.indexOf('-->', lt + 4)
+  const endBang = html.indexOf('--!>', lt + 4)
+  if (endStandard === -1 && endBang === -1) return html.length
+  if (endStandard === -1) return endBang + 4
+  if (endBang === -1) return endStandard + 3
+  return endStandard < endBang ? endStandard + 3 : endBang + 4
+}
+
+export function scanHtmlTagEnd(text, pos) {
+  let quote = ''
+  while (pos < text.length) {
+    const ch = text[pos]
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+    } else if (ch === '>') {
+      return pos + 1
+    }
+    pos++
+  }
+  return text.length
+}
+
+function scanForeignStyleEnd(text, startPos) {
+  let i = startPos
+  while (i < text.length) {
+    const lt = text.indexOf('<', i)
+    if (lt < 0) return { bodyEnd: text.length, nextEnd: text.length }
+    if (text.startsWith('<![CDATA[', lt)) {
+      const end = text.indexOf(']]>', lt + 9)
+      i = end < 0 ? text.length : end + 3
+      continue
+    }
+    if (text.startsWith('<!--', lt)) {
+      i = scanHtmlCommentEnd(text, lt)
+      continue
+    }
+    const closeMatch = /^<\/style(?=[\s/>]|$)[^>]*>/i.exec(text.slice(lt))
+    if (closeMatch) return { bodyEnd: lt, nextEnd: lt + closeMatch[0].length }
+    i = lt + 1
+  }
+  return { bodyEnd: text.length, nextEnd: text.length }
+}
+
+// Inject snippet after the first real <head...> opening tag, skipping HTML comments, raw-text elements, and quoted attributes.
+export function injectIntoHtmlHead(html, snippet, { fallbackPrepend = false } = {}) {
+  const text = String(html ?? '')
+  const foreignStack = []
+  const isForeign = () => foreignStack.length > 0 && foreignStack[foreignStack.length - 1] !== 'foreignobject'
+  let doctypeEnd = -1
+  let i = 0
+  while (i < text.length) {
+    const lt = text.indexOf('<', i)
+    if (lt < 0) break
+    if (text.startsWith('<!--', lt)) {
+      i = scanHtmlCommentEnd(text, lt)
+      continue
+    }
+    if (isForeign() && text.startsWith('<![CDATA[', lt)) {
+      const end = text.indexOf(']]>', lt + 9)
+      i = end < 0 ? text.length : end + 3
+      continue
+    }
+    if (/^<!doctype\b/i.test(text.slice(lt))) {
+      const gt = text.indexOf('>', lt + 2)
+      const end = gt < 0 ? text.length : gt + 1
+      if (doctypeEnd < 0) doctypeEnd = end
+      i = end
+      continue
+    }
+    if (text.startsWith('<!', lt) || text.startsWith('<?', lt)) {
+      const gt = text.indexOf('>', lt + 2)
+      i = gt < 0 ? text.length : gt + 1
+      continue
+    }
+    if (text[lt + 1] === '/') {
+      const closeMatch = /^<\/([A-Za-z][\w-]*)(?=[\s/>]|$)[^>]*>/.exec(text.slice(lt))
+      if (!closeMatch) { i = lt + 1; continue }
+      const lowerClose = closeMatch[1].toLowerCase()
+      const idx = foreignStack.lastIndexOf(lowerClose)
+      if (idx >= 0) foreignStack.length = idx
+      i = lt + closeMatch[0].length
+      continue
+    }
+    const open = /^<([A-Za-z][\w-]*)(?=[\s/>]|$)/.exec(text.slice(lt))
+    if (!open) {
+      i = lt + 1
+      continue
+    }
+    const tagName = open[1].toLowerCase()
+    const tagEnd = scanHtmlTagEnd(text, lt + 1 + open[1].length)
+    const selfClose = /\/\s*>$/.test(text.slice(lt, tagEnd))
+    const wasForeign = isForeign()
+    if (!wasForeign && tagName === 'head') {
+      return text.slice(0, tagEnd) + snippet + text.slice(tagEnd)
+    }
+    if (!selfClose && (tagName === 'svg' || tagName === 'math' || (wasForeign && tagName === 'foreignobject'))) {
+      foreignStack.push(tagName)
+    }
+    if (wasForeign && tagName === 'style' && !selfClose) {
+      i = scanForeignStyleEnd(text, tagEnd).nextEnd
+      continue
+    }
+    if (!wasForeign && (tagName === 'script' || tagName === 'style' || tagName === 'title' || tagName === 'textarea') && !selfClose) {
+      const closer = new RegExp('<\\/' + tagName + '(?=[\\s/>])[^>]*>', 'gi')
+      closer.lastIndex = tagEnd
+      const closeMatch = closer.exec(text)
+      i = closeMatch ? closer.lastIndex : text.length
+      continue
+    }
+    i = tagEnd
+  }
+  if (doctypeEnd >= 0) {
+    return text.slice(0, doctypeEnd) + `<head>${snippet}</head>` + text.slice(doctypeEnd)
+  }
+  return (fallbackPrepend ? snippet : `<head>${snippet}</head>`) + text
+}
+
+// Replace real <style> blocks while skipping HTML comments, bogus comments/doctypes, foreign CDATA, and other RAWTEXT/RCDATA elements.
+export function replaceStyleBlocks(html, replacer) {
+  const text = String(html ?? '')
+  const foreignStack = []
+  const isForeign = () => foreignStack.length > 0 && foreignStack[foreignStack.length - 1] !== 'foreignobject'
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const lt = text.indexOf('<', i)
+    if (lt < 0) { out += text.slice(i); break }
+    out += text.slice(i, lt)
+    if (text.startsWith('<!--', lt)) {
+      const close = scanHtmlCommentEnd(text, lt)
+      out += text.slice(lt, close)
+      i = close
+      continue
+    }
+    if (isForeign() && text.startsWith('<![CDATA[', lt)) {
+      const end = text.indexOf(']]>', lt + 9)
+      const close = end < 0 ? text.length : end + 3
+      out += text.slice(lt, close)
+      i = close
+      continue
+    }
+    if (text.startsWith('<!', lt) || text.startsWith('<?', lt)) {
+      const gt = text.indexOf('>', lt + 2)
+      const close = gt < 0 ? text.length : gt + 1
+      out += text.slice(lt, close)
+      i = close
+      continue
+    }
+    if (text[lt + 1] === '/') {
+      const closeMatch = /^<\/([A-Za-z][\w-]*)(?=[\s/>]|$)[^>]*>/.exec(text.slice(lt))
+      if (!closeMatch) { out += '<'; i = lt + 1; continue }
+      const lowerClose = closeMatch[1].toLowerCase()
+      const idx = foreignStack.lastIndexOf(lowerClose)
+      if (idx >= 0) foreignStack.length = idx
+      const close = lt + closeMatch[0].length
+      out += text.slice(lt, close)
+      i = close
+      continue
+    }
+    const open = /^<([A-Za-z][\w-]*)(?=[\s/>]|$)/.exec(text.slice(lt))
+    if (!open) { out += '<'; i = lt + 1; continue }
+    const tagName = open[1].toLowerCase()
+    const tagEnd = scanHtmlTagEnd(text, lt + 1 + open[1].length)
+    const selfClose = /\/\s*>$/.test(text.slice(lt, tagEnd))
+    const wasForeign = isForeign()
+    if (tagName === 'style' && !(wasForeign && selfClose)) {
+      const endPos = text[tagEnd - 1] === '>' ? tagEnd - 1 : tagEnd
+      const attrs = text.slice(lt + 6, endPos).replace(/\/$/, '')
+      let bodyEnd, nextEnd
+      if (wasForeign) {
+        ({ bodyEnd, nextEnd } = scanForeignStyleEnd(text, tagEnd))
+      } else {
+        const closer = /<\/style(?=[\s/>])[^>]*>/gi
+        closer.lastIndex = tagEnd
+        const closeMatch = closer.exec(text)
+        bodyEnd = closeMatch ? closeMatch.index : text.length
+        nextEnd = closeMatch ? closer.lastIndex : text.length
+      }
+      const body = text.slice(tagEnd, bodyEnd)
+      out += replacer(attrs, body, text.slice(lt, nextEnd))
+      i = nextEnd
+      continue
+    }
+    if (!selfClose && (tagName === 'svg' || tagName === 'math' || (wasForeign && tagName === 'foreignobject'))) {
+      foreignStack.push(tagName)
+    }
+    if (!wasForeign && (tagName === 'script' || tagName === 'title' || tagName === 'textarea') && !selfClose) {
+      const closer = new RegExp('<\\/' + tagName + '(?=[\\s/>])[^>]*>', 'gi')
+      closer.lastIndex = tagEnd
+      const closeMatch = closer.exec(text)
+      const nextEnd = closeMatch ? closer.lastIndex : text.length
+      out += text.slice(lt, nextEnd)
+      i = nextEnd
+      continue
+    }
+    out += text.slice(lt, tagEnd)
+    i = tagEnd
+  }
+  return out
+}

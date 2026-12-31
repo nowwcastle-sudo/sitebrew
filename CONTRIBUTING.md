@@ -15,37 +15,27 @@ For a large change, please open an issue first so we can agree on the direction 
 
 | Path | What it is |
 |---|---|
-| `registry/`, `factory/` | The site factory (web-factory): parts, style axes, recipes, blocks and the stamping tools |
-| `launch-factory/` | The back-end kit: sign-up, payments, email and analytics |
-| `plugins/sitebrew/` | The Claude Code and Codex plugin |
+| `packages/sitebrew/` | The Site IR engine, open-design compiler, Studio, QA, and MCP server |
 | `packages/create-sitebrew/` | The `npx create-sitebrew` installer |
+| `plugins/sitebrew/` | The Claude Code and Codex plugin (`new`, `revise`, `deliver`) |
+| `registry/factory/`, `references/` | Design sources (UI components, style axes, recipes, palettes, textures) |
+| `ci/` | Version, release-integrity, and plugin-directory verification scripts |
 
-The full guide for agents and contributors is [docs/agents/agent-guide.md](docs/agents/agent-guide.md).
+See [CLAUDE.md](CLAUDE.md) for the full repository overview.
 
 ## Set up
 
-You need Node 24.13.0 or newer, npm and Git. Sitebrew is built and tested on Windows 10 and 11.
+You need Node 22.12.0 or newer (`24.13.0` or newer recommended, and required for server output / Launch Add-on), npm, and Git. Sitebrew is built and tested on Windows, macOS, and Linux.
 
 ```bash
 git clone https://github.com/nowwcastle-sudo/sitebrew.git
 cd sitebrew
-npm run setup
-npm run dev
-```
-
-`npm run setup` checks your environment and installs the dependencies. `npm run dev` opens the inspection bench, where you can see the parts and blocks one by one.
-
-For the back-end kit, work inside its folder:
-
-```bash
-cd launch-factory
-npm ci
 npm test
 ```
 
 ## Make a change
 
-- **Edit sources, not generated files.** After you change a source, run `npm run gen:all`. `npm run check:regen` tells you if a generated file is out of date.
+- **Edit sources, then sync bundled assets.** If you change files in `registry/factory/` or `references/`, run `npm run sync:assets` so `packages/sitebrew/assets/` stays in sync. `npm run check:assets` verifies parity.
 - **No fixed shape values in parts or blocks.** Radius, spacing and color come from the style-axis hooks.
 - **No real brand or company names** in recipes, archetypes or sample copy. Use an invented name marked as an example.
 - **Never commit a key.** Keys live in environment variables. Code and docs only check whether a key is set.
@@ -53,13 +43,16 @@ npm test
 
 ## Before you open a pull request
 
-Run the same check the CI runs:
+Run the repository checks:
 
 ```bash
-npm run ci:verify
+npm test
+npm run check:assets
+npm run plugin:test
+npm run version:check
+node --test ci/*.test.mjs
+node ci/directory-check.mjs --repo . --plugin plugins/sitebrew
 ```
-
-If you changed `launch-factory/`, also run `npm run ci:verify` inside that folder.
 
 Then open the pull request with a short description of what changed and why. For a visual change, a screenshot helps. Keep each pull request to one topic. The CI must be green before a merge.
 

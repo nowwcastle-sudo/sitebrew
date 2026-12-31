@@ -64,10 +64,10 @@ function resolveAssetIds(tree, assets) {
 }
 export const designTree = (view, source) => repairA11y(resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets))
 
-export function designData(view) {
+export function designData(view, { locale = view.locale } = {}) {
   return {
     // What the owner told the designer (context-notes, context-mainAction ...) steers the copy; it is never public text a page can bind.
-    facts: Object.fromEntries(Object.entries(view.verifiedFacts ?? {}).filter(([key]) => !key.startsWith('context-'))), brand: { name: view.brand?.name }, locale: view.locale,
+    facts: Object.fromEntries(Object.entries(view.verifiedFacts ?? {}).filter(([key]) => !key.startsWith('context-'))), brand: { name: view.brand?.name }, locale,
     sections: Object.fromEntries(Object.entries(view.sections).map(([id, section]) => [id, { props: section.props }])),
   }
 }
@@ -78,16 +78,16 @@ const craftLayers = (scope) => {
 }
 
 // What the renderer needs for one route: safe bound tree, scoped CSS, font links. null when the candidate has no design.
-export function prepareDesign(view, route, { markProposals: mark = false } = {}) {
+export function prepareDesign(view, route, { markProposals: mark = false, locale = view.locale } = {}) {
   const source = view.design?.pages?.[route]
   if (typeof source !== 'string') return null
   const scope = view.candidateId
-  const { tree: bound } = bindDesignTree(designTree(view, source), designData(view))
+  const { tree: bound } = bindDesignTree(designTree(view, source), designData(view, { locale }))
   const contact = view.forms?.contactLink
   return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + craftLayers(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
-    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
+    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), locale && /^ko/i.test(locale) ? '제안' : 'proposal') : bound, view, [], { locale }), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
-      ...designFormTarget(view.forms?.submitForm), locale: view.locale, brandName: view.brand?.name ?? '' } }
+      ...designFormTarget(view.forms?.submitForm), locale, brandName: view.brand?.name ?? '' } }
 }
 
 const mediaPath = (src) => src.slice('/media/'.length).split('/').map(decodeURIComponent).join('/')

@@ -51,7 +51,7 @@ export function buildRenderDocument(view, route = '/', { locale = view.locale, i
     ...(/Brush|Sacramento|Dongle|yangjin/i.test(Object.values(tokens.fonts ?? {}).join(' ')) ? { scriptDisplay: true } : {}),
     ...(['care', 'wellness', 'food', 'professional'].includes(view.trade) &&
       /Black Han|Gasoek|Dela Gothic|Bagel|Cherry Bomb|Titan|Shrikhand|Londrina|Do Hyeon|Boogaloo|Arial Black/i.test(
-        [tokens.fonts?.display, tokens.fonts?.displayKo].join(' ')) ? { heavyDisplay: true } : {}), mode: tokens.mode, ...(view.design ? { design: prepareDesign(view, route, { markProposals }) } : {}),
+        [tokens.fonts?.display, tokens.fonts?.displayKo].join(' ')) ? { heavyDisplay: true } : {}), mode: tokens.mode, ...(view.design ? { design: prepareDesign(view, route, { markProposals, locale }) } : {}),
     designMeta: { recipeName: tokens.recipeName, mood: tokens.mood, colorLogic: tokens.colorLogic, motion: tokens.motion },
     page: locale === view.locale ? page : { ...page, route: localize(route) },
     ...(includeAlternates ? { alternates: routeAlternates(route, view) } : {}),

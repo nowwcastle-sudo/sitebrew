@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { errorWithCode } from '../core/project.mjs'
 import { atomicWriteFileSafe, ensureSafeDirectory, lstatIfPresent, resolveSafeWritePath } from '../core/safe-path.mjs'
 import { resolveFontLinks } from '../core/tokens.mjs'
+import { escapeStyleText } from '../design/css.mjs'
 import { designHead } from '../design/head.mjs'
 import { FONT_CSS } from './font-host.mjs'
 import { escapeHtml, nodeHtml } from './node-html.mjs'
@@ -39,7 +40,7 @@ export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search,
   const textures = ['light', 'dark'].map((mode) => 'glass-grain-' + mode + '.webp')
   const grainCss = ':root {' + ['light', 'dark'].map((mode, index) =>
     '--sb-grain-' + mode + ': url(' + JSON.stringify('/textures/' + textures[index]) + ');').join(' ') + '}'
-  const stylesCss = (design ? design.css : css + '\n' + grainCss) + '\n'
+  const stylesCss = escapeStyleText(design ? design.css : css + '\n' + grainCss) + '\n'
 
   const files = {
     'styles.css': stylesCss,
@@ -85,8 +86,9 @@ export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search,
       assetUrl: (path) => mediaUrl(path),
     })
     const hasWidget = !designed && [doc.header, ...doc.sections, doc.footer].some(({ widget, hidden }) => widget && !hidden)
-    const bodyScripts = designed
-      ? (design.script ? `<script>${design.script}</script>` : '')
+    const docDesign = designed ? designHead(doc.design) : null
+    const bodyScripts = docDesign
+      ? (docDesign.script ? `<script>${docDesign.script}</script>` : '')
       : `<script>${THEME_TOGGLE_RUNTIME_SCRIPT}</script>` + (hasWidget ? '\n' + widgetRuntimeScript() : '')
 
     files[staticHtmlPath(page.route)] = `<!doctype html>

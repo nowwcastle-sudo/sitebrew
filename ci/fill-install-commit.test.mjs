@@ -6,6 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { COMPAT, CONSTANTS, FILES, fill, fillCompatCommit, fillReleaseCommit, fillText, pinLine } from './fill-install-commit.mjs'
+import { verifiesRelease } from '../plugins/sitebrew/scripts/lib/kit.mjs'
 
 const SHA = 'a'.repeat(40)
 const OLD_SHA = 'b'.repeat(40)
@@ -43,12 +44,12 @@ test('fill: every README and AGENT_INSTALL get the same line; a bad SHA is code 
     assert.throws(() => fill(root, '9.9.9', SHA), (e) => e.code === 2)
     assert.throws(() => fill(root, 'v1.0.0', SHA), (e) => e.code === 1)
     const git = (...args) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8' }).trim()
-    fs.mkdirSync(path.join(root, 'factory'))
-    fs.writeFileSync(path.join(root, 'factory/doctor.mjs'), '// factory fixture\n')
+    fs.mkdirSync(path.join(root, 'packages', 'sitebrew'), { recursive: true })
+    fs.writeFileSync(path.join(root, 'packages/sitebrew/package.json'), '{}\n')
     fs.writeFileSync(path.join(root, 'package.json'), '{}\n')
     fs.writeFileSync(path.join(root, 'package-lock.json'), '{}\n')
     git('init', '--quiet')
-    git('add', 'factory', 'package.json', 'package-lock.json')
+    git('add', 'packages', 'package.json', 'package-lock.json')
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture')
     const commit = git('rev-parse', 'HEAD')
     fs.writeFileSync(path.join(root, 'package-lock.json'), 'uncommitted\n')
@@ -60,8 +61,12 @@ test('fill: every README and AGENT_INSTALL get the same line; a bad SHA is code 
     assert.match(fs.readFileSync(path.join(root, COMPAT), 'utf8'), new RegExp(`"commit": "${commit}"`))
     const { kitIntegrity } = JSON.parse(fs.readFileSync(path.join(root, COMPAT), 'utf8'))
     assert.equal(kitIntegrity.algorithm, 'sha256-tree-v1')
-    assert.match(kitIntegrity.factory, /^[0-9a-f]{64}$/)
+    assert.match(kitIntegrity.packages, /^[0-9a-f]{64}$/)
     assert.equal(kitIntegrity.packageJson, kitIntegrity.packageLock, 'hashes the committed package-lock, not the working copy')
+    assert.equal(verifiesRelease(root, kitIntegrity), false, 'rejects dirty working-tree package-lock')
+    fs.writeFileSync(path.join(root, 'package-lock.json'), '{}\n')
+    git('checkout', '--', CONSTANTS)
+    assert.equal(verifiesRelease(root, kitIntegrity), true, 'matches committed packages and manifests on disk')
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

@@ -1,4 +1,4 @@
-// Values that change between releases live here (the export step renders v0.2.10).
+// Values that change between releases live here.
 export const TAG = 'v2.1.0'
 // The immutable commit published for TAG. ci/fill-install-commit.mjs updates this after the release tag is created and before npm publish.
 export const COMMIT = '86a9320a5bc9eb7043ce079629f945b8cc0d6b8c'

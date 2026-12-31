@@ -24,7 +24,7 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 - **没有密钥也能用。** 没有密钥时，网站以预览模式生成。可选的密钥会加入真实照片、经过检查的法律页面和预览链接。
 - **10 种网站。** 品牌、本地商家、网店、商品详情、活动或候补页面、作品集、公共机构、SaaS、移动应用（PWA）和管理后台，可用韩语或英语。
 - **动效和 3D。** 首屏可以带动效，3D 物体首屏从一张图片开始（图片 → 3D 模型）。没有相应工具时，先退回 2.5D 图片，再退回海报。
-- **需要时还有后端。** 同一仓库中的 launch-factory 套件提供注册、支付、邮件和分析。
+- **需要时还有后端。** 需要注册、支付、邮件或分析功能时，可在 Node.js `>=24.13.0` 上通过 `compile` 接入 Launch Add-on。
 
 ## 工作原理
 
@@ -128,23 +128,24 @@ Remove-Item Env:SITEBREW_WHATIF
 
 ## 面向开发者
 
-仓库分为三部分：根目录的网站工厂（web-factory）、`launch-factory/` 中的后端套件，以及 `plugins/sitebrew/` 中的插件。
+仓库包含三个核心目录：`packages/sitebrew/` 中的 MCP 运行时与编译器、`packages/create-sitebrew/` 中的安装器，以及 `plugins/sitebrew/` 中的 Claude Code 与 Codex 插件。设计与配方源文件位于 `registry/factory/` 和 `references/`，通过 `npm run sync:assets` 同步到 `packages/sitebrew/assets/`。
 
 ```bash
 git clone https://github.com/nowwcastle-sudo/sitebrew.git
 cd sitebrew
-npm run setup
-npm run dev
+npm test
 ```
 
-合并前的检查是 `npm run ci:verify`。给代理的指南是 [docs/agents/agent-guide.md](docs/agents/agent-guide.md)，发布套件的说明在 [launch-factory/README.md](launch-factory/README.md)。
-
-也可以只把部件加到另一个 Next.js 项目中。地址里一定要带上标签：
+提交拉取请求前请运行以下检查：
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
+npm run check:assets
+npm run plugin:test
+npm run version:check
+node --test ci/*.test.mjs
 ```
+
+仓库结构见 [CLAUDE.md](CLAUDE.md)，贡献流程见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ## 参与贡献
 

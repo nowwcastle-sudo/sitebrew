@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createBrowserPool, stopTree } from './browser-pool.mjs'
+import { injectIntoHtmlHead } from '../design/html.mjs'
 import { designMeasure } from './design-measure.mjs'
 
 export { stopTree }
@@ -158,7 +159,7 @@ function documentFor(htmlByViewport) {
     return (Array.isArray(pages) ? pages : [pages]).filter((html) => typeof html === 'string' && html.trim())
       .map((html) => {
         const csp = '<meta data-sb-smoke http-equiv="Content-Security-Policy" content="' + policy + '">'
-        const src = /<head\b[^>]*>/i.test(html) ? html.replace(/<head\b[^>]*>/i, '$&' + csp) : csp + html
+        const src = injectIntoHtmlHead(html, csp, { fallbackPrepend: true })
         return '<iframe sandbox="allow-same-origin" scrolling="no" style="border:0;width:' + width + 'px;height:' +
           viewportHeight(width) + 'px" data-width="' + width + '" srcdoc="' + escapeAttribute(src) + '"></iframe>'
       })

@@ -63,6 +63,7 @@ export async function takeShots({ chromePath, pages, outDir, sizes = SHOT_SIZES,
   if (!perCandidate.size) return { status: 'skipped', reason: 'BROWSER_SHOT_FAILED', files: [] }
 
   const files = []
+  const failures = []
   const ownPool = !browserPool
   const pool = browserPool ?? createBrowserPool(chromePath)
   try {
@@ -71,7 +72,14 @@ export async function takeShots({ chromePath, pages, outDir, sizes = SHOT_SIZES,
         const temp = await mkdtemp(join(tmpdir(), 'sitebrew-shot-'))
         try {
           const slug = route === '/' ? 'home' : route.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'page'
-          const slices = await shootPageCdp(pool, { html, sizes, temp }).catch(() => [])
+          let slices = []
+          try {
+            slices = await shootPageCdp(pool, { html, sizes, temp })
+          } catch (error) {
+            const message = error?.message ? String(error.message).slice(0, 160) : 'screenshot failed'
+            failures.push({ candidate, route, error: message })
+            process.stderr.write(`[sitebrew] takeShots(${candidate} ${route}): ${message}\n`)
+          }
           for (const { size, at, buffer, from, pageHeight } of slices) {
             const target = join(outDir, `${candidate}-${slug}-${size.name}-${at}.png`)
             await writeFile(target, buffer)
@@ -86,7 +94,12 @@ export async function takeShots({ chromePath, pages, outDir, sizes = SHOT_SIZES,
     if (ownPool) await pool.close()
   }
   files.sort((left, right) => left.path.localeCompare(right.path))
-  return { status: files.length ? 'taken' : 'skipped', ...(files.length ? {} : { reason: 'BROWSER_SHOT_FAILED' }), files }
+  return {
+    status: files.length ? 'taken' : 'skipped',
+    ...(files.length ? {} : { reason: 'BROWSER_SHOT_FAILED' }),
+    ...(failures.length ? { errors: failures } : {}),
+    files,
+  }
 }
 
 async function mkdirFallback(dir) {

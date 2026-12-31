@@ -22,6 +22,13 @@ const CDP_FLAGS = [
 
 const SAFE_ENV_KEYS = ['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH', 'DISPLAY']
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const activePools = new Set()
+
+export async function closeAllBrowserPools() {
+  const pools = [...activePools]
+  activePools.clear()
+  await Promise.allSettled(pools.map((pool) => pool.close()))
+}
 
 export function stopTree(child, exited) {
   if (!child?.pid) return
@@ -36,7 +43,7 @@ export function stopTree(child, exited) {
   if (!exited) child.kill('SIGKILL')
 }
 
-export async function acquireBrowserSession(chromePath, { timeoutMs = 15000 } = {}) {
+export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, signal } = {}) {
   if (!chromePath) throw new Error('NO_BROWSER')
   const env = Object.fromEntries(SAFE_ENV_KEYS.filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
   const profile = await mkdtemp(join(tmpdir(), 'sitebrew-cdp-'))
@@ -78,12 +85,13 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000 } = 
   })
   try {
     let endpoint
-    for (let waited = 0; waited < timeoutMs && !endpoint && !exited; waited += 50) {
+    for (let waited = 0; waited < timeoutMs && !endpoint && !exited && !signal?.aborted; waited += 50) {
       const text = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(() => '')
       const [port, path] = text.split('\n')
       if (/^\d+$/.test(port) && path?.startsWith('/devtools/')) endpoint = `ws://127.0.0.1:${port}${path}`
       else await sleep(50)
     }
+    if (signal?.aborted) throw new Error('Browser launch aborted')
     if (!endpoint || typeof WebSocket !== 'function') throw new Error('no DevTools endpoint')
     socket = new WebSocket(endpoint)
     await new Promise((resolve, reject) => {
@@ -117,11 +125,12 @@ export function createBrowserPool(chromePath, { launchTimeoutMs = 15000 } = {}) 
   let launches = 0
   let tabs = 0
   let profile = null
+  const launchAbort = new AbortController()
   const ensureSession = async () => {
     if (closed) throw new Error('Browser pool closed')
     if (!sessionPromise) {
       launches += 1
-      sessionPromise = acquireBrowserSession(chromePath, { timeoutMs: launchTimeoutMs }).then((session) => {
+      sessionPromise = acquireBrowserSession(chromePath, { timeoutMs: launchTimeoutMs, signal: launchAbort.signal }).then((session) => {
         profile = session.profile
         return session
       }).catch((error) => {
@@ -155,19 +164,23 @@ export function createBrowserPool(chromePath, { launchTimeoutMs = 15000 } = {}) 
   const close = async () => {
     if (closed) return
     closed = true
+    activePools.delete(pool)
+    launchAbort.abort()
     const pending = sessionPromise
     sessionPromise = null
     if (!pending) return
     const session = await pending.catch(() => null)
     await session?.close()
   }
-  return {
+  const pool = {
     get launches() { return launches },
     get tabs() { return tabs },
     get profile() { return profile },
     withTab,
     close,
   }
+  activePools.add(pool)
+  return pool
 }
 
 export async function withBrowser(chromePath, fn, options) {

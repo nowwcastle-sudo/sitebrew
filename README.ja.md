@@ -24,7 +24,7 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 - **キーがなくても動きます。** キーがなければプレビューモードで作ります。任意のキーを入れると、実写の写真、確認済みの法務ページ、プレビューリンクが加わります。
 - **10 種類のサイト。** ブランド、地域のお店、オンラインショップ、商品詳細、イベントやウェイティングリストのページ、ポートフォリオ、公共機関、SaaS、モバイルアプリ（PWA）、管理ダッシュボードを、韓国語か英語で作ります。
 - **動きと 3D。** ヒーローは動かせます。3D オブジェクトのヒーローは画像一枚から始まります（画像 → 3D モデル）。道具がなければ 2.5D 画像に、その次はポスターに切り替わります。
-- **必要になればバックエンドも。** 同じリポジトリの launch-factory キットが、会員登録、決済、メール、分析を加えます。
+- **必要になればバックエンドも。** 会員登録、決済、メール、分析が必要なときは、Node.js `>=24.13.0` で `compile` から Launch Add-on を組み込めます。
 
 ## しくみ
 
@@ -128,23 +128,24 @@ Remove-Item Env:SITEBREW_WHATIF
 
 ## 開発者向け
 
-リポジトリは三つの部分でできています。ルートのサイト工場（web-factory）、`launch-factory/` のバックエンドキット、`plugins/sitebrew/` のプラグインです。
+リポジトリは三つの領域で構成されています。`packages/sitebrew/` の MCP ランタイムとコンパイラ、`packages/create-sitebrew/` のインストーラー、`plugins/sitebrew/` の Claude Code・Codex プラグインです。デザインとレシピのソースは `registry/factory/` と `references/` にあり、`npm run sync:assets` で `packages/sitebrew/assets/` にまとめます。
 
 ```bash
 git clone https://github.com/nowwcastle-sudo/sitebrew.git
 cd sitebrew
-npm run setup
-npm run dev
+npm test
 ```
 
-マージ前のチェックは `npm run ci:verify` です。エージェント向けの案内は [docs/agents/agent-guide.md](docs/agents/agent-guide.md)、ローンチキットの説明は [launch-factory/README.md](launch-factory/README.md) にあります。
-
-部品だけを別の Next.js プロジェクトに入れることもできます。アドレスには必ずタグを付けてください。
+プルリクエストの前に、次のチェックを実行してください。
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
+npm run check:assets
+npm run plugin:test
+npm run version:check
+node --test ci/*.test.mjs
 ```
+
+リポジトリ構成は [CLAUDE.md](CLAUDE.md)、コントリビュート手順は [CONTRIBUTING.md](CONTRIBUTING.md) を参照してください。
 
 ## コントリビュート
 

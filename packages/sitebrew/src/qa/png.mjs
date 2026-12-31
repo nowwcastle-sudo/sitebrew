@@ -2,6 +2,16 @@
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
 
 const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+const MAX_PNG_DIM = 16384
+const MAX_PNG_PIXELS = 67_108_864
+
+function assertPositiveDims(width, height, caller = 'PNG') {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) ||
+      width <= 0 || height <= 0 || width > MAX_PNG_DIM || height > MAX_PNG_DIM ||
+      width * height > MAX_PNG_PIXELS) {
+    throw new RangeError(`${caller}: invalid dimensions ${width}x${height}`)
+  }
+}
 
 const paeth = (a, b, c) => {
   const p = a + b - c
@@ -14,6 +24,7 @@ export function decodePng(buffer) {
   const buf = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer)
   if (buf.length < 33 || !buf.subarray(0, 8).equals(PNG_SIG)) throw new Error('Invalid PNG signature')
   let width = 0, height = 0, bitDepth = 0, colorType = 0
+  let seenIhdr = false, chunkIndex = 0
   let palette = null, trns = null
   const idat = []
   let offset = 8
@@ -22,15 +33,23 @@ export function decodePng(buffer) {
     const type = buf.subarray(offset + 4, offset + 8).toString('ascii')
     const start = offset + 8
     const end = start + length
-    if (end + 4 > buf.length) break
+    if (end + 4 > buf.length) throw new Error('Truncated PNG chunk')
     const chunk = buf.subarray(start, end)
     offset = end + 4
+    if (chunkIndex === 0 && type !== 'IHDR') throw new Error('Invalid PNG: IHDR must be first chunk')
+    chunkIndex++
     if (type === 'IHDR') {
+      if (seenIhdr) throw new Error('Invalid PNG: duplicate IHDR')
+      if (chunk.length !== 13) throw new Error(`Invalid PNG IHDR length=${chunk.length}`)
+      seenIhdr = true
       width = chunk.readUInt32BE(0)
       height = chunk.readUInt32BE(4)
+      assertPositiveDims(width, height, 'decodePng')
       bitDepth = chunk[8]
       colorType = chunk[9]
-      if (bitDepth !== 8 || chunk[12] !== 0) throw new Error(`Unsupported PNG format: depth=${bitDepth} interlace=${chunk[12]}`)
+      if (bitDepth !== 8 || chunk[10] !== 0 || chunk[11] !== 0 || chunk[12] !== 0) {
+        throw new Error(`Unsupported PNG format: depth=${bitDepth} comp=${chunk[10]} filter=${chunk[11]} interlace=${chunk[12]}`)
+      }
     } else if (type === 'PLTE') {
       palette = chunk
     } else if (type === 'tRNS') {
@@ -41,11 +60,14 @@ export function decodePng(buffer) {
       break
     }
   }
+  if (!seenIhdr) throw new Error('Invalid PNG: missing IHDR')
   const bpp = colorType === 6 ? 4 : colorType === 2 ? 3 : colorType === 4 ? 2 : colorType === 0 || colorType === 3 ? 1 : 0
-  if (!width || !height || !bpp) throw new Error(`Unsupported PNG colorType=${colorType}`)
+  if (!bpp) throw new Error(`Unsupported PNG colorType=${colorType}`)
+  if (!idat.length) throw new Error('Invalid PNG: missing IDAT')
   const stride = width * bpp
-  const raw = inflateSync(Buffer.concat(idat))
-  if (raw.length < height * (1 + stride)) throw new Error('Truncated PNG image data')
+  const expectedBytes = height * (1 + stride)
+  const raw = inflateSync(Buffer.concat(idat), { maxOutputLength: expectedBytes })
+  if (raw.length !== expectedBytes) throw new Error(`Invalid PNG image data length: expected ${expectedBytes}, got ${raw.length}`)
   const unfiltered = new Uint8Array(height * stride)
   for (let y = 0; y < height; y++) {
     const rowIn = y * (1 + stride)
@@ -102,7 +124,9 @@ function pngChunk(type, data) {
 }
 
 export function encodePng({ width, height, data }) {
+  assertPositiveDims(width, height, 'encodePng')
   const stride = width * 4
+  if (!data || data.length < height * stride) throw new RangeError('encodePng: insufficient pixel buffer')
   const raw = Buffer.allocUnsafe(height * (1 + stride))
   for (let y = 0; y < height; y++) {
     const out = y * (1 + stride)
@@ -130,6 +154,8 @@ export function encodePng({ width, height, data }) {
 }
 
 export function resizeRgba(src, targetWidth, targetHeight) {
+  assertPositiveDims(src?.width, src?.height, 'resizeRgba')
+  assertPositiveDims(targetWidth, targetHeight, 'resizeRgba')
   const dst = new Uint8Array(targetWidth * targetHeight * 4)
   const sx = src.width / targetWidth
   const sy = src.height / targetHeight
@@ -158,6 +184,7 @@ export function resizeRgba(src, targetWidth, targetHeight) {
 }
 
 export function createCanvas(width, height, [r, g, b, a = 255]) {
+  assertPositiveDims(width, height, 'createCanvas')
   const data = new Uint8Array(width * height * 4)
   for (let i = 0; i < data.length; i += 4) {
     data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = a

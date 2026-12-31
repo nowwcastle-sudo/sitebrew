@@ -304,7 +304,7 @@ function composeInput({ root, stage, lfDir, siteFiles, ir, handoff }) {
     'app/layout.tsx': "import { cn } from '@/lib/utils';\nexport default function Layout() {\n" +
       '  return <html lang={' + JSON.stringify(ir.locale) + '} className={cn("sb-body")} />\n}\n',
   }
-  const rootPage = Object.keys(siteFiles).find((path) => /^app\/page\.[jt]sx?$/.test(path))
+  const rootPage = Object.keys(siteFiles).find((path) => /^app\/(?:\([^/]+\)\/)?page\.[jt]sx?$/.test(path))
   if (rootPage) inputs['app/page.tsx'] = siteFiles[rootPage]
   for (const [path, bytes] of Object.entries(inputs)) atomicWriteFileSafe(bridge, path, bytes, 'utf8')
   return { siteDir: bridge, composeBridge: true,

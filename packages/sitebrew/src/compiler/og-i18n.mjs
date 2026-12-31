@@ -100,10 +100,10 @@ export default function robots(): MetadataRoute.Robots {
   }
 }
 
-export function optbrewHandoff({ projectRoot, view, documents, siteUrl, truthGate, archetypePreset }) {
+export function optbrewHandoff({ view, documents, siteUrl, truthGate, archetypePreset }) {
   const truthGatePassed = truthGate.allowExternalPublish
   return {
-    siteDir: projectRoot, ...(siteUrl ? { siteUrl } : {}), locale: view.locale, locales: view.locales ?? [view.locale],
+    siteDir: '.', ...(siteUrl ? { siteUrl } : {}), locale: view.locale, locales: view.locales ?? [view.locale],
     routes: documents.map(({ page }) => page.route),
     brandEntity: { name: view.brand.name, archetypePreset },
     verifiedFacts: view.verifiedFacts, readyForAudit: truthGatePassed, truthGatePassed,

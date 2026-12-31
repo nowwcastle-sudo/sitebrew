@@ -209,10 +209,12 @@ const fileHashes = Object.fromEntries([...assets.keys()].sort().map((path) => [
   path, createHash('sha256').update(assets.get(path)).digest('hex'),
 ]))
 const binaryFiles = Object.keys(fileHashes).filter((path) => Buffer.isBuffer(assets.get(path)))
-const locked = JSON.parse(read(join(repo, 'package-lock.json'))).packages
+const pinnedVersions = JSON.parse(read(join(packageDir, 'scripts', 'external-versions.json')))
 const externalPackages = [...new Set([...externalImports].map((specifier) =>
   specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')))].sort()
-const externalVersions = Object.fromEntries(externalPackages.map((name) => [name, locked['node_modules/' + name]?.version]))
+const missingVersions = externalPackages.filter((name) => typeof pinnedVersions[name] !== 'string' || !pinnedVersions[name])
+if (missingVersions.length) throw new Error('Missing externalVersions in scripts/external-versions.json: ' + missingVersions.join(', '))
+const externalVersions = Object.fromEntries(externalPackages.map((name) => [name, pinnedVersions[name]]))
 const manifest = {
   schemaVersion: '1.0.0',
   uiComponents: ui.map((path) => 'ui/' + path), recipes, excludedRecipes, files: fileHashes, binaryFiles,

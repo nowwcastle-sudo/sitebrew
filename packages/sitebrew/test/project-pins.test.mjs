@@ -32,7 +32,7 @@ test('project persists its manifest and rejects stale revisions and unregistered
   assert.equal(manifest.fileOwnership['src/page.txt'].owner, 'generated')
   assert.match(manifest.fileOwnership['src/page.txt'].sha256, /^[0-9a-f]{64}$/)
   assert.deepEqual(manifest.handoff.optbrew, {
-    siteDir: projectRoot, locale: 'ko', locales: ['ko'], routes: ['/'],
+    siteDir: '.', locale: 'ko', locales: ['ko'], routes: ['/'],
     brandEntity: { name: 'Solbit Studio', archetypePreset: 'general' },
     verifiedFacts: {}, readyForAudit: false, truthGatePassed: true,
   })

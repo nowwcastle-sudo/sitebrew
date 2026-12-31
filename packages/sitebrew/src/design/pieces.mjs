@@ -196,9 +196,9 @@ export function pieceAvailability(view) {
 
 // Fills the placed pieces. The page shows the owner's hours as plain text first, so it is true without script.
 // `problems` collects pieces that were placed wrongly (a tabs box without headings, a priced list that is not priced).
-export function applyPieces(tree, view, problems = []) {
-  const config = openNowConfig(view.verifiedFacts, view.locale)
-  const plan = openNowPlan(view.verifiedFacts, view.locale)
+export function applyPieces(tree, view, problems = [], { locale = view.locale } = {}) {
+  const config = openNowConfig(view.verifiedFacts, locale)
+  const plan = openNowPlan(view.verifiedFacts, locale)
   // Hours that cannot be read with certainty are shown as the owner wrote them, with no open or closed claim.
   const ownerHours = typeof view.verifiedFacts?.hours === 'string' ? view.verifiedFacts.hours.trim() : ''
   const state = {}
@@ -209,11 +209,11 @@ export function applyPieces(tree, view, problems = []) {
       return ownerHours ? { ...node, children: [{ tag: 'li', attributes: {}, children: [ownerHours] }] } : { ...node, attributes: { ...node.attributes, hidden: true }, children: [] }
     }
     const factPiece = FACT_PIECES.find((piece) => piece.name === name)
-    if (factPiece) return factPiece.build(node, view, view.locale)
+    if (factPiece) return factPiece.build(node, view, locale)
     const extra = EXTRA.find((piece) => piece.name === name)
     if (extra) {
-      const built = extra.name === 'hours-week' ? extra.build(node, plan, view.locale)
-        : extra.name === 'order-total' ? extra.build(node, view, view.locale) : extra.build({ ...node, children: node.children.map(walk) }, plan, view.locale, state)
+      const built = extra.name === 'hours-week' ? extra.build(node, plan, locale)
+        : extra.name === 'order-total' ? extra.build(node, view, locale) : extra.build({ ...node, children: node.children.map(walk) }, plan, locale, state)
       if (built.problem) {
         problems.push({ piece: name, detail: built.problem })
         const { 'data-sb-piece': _piece, ...rest } = node.attributes
@@ -229,8 +229,8 @@ export function applyPieces(tree, view, problems = []) {
   return tree.map(walk)
 }
 
-export function pieceProblems(tree, view) {
+export function pieceProblems(tree, view, options) {
   const problems = []
-  applyPieces(tree, view, problems)
+  applyPieces(tree, view, problems, options)
   return problems
 }

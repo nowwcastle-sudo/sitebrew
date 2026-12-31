@@ -56,6 +56,8 @@ function blocks(css) {
   return out
 }
 
+export const escapeStyleText = (css) => String(css ?? '').replace(/<\/style/gi, '\\3c /style')
+
 export function scopeDesignCss(source, scope) {
   const issues = []
   const issue = (code, detail) => { if (issues.length < 40) issues.push({ code, detail: String(detail).slice(0, 80) }) }
@@ -64,6 +66,10 @@ export function scopeDesignCss(source, scope) {
   const root = '[data-sbd="' + scope + '"]'
   const selectorOf = (selector) => {
     const trimmed = selector.trim()
+    if (!trimmed || /</.test(trimmed) || /(?:^|[>+~])\s*>|>\s*(?:$|[>+~])/.test(trimmed)) {
+      issue('DESIGN_SELECTOR_REJECTED', trimmed)
+      return null
+    }
     if (/^(?:html|:root|body)$/i.test(trimmed)) return root
     if (/^(?:html|:root|body)\b[\s>+~]/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
     // A pseudo-element of the page (body::before, a margin stripe or a texture) is the root's own pseudo-element.

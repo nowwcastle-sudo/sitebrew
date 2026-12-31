@@ -6,6 +6,8 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { errorWithCode } from '../core/project.mjs'
 import { localDirectory, readLocalInputFile } from '../core/safe-path.mjs'
 import { adoptSite } from './adopt.mjs'
+import { escapeStyleText } from './css.mjs'
+import { replaceStyleBlocks } from './html.mjs'
 import { prerenderScripted } from './prerender.mjs'
 
 const MAX_FILE = 300 * 1024
@@ -64,13 +66,141 @@ function inlineSvgUrls(css, folder, from) {
   })
 }
 
+const GROUP_AT_RULES = new Set(['media', 'supports', 'layer', 'container', 'scope', 'document'])
+
+function rewriteImgSelectors(css) {
+  const text = String(css ?? '')
+  let out = ''
+  const stack = []
+  let inAtPrelude = false
+  let atName = ''
+  let bracketDepth = 0
+  let prevNonComment = ''
+  let i = 0
+  while (i < text.length) {
+    if (text.startsWith('/*', i)) {
+      const end = text.indexOf('*/', i + 2)
+      const close = end < 0 ? text.length : end + 2
+      out += text.slice(i, close)
+      i = close
+      continue
+    }
+    const ch = text[i]
+    if (ch === '"' || ch === "'") {
+      let j = i + 1
+      let broke = false
+      while (j < text.length && text[j] !== ch) {
+        if (text[j] === '\\') j += text.startsWith('\r\n', j + 1) ? 3 : 2
+        else if (text[j] === '\n' || text[j] === '\r' || text[j] === '\f') { j++; broke = true; break }
+        else j++
+      }
+      if (!broke && j < text.length && text[j] === ch) j++
+      out += text.slice(i, j)
+      prevNonComment = text[j - 1]
+      i = j
+      continue
+    }
+    if (/^url\(/i.test(text.slice(i)) && (i === 0 || !/[\w-]/.test(text[i - 1]))) {
+      let pos = i + 4
+      while (pos < text.length) {
+        if (/\s/.test(text[pos])) pos++
+        else if (text.startsWith('/*', pos)) {
+          const end = text.indexOf('*/', pos + 2)
+          pos = end < 0 ? text.length : end + 2
+        } else break
+      }
+      if (pos < text.length && (text[pos] === '"' || text[pos] === "'")) {
+        const q = text[pos]
+        let j = pos + 1
+        let broke = false
+        while (j < text.length && text[j] !== q) {
+          if (text[j] === '\\') j += text.startsWith('\r\n', j + 1) ? 3 : 2
+          else if (text[j] === '\n' || text[j] === '\r' || text[j] === '\f') { j++; broke = true; break }
+          else j++
+        }
+        if (!broke && j < text.length && text[j] === q) j++
+        pos = j
+        if (!broke) {
+          while (pos < text.length && text[pos] !== ')') {
+            if (text.startsWith('/*', pos)) {
+              const end = text.indexOf('*/', pos + 2)
+              pos = end < 0 ? text.length : end + 2
+            } else pos++
+          }
+          if (text[pos] === ')') pos++
+        }
+      } else {
+        while (pos < text.length && text[pos] !== ')') {
+          if (text[pos] === '\\' && pos + 1 < text.length) pos += text.startsWith('\r\n', pos + 1) ? 3 : 2
+          else pos++
+        }
+        if (text[pos] === ')') pos++
+      }
+      out += text.slice(i, pos)
+      prevNonComment = text[pos - 1]
+      i = pos
+      continue
+    }
+    const inRuleBody = stack.length > 0 && stack[stack.length - 1] === 'rule'
+    if (!inRuleBody && !inAtPrelude && ch === '@' && bracketDepth === 0) {
+      const nameMatch = /^@([\w-]+)/.exec(text.slice(i))
+      inAtPrelude = true
+      atName = nameMatch ? nameMatch[1].toLowerCase() : ''
+      out += ch
+      prevNonComment = ch
+      i++
+      continue
+    }
+    if (ch === ';' && !inRuleBody) {
+      inAtPrelude = false
+      atName = ''
+      out += ch
+      prevNonComment = ch
+      i++
+      continue
+    }
+    if (ch === '[') { bracketDepth++; out += ch; prevNonComment = ch; i++; continue }
+    if (ch === ']') { if (bracketDepth > 0) bracketDepth--; out += ch; prevNonComment = ch; i++; continue }
+    if (ch === '{') {
+      stack.push(inAtPrelude && !GROUP_AT_RULES.has(atName) ? 'rule' : inAtPrelude ? 'group' : 'rule')
+      inAtPrelude = false
+      atName = ''
+      out += ch
+      prevNonComment = ch
+      i++
+      continue
+    }
+    if (ch === '}') {
+      if (stack.length > 0) stack.pop()
+      inAtPrelude = false
+      atName = ''
+      out += ch
+      prevNonComment = ch
+      i++
+      continue
+    }
+    if (!inRuleBody && !inAtPrelude && bracketDepth === 0 && /^img(?![\w-(])/i.test(text.slice(i))) {
+      if (prevNonComment === '' || /[\s>+~,({};]/.test(prevNonComment)) {
+        out += ':is(img,svg)'
+        prevNonComment = ')'
+        i += 3
+        continue
+      }
+    }
+    out += ch
+    prevNonComment = ch
+    i++
+  }
+  return out
+}
+
 function inlineLocalFiles(html, folder, file, notes) {
-  let out = html.replace(/<style>([\s\S]*?)<\/style>/gi, (all, css) => '<style>' + inlineSvgUrls(css, folder, file) + '</style>')
+  let out = replaceStyleBlocks(html, (attrs, css) => '<style' + attrs + '>' + inlineSvgUrls(css, folder, file) + '</style>')
   out = out.replace(/<link\b[^>]*rel=["']stylesheet["'][^>]*>/gi, (tag) => {
     const href = /href=["']([^"']+)["']/i.exec(tag)?.[1]
     const target = localFile(folder, file, href)
     if (!target) return tag
-    try { return '<style>' + inlineSvgUrls(text(target).replace(/<\/style/gi, ''), folder, relative(folder, target).replace(/\\/g, '/')) + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
+    try { return '<style>' + inlineSvgUrls(escapeStyleText(text(target)), folder, relative(folder, target).replace(/\\/g, '/')) + '</style>' } catch { notes.push({ file, item: href, why: 'the stylesheet could not be read' }); return '' }
   })
   let inlined = false
   out = out.replace(/<img\b[^>]*\bsrc=["']([^"']+\.svg)["'][^>]*>/gi, (tag, src) => {
@@ -92,7 +222,7 @@ function inlineLocalFiles(html, folder, file, notes) {
     } catch { notes.push({ file, item: src, why: 'the drawing could not be read' }); return '' }
   })
   // A stylesheet written for <img> must keep working now that the drawing is an <svg>: "img" in a selector also names svg.
-  if (inlined) out = out.replace(/<style>([\s\S]*?)<\/style>/gi, (all, css) => '<style>' + css.replace(/(^|[\s>+~,(}])img(?![\w-])/g, '$1:is(img,svg)') + '</style>')
+  if (inlined) out = replaceStyleBlocks(out, (attrs, css) => '<style' + attrs + '>' + rewriteImgSelectors(css) + '</style>')
   return out
 }
 

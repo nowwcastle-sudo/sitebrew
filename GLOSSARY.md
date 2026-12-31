@@ -1,4 +1,4 @@
-# Sitebrew v1.0 Domain Glossary
+# Sitebrew Domain Glossary
 
 Sitebrew의 도메인 어휘 정본이다. 모든 코드, MCP 스키마, 스킬 문서, 사용자 UI는 아래 용어를 따른다.
 
@@ -69,5 +69,5 @@ _Avoid_: `deploy-preview`, `tunnel script`
 _Avoid_: `out/my-site`, `deliver receipt`
 
 **Launch Add-on**:
-회원가입, 로그인, 결제, 메일, 분석, 데이터베이스가 필요할 때만 선택적으로 결합하는 백엔드 기능 확장(`launch-factory` 기반).
+회원가입, 로그인, 결제, 메일, 분석, 데이터베이스가 필요할 때만 선택적으로 결합하는 백엔드 기능 확장(`outputMode: "server"` 및 외부 Launch Add-on 연동).
 _Avoid_: `product mode`, `mandatory backend`

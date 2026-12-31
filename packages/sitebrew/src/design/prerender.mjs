@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createBrowserPool } from '../qa/browser-pool.mjs'
+import { injectIntoHtmlHead } from './html.mjs'
 import { behavioursIn } from './script-map.mjs'
 import { REFUSED, judgeNetwork, networkOnly } from './prerender-network.mjs'
 
@@ -35,7 +36,10 @@ function scriptText(html, folder) {
   return scripts(html).map(([, attrs, body]) => {
     const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attrs)?.[1]
     if (!src || /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) return body
-    try { return readFileSync(resolve(folder, src.split(/[?#]/)[0]), 'utf8').slice(0, 300_000) } catch { return body }
+    try { return readFileSync(resolve(folder, src.split(/[?#]/)[0]), 'utf8').slice(0, 300_000) } catch (error) {
+      process.stderr.write(`[sitebrew] prerender: unreadable local script ${src}: ${error?.message ?? error}\n`)
+      return body
+    }
   }).join('\n')
 }
 
@@ -135,14 +139,14 @@ async function dumpDom(pool, { file, width = 1440, timeoutMs = 20000 }) {
       })
       return typeof result?.value === 'string' && /<html/i.test(result.value) ? result.value : null
     })
-  } catch {
+  } catch (error) {
+    process.stderr.write(`[sitebrew] prerender dumpDom(${width}px): ${error?.message ?? error}\n`)
     return null
   }
 }
 
-const injectPrerenderHead = (html, ms, prelude) => /<head\b[^>]*>/i.test(html)
-  ? html.replace(/<head\b[^>]*>/i, (tag) => tag + PRERENDER_CSP + FIXED_CLOCK(ms) + prelude)
-  : PRERENDER_CSP + FIXED_CLOCK(ms) + prelude + html
+const injectPrerenderHead = (html, ms, prelude) =>
+  injectIntoHtmlHead(html, PRERENDER_CSP + FIXED_CLOCK(ms) + prelude, { fallbackPrepend: true })
 
 // read: { candidates: { id: { adopt: { pages } } }, notes } from readDesignFolder. Changes the pages in place.
 export async function prerenderScripted(read, { root, chromePath, browserPool }) {
@@ -198,7 +202,11 @@ export async function prerenderScripted(read, { root, chromePath, browserPool })
           (merged.blanked.length ? '. Time-dependent text was left empty (' + merged.blanked.slice(0, 3).map((text) => '"' + text + '"').join(', ') + '): use the built-in open-now piece for an open/closed label' : '') +
           (merged.dropped.length ? '. Attributes that differ by time of day were removed (' + merged.dropped.join(', ') + ')' : '') +
           (merged.widthKept.length ? '. Attributes the script set for the screen it measured keep their desktop value (' + merged.widthKept.join(', ') + ')' : ''))
-      } catch { note('the page\'s script could not be run once; what it draws is missing') } finally {
+      } catch (error) {
+        const detail = error?.message ? String(error.message).slice(0, 160) : ''
+        process.stderr.write(`[sitebrew] prerenderScripted(${id} ${route}): ${detail || 'failed'}\n`)
+        note('the page\'s script could not be run once; what it draws is missing' + (detail ? ` (${detail})` : ''))
+      } finally {
         try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
       }
     }

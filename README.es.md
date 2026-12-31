@@ -24,7 +24,7 @@ Los tres ejemplos de arriba usan contenido ficticio en coreano. Sitebrew crea si
 - **Funciona sin claves.** Sin claves, el sitio se crea en modo de vista previa. Las claves opcionales añaden fotos reales, páginas legales revisadas y enlaces de vista previa.
 - **10 tipos de sitios.** Marca, negocio local, tienda en línea, detalle de producto, página de evento o lista de espera, portafolio, oficina pública, SaaS, app móvil (PWA) y panel de administración, en coreano o inglés.
 - **Movimiento y 3D.** Las cabeceras pueden moverse, y la cabecera con objeto 3D parte de una sola imagen (imagen → modelo 3D). Sin las herramientas, pasa a una imagen 2.5D y después a un póster.
-- **Un back end cuando lo necesites.** El kit launch-factory del mismo repositorio añade registro, pagos, correo y analítica.
+- **Un back end cuando lo necesites.** Si necesitas registro, pagos, correo o analítica, `compile` puede conectar el Launch Add-on en Node.js `>=24.13.0`.
 
 ## Cómo funciona
 
@@ -128,23 +128,24 @@ Abre Claude Code en una carpeta vacía y ejecuta:
 
 ## Para desarrolladores
 
-El repositorio tiene tres partes: la fábrica de sitios (web-factory) en la raíz, el kit de back end en `launch-factory/` y el plugin en `plugins/sitebrew/`.
+El repositorio tiene tres áreas activas: el entorno de ejecución MCP y compilador en `packages/sitebrew/`, el instalador en `packages/create-sitebrew/` y el plugin de Claude Code y Codex en `plugins/sitebrew/`. Las fuentes de diseño y recetas viven en `registry/factory/` y `references/` y se empaquetan en `packages/sitebrew/assets/` mediante `npm run sync:assets`.
 
 ```bash
 git clone https://github.com/nowwcastle-sudo/sitebrew.git
 cd sitebrew
-npm run setup
-npm run dev
+npm test
 ```
 
-La comprobación antes de una fusión es `npm run ci:verify`. La guía para agentes es [docs/agents/agent-guide.md](docs/agents/agent-guide.md), y el kit de lanzamiento se describe en [launch-factory/README.md](launch-factory/README.md).
-
-También puedes añadir las piezas a otro proyecto de Next.js. Fija siempre la etiqueta:
+Ejecuta las comprobaciones del repositorio antes de abrir un pull request:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
+npm run check:assets
+npm run plugin:test
+npm run version:check
+node --test ci/*.test.mjs
 ```
+
+Consulta [CLAUDE.md](CLAUDE.md) para el mapa del repositorio y [CONTRIBUTING.md](CONTRIBUTING.md) para la guía de contribución.
 
 ## Contribuir
 

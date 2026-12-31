@@ -1,5 +1,5 @@
 
-# Sitebrew v1.0 alpha
+# Sitebrew v2.1.0
 
 Node.js `>=22.12.0`에서 동작합니다. `outputMode: "server"`에는 Node.js `>=24.13.0`이 필요합니다.
 
@@ -12,7 +12,7 @@ Node.js `>=22.12.0`에서 동작합니다. `outputMode: "server"`에는 Node.js 
 | `sitebrew revise --json --project ./my-site --mode undo --expected-revision 2` | 이전 스냅샷을 리비전 3으로 복원합니다. `--target-revision`으로 복원 대상을 지정할 수 있습니다. |
 | `sitebrew studio --json --project ./my-site` | Studio를 열고 로컬 접속 주소를 JSON으로 한 줄 출력합니다. |
 | `sitebrew deliver --json --project ./my-site` | 선택한 후보를 Next.js 소스로 컴파일합니다. |
-| `sitebrew deploy --json --project ./my-site --target vercel` | 배포 준비 도구를 호출합니다. PR 4 예정입니다. |
+| `sitebrew deploy --json --project ./my-site --target vercel` | 배포 대상(`instant-share`, `vercel`, `cloudflare-pages`, `netlify`, `github-pages`, `aws`, `docker`)의 승인 정보를 준비하고, `--approval-id` 또는 `--target`·`--visibility`·`--artifact-hash` 확인 후 실행합니다. |
 
 `--input`은 UTF-8 JSON 객체 파일을 받습니다. 예를 들어 `patch.json`에 아래 내용을 저장하면 브랜드의 기본 색을 수정합니다.
 

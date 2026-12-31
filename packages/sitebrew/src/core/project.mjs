@@ -62,7 +62,7 @@ function assertManifest(manifest, projectId) {
 function manifestFor(project, ir, previous, fileOwnership, outputMode) {
   const { allowExternalPublish: truthGatePassed } = runTruthGate(ir)
   const handoff = {
-    siteDir: project.projectRoot, locale: ir.locale, locales: ir.locales ?? [ir.locale],
+    siteDir: '.', locale: ir.locale, locales: ir.locales ?? [ir.locale],
     routes: ir.pages.map(({ route }) => route), brandEntity: { name: ir.brand.name, archetypePreset: ir.archetypePreset },
     verifiedFacts: ir.verifiedFacts, readyForAudit: false, truthGatePassed,
   }

@@ -3,14 +3,17 @@
 // the site uses, and the weights the stylesheet asks for. A family that cannot be fetched keeps its CDN link and is reported;
 // nothing is dropped silently.
 import { createHash } from 'node:crypto'
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
+import { isBlockedIp } from '../core/reference.mjs'
 import { OFL_1_1 } from './ofl.mjs'
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-const SHEET_HOSTS = new Set(['fonts.googleapis.com', 'cdn.jsdelivr.net'])
-const FILE_HOSTS = new Set(['fonts.gstatic.com', 'cdn.jsdelivr.net'])
+export const SHEET_HOSTS = new Set(['fonts.googleapis.com', 'cdn.jsdelivr.net'])
+export const FILE_HOSTS = new Set(['fonts.gstatic.com', 'cdn.jsdelivr.net'])
 export const FONT_LIMITS = Object.freeze({
   sheet: 2_000_000, file: 700_000,
   // A font that is one file with no slices cannot be cut down to the page's letters without a font tool.
@@ -24,7 +27,44 @@ const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 
 function hostOk(url, hosts) {
-  try { const parsed = new URL(url); return parsed.protocol === 'https:' && hosts.has(parsed.hostname) } catch { return false }
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, '')
+    if (!hosts.has(parsed.hostname) && !hosts.has(hostname)) return false
+    if (isIP(hostname) !== 0 && isBlockedIp(hostname)) return false
+    return true
+  } catch { return false }
+}
+
+async function assertAllowedFontUrl(rawUrl, allowedHosts, fetchImpl) {
+  let parsed
+  try { parsed = new URL(rawUrl) } catch {
+    throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+  }
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, '')
+  if (!allowedHosts.has(parsed.hostname) && !allowedHosts.has(hostname)) {
+    throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+  }
+  if (isIP(hostname) !== 0) {
+    if (isBlockedIp(hostname)) throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+    return parsed.href
+  }
+  if (fetchImpl === globalThis.fetch) {
+    let addresses
+    try {
+      addresses = await dnsLookup(hostname, { all: true })
+    } catch {
+      throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+    }
+    if (!Array.isArray(addresses) || !addresses.length || addresses.some((addr) => isBlockedIp(addr?.address))) {
+      throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+    }
+  }
+  return parsed.href
 }
 
 function rangesOf(text) {
@@ -88,12 +128,63 @@ export function usedWeights(text) {
   return weights
 }
 
-async function fetchBytes(fetchImpl, url, limit) {
-  const response = await fetchImpl(url, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(FONT_LIMITS.timeoutMs) })
-  if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { why: 'http-' + response.status })
-  const bytes = Buffer.from(await response.arrayBuffer())
-  if (bytes.length > limit) throw Object.assign(new Error('too large'), { why: 'too-large' })
-  return bytes
+async function fetchBytes(fetchImpl, url, limit, allowedHosts, maxRedirects = 5) {
+  const signal = AbortSignal.timeout(FONT_LIMITS.timeoutMs)
+  let currentUrl = await assertAllowedFontUrl(url, allowedHosts, fetchImpl)
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const response = await fetchImpl(currentUrl, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'manual', signal })
+    if (response.status >= 300 && response.status < 400) {
+      if (response.body?.cancel) await response.body.cancel().catch((err) => {
+        if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(`[sitebrew] font-host redirect body cancel: ${err?.message ?? err}\n`)
+      })
+      const location = response.headers?.get('location')
+      if (!location) throw Object.assign(new Error('HTTP ' + response.status), { why: 'http-' + response.status })
+      let nextUrl
+      try { nextUrl = new URL(location, currentUrl).href } catch {
+        throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+      }
+      currentUrl = await assertAllowedFontUrl(nextUrl, allowedHosts, fetchImpl)
+      if (hop === maxRedirects) throw Object.assign(new Error('too many redirects'), { why: 'too-many-redirects' })
+      continue
+    }
+    if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { why: 'http-' + response.status })
+    if (response.url) await assertAllowedFontUrl(response.url, allowedHosts, fetchImpl)
+    const rawLen = response.headers?.get('content-length')
+    const contentLength = rawLen !== null && rawLen !== undefined && rawLen !== '' ? Number(rawLen) : NaN
+    if (Number.isFinite(contentLength) && contentLength > limit) {
+      if (response.body?.cancel) await response.body.cancel().catch((err) => {
+        if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(`[sitebrew] font-host content-length cancel: ${err?.message ?? err}\n`)
+      })
+      throw Object.assign(new Error('too large'), { why: 'too-large' })
+    }
+    const reader = response.body?.getReader?.()
+    if (reader) {
+      const chunks = []
+      let totalBytes = 0
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          const chunk = Buffer.from(value)
+          totalBytes += chunk.length
+          if (totalBytes > limit) {
+            await reader.cancel().catch((err) => {
+              if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(`[sitebrew] font-host reader cancel: ${err?.message ?? err}\n`)
+            })
+            throw Object.assign(new Error('too large'), { why: 'too-large' })
+          }
+          chunks.push(chunk)
+        }
+      } finally {
+        reader.releaseLock?.()
+      }
+      return Buffer.concat(chunks, totalBytes)
+    }
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (bytes.length > limit) throw Object.assign(new Error('too large'), { why: 'too-large' })
+    return bytes
+  }
+  throw Object.assign(new Error('too many redirects'), { why: 'too-many-redirects' })
 }
 
 const whyOf = (error) => error?.why ?? (error?.name === 'TimeoutError' ? 'timeout' : error?.name === 'AbortError' ? 'timeout' : 'network')
@@ -107,12 +198,13 @@ function keep(cacheDir, key, bytes) {
   try { mkdirSync(cacheDir, { recursive: true }); writeFileSync(join(cacheDir, hash(key)), bytes) } catch { /* a cache that cannot be written only costs a download */ }
 }
 
-async function load(fetchImpl, cacheDir, url, limit) {
+async function load(fetchImpl, cacheDir, url, limit, allowedHosts) {
   try {
-    const bytes = await fetchBytes(fetchImpl, url, limit)
+    const bytes = await fetchBytes(fetchImpl, url, limit, allowedHosts)
     keep(cacheDir, url, bytes)
     return bytes
   } catch (error) {
+    if (error?.why === 'not-allowed') throw error
     const old = cached(cacheDir, url)
     if (old) return old
     throw error
@@ -183,7 +275,7 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
     if (!hostOk(link, SHEET_HOSTS)) { fail(link, 'not-allowed'); continue }
     let faces
     try {
-      faces = parseFontFaces((await load(fetchImpl, cacheDir, link, FONT_LIMITS.sheet)).toString('utf8'), link)
+      faces = parseFontFaces((await load(fetchImpl, cacheDir, link, FONT_LIMITS.sheet, SHEET_HOSTS)).toString('utf8'), link)
     } catch (error) { fail(link, whyOf(error)); continue }
     if (!faces.length) { fail(link, 'no-font-faces'); continue }
     const family = faces[0].family
@@ -200,7 +292,7 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
     for (const face of chosen) {
       if (!hostOk(face.url, FILE_HOSTS)) { failure = 'not-allowed'; break }
       try {
-        const data = await load(fetchImpl, cacheDir, face.url, FONT_LIMITS.file)
+        const data = await load(fetchImpl, cacheDir, face.url, FONT_LIMITS.file, FILE_HOSTS)
         if (data.subarray(0, 4).toString('latin1') !== 'wOF2') { failure = 'not-woff2'; break }
         if (!face.range && data.length > FONT_LIMITS.whole) { failure = 'one-file-too-large'; break }
         downloaded.push({ face, data })
@@ -246,7 +338,7 @@ function fontsTxt({ hosted, hostedLinks, notices }) {
 
 const WHY = {
   timeout: 'the font server did not answer in time', network: 'there was no connection to the font server', 'too-large': 'a file was larger than allowed',
-  'not-allowed': 'the address is not one Sitebrew fetches from', 'not-woff2': 'the server sent something that is not a font file',
+  'not-allowed': 'the address is not one Sitebrew fetches from', 'too-many-redirects': 'the font server redirected too many times', 'not-woff2': 'the server sent something that is not a font file',
   'no-font-faces': 'the stylesheet listed no font', 'one-file-too-large': 'the font is one large file that cannot be cut down to this site\'s letters',
   'site-budget': 'the site already holds the most font data it may hold',
 }

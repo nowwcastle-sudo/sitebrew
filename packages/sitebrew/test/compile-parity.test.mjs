@@ -80,22 +80,34 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
         assert.ok(html.includes(identity), identity)
       }
       assert.doesNotMatch(html, /<form[^>]*action="mailto:/i)
-      const routeFile = route === '/' ? 'app/page.tsx' : 'app' + route + '/page.tsx'
+      const routeFile = route === '/' ? 'app/(ko)/page.tsx' : 'app/(ko)' + route + '/page.tsx'
       assert.match(read(routeFile), /export const metadata/)
     }
     const home = renderPreviewHtml(ir, { route: '/' })
-    const layout = read('app/layout.tsx')
+    assert.equal(existsSync(join(root, 'app/layout.tsx')), false)
+    const koLayout = read('app/(ko)/layout.tsx')
+    const enLayout = read('app/en/layout.tsx')
     assert.match(home, /<html[^>]+data-sb-theme="light"/)
     assert.match(home, /type="button" data-sb-theme-toggle="true"/)
-    assert.match(layout, /\.\.\.initialThemeAttr\} suppressHydrationWarning/)
-    assert.match(layout, /<head>[\s\S]*<script dangerouslySetInnerHTML/)
+    assert.match(koLayout, /import '\.\.\/utilities\.css'/)
+    assert.match(koLayout, /import '\.\.\/globals\.css'/)
+    assert.match(koLayout, /<html lang=\{"ko"\}/)
+    assert.match(enLayout, /import '\.\.\/utilities\.css'/)
+    assert.match(enLayout, /import '\.\.\/globals.css'/)
+    assert.match(enLayout, /<html lang=\{"en"\}/)
+    for (const layout of [koLayout, enLayout]) {
+      assert.match(layout, /\.\.\.initialThemeAttr\} suppressHydrationWarning/)
+      assert.match(layout, /<head>[\s\S]*<script dangerouslySetInnerHTML/)
+    }
+    assert.doesNotMatch(read('app/en/page.tsx'), /<div lang=/)
     assert.match(read('components/sitebrew/ThemeToggle.tsx'), /^'use client'/)
     assert.doesNotMatch(read('components/sitebrew/SiteRenderer.tsx'), /['"]use client/)
     const fonts = resolveFontLinks(resolveDesignTokens(resolveCandidate(ir)))
     assert.ok(fonts.length)
     for (const href of fonts) {
       assert.ok(home.includes('<link rel="stylesheet" href="' + href.replaceAll('&', '&amp;') + '">'))
-      assert.ok(layout.includes(href))
+      assert.ok(koLayout.includes(href))
+      assert.ok(enLayout.includes(href))
     }
     assert.doesNotMatch(read('app/globals.css'), /@import|url\(\s*['"]?https?:/i)
     for (const path of ['heroes', 'sections', 'chrome', 'index']) {
@@ -125,7 +137,7 @@ test('preview and compiled Next.js share routes, DOM identities, theme, facts an
     assert.equal(read('components/sitebrew/render-tree.mjs'),
       readFileSync(new URL('../src/compiler/render-tree.mjs', import.meta.url), 'utf8'))
     assert.deepEqual(registry.readProject(root).manifest.handoff.optbrew, {
-      siteDir: root, locale: 'ko', locales: ['ko', 'en'], routes: result.data.routes,
+      siteDir: '.', locale: 'ko', locales: ['ko', 'en'], routes: result.data.routes,
       brandEntity: { name: '솔빛 공방', archetypePreset: 'general' },
       verifiedFacts: ir.verifiedFacts, readyForAudit: true, truthGatePassed: true,
     })

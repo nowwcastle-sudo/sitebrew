@@ -325,7 +325,10 @@ export async function callTool(name, args, registry = projectRegistry, context =
             chromePath, projectRoot, browserPool })
           if (screenshots) {
             // One contact sheet of the first screens, for a chooser that must not read a dozen pictures.
-            const sheet = await contactSheet({ files: screenshots.files, outDir: join(projectRoot, '.sitebrew', 'shots') }).catch(() => null)
+            const sheet = await contactSheet({ files: screenshots.files, outDir: join(projectRoot, '.sitebrew', 'shots') }).catch((error) => {
+              process.stderr.write(`[sitebrew] contactSheet failed: ${error?.message ?? error}\n`)
+              return null
+            })
             result.data.screenshots = sheet ? { ...screenshots, sheet } : screenshots
           }
           result.data.inputReport = designFormReport(normalized.report, state.ir)

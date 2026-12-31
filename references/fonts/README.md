@@ -62,7 +62,7 @@
 - **Fontshare(ITF FFL 2.0) 서체**는 상업 사용과 자사 웹 임베딩이 허용된다. 그러나 서브셋, 포맷 변환, 재배포, 제3자(고객·SaaS 사용자) 제공은 금지다. 고객 사이트에 쓸 때는 Fontshare API로 직접 싣거나 고객이 직접 받아야 한다. `license.note`에 조항을 적어 두었다.
 - **`delivery.mirror`**는 공식 웹폰트 URL이 없고 라이선스가 재배포를 허용하는 서체에만 쓴다(OFL, 또는 잘난체처럼 전문 동봉 조건의 재배포 허용). 눈누 jsDelivr 미러라 공식 경로가 아니다. 운영에서는 자체 호스팅을 권장한다. 현재 선별본에서 35종이 이 경로를 쓴다(2026-09-27 15종 + 재료 등록분 20종).
 - **GitHub 직접 서체**(Collletttivo·uncut.wtf 출처)는 저장소 브랜치를 가리킨다. 레시피에 넣을 때는 태그나 커밋으로 고정하거나 자체 호스팅한다.
-- 이 폴더는 레퍼런스다. 레시피·키트(`registry/factory/fonts/`)에 넣으려면 `docs/qa/font-licenses.md` 절차(라이선스 표·한글 실측)를 따로 밟는다.
+- 이 폴더는 레퍼런스다. 레시피나 디자인 카탈로그(`packages/sitebrew/scripts/design-catalog.mjs`)에 서체를 추가하려면 `docs/qa/font-licenses.md` 절차(라이선스 표·한글 실측)를 따로 밟는다.
 
 ## 재료 확장 (P3-2 Task 15m, 2026-09-29)
 

@@ -10,14 +10,14 @@ const plugin = 'plugins/sitebrew'
 const version = '1.0.0'
 const compatPath = plugin + '/compat.json'
 const baseCompat = {
-  schema: 1, engines: { node: '>=24' }, kitIntegrity: { factory: 'a'.repeat(64) },
+  schema: 1, engines: { node: '>=24' }, kitIntegrity: { packages: 'a'.repeat(64) },
   guides: {
     [version]: { sitebrew: { tag: 'v' + version, commit: 'pending-release' } },
     '0.9.0': { sitebrew: { commit: 'b'.repeat(40) } },
   },
 }
 const pinned = (commit) => ({
-  ...structuredClone(baseCompat), kitIntegrity: { factory: 'c'.repeat(64) },
+  ...structuredClone(baseCompat), kitIntegrity: { packages: 'c'.repeat(64) },
   guides: { ...structuredClone(baseCompat.guides),
     [version]: { sitebrew: { tag: 'v' + version, commit } } },
 })

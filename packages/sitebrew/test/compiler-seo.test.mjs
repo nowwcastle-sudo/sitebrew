@@ -4,10 +4,11 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { compileSiteToNextjs, TARGET_NEXT_VERSION } from '../src/compiler/nextjs.mjs'
 import { ogLocale, pageDescription } from '../src/compiler/og-i18n.mjs'
+import { buildRenderDocument } from '../src/compiler/render-model.mjs'
 import { buildRenderTree } from '../src/compiler/render-tree.mjs'
 import { searchReadiness } from '../src/compiler/search-ready.mjs'
 import { STATIC_PREVIEW_DIR, staticHtmlPath } from '../src/compiler/static-export.mjs'
-import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
+import { composeSiteIRFromBrief, resolveCandidate } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
 import { prepareDeploy } from '../src/deploy/gate.mjs'
 import { withTemp } from './helpers.mjs'
@@ -229,4 +230,55 @@ test('static compile emits self-contained .sitebrew/static-preview/ outside file
     const serverResult = compileSiteToNextjs({ ...opts, expectedRevision: 2, outputMode: 'server', nodeVersion: '24.13.0' })
     assert.equal(serverResult.ok, true)
     assert.equal(existsSync(join(root, STATIC_PREVIEW_DIR)), false)
+  }))
+
+test('multilingual design sites emit per-locale Next.js layouts, per-locale static scripts and locale-accurate piece labels', () =>
+  withTemp((root) => {
+    const html = '<main><h1>{{brand.name}}</h1><p>{{facts.phone}}</p><ul data-sb-piece="hours-week"></ul><div data-sb-piece="open-now"></div></main>'
+    const opts = setupProject(root, {}, {
+      locales: ['ko', 'en'],
+      verifiedFacts: {
+        hours: '매일 09:00 – 18:00',
+        phone: '02-555-0142',
+        timezone: 'Asia/Seoul',
+      },
+      candidates: {
+        a: { design: { pages: { '/': html }, css: 'h1{color:red}', fonts: ['Gowun Batang'] } },
+      },
+    })
+    const view = resolveCandidate(opts.ir, 'a')
+    const koDoc = buildRenderDocument(view, '/', { locale: 'ko' })
+    const enDoc = buildRenderDocument(view, '/', { locale: 'en' })
+    assert.equal(koDoc.design.runtime.locale, 'ko')
+    assert.equal(enDoc.design.runtime.locale, 'en')
+    assert.match(JSON.stringify(koDoc.design.tree), /월요일/)
+    assert.match(JSON.stringify(enDoc.design.tree), /Monday/)
+
+    const result = compileSiteToNextjs({ ...opts, outputMode: 'static', siteUrl: 'https://solbit.kr' })
+    assert.equal(result.ok, true)
+    assert.equal(existsSync(join(root, 'app/layout.tsx')), false)
+    assert.equal(existsSync(join(root, 'app/page.tsx')), false)
+    const koLayout = read(root, 'app/(ko)/layout.tsx')
+    const enLayout = read(root, 'app/en/layout.tsx')
+    assert.match(koLayout, /import '\.\.\/utilities\.css'/)
+    assert.match(koLayout, /import '\.\.\/globals\.css'/)
+    assert.match(koLayout, /<html lang=\{"ko"\}>/)
+    assert.match(koLayout, /Gowun\+Batang/)
+    assert.match(enLayout, /import '\.\.\/utilities\.css'/)
+    assert.match(enLayout, /import '\.\.\/globals\.css'/)
+    assert.match(enLayout, /<html lang=\{"en"\}>/)
+    assert.match(enLayout, /Gowun\+Batang/)
+    assert.doesNotMatch(koLayout, /BEFORE_PAINT_THEME_SCRIPT|initialThemeAttr/)
+    assert.doesNotMatch(enLayout, /BEFORE_PAINT_THEME_SCRIPT|initialThemeAttr/)
+    assert.match(koLayout, /"ko"|지금 영업 중/)
+    assert.match(enLayout, /"en"|Open now/)
+    assert.ok(existsSync(join(root, 'app/(ko)/page.tsx')))
+    assert.doesNotMatch(read(root, 'app/en/page.tsx'), /<div lang=/)
+
+    const koStatic = read(root, join(STATIC_PREVIEW_DIR, 'index.html'))
+    const enStatic = read(root, join(STATIC_PREVIEW_DIR, 'en.html'))
+    assert.match(koStatic, /<html lang="ko">/)
+    assert.match(enStatic, /<html lang="en">/)
+    assert.match(koStatic, /지금 영업 중/)
+    assert.match(enStatic, /Open now/)
   }))

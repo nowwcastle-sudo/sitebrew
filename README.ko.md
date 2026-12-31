@@ -24,7 +24,7 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 - **키 없이도 돌아갑니다.** 키가 없으면 미리보기 모드로 만듭니다. 선택 키를 넣으면 실사 사진, 검토된 법률 문서, 미리보기 링크가 더해집니다.
 - **10가지 사이트.** 브랜드, 지역 가게, 온라인 쇼핑몰, 상품 상세, 행사·대기 신청 페이지, 포트폴리오, 공공기관, SaaS, 모바일 앱(PWA), 관리자 대시보드를 한국어나 영어로 만듭니다.
 - **움직임과 3D.** 히어로가 움직일 수 있고, 3D 오브젝트 히어로는 이미지 한 장에서 시작합니다(이미지 → 3D 모델). 도구가 없으면 2.5D 이미지로, 그다음 포스터로 물러납니다.
-- **필요할 때 뒷단까지.** 같은 저장소의 launch-factory 키트가 회원가입, 결제, 메일, 분석을 붙입니다.
+- **필요할 때 뒷단까지.** 회원가입, 결제, 메일, 분석이 필요하면 Node.js `>=24.13.0`에서 `compile`로 Launch Add-on 스캐폴딩을 붙일 수 있습니다.
 
 ## 어떻게 돌아가나
 
@@ -128,23 +128,24 @@ Remove-Item Env:SITEBREW_WHATIF
 
 ## 개발자용
 
-저장소는 세 부분입니다. 루트의 사이트 공장(web-factory), `launch-factory/` 의 뒷단 키트, `plugins/sitebrew/` 의 플러그인입니다.
+저장소는 세 부분으로 나뉩니다. `packages/sitebrew/`의 MCP 런타임·컴파일러, `packages/create-sitebrew/`의 설치기, `plugins/sitebrew/`의 Claude Code·Codex 플러그인입니다. 디자인·레시피 원천은 `registry/factory/`와 `references/`에 있으며 `npm run sync:assets`로 `packages/sitebrew/assets/`에 묶습니다.
 
 ```bash
 git clone https://github.com/nowwcastle-sudo/sitebrew.git
 cd sitebrew
-npm run setup
-npm run dev
+npm test
 ```
 
-병합 전 검사는 `npm run ci:verify` 한 줄입니다. 에이전트용 안내는 [docs/agents/agent-guide.md](docs/agents/agent-guide.md), 출시 키트 설명은 [launch-factory/README.md](launch-factory/README.md)에 있습니다.
-
-부품만 다른 Next.js 프로젝트에 넣을 수도 있습니다. 주소에는 늘 태그를 붙이세요.
+PR을 열기 전에는 아래 검사를 실행하세요.
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
+npm run check:assets
+npm run plugin:test
+npm run version:check
+node --test ci/*.test.mjs
 ```
+
+저장소 구조는 [CLAUDE.md](CLAUDE.md), 기여 절차는 [CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
 
 ## 기여하기
 

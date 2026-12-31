@@ -15,10 +15,10 @@ export function customMediaValue(env) {
     env.HIGGSFIELD_DIR, env.CLAUDE_PLUGIN_OPTION_HIGGSFIELD_DIR].find((value) => typeof value === 'string' && value.trim())
 }
 
-// The repository is one clone: web-factory is its root and the launch-factory kit is its launch-factory/ folder.
+// The repository is one clone: Sitebrew lives in packages/sitebrew and packages/create-sitebrew, with the plugin in plugins/sitebrew.
 // marker = a file that only the Sitebrew clone has; flag/env = how the user can point at a clone that is not in the usual place.
 // packageNames = the `name` of the root package.json (the folder is only taken from the current directory when it says so).
-export const KIT = { name: 'sitebrew', packageNames: ['web-factory', 'sitebrew'], marker: ['factory', 'doctor.mjs'], flag: '--kit', env: 'SITEBREW_DIR', launchMarker: ['launch-factory', 'template', 'package.json'] }
+export const KIT = { name: 'sitebrew', packageNames: ['sitebrew'], marker: ['packages', 'sitebrew', 'package.json'], flag: '--kit', env: 'SITEBREW_DIR' }
 
 /**
  * The environment a child process may see: the process environment without the Sitebrew key names and the plugin option values (names compared without
@@ -46,7 +46,6 @@ export function clearSensitiveEnv(env = process.env) {
 }
 
 const isKit = (dir) => existsSync(join(dir, ...KIT.marker))
-export const hasLaunchKit = (dir) => existsSync(join(dir, ...KIT.launchMarker))
 
 const parseVer = (v) => {
   const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(v ?? ''))
@@ -137,6 +136,7 @@ const normalized = (bytes, path) => TEXT_FILE.test(path) ? Buffer.from(bytes.toS
 function diskFiles(root, prefix = '') {
   const out = []
   for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (entry.name === 'node_modules') continue
     const path = prefix ? `${prefix}/${entry.name}` : entry.name
     if (entry.isDirectory()) out.push(...diskFiles(join(root, entry.name), path))
     else out.push(path)
@@ -145,7 +145,7 @@ function diskFiles(root, prefix = '') {
 }
 
 // Both the release tool and the runtime hash the same sorted paths and normalized text bytes.
-export function digestFactory(entries) {
+export function digestTree(entries) {
   const hash = createHash('sha256')
   for (const { path, mode, bytes } of entries) {
     const body = normalized(bytes, path)
@@ -154,10 +154,15 @@ export function digestFactory(entries) {
   return hash.digest('hex')
 }
 
-function* diskEntries(root) {
-  for (const path of diskFiles(root).sort()) {
+function* packageEntries(packagesRoot) {
+  const paths = []
+  for (const pkg of ['create-sitebrew', 'sitebrew']) {
+    const dir = join(packagesRoot, pkg)
+    if (existsSync(dir)) paths.push(...diskFiles(dir, pkg))
+  }
+  for (const path of paths.sort()) {
     if (path.startsWith('/') || path.split('/').includes('..')) throw new Error('unsafe tree path')
-    const file = join(root, ...path.split('/'))
+    const file = join(packagesRoot, ...path.split('/'))
     const stat = lstatSync(file)
     if (stat.isSymbolicLink()) yield { path, mode: '120000', bytes: Buffer.from(readlinkSync(file)) }
     else if (stat.isFile()) yield { path, mode: '100644', bytes: readFileSync(file) }
@@ -168,7 +173,7 @@ function* diskEntries(root) {
 export const digestManifest = (bytes, path) => createHash('sha256').update(normalized(bytes, path)).digest('hex')
 
 /**
- * An external kit may execute only when its committed factory and dependency manifests are the exact objects shipped with this plugin, and those
+ * An external kit may execute only when its committed packages tree and dependency manifests are the exact objects shipped with this plugin, and those
  * paths are byte-for-byte unchanged in the working tree. The SHA-256 values are a release-manifest root of trust carried inside the installed plugin;
  * package names, versions, marker files and locally-created tags are not provenance. Verification hashes the filesystem itself, so repository-
  * configured filters, hooks and filesystem monitors are not part of the trust decision.
@@ -177,8 +182,8 @@ export function verifiesRelease(dir, integrity) {
   if (!integrity || integrity.algorithm !== 'sha256-tree-v1') return false
   try {
     const canonical = realpathSync(dir)
-    if ([integrity.factory, integrity.packageJson, integrity.packageLock].some((digest) => !/^[0-9a-f]{64}$/.test(digest ?? ''))) return false
-    return digestFactory(diskEntries(join(canonical, 'factory'))) === integrity.factory
+    if ([integrity.packages, integrity.packageJson, integrity.packageLock].some((digest) => !/^[0-9a-f]{64}$/.test(digest ?? ''))) return false
+    return digestTree(packageEntries(join(canonical, 'packages'))) === integrity.packages
       && digestManifest(readFileSync(join(canonical, 'package.json')), 'package.json') === integrity.packageJson
       && digestManifest(readFileSync(join(canonical, 'package-lock.json')), 'package-lock.json') === integrity.packageLock
       && isKit(canonical)
@@ -254,7 +259,7 @@ export function kitIntegrity(pluginRoot) {
   try {
     const compat = JSON.parse(readFileSync(join(pluginRoot, 'compat.json'), 'utf8'))
     const i = compat.kitIntegrity
-    return i?.algorithm && i?.factory && i?.packageJson && i?.packageLock ? i : null
+    return i?.algorithm && i?.packages && i?.packageJson && i?.packageLock ? i : null
   } catch {
     return null
   }

@@ -255,6 +255,7 @@ test('cross-repo E2E synergy: sitebrew compile -> optbrew static preview CLI & p
     assert.equal(compiled.data.truthGate.ok, true, JSON.stringify(compiled.data.truthGate))
 
     const manifest = JSON.parse(await readFile(join(root, '.sitebrew', 'project.json'), 'utf8'))
+    assert.equal(manifest.handoff?.optbrew?.siteDir, '.')
     assert.equal(manifest.handoff?.optbrew?.readyForAudit, true)
     assert.equal(manifest.handoff?.optbrew?.truthGatePassed, true)
 
