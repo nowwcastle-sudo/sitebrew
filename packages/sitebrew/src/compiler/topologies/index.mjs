@@ -79,15 +79,25 @@ const h = (tag, attributes, ...children) => ({ tag, attributes, children: childr
 export function buildRenderTree(document, { routeUrl = (route) => route, assetUrl = mediaUrl } = {}) {
   // An agent-written page replaces the recipe layout; the tree was checked and bound before it got here.
   if (document.design) {
-    const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img'
+    const rewriteMedia = (url) => /^\/media\//.test(url ?? '')
+      ? assetUrl(url.slice(7).split('/').map(decodeURIComponent).join('/'))
+      : url
+    const rewriteSrcSet = (srcSet) => typeof srcSet !== 'string' ? srcSet
+      : srcSet.split(',').map((part) => {
+        const trimmed = part.trim()
+        if (!trimmed) return trimmed
+        const space = trimmed.search(/\s/)
+        if (space === -1) return rewriteMedia(trimmed)
+        return rewriteMedia(trimmed.slice(0, space)) + trimmed.slice(space)
+      }).join(', ')
+    const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img' || node.tag === 'source'
       ? {
         ...node,
         attributes: {
           ...node.attributes,
-          alt: node.attributes.alt ?? '',
-          ...(/^\/media\//.test(node.attributes.src ?? '')
-            ? { src: assetUrl(node.attributes.src.slice(7).split('/').map(decodeURIComponent).join('/')) }
-            : {}),
+          ...(node.tag === 'img' ? { alt: node.attributes.alt ?? '' } : {}),
+          ...(/^\/media\//.test(node.attributes.src ?? '') ? { src: rewriteMedia(node.attributes.src) } : {}),
+          ...(typeof node.attributes.srcSet === 'string' ? { srcSet: rewriteSrcSet(node.attributes.srcSet) } : {}),
         },
       }
       : { ...node, children: node.children.map(mapImages) }

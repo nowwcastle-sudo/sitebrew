@@ -19,7 +19,8 @@ export function valueAllowed(value) {
   rest = rest.replace(QUOTED, '""')
   return !BAD_VALUE.test(rest)
 }
-const NESTED = new Set(['media', 'keyframes'])
+const GROUP_AT_RULES = new Set(['media', 'supports', 'container', 'layer'])
+const NESTED = new Set([...GROUP_AT_RULES, 'keyframes'])
 
 export function splitTop(text, delimiter) {
   const parts = []
@@ -89,10 +90,19 @@ export function scopeDesignCss(source, scope) {
     if (body === null) { issue('DESIGN_CSS_INCOMPLETE', prelude); return '' }
     if (prelude.startsWith('@')) {
       const name = /^@([\w-]+)/.exec(prelude)?.[1]?.replace(/^-webkit-/, '')
-      if (!NESTED.has(name) || (nested && name !== 'keyframes' && name !== 'media')) { issue('DESIGN_AT_RULE_REJECTED', prelude); return '' }
+      if (!NESTED.has(name) || (nested && !GROUP_AT_RULES.has(name) && name !== 'keyframes')) { issue('DESIGN_AT_RULE_REJECTED', prelude); return '' }
       if (name === 'keyframes') {
-        const frames = blocks(body).map((frame) => frame.body === null ? '' :
-          frame.prelude.replace(/[^\d%.,\sfromto]/gi, '') + '{' + declarations(frame.body) + '}').join('')
+        const frames = blocks(body).map((frame) => {
+          if (frame.body === null) { issue('DESIGN_CSS_INCOMPLETE', frame.prelude); return '' }
+          if (frame.prelude.trim().startsWith('@')) { issue('DESIGN_AT_RULE_REJECTED', frame.prelude); return '' }
+          const selectors = frame.prelude.split(',').map((sel) => sel.trim())
+          if (!selectors.length || selectors.some((sel) => !/^(?:from|to|(?:\d+(?:\.\d+)?|\.\d+)%)$/i.test(sel))) {
+            issue('DESIGN_SELECTOR_REJECTED', frame.prelude)
+            return ''
+          }
+          const content = declarations(frame.body)
+          return content ? selectors.join(',') + '{' + content + '}' : ''
+        }).join('')
         return prelude.replace(/[^\w@ -]/g, '') + '{' + frames + '}'
       }
       return prelude.replace(/[{}<>]/g, '') + '{' + rules(blocks(body), true) + '}'

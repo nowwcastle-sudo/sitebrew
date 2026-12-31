@@ -138,3 +138,29 @@ test('fonts: letters the owner adds later are picked up by the next compile', ()
   assert.equal((await compile(4)).ok, true)
   assert.match(readFileSync(join(root, 'public/fonts/sitebrew-fonts.css'), 'utf8'), /U\+D780-D7A3/, 'the slice holding the new letter is copied')
 }))
+
+test('fonts: parseFontFaces and hostFonts prefer .woff2 / format(woff2*) over earlier .woff or .ttf sources', async () => {
+  const sheetUrl = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css'
+  const css = [
+    "@font-face{font-family:'Pretendard';font-weight:400;src:url('./Pretendard-Regular.ttf') format('truetype'), url('./Pretendard-Regular.woff') format('woff'), url('./Pretendard-Regular.woff2') format('woff2-variations');unicode-range:U+0000-00FF}",
+    "@font-face{font-family:'Pretendard';font-weight:700;src:url('./Pretendard-Bold.woff') format('woff'), url('./Pretendard-Bold.woff2');unicode-range:U+0000-00FF}",
+  ].join('\n')
+  const faces = parseFontFaces(css, sheetUrl)
+  assert.equal(faces.length, 2)
+  assert.equal(faces[0].url, 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/Pretendard-Regular.woff2')
+  assert.equal(faces[0].format, 'woff2-variations')
+  assert.equal(faces[1].url, 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/Pretendard-Bold.woff2')
+  assert.equal(faces[1].format, 'woff2')
+
+  const hosted = await hostFonts({
+    links: [sheetUrl],
+    text: 'Hello',
+    fetchImpl: async (url) => {
+      if (url === sheetUrl) return new Response(css)
+      if (url.endsWith('.woff2')) return new Response(woff2())
+      throw new Error('non-woff2 should not be fetched: ' + url)
+    },
+  })
+  assert.deepEqual(hosted.fellBack, [])
+  assert.equal(hosted.hosted[0].files, 2)
+})

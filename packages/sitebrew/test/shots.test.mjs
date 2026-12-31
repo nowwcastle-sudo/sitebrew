@@ -116,12 +116,42 @@ test('diffRgbaBands returns 1 for 100%-different 25x25 and 1x1 PNGs (RGB vs RGBA
   }
 })
 
-test('compareAdoption static sanitizer strips scripts, unquoted/slash handlers, embeds, and external links while injecting strict CSP', async () => {
-  const { sanitizeOriginalHtml } = await import('../src/qa/compare-shots.mjs')
-  const dirty = '<!doctype html><html><head><base href="https://evil.test/"><link rel="stylesheet" href="https://evil.test/s.css"></head>' +
-    '<body onload=alert(1)><script>evil()</script><iframe src="https://evil.test/f"></iframe><img/onerror=alert(2) src="https://evil.test/p.png"><img src="data:image/png;base64,AA=="></body></html>'
-  const clean = sanitizeOriginalHtml(dirty)
-  assert.match(clean, /<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none';/)
-  assert.doesNotMatch(clean, /<script|<iframe|<base|onload=|onerror=|evil\.test/i)
-  assert.match(clean, /data:image\/png;base64,AA==/)
+test('compareAdoption isolates scripts, external URLs, parent/UNC file URLs, and sub-frame documents via Chrome CDP while keeping inline SVG and MathML intact', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { compareAdoption } = await import('../src/qa/compare-shots.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+  await withTemp(async (root) => {
+    const candDir = join(root, 'a')
+    mkdirSync(candDir, { recursive: true })
+    writeFileSync(join(root, 'outside.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR4nGP8z8Dwn4EIwDiqkL4KAc3fAv9z1f3JAAAAAElFTkSuQmCC', 'base64'))
+    writeFileSync(join(candDir, 'local.css'), 'body{margin:0;background:#fff8ec;color:#1b1b1b;font-family:sans-serif}')
+    const cleanBody = '<main style="padding:24px">' +
+      '<svg width="120" height="60" viewBox="0 0 120 60"><defs><linearGradient id="g"><stop offset="0%" stop-color="#c33"/><stop offset="100%" stop-color="#33c"/></linearGradient><clipPath id="c"><rect x="4" y="4" width="112" height="52" rx="8"/></clipPath></defs>' +
+      '<rect width="120" height="60" fill="url(#g)" clip-path="url(#c)"/></svg>' +
+      '<math display="block"><msup><mi>x</mi><mn>2</mn></msup><mo>+</mo><mn>1</mn></math>' +
+      '</main>'
+    const cleanHtml = `<!doctype html><html><head><link rel="stylesheet" href="local.css"></head><body>${cleanBody}</body></html>`
+    const dirtyHtml = '<!doctype html><html><head>' +
+      '<meta http-equiv="refresh" content="0;url=https://evil.test/bounce">' +
+      '<link rel="stylesheet" href="local.css">' +
+      '</head><body onload="document.body.innerHTML=\'\'">' +
+      cleanBody +
+      '<script>document.body.style.background="red";alert("xss")</script>' +
+      '<img src="https://evil.test/leak.png" alt="">' +
+      '<img src="../outside.png" alt="">' +
+      '<img src="file://evil-host/share/unc.png" alt="">' +
+      '<iframe src="index.html"></iframe>' +
+      '</body></html>'
+    const originalFile = join(candDir, 'index.html')
+    writeFileSync(originalFile, dirtyHtml)
+    const [result] = await compareAdoption({
+      chromePath: chrome,
+      pairs: [{ candidate: 'a', route: '/', originalFile, adoptedHtml: cleanHtml }],
+    })
+    assert.equal(result.measured, true, result.error)
+    assert.ok(result.diff <= 0.12, `expected inline SVG/MathML match without script/external leakage, got diff=${result.diff}`)
+    assert.equal(result.worst, undefined)
+  })
 })

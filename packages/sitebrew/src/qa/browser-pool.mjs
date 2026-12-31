@@ -60,6 +60,9 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, sig
   const close = async () => {
     if (closedDone) return
     closedDone = true
+    listeners.clear()
+    for (const entry of waiting.values()) entry.reject(new Error('DevTools closed'))
+    waiting.clear()
     try { socket?.close() } catch { /* closed */ }
     // Kill the entire process tree while child.pid is still alive so Windows helper processes
     // (GPU/renderer/utility) cannot outlive Browser.close and hold locks on the temp profile.
@@ -105,8 +108,14 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, sig
         waiting.delete(message.id)
         if (entry) message.error ? entry.reject(new Error(message.error.message)) : entry.resolve(message.result ?? {})
       } else {
-        for (const listener of listeners) listener(message)
+        for (const listener of [...listeners]) {
+          try { listener(message) } catch { /* listener error isolated */ }
+        }
       }
+    }
+    socket.onerror = () => {
+      for (const entry of waiting.values()) entry.reject(new Error('DevTools error'))
+      waiting.clear()
     }
     socket.onclose = () => {
       for (const entry of waiting.values()) entry.reject(new Error('DevTools closed'))
@@ -142,22 +151,40 @@ export function createBrowserPool(chromePath, { launchTimeoutMs = 15000 } = {}) 
   }
   const withTab = async ({ width, height, deviceScaleFactor = 1, mobile = false, timeoutMs = 20000 } = {}, fn) => {
     const session = await ensureSession()
+    if (closed) throw new Error('Browser pool closed')
     const { targetId } = await session.send('Target.createTarget', { url: 'about:blank' }, undefined, timeoutMs)
-    const { sessionId } = await session.send('Target.attachToTarget', { targetId, flatten: true }, undefined, timeoutMs)
     tabs += 1
-    const call = (method, params = {}, callTimeoutMs = timeoutMs) => session.send(method, params, sessionId, callTimeoutMs)
-    const waitForLoad = (loadTimeoutMs = Math.min(timeoutMs, 10000)) => new Promise((resolve) => {
-      const done = () => { clearTimeout(timer); session.listeners.delete(listener); resolve() }
-      const listener = (message) => { if (message.sessionId === sessionId && message.method === 'Page.loadEventFired') done() }
-      const timer = setTimeout(done, loadTimeoutMs)
-      session.listeners.add(listener)
-    })
+    const ownedListeners = new Set()
+    const tabCleanups = new Set()
+    const listeners = {
+      add(fn) { ownedListeners.add(fn); session.listeners.add(fn); return listeners },
+      delete(fn) { ownedListeners.delete(fn); return session.listeners.delete(fn) },
+      has(fn) { return session.listeners.has(fn) },
+    }
     try {
+      const { sessionId } = await session.send('Target.attachToTarget', { targetId, flatten: true }, undefined, timeoutMs)
+      const call = (method, params = {}, callTimeoutMs = timeoutMs) => session.send(method, params, sessionId, callTimeoutMs)
+      const waitForLoad = (loadTimeoutMs = Math.min(timeoutMs, 10000)) => new Promise((resolve) => {
+        const done = () => {
+          clearTimeout(timer)
+          tabCleanups.delete(done)
+          listeners.delete(listener)
+          resolve()
+        }
+        const listener = (message) => { if (message.sessionId === sessionId && message.method === 'Page.loadEventFired') done() }
+        const timer = setTimeout(done, loadTimeoutMs)
+        tabCleanups.add(done)
+        listeners.add(listener)
+      })
       if (width && height) {
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile })
       }
-      return await fn({ call, sessionId, listeners: session.listeners, waitForLoad })
+      return await fn({ call, sessionId, listeners, waitForLoad })
     } finally {
+      for (const cleanup of [...tabCleanups]) cleanup()
+      tabCleanups.clear()
+      for (const fn of ownedListeners) session.listeners.delete(fn)
+      ownedListeners.clear()
       await session.send('Target.closeTarget', { targetId }).catch(() => {})
     }
   }

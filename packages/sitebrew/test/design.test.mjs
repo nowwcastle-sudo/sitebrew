@@ -1640,3 +1640,121 @@ test('adopt strips unquoted, slash-separated, and mixed-case on* event handlers 
   assert.ok(handlers.some((item) => item === 'onClick=foo()'))
   assert.ok(handlers.some((item) => item === 'onmouseover'))
 })
+
+test('design css allows @supports, @container, @layer (including nested group rules and @keyframes) while forbidding rules nested inside @keyframes', () => {
+  const valid = scopeDesignCss(
+    '@layer base { .card > h2 { color: var(--ink); fill: url(#grad); } } ' +
+    '@supports (display: grid) { @container (min-width: 300px) { .card > h2 { display: grid; } @keyframes fade { from { opacity: 0 } to { opacity: 1 } } } }',
+    'a',
+  )
+  assert.deepEqual(valid.issues, [])
+  assert.match(valid.css, /@layer base\{.*\[data-sbd="a"\] \.card > h2\{color:var\(--ink\);fill:url\(#grad\)\}\}/s)
+  assert.match(valid.css, /@supports \(display: grid\)\{@container \(min-width: 300px\)\{.*\[data-sbd="a"\] \.card > h2\{display:grid\}.*@keyframes fade\{from\{opacity:0\}to\{opacity:1\}\}\}\}/s)
+
+  const nestedInKeyframes = scopeDesignCss('@keyframes bad { @media (min-width: 1px) { from { opacity: 0 } } }', 'a')
+  assert.ok(nestedInKeyframes.issues.some(({ code }) => code === 'DESIGN_AT_RULE_REJECTED'))
+  assert.doesNotMatch(nestedInKeyframes.css, /@media/)
+
+  const badKeyframeSel = scopeDesignCss('@keyframes spin { .bad { color: red; } }', 'a')
+  assert.ok(badKeyframeSel.issues.some(({ code }) => code === 'DESIGN_SELECTOR_REJECTED'))
+  assert.doesNotMatch(badKeyframeSel.css, /color:red|\.\{/)
+
+  const validKeyframeMulti = scopeDesignCss('@keyframes spin { from, 50.5%, to { opacity: 1 } }', 'a')
+  assert.deepEqual(validKeyframeMulti.issues, [])
+  assert.equal(validKeyframeMulti.css, '@keyframes spin{from,50.5%,to{opacity:1}}')
+})
+
+test('adoptSite exempts Korean font CDN stylesheets (cdn.jsdelivr.net Pretendard/SUIT, pinned and unpinned) and extracts their font family names', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { koreanFontCdn } = await import('../src/core/font-sources.mjs')
+  const html = `<!doctype html><html><head>
+    <link rel="stylesheet" href="${koreanFontCdn.Pretendard}">
+    <link rel="stylesheet" href="${koreanFontCdn['SUIT Variable']}">
+    <link rel="stylesheet" href="https://cdn.example.net/other.css">
+    <style>body{font-family:Pretendard,sans-serif}</style>
+  </head><body><main><h1>안녕</h1></main></body></html>`
+  const { design, report } = adoptSite({ pages: { '/': html } })
+  assert.deepEqual(design.fonts.sort(), ['Pretendard', 'SUIT Variable'])
+  const stylesheets = report.notTakenIn.filter(({ kind }) => kind === 'stylesheet').map(({ item }) => item)
+  assert.deepEqual(stylesheets, ['https://cdn.example.net/other.css'])
+
+  const unpinned = `<!doctype html><html><head>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT/fonts/variable/woff2/SUIT-Variable.css">
+  </head><body><main><h1>안녕</h1></main></body></html>`
+  const unpinnedResult = adoptSite({ pages: { '/': unpinned } })
+  assert.deepEqual(unpinnedResult.report.notTakenIn, [])
+  assert.deepEqual(unpinnedResult.design.fonts.sort(), ['Pretendard', 'SUIT Variable'])
+})
+
+test('responsive <picture>, <source>, srcset, sizes, decoding, fetchpriority, and <wbr> work across adopt, parse, asset resolution, compile, and withFileMedia', async () => {
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { buildNextjsOutput } = await import('../src/compiler/nextjs.mjs')
+  const { nodeHtml } = await import('../src/compiler/node-html.mjs')
+  const { designAssets, designTree } = await import('../src/design/index.mjs')
+  const { resolveCandidate } = await import('../src/core/ir.mjs')
+  const { withFileMedia } = await import('../src/qa/shot-media.mjs')
+  const { withTemp } = await import('./helpers.mjs')
+  const { mkdirSync, writeFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+
+  const raw = '<main><picture>' +
+    '<source media="(min-width: 768px)" type="image/webp" srcset="/media/hero-wide 1200w, /media/narrow.webp 600w" sizes="100vw" width="1200" height="800">' +
+    '<img src="/media/hero-fallback" srcset="/media/hero-fallback 1x, /media/hero-2x.jpg 2x" sizes="(max-width: 600px) 100vw, 50vw" alt="빵" width="800" height="600" loading="lazy" decoding="async" fetchpriority="high">' +
+    '</picture><p>긴<wbr>단어</p></main>'
+  const adopted = adoptSite({ pages: { '/': raw } })
+  assert.match(adopted.design.pages['/'], /<picture>/)
+  assert.match(adopted.design.pages['/'], /<source\b/)
+
+  const parsed = parseDesignHtml(adopted.design.pages['/'])
+  assert.deepEqual(parsed.issues, [])
+
+  const badSrcset = parseDesignHtml('<picture><source srcset="https://evil.test/x.webp 1x"><img src="/media/a.jpg" srcset="/media/a.jpg 1x, https://evil.test/b.jpg 2x" alt="x"></picture>')
+  assert.equal(badSrcset.issues.filter(({ code }) => code === 'DESIGN_ATTR_REJECTED').length, 2)
+
+  await withTemp(async (root) => {
+    mkdirSync(join(root, 'sitebrew-media'), { recursive: true })
+    const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64')
+    for (const file of ['wide.webp', 'narrow.webp', 'fallback.jpg', 'hero-2x.jpg']) {
+      writeFileSync(join(root, 'sitebrew-media', file), tinyPng)
+    }
+    const ir = composeSiteIRFromBrief(brief(raw))
+    const mkAsset = (id, path, mediaType) => ({
+      id, kind: 'image', slotType: 'decorative', source: 'stock-free', path, mediaType, alt: '빵', previewOnly: false, sectionIds: [], assetIds: [],
+    })
+    ir.assets = {
+      'hero-wide': mkAsset('hero-wide', 'sitebrew-media/wide.webp', 'image/webp'),
+      narrow: mkAsset('narrow', 'sitebrew-media/narrow.webp', 'image/webp'),
+      'hero-fallback': mkAsset('hero-fallback', 'sitebrew-media/fallback.jpg', 'image/jpeg'),
+      'hero-2x': mkAsset('hero-2x', 'sitebrew-media/hero-2x.jpg', 'image/jpeg'),
+    }
+    const view = resolveCandidate(ir, 'a')
+    assert.deepEqual(designAssets(view, '/').unknown, [])
+    assert.equal(designAssets(view, '/').used.length, 4)
+    const resolvedTree = designTree(view, view.design.pages['/'])
+    const pictureNode = resolvedTree[0].children[0]
+    assert.equal(pictureNode.tag, 'picture')
+    assert.equal(pictureNode.children[0].attributes.srcSet, '/media/sitebrew-media/wide.webp 1200w, /media/sitebrew-media/narrow.webp 600w')
+
+    const out = buildNextjsOutput({
+      projectRoot: root,
+      projectId: ir.projectId,
+      ir: { ...ir, selectedCandidate: 'a' },
+      manifest: {},
+      outputMode: 'static',
+      siteUrl: 'https://example.com/sub',
+      registry: { resolveProject: () => ({ mediaRoot: root }) },
+      env: {},
+    })
+    const doc = JSON.parse(out.files['lib/site-model.json'])[0]
+    const renderedHtml = doc.design.tree.map(nodeHtml).join('')
+    assert.match(renderedHtml, /<source\b[^>]*srcset="\/media\/sitebrew-media\/wide\.webp 1200w, \/media\/sitebrew-media\/narrow\.webp 600w"/)
+    assert.doesNotMatch(renderedHtml, /<source\b[^>]*\balt=/)
+    assert.doesNotMatch(renderedHtml, /<\/source>|<\/wbr>/)
+
+    const preview = renderPreviewHtml(ir, { candidateId: 'a' })
+    const fileMedia = withFileMedia({ a: [{ route: '/', html: preview }] }, [root]).a[0].html
+    assert.match(fileMedia, /<source\b[^>]*srcset="file:\/\/[^"]*sitebrew-media\/wide\.webp 1200w, file:\/\/[^"]*sitebrew-media\/narrow\.webp 600w"/)
+    assert.match(fileMedia, /<img\b[^>]*srcset="file:\/\/[^"]*sitebrew-media\/fallback\.jpg 1x, file:\/\/[^"]*sitebrew-media\/hero-2x\.jpg 2x"/)
+  })
+})

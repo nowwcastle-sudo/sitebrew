@@ -53,11 +53,34 @@ function resolveAssetIds(tree, assets) {
   // A file name alone ("/media/<hash>.jpg") also finds its asset when only one asset has that name.
   const names = new Map()
   for (const [, asset] of filled) { const path = assetPath(asset.path); const name = path.split('/').pop(); names.set(name, names.has(name) ? null : path) }
+  const resolveUrl = (url) => {
+    if (typeof url !== 'string' || !/^\/media\/[^/]+$/.test(url)) return url
+    const key = decodeURIComponent(url.slice(7))
+    const target = byId.get(key) ?? names.get(key) ?? null
+    return target ? '/media/' + target.split('/').map(encodeURIComponent).join('/') : url
+  }
+  const resolveSrcSet = (srcSet) => typeof srcSet !== 'string' ? srcSet
+    : srcSet.split(',').map((part) => {
+      const trimmed = part.trim()
+      if (!trimmed) return trimmed
+      const space = trimmed.search(/\s/)
+      if (space === -1) return resolveUrl(trimmed)
+      return resolveUrl(trimmed.slice(0, space)) + trimmed.slice(space)
+    }).join(', ')
   const walk = (node) => {
     if (typeof node === 'string') return node
-    const key = node.tag === 'img' && /^\/media\/[^/]+$/.test(node.attributes?.src ?? '') ? decodeURIComponent(node.attributes.src.slice(7)) : null
-    const target = key === null ? null : byId.get(key) ?? names.get(key) ?? null
-    const attributes = target ? { ...node.attributes, src: '/media/' + target.split('/').map(encodeURIComponent).join('/') } : node.attributes
+    let attributes = node.attributes
+    if (node.tag === 'img' || node.tag === 'source') {
+      const nextSrc = node.tag === 'img' && attributes?.src ? resolveUrl(attributes.src) : attributes?.src
+      const nextSrcSet = attributes?.srcSet ? resolveSrcSet(attributes.srcSet) : attributes?.srcSet
+      if (nextSrc !== attributes?.src || nextSrcSet !== attributes?.srcSet) {
+        attributes = {
+          ...attributes,
+          ...(nextSrc !== undefined ? { src: nextSrc } : {}),
+          ...(nextSrcSet !== undefined ? { srcSet: nextSrcSet } : {}),
+        }
+      }
+    }
     return { ...node, attributes, children: node.children.map(walk) }
   }
   return tree.map(walk)

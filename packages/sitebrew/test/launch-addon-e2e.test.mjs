@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 import { callTool } from '../src/cli/facade.mjs'
 import { resolveLaunchFactorySource } from '../src/compiler/launch-addon.mjs'
@@ -32,41 +33,7 @@ async function prepare(root) {
   return { registry, projectId }
 }
 
-function createLaunchFactoryFixture(root) {
-  const lfDir = join(root, 'external-launch-factory')
-  const write = (rel, content) => {
-    const file = join(lfDir, rel)
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, content, 'utf8')
-  }
-  write('features/outcomes.generated.json', JSON.stringify({
-    outcomes: [
-      { id: 'signup', requires: [], needs: ['DATABASE_URL'] },
-      { id: 'payments', requires: [] },
-    ],
-  }))
-  write('template/e2e/loop-steps.json', JSON.stringify({
-    steps: { signup: ['signUp'], payments: ['checkout'] },
-  }))
-  write('scripts/compose/compose-product.mjs', [
-    "import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'",
-    "import { dirname, join } from 'node:path'",
-    "export function composeProduct({ siteDir, features, to }) {",
-    "  cpSync(siteDir, to, { recursive: true })",
-    "  const pkgPath = join(to, 'package.json')",
-    "  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))",
-    "  pkg.dependencies = { ...pkg.dependencies, '@launch-factory/auth': '1.0.0', '@launch-factory/billing-paddle': '1.0.0', '@launch-factory/db': '1.0.0' }",
-    "  writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\\n')",
-    "  for (const [rel, body] of [['db/schema.ts', 'export const users = {}\\n'], ['app/(product)/dashboard/page.tsx', 'export default function Dashboard() { return null }\\n'], ['vendor/launch-factory/runtime.mjs', 'export const outcomes = ' + JSON.stringify(features.outcomes) + '\\n']]) {",
-    "    mkdirSync(dirname(join(to, rel)), { recursive: true })",
-    "    writeFileSync(join(to, rel), body)",
-    "  }",
-    "}",
-  ].join('\n'))
-  return lfDir
-}
-
-test('external Launch Factory compose preserves pages and L2, then undo removes addon files', (t) => withTemp(async (root) => {
+test('real Launch Factory compose preserves pages and L2, then undo removes addon files', (t) => withTemp(async (root) => {
   const { registry, projectId } = await prepare(root)
   const path = 'components/custom/calc.tsx'
   const { ir } = registry.readProject(root, 1)
@@ -79,7 +46,7 @@ test('external Launch Factory compose preserves pages and L2, then undo removes 
   const preserved = ['app/page.tsx', 'app/about/page.tsx', path]
   const before = Object.fromEntries(preserved.map((path) => [path, readFileSync(join(root, path))]))
   const previousPackage = readFileSync(join(root, 'package.json'))
-  const launchFactoryDir = createLaunchFactoryFixture(root)
+  const launchFactoryDir = fileURLToPath(new URL('../../../launch-factory/', import.meta.url))
   const blocked = await callTool('sitebrew_compile', { projectId, expectedRevision: 3, outputMode: 'server',
     launchAddons: ['auth'], launchFactoryDir }, registry, { env, nodeVersion: '22.12.0' })
   assert.equal(blocked.ok, false, JSON.stringify(blocked))

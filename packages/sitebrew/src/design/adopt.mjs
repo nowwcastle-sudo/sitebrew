@@ -4,6 +4,7 @@
 // What it cannot take in is listed in the report; nothing is dropped silently.
 import { mapInteractions, sentencesAroundDeadControls } from './script-map.mjs'
 import { shorthandFamilies } from './font-shorthand.mjs'
+import { isFontCdnUrl, koreanFontFamilyFromCdnUrl } from '../core/font-sources.mjs'
 import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss, splitTop } from './css.mjs'
 import { fillBindings, replaceStyleBlocks, scanHtmlCommentEnd, scanHtmlTagEnd } from './html.mjs'
@@ -18,8 +19,14 @@ const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 function fontsFromLinks(html, report) {
   const known = new Map(catalogFamilies().map(({ family }) => [family.toLowerCase(), family]))
   const names = new Set()
-  for (const [, href] of html.matchAll(/<link\b[^>]*href=["']([^"']*fonts\.googleapis\.com[^"']*)["'][^>]*>/gi)) {
-    for (const [, raw] of href.matchAll(/family=([^&:]+)/g)) names.add(decodeURIComponent(raw.replace(/\+/g, ' ')))
+  for (const [, href] of html.matchAll(/<link\b[^>]*href=["']([^"']+)["'][^>]*>/gi)) {
+    const trimmed = href.trim()
+    if (trimmed.includes('fonts.googleapis.com')) {
+      for (const [, raw] of trimmed.matchAll(/family=([^&:]+)/g)) names.add(decodeURIComponent(raw.replace(/\+/g, ' ')))
+    } else {
+      const koFamily = koreanFontFamilyFromCdnUrl(trimmed)
+      if (koFamily) names.add(koFamily)
+    }
   }
   // Every family of every font-family list, not only the first: a second catalog family must be listed too.
   for (const [, list] of html.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
@@ -302,7 +309,7 @@ function stripAdoptScriptsAndShell(html, route, facts, brandName, report) {
       const href = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(rawTag)
       const relVal = rel?.[1] ?? rel?.[2] ?? rel?.[3] ?? ''
       const hrefVal = href?.[1] ?? href?.[2] ?? href?.[3] ?? ''
-      if (/stylesheet/i.test(relVal) && hrefVal && !/fonts\.googleapis\.com/.test(hrefVal)) {
+      if (/stylesheet/i.test(relVal) && hrefVal && !/fonts\.googleapis\.com/.test(hrefVal) && !isFontCdnUrl(hrefVal)) {
         report.notTakenIn.push({ kind: 'stylesheet', route, item: clip(hrefVal), why: 'external stylesheets are not taken in; put the rules in <style>' })
       }
       out += rawTag

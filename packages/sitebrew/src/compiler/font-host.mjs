@@ -81,15 +81,20 @@ export function parseFontFaces(css, sheetUrl) {
       const at = part.indexOf(':')
       return at < 1 ? null : [part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim()]
     }).filter(Boolean))
-    const source = /url\(\s*["']?([^"')]+)["']?\s*\)/i.exec(declarations.src ?? '')
-    if (!source || !declarations['font-family']) return null
+    const srcText = declarations.src ?? ''
+    const candidates = [...srcText.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)(?:(?:\s|\/\*[\s\S]*?\*\/)*format\(\s*["']?([\w-]+)["']?\s*\))?/gi)]
+      .map(([, rawUrl, format]) => ({ rawUrl, format: format ?? null }))
+    if (!candidates.length || !declarations['font-family']) return null
+    const preferred = candidates.find(({ rawUrl, format }) =>
+      (format && /^woff2(?:-|$)/i.test(format)) || /\.woff2(?:[?#]|$)/i.test(rawUrl)
+    ) ?? candidates[0]
     let url
-    try { url = new URL(source[1], sheetUrl).href } catch { return null }
+    try { url = new URL(preferred.rawUrl, sheetUrl).href } catch { return null }
     const weight = (declarations['font-weight'] ?? '400').split(/\s+/).map(Number)
     return {
       family: declarations['font-family'].replace(/^["']|["']$/g, ''), style: declarations['font-style'] ?? 'normal',
       weights: weight.every(Number.isFinite) ? weight : [400], variable: weight.length > 1, url,
-      format: /format\(\s*["']?([\w-]+)/i.exec(declarations.src)?.[1] ?? 'woff2',
+      format: preferred.format ?? 'woff2',
       range: declarations['unicode-range'] ? rangesOf(declarations['unicode-range']) : null,
     }
   }).filter(Boolean)

@@ -11,7 +11,7 @@ import { escapeStyleText, scopeDesignCss } from '../src/design/css.mjs'
 import { readDesignFolder } from '../src/design/folder.mjs'
 import { injectIntoHtmlHead, parseDesignHtml, replaceStyleBlocks } from '../src/design/html.mjs'
 import { closeAllBrowserPools, createBrowserPool } from '../src/qa/browser-pool.mjs'
-import { compareAdoption, sanitizeOriginalHtml } from '../src/qa/compare-shots.mjs'
+import { compareAdoption } from '../src/qa/compare-shots.mjs'
 import { createCanvas, decodePng, encodePng, resizeRgba } from '../src/qa/png.mjs'
 import { takeShots } from '../src/qa/shots.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
@@ -69,12 +69,9 @@ test('CRITICAL-2: injectIntoHtmlHead skips comments, raw-text elements, and quot
 
   assert.equal(injectIntoHtmlHead('<p>frag</p>', snippet), '<head><meta name="x" content="1"></head><p>frag</p>')
   assert.equal(injectIntoHtmlHead('<p>frag</p>', snippet, { fallbackPrepend: true }), '<meta name="x" content="1"><p>frag</p>')
-
-  const sanitized = sanitizeOriginalHtml('<!-- <head> --><html><head><title>x</title></head><body>hi</body></html>')
-  assert.match(sanitized, /^<!-- <head> --><html><head><meta http-equiv="Content-Security-Policy"/)
 })
 
-test('HIGH-1: sanitizeOriginalHtml and adoptSite strip un-semicoloned @import, meta refresh, srcset and inline style URLs', () => {
+test('HIGH-1: adoptSite strips un-semicoloned @import across CSS', () => {
   const adopted = adoptSite({
     pages: {
       '/': '<style>@import url(http://127.0.0.1/a)\nbody{color:red}\n@media all{@import url(http://127.0.0.1/b)}@import url(http://127.0.0.1/c)</style><p>hi</p>',
@@ -83,56 +80,15 @@ test('HIGH-1: sanitizeOriginalHtml and adoptSite strip un-semicoloned @import, m
   assert.doesNotMatch(adopted.design.css, /@import/i)
   assert.match(adopted.design.css, /body\{color:red\}/)
   assert.match(adopted.design.css, /@media all\{\}/)
-
-  const dirty = '<!doctype html><html><head>' +
-    '<meta http-equiv="refresh" content="0;url=http://169.254.169.254/">' +
-    '<meta http-equiv="&#114;efresh" content="0;url=http://127.0.0.1/">' +
-    '<style>@import url(http://127.0.0.1/x)\n@media all{@import url(http://127.0.0.1/y)}@import url(http://127.0.0.1/z)</style>' +
-    '</head><body>' +
-    '<div style="background:url(http://127.0.0.1:9999/x);color:red">hi</div>' +
-    '<div style="background:url(&quot;http://127.0.0.1:9999/y&quot;)">quoted</div>' +
-    '<div style="background:url(data:image/svg+xml,%3Csvg/%3E)">data</div>' +
-    '<img srcset="http://127.0.0.1:9999/leak.png 1x, https://evil.test/2x.png 2x">' +
-    '<img srcset="http://127.0.0.1:9999/leak.png 1x, data:image/png;base64,AA== 2x">' +
-    '</body></html>'
-  const clean = sanitizeOriginalHtml(dirty)
-  assert.doesNotMatch(clean, /refresh|169\.254\.169\.254|127\.0\.0\.1|evil\.test|@import/i)
-  assert.match(clean, /background:none;color:red/)
-  assert.match(clean, /data:image\/svg\+xml/)
-  assert.match(clean, /srcset="data:image\/png;base64,AA== 2x"/)
 })
 
-test('ROUND-2: zero-padded entities, &colon;/&tab;/&newline;, and </styl</stylee> reassembly are neutralized', () => {
-  const paddedDirty = '<!doctype html><html><head>' +
-    '<meta http-equiv="&#00000114;&#00000101;f&#00000114;esh" content="0;url=http://169.254.169.254/">' +
-    '<meta http-equiv="re&tab;fresh" content="0;url=http://127.0.0.1/">' +
-    '</head><body>' +
-    '<div style="background:url(&#00000104;ttp&#00000058;//127.0.0.1:9999/a)">zero</div>' +
-    '<div style="background:url(ht&tab;tp&colon;//127.0.0.1:9999/b)">tab</div>' +
-    '<div style="background:url(http&#x0000003a;//127.0.0.1:9999/c)">hex</div>' +
-    '<img src="ht&newline;tp&colon;//127.0.0.1:9999/img.png">' +
-    '<img srcset="&#00000104;ttp&#00000058;//127.0.0.1:9999/1x.png 1x, https&colon;//evil.test/2x.png 2x">' +
-    '<img srcset="ht&tab;tp&colon;//127.0.0.1:9999/leak.png 1x, data:image/png;base64,AA== 2x">' +
-    '</body></html>'
-  const cleanPadded = sanitizeOriginalHtml(paddedDirty)
-  assert.doesNotMatch(cleanPadded, /169\.254\.169\.254|127\.0\.0\.1|evil\.test|refresh/i)
-  assert.match(cleanPadded, /srcset="data:image\/png;base64,AA== 2x"/)
-
+test('ROUND-2: </styl</stylee> reassembly is neutralized in readDesignFolder and adoptSite', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sb-reasm-'))
   try {
     mkdirSync(join(dir, 'design', 'a'), { recursive: true })
     writeFileSync(join(dir, 'design', 'a', 'style.css'), 'body{color:red}</styl</stylee><script>alert(1)</script> .kept{margin:0}')
     writeFileSync(join(dir, 'design', 'a', 'icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><rect width="4" height="4"/></svg>')
     writeFileSync(join(dir, 'design', 'a', 'index.html'), '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><img src="icon.svg" alt="icon"><p class="kept">ok</p></body></html>')
-
-    const cleanCompare = sanitizeOriginalHtml(
-      '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><p>ok</p></body></html>',
-      join(dir, 'design', 'a'),
-    )
-    assert.doesNotMatch(cleanCompare, /<\/styl<\/stylee>/i)
-    assert.equal((cleanCompare.match(/<\/style/gi) ?? []).length, 1, 'only the real closing </style> tag exists')
-    assert.match(cleanCompare, /\\3c \/style/)
-    assert.match(cleanCompare, /\.kept\{margin:0\}<\/style>/)
 
     const read = readDesignFolder(dir, 'design')
     const adopted = adoptSite({ pages: read.candidates.a.adopt.pages })
@@ -144,40 +100,7 @@ test('ROUND-2: zero-padded entities, &colon;/&tab;/&newline;, and </styl</stylee
   }
 })
 
-test('ROUND-3: RAWTEXT comment desync, </style/foo> closers, semicolonless/named entities, CSS escapes/comments, URL attrs, and folder/adopt <style> attrs are neutralized', () => {
-  const commentDesync = '<!doctype html><html><head></head><body>' +
-    '<style><!--</style><meta http-equiv="refresh" content="0;url=https://evil.example">' +
-    '<img src="https://evil.example/x.png" onload="alert(1)">--></style></body></html>'
-  const cleanDesync = sanitizeOriginalHtml(commentDesync)
-  assert.doesNotMatch(cleanDesync, /refresh|evil\.example|onload|alert\(/i)
-
-  const slashCloser = '<!doctype html><html><head><style>@import url(https://evil.example/a.css); body{background:url(https://evil.example/b.png)}</style/foo></head><body></body></html>'
-  const cleanSlash = sanitizeOriginalHtml(slashCloser)
-  assert.doesNotMatch(cleanSlash, /@import|evil\.example|<\/style\/foo>/i)
-  assert.match(cleanSlash, /body\{background:none\}<\/style>/)
-
-  const tabCloser = '<!doctype html><html><head><style>@import url(https://evil.example/a.css)</style\tattr=1></head><body></body></html>'
-  const cleanTab = sanitizeOriginalHtml(tabCloser)
-  assert.doesNotMatch(cleanTab, /@import|evil\.example|<\/style\t/i)
-
-  const entitiesAndCss = '<!doctype html><html><head>' +
-    '<meta http-equiv="refre&#115h" content="0;url=https://evil.example">' +
-    '<style>@/*c*/import url(https://evil.example/a.css); body{background:url("ht\\74 ps://evil.example/b.png")}</style>' +
-    '</head><body background="https://evil.example/bg.png">' +
-    '<img src="https&#58//evil.example/a.png">' +
-    '<img src="https&#x3a//evil.example/b.png">' +
-    '<div style="background:url&lpar;https://evil.example/c.png&rpar;">x</div>' +
-    '<img src="&sol;&sol;evil.example/d.png" srcset="&sol;&sol;evil.example/e.png 2x">' +
-    '<a href="#x" ping="https://evil.example/p">go</a>' +
-    '<form action="https://evil.example/f"><button formaction="https://evil.example/fa">send</button></form>' +
-    '<blockquote cite="https://evil.example/c">q</blockquote>' +
-    '<object data="https://evil.example/o"></object>' +
-    '<img longdesc="https://evil.example/ld" usemap="https://evil.example/um">' +
-    '</body></html>'
-  const cleanEntities = sanitizeOriginalHtml(entitiesAndCss)
-  assert.doesNotMatch(cleanEntities, /refresh|evil\.example|@\/\*c\*\/import|background=|ping=|action=|formaction=|cite=|longdesc=|usemap=/i)
-  assert.match(cleanEntities, /href="#x"/)
-
+test('ROUND-3: folder/adopt <style> attrs and </style/foo> closers are neutralized', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sb-r3-folder-'))
   try {
     mkdirSync(join(dir, 'design', 'a'), { recursive: true })
@@ -199,35 +122,7 @@ test('ROUND-3: RAWTEXT comment desync, </style/foo> closers, semicolonless/named
   assert.doesNotMatch(adoptedSlash.design.pages['/'], /color:red|<\/style/i)
 })
 
-test('ROUND-4: escaped quotes in url(), unquoted url(/*), CSS hex whitespace, comment-vs-RAWTEXT, <style />, selector-only img rewrite, and commented <style>', () => {
-  // R4-SB-1 & R4-SB-2
-  const r4Css = '<!doctype html><html><head><style>' +
-    'a{background:url("https://evil.com/a\\"b.png")}' +
-    'b{background:url(https://evil.com/*);color:red}' +
-    '@\\69\nmport url(https://evil.com/a.css);' +
-    'c{background:\\75\\72\nl(https://evil.com/b.png)}' +
-    '</style></head><body>' +
-    '<div style="background:url(&quot;https://evil.com/c\\&quot;d.png&quot;);color:blue">inline</div>' +
-    '</body></html>'
-  const cleanR4Css = sanitizeOriginalHtml(r4Css)
-  assert.doesNotMatch(cleanR4Css, /evil\.com|@import|mport/i)
-  assert.match(cleanR4Css, /b\{background:none;color:red\}/)
-  assert.match(cleanR4Css, /background:none;color:blue/)
-
-  // R4-SB-3: HTML comment wrapping <script> tokens must NOT eat KEEP_ME; <style /> enters RAWTEXT; blocked containers dropped
-  const r4Comments = '<!doctype html><html><head></head><body>' +
-    '<!-- <script> --><div class="real">KEEP_ME</div><!-- </script> -->' +
-    '<style />body{color:red}</style><img onerror="alert(1)" src="https://evil.com/x.png">' +
-    '<svg><circle cx="1" cy="1" r="1"/></svg>' +
-    '<noscript><img src="https://evil.com/ns.png"></noscript>' +
-    '<template><script>evil()</script></template>' +
-    '</body></html>'
-  const cleanComments = sanitizeOriginalHtml(r4Comments)
-  assert.match(cleanComments, /<div class="real">KEEP_ME<\/div>/)
-  assert.doesNotMatch(cleanComments, /onerror|alert\(|evil\.com|<svg|<noscript|<template/i)
-  assert.match(cleanComments, /<style>body\{color:red\}<\/style>/)
-
-  // R4-SB-4: folder.mjs selector-only img -> :is(img,svg) rewrite & commented <style> ignored in folder.mjs and adopt.mjs
+test('ROUND-4: selector-only img rewrite and commented <style> are ignored in folder.mjs and adopt.mjs', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sb-r4-folder-'))
   try {
     mkdirSync(join(dir, 'design', 'a'), { recursive: true })
@@ -252,118 +147,21 @@ test('ROUND-4: escaped quotes in url(), unquoted url(/*), CSS hex whitespace, co
   }
 })
 
-test('ROUND-5: character-level url() + comment scanning and HTML5-aware consumeBalancedContainer neutralize all edge cases', () => {
-  const urlComments = '<!doctype html><html><head><style>' +
-    'a{background:url("https://evil.com/x" /* comment */)}' +
-    'b{background:url(/* comment */ "https://evil.com/y")}' +
-    'c{background:url("https://evil.com/z" /* ) */)}' +
-    'd{background:url(/* c */ https://evil.com/w)}' +
-    'e{background:url(https://evil.com/*);color:green}' +
-    '</style></head><body>' +
-    '<div style="background:url(&quot;https://evil.com/inline&quot; /* ) */);color:teal">inline</div>' +
-    '</body></html>'
-  const cleanUrls = sanitizeOriginalHtml(urlComments)
-  assert.doesNotMatch(cleanUrls, /evil\.com/i)
-  assert.match(cleanUrls, /a\{background:none\}/)
-  assert.match(cleanUrls, /b\{background:none\}/)
-  assert.match(cleanUrls, /c\{background:none\}/)
-  assert.match(cleanUrls, /d\{background:none\}/)
-  assert.match(cleanUrls, /e\{background:none;color:green\}/)
-  assert.match(cleanUrls, /background:none;color:teal/)
-
-  const containers = '<!doctype html><html><head></head><body>' +
-    '<template><div title="</template><script>alert(1)"></div></template><p>KEEP_AFTER</p>' +
-    '<template><!-- </template> --><div>SHOULD_BE_DROPPED</div></template><p>AFTER_TPL</p>' +
-    '<svg><!-- </svg> --><rect/><script>evil()</script></svg><p>AFTER_SVG</p>' +
-    '</body></html>'
-  const cleanContainers = sanitizeOriginalHtml(containers)
-  assert.doesNotMatch(cleanContainers, /alert\(1\)|SHOULD_BE_DROPPED|evil\(\)|<template|<svg/i)
-  assert.match(cleanContainers, /<p>KEEP_AFTER<\/p>/)
-  assert.match(cleanContainers, /<p>AFTER_TPL<\/p>/)
-  assert.match(cleanContainers, /<p>AFTER_SVG<\/p>/)
-})
-
-test('ROUND-6: bogus comment quote desync, CSS string line continuations, and SVG CDATA are neutralized', () => {
-  const bogus = '<!doctype html><html><head>' +
-    "<!foo '><meta http-equiv=refresh content=0;url=https://evil.com/>" +
-    '<?foo "><script>alert(1)</script><meta http-equiv="refresh" content="0;url=https://evil.com/">' +
-    '</head><body><p>OK</p></body></html>'
-  const cleanBogus = sanitizeOriginalHtml(bogus)
-  assert.doesNotMatch(cleanBogus, /refresh|evil\.com|alert\(1\)|<script/i)
-  assert.match(cleanBogus, /<p>OK<\/p>/)
-
-  const lineCont = '<!doctype html><html><head><style>' +
-    'a{background:url("ht\\\ntps://evil.com/x")}' +
-    'b{background:url("ht\\\r\ntps://evil.com/y")}' +
-    'c{background:url("ht\\\ftps://evil.com/z")}' +
-    '</style></head><body>' +
-    '<div style="background:url(&quot;ht&#x5c;&#x0a;tps://evil.com/inline&quot;);color:navy">x</div>' +
-    '</body></html>'
-  const cleanLineCont = sanitizeOriginalHtml(lineCont)
-  assert.doesNotMatch(cleanLineCont, /evil\.com/i)
-  assert.match(cleanLineCont, /a\{background:none\}/)
-  assert.match(cleanLineCont, /b\{background:none\}/)
-  assert.match(cleanLineCont, /c\{background:none\}/)
-  assert.match(cleanLineCont, /background:none;color:navy/)
-
-  const svgCdata = '<!doctype html><html><head></head><body>' +
-    '<svg><![CDATA[ > </svg> ]]><rect onload="alert(1)"/></svg><p>AFTER</p>' +
-    '</body></html>'
-  const cleanSvg = sanitizeOriginalHtml(svgCdata)
-  assert.doesNotMatch(cleanSvg, /CDATA|<rect|onload|alert\(|\]\]>/i)
-  assert.match(cleanSvg, /<p>AFTER<\/p>/)
-})
-
-test('ROUND-7: abrupt HTML5 comments, CSS <bad-string-token>, legacy semicolonless entities, doctype first->, and nested foreign CDATA are handled', () => {
-  // R7-SB-1
-  assert.doesNotMatch(sanitizeOriginalHtml('<!--><meta http-equiv=refresh content=0;url=https://evil.com/>-->'), /refresh|evil\.com/i)
-  assert.doesNotMatch(sanitizeOriginalHtml('<!---><div onclick="alert(1)">hi</div>-->'), /onclick|alert\(/i)
+test('ROUND-7: abrupt HTML5 comments and doctype first-> are handled across html.mjs and adopt.mjs', () => {
   assert.match(injectIntoHtmlHead('<!--><head></head>-->', '<meta name=x>'), /^<!--><head><meta name=x><\/head>-->/)
   assert.equal(replaceStyleBlocks('<!--><style>body{}</style>-->', () => '<style>REPLACED</style>'), '<!--><style>REPLACED</style>-->')
   assert.doesNotMatch(adoptSite({ pages: { '/': '<!--><div onclick="alert(1)">hi</div>-->' } }).design.pages['/'], /onclick|alert\(/i)
-
-  // R7-SB-2
-  const badStr = sanitizeOriginalHtml('<style>.a{content:"\n;background:url("https://evil.com/leak")}</style>')
-  assert.doesNotMatch(badStr, /evil\.com/i)
-  assert.match(badStr, /background:none/)
-
-  // R7-SB-3
-  const legacyQuot1 = sanitizeOriginalHtml('<div style="background: url(&quot //evil.com/x&quot )"></div>')
-  const legacyQuot2 = sanitizeOriginalHtml('<div style="background: url(&quot//evil.com/x&quot )"></div>')
-  assert.doesNotMatch(legacyQuot1, /evil\.com/i)
-  assert.doesNotMatch(legacyQuot2, /evil\.com/i)
-  assert.match(legacyQuot1, /background:\s*none/)
-  assert.match(legacyQuot2, /background:\s*none/)
-
-  // R7-SB-4
   assert.equal(injectIntoHtmlHead('<!doctype html "><html><head></head></html>', '<meta name=x>'), '<!doctype html "><html><head><meta name=x></head></html>')
-
-  // R7-SB-5
-  const nestedCdata = sanitizeOriginalHtml('<template><svg><![CDATA[ > </template> ]]></svg></template><p>AFTER</p>')
-  assert.doesNotMatch(nestedCdata, /\]\]>|<template|<svg/i)
-  assert.match(nestedCdata, /<p>AFTER<\/p>/)
 })
 
-test('ROUND-8: adopt comment offset, --!> comment-end-bang, CSS <bad-url-token>, folder quote parity, and foreign RAWTEXT tags are handled', () => {
-  // adopt.mjs comment offset + bogus comment check
+test('ROUND-8: adopt comment offset, --!> comment-end-bang, and folder quote parity are handled', () => {
   assert.doesNotMatch(adoptSite({ pages: { '/': 'x<!-- <a title=" --><div onclick=alert(1)>hi</div>' } }).design.pages['/'], /onclick|alert\(/i)
 
-  // R8-SB-1: --!> comment-end-bang across all 5 HTML scanners
-  assert.doesNotMatch(sanitizeOriginalHtml('<!-- --!><meta http-equiv="refresh" content="0;url=https://evil.example"><!-- -->'), /refresh|evil\.example/i)
   assert.equal(injectIntoHtmlHead('<!-- --!><head></head>', '<meta name=x>'), '<!-- --!><head><meta name=x></head>')
   assert.equal(replaceStyleBlocks('<!-- --!><style>d{}</style><!-- -->', () => '<style>REPLACED</style>'), '<!-- --!><style>REPLACED</style><!-- -->')
   assert.doesNotMatch(adoptSite({ pages: { '/': '<!-- --!><div onclick="alert(1)">A</div><!-- -->' } }).design.pages['/'], /onclick|alert\(/i)
   assert.equal(parseDesignHtml('<!-- --!><p>ok</p>').tree[0]?.tag, 'p')
 
-  // R8-SB-2: CSS <bad-url-token>
-  const badUrl1 = sanitizeOriginalHtml('<style>.a { background: url(foo\n"x) ; background: url(https://evil.com/leak.png); }</style>')
-  const badUrl2 = sanitizeOriginalHtml('<style>.a { background: url("foo\n"x") ; background: url(https://evil.com/leak.png); }</style>')
-  assert.doesNotMatch(badUrl1, /evil\.com/i)
-  assert.doesNotMatch(badUrl2, /evil\.com/i)
-  assert.match(badUrl1, /background:\s*none/)
-  assert.match(badUrl2, /background:\s*none/)
-
-  // R8-SB-3: folder.mjs <bad-string-token> quote parity
   const dir = mkdtempSync(join(tmpdir(), 'sb-r8-folder-'))
   try {
     mkdirSync(join(dir, 'design', 'a'), { recursive: true })
@@ -374,46 +172,18 @@ test('ROUND-8: adopt comment offset, --!> comment-end-bang, CSS <bad-url-token>,
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
-
-  // R8-SB-4: foreign-content <style>/<title> in consumeBalancedContainer
-  const foreignStyle = sanitizeOriginalHtml('<svg><style><![CDATA[ </style> </svg> ]]></style></svg><p>AFTER</p>')
-  assert.doesNotMatch(foreignStyle, /\]\]>|<\/style|<svg/i)
-  assert.match(foreignStyle, /<p>AFTER<\/p>/)
-
-  const foreignTitle = sanitizeOriginalHtml('<template><svg><title>a <!-- </title> </svg> </template> --> b</title></svg></template><p>AFTER</p>')
-  assert.doesNotMatch(foreignTitle, /-->|<\/title|<template|<svg/i)
-  assert.match(foreignTitle, /<p>AFTER<\/p>/)
 })
 
-test('ROUND-9: quoted url <bad-string-token>, CSS \\a escapes, adopt comment-aware script removal, foreign CDATA in html.mjs, and folder unquoted <bad-url-token> are handled', () => {
-  // R9-SB-1
-  const qBad1 = sanitizeOriginalHtml('<style>a { background: url("foo\n"a) "); background: url(https://evil.com/leak.png); }</style>')
-  const qBad2 = sanitizeOriginalHtml('<div style="background:url(&quot;foo&#10;&quot;a) &quot;);background:url(https://evil.com/leak3.png)">x</div>')
-  assert.doesNotMatch(qBad1, /evil\.com/i)
-  assert.doesNotMatch(qBad2, /evil\.com/i)
-  assert.match(qBad1, /background:\s*none/)
-  assert.match(qBad2, /background:\s*none/)
-
-  // R9-SB-2
-  const hexNewline1 = sanitizeOriginalHtml('<style>a{content:"x\\a y"}b{content:"z";background:url(https://evil.com/leak2.png)}</style>')
-  const hexNewline2 = sanitizeOriginalHtml('<style>a{background:url("https://evil.com/\\a x")}</style>')
-  assert.doesNotMatch(hexNewline1, /evil\.com/i)
-  assert.doesNotMatch(hexNewline2, /evil\.com/i)
-  assert.match(hexNewline1, /background:\s*none/)
-  assert.match(hexNewline2, /background:\s*none/)
-
-  // R9-SB-3
+test('ROUND-9: adopt comment-aware script removal, foreign CDATA in html.mjs, and folder unquoted <bad-url-token> are handled', () => {
   const adoptedComment = adoptSite({ pages: { '/': '<!-- <script> --><div onclick=alert(1)>hi</div><!-- </script> -->' } }).design.pages['/']
   assert.match(adoptedComment, /<div>hi<\/div>/)
   assert.doesNotMatch(adoptedComment, /onclick|alert\(/i)
 
-  // R9-SB-4
   const injected = injectIntoHtmlHead('<svg><style><![CDATA[ </style> <head> ]]></style></svg><head><title>Real</title></head>', '<meta name=x>')
   assert.match(injected, /<\/svg><head><meta name=x><title>Real<\/title><\/head>/)
   const replaced = replaceStyleBlocks('<!doctype html "<style>a{}</style>"><style>b{}</style>', () => '<style>REPLACED</style>')
   assert.equal(replaced, '<!doctype html "<style>a{}</style>"><style>REPLACED</style>')
 
-  // R9-SB-5
   const dir = mkdtempSync(join(tmpdir(), 'sb-r9-folder-'))
   try {
     mkdirSync(join(dir, 'design', 'a'), { recursive: true })
@@ -598,6 +368,25 @@ test('BROWSER: comment-trapped <head> is bypassed in prerenderScripted and runBr
     assert.ok(profileDir && existsSync(profileDir))
     await closeAllBrowserPools()
     assert.equal(existsSync(profileDir), false)
+
+    writeFileSync(join(root, 'secret.txt'), 'TOP_SECRET')
+    const safeHtml = '<!doctype html><html><body style="margin:0;background:#fff"><main style="padding:20px"><p>Safe</p></main></body></html>'
+    const attackHtml = '<!doctype html><html><head><meta http-equiv="refresh" content="0;url=https://evil.test/bounce"></head>' +
+      '<body style="margin:0;background:#fff" onload="document.body.innerHTML=\'HACKED\'">' +
+      '<main style="padding:20px"><p>Safe</p></main>' +
+      '<script>document.body.innerHTML="SCRIPT_RAN"</script>' +
+      '<img src="https://evil.test/leak.png" alt="">' +
+      '<img src="file://' + join(root, 'secret.txt').replace(/\\/g, '/') + '" alt="">' +
+      '<img src="file://evil-host/share/unc.png" alt="">' +
+      '<iframe src="index.html"></iframe></body></html>'
+    const attackFile = join(root, 'a', 'index.html')
+    writeFileSync(attackFile, attackHtml)
+    const [cmp] = await compareAdoption({
+      chromePath,
+      pairs: [{ candidate: 'a', route: '/', originalFile: attackFile, adoptedHtml: safeHtml }],
+    })
+    assert.equal(cmp.measured, true, cmp.error)
+    assert.ok(cmp.diff <= 0.05, `CDP isolation must block script/network/parent-file/UNC/iframe (diff=${cmp.diff})`)
   } finally {
     await closeAllBrowserPools()
     rmSync(root, { recursive: true, force: true })

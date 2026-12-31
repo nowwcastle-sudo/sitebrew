@@ -4,7 +4,7 @@ import { craftDeviceRule } from './craft-base.mjs'
 
 const HTML_TAGS = new Set(('div span section article header footer main nav aside h1 h2 h3 h4 h5 h6 p a ul ol li dl dt dd ' +
   'figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot ' +
-  'tr th td details summary button label input textarea select option fieldset legend output img sup sub del ins abbr code kbd pre wbr bdi').split(' '))
+  'tr th td details summary button label input textarea select option fieldset legend output img picture source sup sub del ins abbr code kbd pre wbr bdi').split(' '))
 // A tag that is not allowed is reported and removed, but what it holds stays; only these hold things that must never reach the page.
 const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'title', 'head', 'frame', 'frameset', 'applet', 'xmp', 'math'])
 // Drawing, gradients, patterns, masks and filters. A filter may blur, shift, recolour or add grain; it cannot load a file
@@ -15,9 +15,10 @@ const SVG_TAGS = new Map(['svg', 'a', 'g', 'path', 'circle', 'ellipse', 'rect', 
   .map((tag) => [tag.toLowerCase(), tag]))
 const PIECE_HOSTS = { 'open-now': ['span', 'p', 'div', 'li'], 'hours-week': ['ul', 'ol'], tabs: ['div'], 'order-total': ['div'], checklist: ['ul', 'ol'], menu: ['nav'], channels: ['div'], 'map-links': ['div'], 'business-info': ['div', 'footer'] }
 const NO_SPACE_PARENTS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'colgroup', 'select', 'optgroup', 'dl', 'ul', 'ol', 'datalist', 'svg', 'root'])
-const VOID = new Set(['br', 'hr', 'img', 'input', 'wbr'])
+const VOID = new Set(['br', 'hr', 'img', 'input', 'source', 'wbr'])
 
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
+const SRCSET = /^\s*\/media\/[^\s"'<>\\,]+(?:\s+(?:\d+(?:\.\d+)?[wx]))?(?:\s*,\s*\/media\/[^\s"'<>\\,]+(?:\s+(?:\d+(?:\.\d+)?[wx]))?)*\s*$/
 const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
 // Any human text (Korean included) except markup characters; used for aria-* and data-*.
 const token = /^[^<>"`\\]{0,120}$/
@@ -52,7 +53,8 @@ const GLOBAL = {
 }
 const PER_TAG = {
   a: { rel: /^(?:(?:noopener|noreferrer|nofollow|external|me|author)(?:\s+|$))+$/, target: /^_blank$/, href: /^(?:#[\w-]*|\/(?!\/)[^\s"'<>\\]*|mailto:[^\s"'<>\\?]+(?:\?[^\s"'<>\\]*)?|tel:\+?[\d-]+|https?:\/\/[^\s"'<>\\/][^\s"'<>\\]*)$/i },
-  img: { src: /^\/media\/[^\s"'<>\\]+$/, alt: /^[^<>]{0,200}$/, width: num, height: num, loading: /^lazy$/ },
+  img: { src: /^\/media\/[^\s"'<>\\]+$/, srcset: SRCSET, sizes: /^[^<>]{1,200}$/, alt: /^[^<>]{0,200}$/, width: num, height: num, loading: /^lazy$/, decoding: /^(?:sync|async|auto)$/, fetchpriority: /^(?:high|low|auto)$/ },
+  source: { srcset: SRCSET, sizes: /^[^<>]{1,200}$/, media: /^[^<>]{1,120}$/, type: /^image\/[a-z0-9.+-]{1,40}$/i, width: num, height: num },
   input: { name: /^[\w-]{1,40}$/, type: /^(?:text|email|tel|number|range|date|time|checkbox|radio|submit)$/, required: /^$/, placeholder: /^[^<>]{0,100}$/,
     value: /^[^<>]{0,100}$/, min: num, max: num, step: num, autocomplete: /^[\w -]{1,40}$/, inputmode: /^(?:none|text|decimal|numeric|tel|search|email|url)$/, pattern: /^[^<>"'`\\]{1,120}$/, size: num, checked: /^$/, disabled: /^$/, maxlength: num },
   textarea: { cols: num, name: /^[\w-]{1,40}$/, required: /^$/, placeholder: /^[^<>]{0,100}$/, rows: num, maxlength: num },
@@ -62,7 +64,7 @@ const PER_TAG = {
   time: { datetime: /^[\d:TZ.+-]{1,40}$/ }, ol: { start: num },
 }
 const RENAME = { class: 'className', colspan: 'colSpan', rowspan: 'rowSpan', maxlength: 'maxLength', autocomplete: 'autoComplete',
-  tabindex: 'tabIndex', for: 'htmlFor', datetime: 'dateTime', viewbox: 'viewBox', preserveaspectratio: 'preserveAspectRatio',
+  tabindex: 'tabIndex', for: 'htmlFor', datetime: 'dateTime', srcset: 'srcSet', viewbox: 'viewBox', preserveaspectratio: 'preserveAspectRatio',
   gradientunits: 'gradientUnits', gradienttransform: 'gradientTransform',
   'flood-color': 'floodColor', 'flood-opacity': 'floodOpacity', 'color-interpolation-filters': 'colorInterpolationFilters',
   'stroke-width': 'strokeWidth', 'stroke-linecap': 'strokeLinecap', 'stroke-linejoin': 'strokeLinejoin', 'stroke-dasharray': 'strokeDasharray',
@@ -234,9 +236,20 @@ export const nodesIn = (tree, test, out = []) => {
 }
 export const textOf = (tree) => tree.map((node) => typeof node === 'string' ? node : textOf(node.children)).join(' ')
 
-// Every <img> source in a tree, so the caller can check each one points at a real, filled asset.
-export const imageSources = (tree) => tree.flatMap((node) => typeof node === 'string' ? []
-  : [...(node.tag === 'img' && node.attributes.src ? [node.attributes.src] : []), ...imageSources(node.children)])
+const srcSetUrls = (value) => typeof value !== 'string' ? []
+  : value.split(',').map((entry) => entry.trim().split(/\s+/)[0]).filter(Boolean)
+
+const collectImageSources = (tree) => tree.flatMap((node) => {
+  if (typeof node === 'string') return []
+  const own = [
+    ...(node.tag === 'img' && node.attributes.src ? [node.attributes.src] : []),
+    ...(node.tag === 'img' || node.tag === 'source' ? srcSetUrls(node.attributes.srcSet) : []),
+  ]
+  return [...own, ...collectImageSources(node.children)]
+})
+
+// Every <img> and <source> picture source in a tree, so the caller can check each one points at a real, filled asset.
+export const imageSources = (tree) => [...new Set(collectImageSources(tree))]
 
 export function scanHtmlCommentEnd(html, lt) {
   if (html[lt + 4] === '>') return lt + 5

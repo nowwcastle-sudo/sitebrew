@@ -585,3 +585,56 @@ test('browser pool: repeated createBrowserPool -> throwing withTab -> normal wit
     assert.equal(existsSync(pool.profile), false, `round ${round}: profile directory deleted immediately after pool.close()`)
   }
 })
+
+test('compareAdoption preserves inline SVG gradients/clip-paths and MathML with pixel fidelity across adoptSite -> renderPreviewHtml', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { compareAdoption } = await import('../src/qa/compare-shots.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+
+  const dir = mkdtempSync(join(tmpdir(), 'sb-svg-fidelity-'))
+  try {
+    const svgHtml = '<!doctype html><html><head><style>' +
+      'body{margin:0;background:#fff8ec;color:#1f1a14;font-family:sans-serif}' +
+      'main{padding:32px}.card > h2{margin:0 0 12px}.hero-rect{fill:url(#g)}' +
+      '</style></head><body><main><h1>Haru Studio</h1><div class="card"><h2>Crafted</h2>' +
+      '<svg width="240" height="120" viewBox="0 0 240 120" role="img" aria-label="Gradient emblem">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c33"/><stop offset="100%" stop-color="#2a7a4b"/></linearGradient>' +
+      '<clipPath id="c"><rect x="10" y="10" width="220" height="100" rx="16"/></clipPath></defs>' +
+      '<rect class="hero-rect" width="240" height="120" clip-path="url(#c)"/></svg>' +
+      '<p>Daily 09:00 – 17:00</p><p>020 5550 0100</p></div></main></body></html>'
+    const originalFile = join(dir, 'original.html')
+    writeFileSync(originalFile, svgHtml)
+    const { design } = adoptSite({ pages: { '/': svgHtml }, brandName: 'Haru Studio', facts: { hours: 'Daily 09:00 – 17:00', phone: '020 5550 0100' } })
+    const ir = composeSiteIRFromBrief({
+      ...brief('<main><h1>Haru Studio</h1></main>'),
+      contentCore: {
+        ...brief('<main><h1>Haru Studio</h1></main>').contentCore,
+        verifiedFacts: { hours: 'Daily 09:00 – 17:00', phone: '020 5550 0100' },
+        candidates: { a: { design } },
+      },
+    })
+    const adoptedHtml = renderPreviewHtml(ir, { candidateId: 'a', route: '/' })
+    const [cmp] = await compareAdoption({
+      chromePath: chrome,
+      pairs: [{ candidate: 'a', route: '/', originalFile, adoptedHtml }],
+    })
+    assert.equal(cmp.measured, true, cmp.error)
+    assert.ok(cmp.diff <= 0.12, `inline SVG gradient/clip-path pixel diff too high: ${cmp.diff}`)
+    assert.equal(cmp.worst, undefined)
+
+    const mathHtml = '<!doctype html><html><body style="margin:0;background:#fff;padding:24px;font-family:sans-serif"><math display="block"><mfrac><msup><mi>a</mi><mn>2</mn></msup><mi>b</mi></mfrac></math></body></html>'
+    const mathFile = join(dir, 'math.html')
+    writeFileSync(mathFile, mathHtml)
+    const [mathCmp] = await compareAdoption({
+      chromePath: chrome,
+      pairs: [{ candidate: 'a', route: '/', originalFile: mathFile, adoptedHtml: mathHtml }],
+    })
+    assert.equal(mathCmp.measured, true, mathCmp.error)
+    assert.ok(mathCmp.diff <= 0.12)
+    assert.equal(mathCmp.worst, undefined)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
