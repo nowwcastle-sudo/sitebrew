@@ -10,7 +10,7 @@ const fallback = () => out(agyEnv ? { decision: 'allow' } : {})
 if (process.env.SITEBREW_DISABLE_HOOKS === '1') fallback()
 
 let payload = null
-try { payload = JSON.parse(readFileSync(0, 'utf8')) } catch { fallback() }
+try { payload = JSON.parse(readFileSync(0, 'utf8').replace(/^\uFEFF/, '')) } catch { fallback() }
 if (!payload || typeof payload !== 'object' || Array.isArray(payload)) fallback()
 
 const isAgy = agyEnv || 'toolCall' in payload || 'continuationActive' in payload ||

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir as osTmpdir } from 'node:os'
+const tmpdir = () => realpathSync(osTmpdir())
 import { join } from 'node:path'
 import test from 'node:test'
 import { crc32, deflateSync } from 'node:zlib'

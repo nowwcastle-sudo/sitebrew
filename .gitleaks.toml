@@ -4,3 +4,21 @@ title = "sitebrew gitleaks"
 
 [extend]
 useDefault = true
+
+[[allowlists]]
+description = "시험 안의 가짜 토큰·키 상수(generic-api-key 오탐)"
+targetRules = ["generic-api-key"]
+paths = [
+  '''factory/scripts/media-pipeline\.test\.mjs''',
+  '''factory/scripts/stamp-export\.test\.mjs''',
+  '''factory/tunnel/preview-link\.test\.mjs''',
+  '''factory/tunnel/session\.test\.mjs''',
+  '''factory/tunnel/site-server\.test\.mjs''',
+  '''factory/scripts/phase-a-key\.test\.mjs''',
+]
+
+[[allowlists]]
+description = "launch-factory/ is scanned separately with its own config"
+paths = [
+  '''^launch-factory/''',
+]
