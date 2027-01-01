@@ -1,5 +1,5 @@
 export const TAG = 'v2.2.1'
-export const COMMIT = '86a9320a5bc9eb7043ce079629f945b8cc0d6b8c'
+export const COMMIT = 'b55ea6e2492018a23056a02193e5bdc46941f117'
 export const DEFAULT_OWNER = 'nowwcastle-sudo'
 export const OWNER_PLACEHOLDER = ['__', 'OWNER__'].join('')
 export const REPO = 'sitebrew'
