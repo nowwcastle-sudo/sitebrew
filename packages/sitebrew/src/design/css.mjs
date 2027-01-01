@@ -1,9 +1,6 @@
-// Agent-written stylesheet: checked, then scoped under one attribute selector so it can only style its own page.
 const BAD_VALUE = /expression\s*\(|javascript:|@import|behavior\s*:|-moz-binding|\\|<|>|url\s*\((?!\s*["']?#[\w-]+["']?\s*\))|image-set\s*\(|\bsrc\s*:/i
 const PROP = /^(?:--[\w-]+|-webkit-(?:text-stroke|text-stroke-width|text-stroke-color|mask|background-clip|text-fill-color|line-clamp|box-orient|appearance|text-size-adjust|font-smoothing|tap-highlight-color|box-decoration-break)|-moz-(?:appearance|osx-font-smoothing)|[a-z][a-z-]*)$/
 
-// A picture drawn as an SVG data URI (a pattern, a texture, a divider) cannot run script or load anything when it is a CSS
-// background, but only a plain drawing is taken: no script, style, image, use or foreignObject, no link of any kind.
 const SVG_UNSAFE = /<\s*(?:script|foreignobject|image|style|iframe|embed|object|use|a)\b|\bon\w+\s*=|href\s*=|xlink|javascript:|@import|url\s*\(|&#|<!/i
 function safeSvgData(payload, base64) {
   let svg
@@ -11,7 +8,6 @@ function safeSvgData(payload, base64) {
   return /^\s*<svg\b/i.test(svg) && !SVG_UNSAFE.test(svg) && !/[<>]/.test(payload)
 }
 const SVG_URL = [/url\(\s*"data:image\/svg\+xml(;base64)?(?:;(?:utf8|charset=utf-8))?,([^"]{1,4500})"\s*\)/gi, /url\(\s*'data:image\/svg\+xml(;base64)?(?:;(?:utf8|charset=utf-8))?,([^']{1,4500})'\s*\)/gi]
-// Quoted strings may carry hex escapes (content: "\25C6"), which stand for one character and nothing else.
 const QUOTED = /(["'])((?:\\[0-9a-fA-F]{1,6} ?|[^"'\\<>])*)\1/g
 export function valueAllowed(value) {
   let rest = value
@@ -73,7 +69,6 @@ export function scopeDesignCss(source, scope) {
     }
     if (/^(?:html|:root|body)$/i.test(trimmed)) return root
     if (/^(?:html|:root|body)\b[\s>+~]/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
-    // A pseudo-element of the page (body::before, a margin stripe or a texture) is the root's own pseudo-element.
     if (/^(?:html|:root|body)::?(?:before|after)$/i.test(trimmed)) return root + trimmed.replace(/^(?:html|:root|body)/i, '')
     if (/\[data-sb(?!-(?:holiday|piece|form|menu|print|checklist-bar|wide|craft)\b)|(?<![\w-])sb-|^@/.test(trimmed)) { issue('DESIGN_SELECTOR_REJECTED', trimmed); return null }
     return root + ' ' + trimmed
@@ -111,8 +106,6 @@ export function scopeDesignCss(source, scope) {
     const selectors = written.map(selectorOf)
     if (selectors.includes(null)) return ''
     const content = declarations(body)
-    // A background written for body or html belongs to the whole page, edge to edge and (for a fixed one) in a full-page picture too:
-    // the same declarations also go on the real body, but only on a page that holds this design.
     const page = written.some((selector) => /^(?:html|:root|body)$/i.test(selector.trim()))
       ? content.split(';').filter((declaration) => /^(?:background[\w-]*|--[\w-]+):/.test(declaration)).join(';') : ''
     return content ? selectors.join(',') + '{' + content + '}' + (page ? `body:has(${root}){${page}}` : '') : ''
@@ -121,32 +114,23 @@ export function scopeDesignCss(source, scope) {
   return { css, issues }
 }
 
-// Defaults sitebrew puts under every agent-written stylesheet, at the lowest specificity (:where adds none), so any rule the agent
-// writes wins. They fix what agents get wrong again and again: targets under 24 px, and a phone number that breaks over two lines.
 export const baseDesignCss = (scope) => {
   const root = '[data-sbd="' + scope + '"]'
   return [
-    // The page's own background (set on body or html in the agent's stylesheet lands on this root) reaches the bottom of the window, as it does on a real body.
     `${root}{min-height:100vh;min-height:100dvh}`,
     `${root} :where(a[href^="tel:"]){white-space:nowrap}`,
     `${root} :where(input[type=checkbox],input[type=radio]){width:1.5rem;height:1.5rem}`,
-    // Never smaller than a tap target, whatever the stylesheet says: a checkbox of 14 px cannot be hit on a phone.
     `${root} input[type=checkbox],${root} input[type=radio]{min-width:24px!important;min-height:24px!important}`,
     `${root} :where(button,select,textarea,summary,input:not([type=checkbox]):not([type=radio]):not([type=hidden])){min-height:24px}`,
     `${root} :where(button:disabled){cursor:not-allowed}`,
     `${root} :where(header a,nav a,footer a,li>a:only-child){display:inline-block;min-height:24px;min-width:24px}`,
-    // Links and short facts that sit next to each other in a footer, address or menu must not run together ("phone" "email").
     `${root} :where(footer,address) :where(a+a,a+span,span+a){margin-inline-start:.6em}`,
-    // The built-in checklist and its print button, plain but finished; any rule the agent writes wins.
     `${root} :where([data-sb-piece="checklist"]){list-style:none;padding-inline-start:0}`,
-    // The piece draws the real checkbox; a drawn box of the agent's own (li::before) would stand beside it as a second, dead one.
     `${root} [data-sb-piece="checklist"]>li::before,${root} [data-sb-piece="checklist"]>li::after{content:none!important}`,
     `${root} :where([data-sb-piece="checklist"] label){display:flex;gap:.6em;align-items:flex-start}`,
     `${root} :where([data-sb-print]){font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:.3em;padding:.35em .9em;cursor:pointer}`,
-    // The built-in menu: one button on a phone, gone on a wide screen (the script marks the nav data-sb-wide and opens it).
     `${root} :where([data-sb-menu]>summary){cursor:pointer;display:flex;align-items:center;min-height:24px;padding-block:.35em}`,
     `${root} [data-sb-piece="menu"][data-sb-wide] [data-sb-menu]>summary{display:none}`,
-    // A link alone in its paragraph: padding grows its target without changing how lines break.
     `${root} :where(p,div,td,dd)>:where(a:only-child){padding-block:.25rem}`,
   ].join('\n')
 }

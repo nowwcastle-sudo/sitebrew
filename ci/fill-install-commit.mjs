@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// After the release tag is pushed: bind every public installer to the tag's immutable commit.
-//   node ci/fill-install-commit.mjs vX.Y.Z [--commit <40-hex SHA>] [--root <repository folder>]
-// A tag can be moved by anyone with write access; a commit address cannot. The PowerShell line supplies SITEBREW_COMMIT, while the exact-version
-// npm package records the same commit in constants.mjs. Both installers refuse content with another identity (docs/RELEASING.md step 7b).
-// The SHA cannot be written inside the tagged commit itself (a commit cannot contain its own hash), so this runs on main after the tag.
-// Exit: 0 = written (or already pinned to this commit) · 1 = no install line for this tag found · 2 = usage, bad SHA or tag not found.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,12 +10,10 @@ export const CONSTANTS = 'packages/create-sitebrew/lib/constants.mjs'
 export const COMPAT = 'plugins/sitebrew/compat.json'
 const SHA = /^[0-9a-f]{40}$/
 
-/** The tag form `irm …/sitebrew/vX.Y.Z/get.ps1 | iex` → the commit-pinned form; the variable is removed again after the run. */
 export function pinLine(owner, sha) {
   return `$env:SITEBREW_COMMIT = '${sha}'; irm https://raw.githubusercontent.com/${owner}/sitebrew/${sha}/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT`
 }
 
-/** Rewrites one file's text. Returns { text, changed, pinned } — pinned counts lines already in the commit-pinned form for this SHA. */
 export function fillText(text, tag, sha) {
   const tagLine = new RegExp(`^irm https://raw\\.githubusercontent\\.com/([A-Za-z0-9-]+)/sitebrew/${tag.replace(/\./g, '\\.')}/get\\.ps1 \\| iex$`)
   const pinnedLine = /^\$env:SITEBREW_COMMIT = '([0-9a-f]{40})'; irm https:\/\/raw\.githubusercontent\.com\/([A-Za-z0-9-]+)\/sitebrew\/([0-9a-f]{40})\/get\.ps1 \| iex; Remove-Item Env:SITEBREW_COMMIT$/
@@ -41,7 +33,6 @@ export function fillText(text, tag, sha) {
   return { text: lines.join('\n'), changed, pinned }
 }
 
-/** Replaces the immutable commit bundled in the exact-version npm installer. */
 export function fillReleaseCommit(text, sha) {
   const re = /export const COMMIT = '([0-9a-f]{40})'/
   const m = re.exec(text)
@@ -50,7 +41,6 @@ export function fillReleaseCommit(text, sha) {
   return { text: text.replace(re, `export const COMMIT = '${sha}'`), changed: 1, pinned: 0 }
 }
 
-/** Adds or replaces the current plugin guide's immutable release mapping. */
 export function fillCompatCommit(text, tag, sha) {
   const escaped = tag.replace(/\./g, '\\.')
   const re = new RegExp(`("tag": "${escaped}")(?:, "commit": "([0-9a-f]{40})")?`)
@@ -60,7 +50,6 @@ export function fillCompatCommit(text, tag, sha) {
   return { text: text.replace(re, `$1, "commit": "${sha}"`), changed: 1, pinned: 0 }
 }
 
-/** Hash committed inputs even when the release operator's working tree has other changes. */
 export function releaseIntegrity(root, sha) {
   const git = (args, options = {}) => execFileSync('git', ['-C', root, ...args], { maxBuffer: 128 * 1024 * 1024, ...options })
   const records = git(['ls-tree', '-r', '-z', sha, '--', 'packages', 'package.json', 'package-lock.json'], { encoding: 'utf8' })

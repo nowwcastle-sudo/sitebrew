@@ -10,7 +10,6 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const REC = [24, 13, 0]
 const atLeast = (v, min) => { const p = v.split('.').map(Number); for (let i = 0; i < 3; i++) { if (p[i] !== min[i]) return p[i] > min[i] } return true }
 
-// The installer must not stop a Node 22.12+ user ("too low"); below 24.13 it only advises, and step 5 prints the sitebrew preflight command.
 test('installer dry-run goes past the Node check on any supported Node and prints sitebrew preflight', () => {
   const dir = mkdtempSync(join(tmpdir(), 'sb-floor-'))
   try {

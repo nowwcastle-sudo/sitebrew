@@ -1,5 +1,3 @@
-// .githooks/pre-commit · pre-push 시험(P3-8 추가) — 가짜 실행 파일(받은 인자를 적고 정해 둔 종료 코드로 끝난다)로 시험한다. 진짜 gitleaks 양성 대조는 docs/qa/vr-phase3.md §10.
-// 양성 대조: 가짜 gitleaks 가 1(유출 발견)로 끝나면 훅이 실패한다 · 도구가 없으면 설치 방법을 알리고 통과한다 · 인자가 gitleaks 8.30.1 의 실제 플래그다(git --staged · --log-opts).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -27,7 +25,6 @@ function findSh() {
   return null
 }
 
-// Windows PowerShell 에는 PATH 에 sh 가 없다 — Git for Windows 의 sh.exe 를 찾아 쓰고, 정말 없을 때만 이유를 적고 건너뛴다(LFGATE 와 같은 고침)
 const SH = findSh()
 const noSh = SH ? false : 'POSIX 셸(sh)을 못 찾았다 — PATH 에 sh 가 없고 Git for Windows 의 bin\sh.exe·usr\bin\sh.exe 도 없다(git --exec-path 기준). Git for Windows 를 설치하거나 PATH 에 sh 를 둔다'
 
@@ -39,7 +36,6 @@ function setup() {
   const stub = join(tmp, 'gitleaks-stub')
   writeFileSync(stub, `#!/bin/sh\necho "$@" >> "${toSh(log)}"\nexit "\${STUB_EXIT:-0}"\n`)
   chmodSync(stub, 0o755)
-  // 훅이 git rev-parse 를 부르므로 임시 저장소를 만든다
   const git = spawnSync('git', ['init', '-q', tmp], { encoding: 'utf8' })
   assert.equal(git.status, 0, git.stderr)
   writeFileSync(join(tmp, '.gitleaks.toml'), "title = 't'\n")

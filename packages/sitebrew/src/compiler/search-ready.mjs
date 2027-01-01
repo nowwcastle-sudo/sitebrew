@@ -1,15 +1,6 @@
-// Search and AI readiness from the owner's own record: one LocalBusiness JSON-LD block for the home page and the search-console
-// ownership tags. Everything comes from verified facts; nothing the owner did not give is written (no rating, no price range, no
-// coordinates, no picture). Pure: facts in, plain data out. The compiler decides where it goes.
-//
-// Sources (checked 2026-12-25): Google "LocalBusiness structured data" (required: name, address; recommended: telephone, url, openingHoursSpecification;
-// use the most specific subtype), Google "General structured data guidelines" (do not mark up what a visitor cannot see; fewer but accurate),
-// Naver Search Advisor (ownership meta tag must be in <head>; the home page may list related channels with sameAs).
-// llms.txt is deliberately not produced: Google says search does not use it and no AI vendor documents reading it.
 import { channelPlan, parseVerificationCode } from '../core/channels.mjs'
 import { openNowPlan } from '../design/pieces.mjs'
 
-// A parent class only, never a guess at a specific kind of shop. Unknown trade stays LocalBusiness.
 const TYPE_BY_TRADE = { food: 'FoodEstablishment', care: 'MedicalBusiness', wellness: 'HealthAndBeautyBusiness', professional: 'ProfessionalService' }
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const HANGUL = /[가-힣]/
@@ -17,7 +8,6 @@ const SOCIAL = /^social-(?!kakao$)[a-z0-9-]+$/
 
 const hhmm = (minutes) => String(Math.floor(minutes / 60) % 24).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0')
 
-// Korean domestic numbers become +82 form (Google wants the country code). Anything else stays as the owner wrote it.
 export function internationalPhone(phone, korean) {
   const text = typeof phone === 'string' ? phone.trim() : ''
   if (!text) return undefined
@@ -43,7 +33,6 @@ const hoursSpec = (week) => {
   })
 }
 
-// What goes in, what stays out and why. `jsonLd` is undefined when the required facts (name and address) are missing.
 export function searchReadiness(view, { siteUrl } = {}) {
   const facts = view.verifiedFacts ?? {}
   const korean = /^ko/i.test(view.locale ?? '')
@@ -89,10 +78,8 @@ export function searchReadiness(view, { siteUrl } = {}) {
     ...(facts['naver-place'] && channel.maps.find(({ id }) => id === 'naver-place') ? [channel.maps.find(({ id }) => id === 'naver-place').url] : []),
   ])]
   if (sameAs.length) { jsonLd.sameAs = sameAs; included.push('sameAs') }
-  // Never from facts: ratings, reviews, price range, coordinates, images. The owner has not given them, and Google asks for none of them to be invented.
   left.push({ item: 'aggregateRating, review, priceRange, geo, image', why: 'not given by the owner; never invented' })
   return { jsonLd, verification, report: report(jsonLd) }
 }
 
-// JSON-LD as a script body that cannot close its own tag.
 export const jsonLdText = (jsonLd) => JSON.stringify(jsonLd).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')

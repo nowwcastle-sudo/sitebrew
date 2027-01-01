@@ -235,7 +235,6 @@ test('cross-repo E2E synergy: sitebrew compile -> optbrew static preview CLI & p
       'utf8',
     )
 
-    // 1. Construct real Korean local business site via preflight -> compose_candidates -> compile
     const preflight = await callTool('sitebrew_preflight', { projectDir: root, checkBrowser: false }, projectRegistry)
     assert.equal(preflight.ok, true, preflight.summary)
     const { projectId } = preflight.data
@@ -264,7 +263,6 @@ test('cross-repo E2E synergy: sitebrew compile -> optbrew static preview CLI & p
       assert.ok(existsSync(join(previewDir, rel)), `Expected static preview artifact: ${rel}`)
     }
 
-    // 2(a). Zero-Config Static Preview via real optbrew CLI subprocess
     const cliOutDir = join(root, 'optbrew-static-cli')
     const cliExec = await execFileAsync(process.execPath, [
       optbrewBin, 'preview', '--dir', root, '--static-preview', '--out', cliOutDir, '--json',
@@ -302,7 +300,6 @@ test('cross-repo E2E synergy: sitebrew compile -> optbrew static preview CLI & p
       assertCheckPassed(staticReport.comparison_observations, checkId, 'static-preview CLI')
     }
 
-    // Also verify runCli + runAuditPipeline staticPreview + sitebrew project root source-map/fixes.md
     let cliStdout = ''
     let cliStderr = ''
     const runCliOut = join(root, 'optbrew-static-runcli')
@@ -334,7 +331,6 @@ test('cross-repo E2E synergy: sitebrew compile -> optbrew static preview CLI & p
     const staticFixesMd = await readFile(pipelineStaticReceipt.reports.fixes, 'utf8')
     assert.ok(staticFixesMd.length > 0)
 
-    // Zero-config local preview (without --static-preview) also surfaces sitebrew_handoff.readyForAudit === true
     const handoffPreviewReceipt = await runAuditPipeline({
       preset: 'preview',
       dir: root,
@@ -348,7 +344,6 @@ test('cross-repo E2E synergy: sitebrew compile -> optbrew static preview CLI & p
     assert.equal(handoffPreviewReport.sitebrew_handoff?.readyForAudit, true)
     assert.equal(handoffPreviewReport.sitebrew_handoff?.truthGatePassed, true)
 
-    // 2(b). Full Public Audit via In-Process https:// Loopback Transport
     const publicReceipt = await runAuditPipeline({
       preset: 'audit',
       url: 'https://solbit.invalid/',

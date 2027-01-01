@@ -1,5 +1,3 @@
-// <nav data-sb-piece="menu"> with three or more links: on a phone the links fold behind one "Menu" button (a details element, so it works with no
-// script); from 720 px wide the page script opens it and the button goes away, so the links sit in the header as the agent drew them.
 import { nodesIn } from '../html.mjs'
 import { pieceText } from './text.mjs'
 

@@ -8,7 +8,6 @@ import { withTemp } from './helpers.mjs'
 const page = '<!doctype html><html><body style="margin:0"><div style="height:900px;background:#fc0">one</div><div style="height:900px;background:#0cf">two</div></body></html>'
 
 test('a browser that cannot be driven gives a skipped result at once instead of hanging', () => withTemp(async (root) => {
-  // node rejects the Chrome flags and exits, like a broken browser install would.
   const started = performance.now()
   const result = await takeShots({ chromePath: process.execPath, pages: [{ candidate: 'a', route: '/', html: page }], outDir: join(root, 'shots') })
   assert.deepEqual([result.status, result.reason, result.files], ['skipped', 'BROWSER_SHOT_FAILED', []])
@@ -83,7 +82,6 @@ test('diffRgbaBands returns 1 for 100%-different 25x25 and 1x1 PNGs (RGB vs RGBA
   const { crc32, deflateSync } = await import('node:zlib')
   const { createCanvas, decodePng, diffRgbaBands, encodePng } = await import('../src/qa/png.mjs')
 
-  // Build an 8-bit RGB (colorType 2) black PNG to test cross-colorType decoding + odd-height band partitioning
   const encodeRgbPng = (width, height, [r, g, b]) => {
     const sig = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
     const chunk = (type, data) => {

@@ -1,6 +1,3 @@
-// Trade illustrations for heroes that have no photo. Flat shapes coloured only by theme classes
-// (see .sb-art in core/theme.css), so every recipe and brand colour re-tints them.
-// The main subject sits in the vertical middle of an 800x600 box, so wide crops keep it.
 const rot = (angle, x, y) => `rotate(${angle} ${x} ${y})`
 
 const wheat = (x, y, lean) => [

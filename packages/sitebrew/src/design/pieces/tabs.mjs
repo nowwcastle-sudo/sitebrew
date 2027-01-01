@@ -1,5 +1,3 @@
-// <div data-sb-piece="tabs"> with two to six child boxes, each starting with a heading: sitebrew builds the tab list from the
-// headings, the panels keep the agent's own markup. With no script every panel is shown one after the other.
 import { textOf } from '../html.mjs'
 
 const PANEL = new Set(['section', 'div', 'article'])

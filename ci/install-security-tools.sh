@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# 보안 점검 도구 4종을 고정 버전·SHA-256 으로 내려받는다(P3-8). 체크섬이 다르면 즉시 실패한다 — 액션이 아니라 바이너리를 직접 쓰는 이유는 security.md §1-A.
-# 해시 출처: GitHub 릴리스 API 의 asset digest 와, 있는 것은 메인테이너의 체크섬 파일(gitleaks_*_checksums.txt · osv-scanner_SHA256SUMS · actionlint_*_checksums.txt)을 대조했다(2026-10-05).
-# 버전을 올릴 때는 릴리스 주소·SHA·REST asset ID 를 같이 고친다(Dependabot 이 못 본다 — 분기에 한 번 운영자가 확인).
 set -euo pipefail
 
 BIN="${RUNNER_TEMP:-/tmp}/sectools/bin"
 mkdir -p "$BIN"
 
-fetch() { # <이름> <URL> <sha256> <REST asset ID> <tar|raw> <압축 안 파일>
+fetch() {
   local name="$1" url="$2" sha="$3" asset="$4" kind="$5" member="${6:-}"
   local tmp; tmp="$(mktemp)"
   if ! curl --fail --silent --show-error --location --retry 3 "$url" --output "$tmp"; then

@@ -1,4 +1,3 @@
-// fill-install-commit: the README install lines become the commit-pinned form get.ps1 checks (daybreak 4 — a moved tag must not install other code).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'

@@ -1,20 +1,15 @@
-// create-sitebrew: check git (and Node), download Sitebrew at its immutable release commit, point to preflight and the agent plugin.
-// Every user-facing message has a Korean line and an English line. Nothing is installed without a yes (or --yes).
-// Exit codes: 0 done, 1 a command failed, 2 a wrong option or folder, 3 something is missing or needs your answer (nothing is "Next" then), 4 refused to start.
 import fs from 'node:fs'
 import path from 'node:path'
 import { COMMIT, DEFAULT_FOLDER, DEFAULT_OWNER, MARKETPLACE, NEXT_STEP_CLAUDE, NEXT_STEP_CODEX, OWNER_PLACEHOLDER, PLUGIN, REPO, TAG } from './constants.mjs'
 import { confirm, ask, endPrompt } from './prompt.mjs'
 import { compareVersions, has, isOneDrivePath, isProtectedFolder, refreshPath, resolveCommand, run, saveUserEnv } from './shell.mjs'
 
-// requirements.json is the shared table; the export step copies the rendered file here.
 const REQ = JSON.parse(fs.readFileSync(new URL('./requirements.json', import.meta.url), 'utf8'))
 const tool = (id) => REQ.tools.find((t) => t.id === id)
 const IS_WIN = process.platform === 'win32'
 const ASK_INSTALL = '설치할까요? Install it? [Y/n]'
 const ASK_ONEDRIVE = '그래도 이 폴더에 계속할까요? Go on with this folder anyway? [Y/n]'
 const AGENT_NAME = { claude: 'Claude Code', codex: 'Codex' }
-// The package name is pinned to the release (npx create-sitebrew@0.2.9): a bare name could be taken over by somebody else.
 const VERSION = TAG.replace(/^v/, '')
 
 const say = (ko, en) => console.log(`${ko}\n${en}`)
@@ -47,17 +42,14 @@ function parseArgs(argv) {
   return o
 }
 
-/** A folder typed as "...\My Site\" (in quotes, ending in a backslash) reaches a program as ...\My Site" (the backslash escapes the closing quote): drop quotes and a trailing slash, keep a drive root. */
 export function cleanFolderArg(f) {
   const s = f.replaceAll('"', '').trim()
   if (/^[A-Za-z]:[\\/]*$/.test(s)) return `${s.slice(0, 2)}\\`
   return s.replace(/[\\/]+$/, '')
 }
 
-/** What to return for an installTool result that stops the run: a failed command is 1, everything that needs the user (no answer, no winget, new terminal) is 3. */
 const stopCode = (res) => (res === 'failed' ? 1 : 3)
 
-/** Ask (or, with --yes, just go) and install one tool with winget. Returns 'installed' | 'dry' | 'declined' | 'failed' | 'nowinget' | 'manual'. */
 async function installTool(id, o) {
   const t = tool(id)
   say(t.why.ko, t.why.en)
@@ -70,7 +62,6 @@ async function installTool(id, o) {
     }
     return 'manual'
   }
-  // no winget: nothing can be installed, so no question and no plan - only the official download page (also in --dry-run)
   if (!resolveCommand('winget')) {
     say(`winget 을 찾지 못했어요. 이 주소에서 직접 설치하세요: ${t.download}`, `winget was not found. Install it yourself from this page: ${t.download}`)
     return 'nowinget'
@@ -122,7 +113,6 @@ async function chooseTool(o) {
   return picked ?? 'claude'
 }
 
-/** True when the agent can be used afterwards. */
 async function ensureAgent(id, o) {
   if (has(id)) return true
   const res = await installTool(id, o)
@@ -130,7 +120,6 @@ async function ensureAgent(id, o) {
   return o.dryRun || has(id)
 }
 
-/** After the clone: with a yes, keep the folder in the user variable SITEBREW_DIR; with a no, say what to pass instead. */
 async function rememberKit(target, o) {
   if (process.env.SITEBREW_DIR && path.resolve(process.env.SITEBREW_DIR) === target) return
   const q = `이 Sitebrew 폴더(${target})를 사용자 환경 변수 SITEBREW_DIR 에 저장할까요? 다른 폴더에서 에이전트를 열어도 도구가 이 폴더를 찾아요. Save this folder in the user environment variable SITEBREW_DIR so the tools find it from any folder? [Y/n]`
@@ -163,13 +152,11 @@ async function go(argv) {
     console.log(USAGE)
     return 0
   }
-  // 0. an installer from before publication has no account to download from: stop before anything is installed or downloaded
   if (o.owner === OWNER_PLACEHOLDER) {
     say('이 설치 안내는 아직 게시 전 판이에요. 아무것도 내려받지 않고 멈춰요. 게시된 저장소의 안내를 쓰세요.', 'This installer is a version from before publication. Nothing was downloaded. Use the instructions in the published repository.')
     return 4
   }
 
-  // 1. Node: it is already running, so only its version can be wrong. A running node cannot switch, so a fix always ends with "open a new terminal".
   const nodeMin = tool('node').min
   if (compareVersions(process.versions.node, nodeMin) < 0) {
     say(`Node.js ${process.versions.node} 은 너무 낮아요. ${nodeMin} 이상이 필요해요.`, `Node.js ${process.versions.node} is too old. ${nodeMin} or newer is needed.`)
@@ -186,7 +173,6 @@ async function go(argv) {
     }
   }
 
-  // 2. git
   if (!has('git')) {
     const res = await installTool('git', o)
     if (res === 'installed') {
@@ -197,7 +183,6 @@ async function go(argv) {
     } else if (!o.dryRun) return stopCode(res)
   }
 
-  // 3. target folder
   const target = path.resolve(cleanFolderArg(o.folder ?? DEFAULT_FOLDER))
   if (isProtectedFolder(target)) {
     say(`이 폴더에는 설치하지 않아요 (Windows 나 Program Files 아래): ${target}  다른 이름을 쓰세요.`, `Not installing into this folder (under Windows or Program Files): ${target}  Use another name.`)
@@ -212,7 +197,7 @@ async function go(argv) {
       `This folder is synced by OneDrive: ${target} - thousands of small files make it slow and a sync lock can break the install. A place that is not synced, such as C:\\sitebrew, is better (pass C:\\sitebrew as the folder).`)
     if (o.dryRun) console.log(`[dry-run] would ask: ${ASK_ONEDRIVE}`)
     else if (!o.yes) {
-      const a = await confirm(ASK_ONEDRIVE) // an empty line or no input goes on; only an explicit no stops
+      const a = await confirm(ASK_ONEDRIVE)
       if (a.noInput) say('입력이 없어 계속해요.', 'No input, so going on.')
       else if (!a.yes) {
         say('여기서 멈춰요. 다른 폴더로 같은 명령을 다시 실행하세요.', 'Stopping here. Run the same command again with another folder.')
@@ -221,7 +206,6 @@ async function go(argv) {
     }
   }
 
-  // 4. Initialize an empty repository, fetch the immutable object, and verify it before any downloaded code runs.
   const url = `https://github.com/${o.owner}/${REPO}.git`
   const gitSteps = [
     ['init', '--quiet', target],
@@ -248,12 +232,10 @@ async function go(argv) {
   }
   await rememberKit(target, o)
 
-  // 5. preflight guidance (Sitebrew runtime check).
   const preflightCmd = `npx -y sitebrew@${VERSION} preflight`
   if (o.dryRun) console.log(`[dry-run] next check: ${preflightCmd}`)
   else say(`준비 상태 점검: ${preflightCmd}`, `Environment check: ${preflightCmd}`)
 
-  // 6. agents
   const picked = await chooseTool(o)
   const agents = picked === 'both' ? ['claude', 'codex'] : [picked]
   const lacking = []
@@ -268,12 +250,9 @@ async function go(argv) {
     say(`아직 끝나지 않았어요. 빠진 것: ${lacking.join(', ')}. 설치한 뒤 위 명령을 실행하고 같은 명령을 다시 실행해 확인하세요.`, `Not finished. Missing: ${lacking.join(', ')}. Install it, run the commands above, then run this command again to check.`)
     return 3
   }
-  // A "Next step" that sends the user into Claude Code before the plugin exists was the old flow: the install commands are run here, after a yes (--yes is a yes),
-  // and only then is the next step named. A no (or no answer) keeps the commands on screen and says to run them first.
   const planned = o.dryRun ? plannedInstalls(agents) : []
   const pluginsInstalled = await installPlugins(pluginCmds, o)
   if (pluginsInstalled === 'failed') return 1
-  // a preview that still has something to install must not end with a "Next step" that cannot work yet
   if (planned.length) {
     say(`먼저 설치할 것: ${planned.join(', ')}. 위에 적힌 대로 설치한 뒤 같은 명령을 실행해요.`, `Install first: ${planned.join(', ')}. Install as described above, then run the same command.`)
     return 0
@@ -286,7 +265,6 @@ async function go(argv) {
   return 0
 }
 
-/** What a --dry-run would have to install first (git, a new enough Node, the chosen agents that are not on this PC). */
 function plannedInstalls(agents) {
   const out = []
   if (compareVersions(process.versions.node, tool('node').min) < 0) out.push('node')
@@ -297,7 +275,6 @@ function plannedInstalls(agents) {
 
 const ASK_PLUGIN = '플러그인도 지금 설치할까요? Install the plugin now? [Y/n]'
 
-/** Ask (or --yes, or show in --dry-run) and run the plugin commands. Returns 'done' | 'dry' | 'declined' | 'failed'. */
 async function installPlugins(cmds, o) {
   if (o.dryRun) {
     console.log(`[dry-run] would ask: ${ASK_PLUGIN}`)

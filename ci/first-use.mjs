@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// First-use journey from a packed install: pack, install into a path with spaces and Korean, three agent-written
-// concepts, Studio, the owner's decisions, revise, compile, then a real build of the exported site.
-// Usage: node ci/first-use.mjs [--root <dir>] [--no-chrome] [--skip-build] [--out <json>]
-// Times and findings are printed as one JSON document. Exit 1 when a step fails.
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -21,7 +17,6 @@ const install = join(root, '설치 폴더')
 const project = join(root, '하늘 빵집 project')
 for (const dir of [install, project]) mkdirSync(dir, { recursive: true })
 
-// Find npm without a shell, so paths with spaces and Korean reach it unchanged (also on Windows).
 function npmInvocation() {
   if (process.env.npm_execpath?.endsWith('.js')) return [process.execPath, [process.env.npm_execpath]]
   if (process.platform !== 'win32') return ['npm', []]

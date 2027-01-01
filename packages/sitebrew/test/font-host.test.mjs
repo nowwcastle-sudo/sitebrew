@@ -10,7 +10,6 @@ import { composeArgs, withTemp } from './helpers.mjs'
 
 const hashOf = (text) => [...text].reduce((sum, char) => (sum * 31 + char.charCodeAt(0)) % 1_000_003, 7)
 const woff2 = (size = 64) => Buffer.concat([Buffer.from('wOF2'), Buffer.alloc(size)])
-// A real (tiny) WOFF2 container whose only table is a name table holding a copyright notice and a licence URL.
 function woff2WithNames(copyright, licenseUrl) {
   const utf16 = (text) => Buffer.from(text, 'utf16le').swap16()
   const strings = [[0, utf16(copyright)], [14, utf16(licenseUrl)]]
@@ -91,7 +90,6 @@ test('compile copies the fonts into the site and points the layout at them, and 
   assert.doesNotMatch(layout, /cdn\.jsdelivr|fonts\.googleapis/)
   assert.ok(existsSync(join(root, 'public/fonts/sitebrew-fonts.css')))
   assert.deepEqual(ok.data.fonts.fellBack, [])
-  // Fonts fetched once are kept in the project, so a later compile without a connection still copies them.
   const offline = await callTool('sitebrew_compile', { projectId, expectedRevision: 3, outputMode: 'static' }, registry,
     { env, fontFetch: async () => { throw new Error('offline') } })
   assert.deepEqual(offline.data.fonts.fellBack, [])

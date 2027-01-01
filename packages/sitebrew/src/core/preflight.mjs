@@ -34,7 +34,6 @@ function executable(path, platform) {
   }
 }
 
-// Report availability without executing any PATH entry or lookup helper.
 function lookup(name, platform, env) {
   const windows = platform === 'win32'
   const paths = windows ? win32 : posix
@@ -55,7 +54,6 @@ function lookup(name, platform, env) {
 }
 
 function findBrowser(platform, env) {
-  // SITEBREW_NO_BROWSER=1 runs without any browser (CI, containers): measurements and pictures are reported as skipped.
   if (env.SITEBREW_NO_BROWSER === '1') return { installed: false, checked: true }
   const candidates = [env.SITEBREW_CHROME_PATH]
   if (platform === 'win32') {

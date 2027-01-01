@@ -1,20 +1,7 @@
-// Korean contact channels and business-information facts: what an owner may paste, what is accepted, what a link becomes.
-// Pure functions, no network and no file access. The owner's pasted value is the only source of a channel link; nothing is
-// derived from the business name or address, except a map search that uses the owner's own address text as the query.
-// Every parser answers { ok: true, ... } or { ok: false, problem, howTo } so a wrong value is reported and never published.
-//
-// Sources checked 2026-12-25 (see docs/guides/agent-design.md "Channel pieces"):
-//   Kakao Talk Channel: https://pf.kakao.com/_<profile id>, chat room: the same address + /chat (kakaobusiness.gitbook.io, developers.kakao.com)
-//   Naver Booking: https://booking.naver.com/booking/<type>/bizes/<business id> (help.naver.com, "예약서비스 유형 및 URL 확인 방법")
-//   Naver Talk Talk: https://talk.naver.com/ct/<code> or https://talk.naver.com/profile/<id> (partner.talk.naver.com)
-//   Naver Map share links: https://naver.me/<code>; the web map address format is not documented by Naver (observed only)
-//   Kakao Map: https://map.kakao.com/link/search/<query> (apis.map.kakao.com/web/guide)
-//   FTC business check: https://ftc.go.kr/bizCommPop.do?wrkr_no=<10 digits> (ftc.go.kr development guide)
 
 const ko = (text) => text
 const bad = (problem, howTo) => ({ ok: false, problem, howTo })
 
-// A pasted value to a URL object. Accepts "pf.kakao.com/_x" without a scheme and upgrades http to https.
 function asUrl(raw) {
   if (typeof raw !== 'string') return undefined
   const text = raw.trim()
@@ -28,7 +15,6 @@ function asUrl(raw) {
 const segments = (url) => url.pathname.split('/').filter(Boolean)
 
 const NAVER_SHORT = /^[A-Za-z0-9]{5,16}$/
-// naver.me is Naver's share shortener: the owner copies it from the Naver Map or Smart Place share button.
 function naverShort(url) {
   if (url.hostname.toLowerCase() !== 'naver.me') return undefined
   const [code, ...rest] = segments(url)
@@ -37,7 +23,6 @@ function naverShort(url) {
 
 const KAKAO_ID = /^_[A-Za-z0-9]{3,24}$/
 const KAKAO_HOW = ko('카카오톡 채널 관리자센터 > 홍보하기 에서 "채널 홈 URL" 또는 "채팅 URL"을 복사해 주세요. 주소는 https://pf.kakao.com/_로 시작해요.')
-// Kakao Talk Channel. A chat address (…/chat) gives the chat button; any other channel address gives a "see the channel" button.
 export function parseKakaoChannel(raw) {
   if (typeof raw === 'string' && KAKAO_ID.test(raw.trim())) return { ok: true, id: raw.trim(), home: 'https://pf.kakao.com/' + raw.trim() }
   const url = asUrl(raw)
@@ -84,18 +69,15 @@ export function parseNaverPlace(raw) {
   if (short) return { ok: true, url: short }
   const host = url.hostname.toLowerCase()
   const parts = segments(url)
-  // https://map.naver.com/p/entry/place/<id>  (observed format, not documented by Naver)
   if (host === 'map.naver.com' && parts[0] === 'p' && parts[1] === 'entry' && parts[2] === 'place' && /^\d{4,14}$/.test(parts[3] ?? '') && parts.length === 4) {
     return { ok: true, url: 'https://map.naver.com/p/entry/place/' + parts[3] }
   }
-  // https://m.place.naver.com/<category>/<id>/home  (the place page the Smart Place shows)
   if (['m.place.naver.com', 'place.naver.com'].includes(host) && /^[a-z]{3,24}$/.test(parts[0] ?? '') && /^\d{4,14}$/.test(parts[1] ?? '')) {
     return { ok: true, url: `https://m.place.naver.com/${parts[0]}/${parts[1]}/home` }
   }
   return bad('네이버 지도 장소 주소의 모양이 맞지 않아요.', PLACE_HOW)
 }
 
-// 사업자등록번호: ten digits; the last digit is a check digit (weights 1 3 7 1 3 7 1 3 5, plus the tens of 5 × the ninth digit).
 const BIZ_HOW = ko('사업자등록증에 적힌 10자리 번호예요. 하이픈(-)은 있어도 없어도 돼요.')
 export function parseBusinessNumber(raw) {
   const digits = typeof raw === 'string' || typeof raw === 'number' ? String(raw).replace(/[\s-]/g, '') : ''
@@ -107,7 +89,6 @@ export function parseBusinessNumber(raw) {
     ftc: 'https://ftc.go.kr/bizCommPop.do?wrkr_no=' + digits }
 }
 
-// Plain text facts (representative, hosting company, mail-order number): short, one line, no markup or links.
 export function parsePlainFact(raw, { max = 60, needsDigit = false } = {}) {
   const text = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : ''
   if (!text) return bad('비어 있어요.', '')
@@ -115,7 +96,6 @@ export function parsePlainFact(raw, { max = 60, needsDigit = false } = {}) {
   return { ok: true, text }
 }
 
-// Search console ownership codes. The owner may paste the whole <meta> tag; only the content value is kept.
 const CODE_HOW = ko('구글 서치콘솔 또는 네이버 서치어드바이저의 "HTML 태그" 소유확인에서 content="…" 안의 값만 복사해 주세요.')
 export function parseVerificationCode(raw) {
   const text = typeof raw === 'string' ? raw.trim() : ''
@@ -124,7 +104,6 @@ export function parseVerificationCode(raw) {
   return { ok: true, code }
 }
 
-// Map links from the owner's own address text: a search query, not a place the sitebrew claims exists.
 export function mapSearchLinks(address) {
   const text = typeof address === 'string' ? address.trim().replace(/\s+/g, ' ') : ''
   if (!text || text.length > 120) return undefined
@@ -134,7 +113,6 @@ export function mapSearchLinks(address) {
   }
 }
 
-// The facts this module reads, and the checks that turn each into something placeable.
 export const CHANNEL_FACTS = {
   kakao: ['kakao-channel', 'social-kakao'],
   booking: ['naver-booking'], talk: ['naver-talk'], place: ['naver-place'],
@@ -143,7 +121,6 @@ export const BUSINESS_FACTS = ['representative', 'business-number', 'mail-order-
 
 const firstFact = (facts, names) => names.map((name) => [name, facts?.[name]]).find(([, value]) => typeof value === 'string' && value.trim())
 
-// What the facts allow, and what was given but cannot be used (with how the owner fixes it).
 export function channelPlan(facts = {}) {
   const found = []
   const issues = []
@@ -157,7 +134,6 @@ export function channelPlan(facts = {}) {
   read('kakao', parseKakaoChannel, (k) => k.chat ? [{ id: 'kakao-chat', url: k.chat }] : [{ id: 'kakao-home', url: k.home }])
   read('booking', parseNaverBooking, (b) => [{ id: 'naver-booking', url: b.url }])
   read('talk', parseNaverTalk, (t) => [{ id: 'naver-talk', url: t.url }])
-  // A map place link, or the owner's address as a search query.
   let place
   const hit = firstFact(facts, CHANNEL_FACTS.place)
   if (hit) {
@@ -173,7 +149,6 @@ export function channelPlan(facts = {}) {
   return { channels: found, maps, issues }
 }
 
-// Business information: only what the owner gave, in the order a shop footer shows it.
 export function businessPlan(facts = {}, brandName = '') {
   const issues = []
   const rows = []
@@ -199,7 +174,6 @@ export function businessPlan(facts = {}, brandName = '') {
   const hosting = text('hosting')
   if (hosting) add('hosting', hosting)
   const sellsOnline = /^(?:yes|true|y|예|네)$/i.test(String(facts['sells-online'] ?? '').trim())
-  // Electronic Commerce Act art. 10(1) and Enforcement Decree art. 11-4, art. 13 for the notification number.
   const required = ['name', 'representative', 'address', 'phone', 'email', 'business-number', 'mail-order-number', 'hosting']
   const have = new Set(rows.map(({ id }) => id))
   return { rows, issues, sellsOnline, missing: required.filter((id) => !have.has(id)), ...(ftc && have.has('mail-order-number') ? { ftc } : {}) }

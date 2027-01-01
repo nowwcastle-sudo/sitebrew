@@ -1,6 +1,3 @@
-// <ul data-sb-piece="checklist"> with two to thirty items: sitebrew puts a checkbox in front of each item, a counter ("2 / 7") and a print
-// button after the last one. The items are the agent's own words (they wait for the owner like any other sentence); the piece writes none
-// of the business's claims. With no script the boxes still tick and the counter and button stay out of sight.
 import { textOf } from '../html.mjs'
 import { pieceText } from './text.mjs'
 

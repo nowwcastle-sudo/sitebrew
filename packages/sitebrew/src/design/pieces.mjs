@@ -8,10 +8,7 @@ import { channels } from './pieces/channels.mjs'
 import { mapLinks } from './pieces/map-links.mjs'
 import { businessInfo } from './pieces/business-info.mjs'
 
-// Small live behaviours the agent may place but not write: sitebrew owns the code and the data they read.
-// A piece is only placed when the owner's facts are clear enough to be true; otherwise it stays out.
 const EXTRA = [hoursWeek, tabs, orderTotal, checklist, menu]
-// Pieces that read only the owner's facts (channel links, map links, business information): build(node, view, locale).
 const FACT_PIECES = [channels, mapLinks, businessInfo]
 export const PIECES = ['open-now', ...EXTRA.map(({ name }) => name), ...FACT_PIECES.map(({ name }) => name)]
 
@@ -27,11 +24,9 @@ const dayPattern = (german) => german ? `(?:${DE_DAYS}|${EN_DAYS})` : `(?:${EN_D
 const spanOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일)?\\s*(?:[~\\-–—]|부터|에서)\\s*(${KO_DAY})(?:요일(?:은|는|도|만)?)?(?:\\s*까지)?|\\b(${dayPattern(german)})[a-zä]*\\.?\\s*(?:[~\\-–—]|to|through|thru|bis)\\s*(${dayPattern(german)})[a-zä]*`
 const oneOf = (german) => `(?<![가-힣])(${KO_DAY})(?:요일(?:은|는|도|만)?|(?![가-힣]))|\\b(${dayPattern(german)})[a-zä]*`
 const CLOSED = /휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag/i
-// Holidays are not here on purpose: pieces/holiday.mjs takes them out first and keeps the owner's words beside the week.
 const FILLER = /연중무휴|정기|매주|매일|연중|평일|주말|휴무|휴진|쉬어요|쉽니다|영업|진료|운영|시간|\bon\b|every ?week|\beach\b|every ?day|daily|7 days|weekdays?|weekends?|closed|open|hours?|from|and|am|pm|uhr|täglich|geschlossen|ruhetag|von|bis|through|thru|to/gi
 const GERMAN = /uhr|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|\bbis\b|täglich|geschlossen|ruhetag|\b(?:mo|di|mi|do|fr|sa|so)\b\.?\s*[–-]/i
 
-// "9–18 Uhr", "09:00 – 18:00", "9am – 5pm" to minutes from midnight.
 const clock = (hour, minute, meridiem) => {
   let value = Number(hour)
   const mer = (meridiem ?? '').toLowerCase()
@@ -62,10 +57,6 @@ function daysOf(segment, german) {
   return { days, explicit, leftover }
 }
 
-// A weekly schedule from plain hours ("평일 09:00 – 18:00, 토 09:00 – 13:00", "Tue – Sat 10:00 – 18:00").
-// Breaks, lunch, odd words or overlapping days are not guessed at: the piece stays out and says why.
-// "매일 오전 7시부터 오후 7시까지" is read as "매일 07:00 – 19:00". Only a time with 오전/오후 (or 24-hour numbers over 12) is
-// converted; a bare "7시" stays as written, because it does not say morning or evening.
 export function koreanClockWords(source) {
   const at = (meridiem, hour, minute) => {
     let value = Number(hour)
@@ -75,7 +66,6 @@ export function koreanClockWords(source) {
   }
   return String(source)
     .replace(/(오전|오후)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?/g, (all, meridiem, hour, minute) => at(meridiem, hour, minute))
-    // "8시–18시" and "8시부터 18시까지": a closing hour above 12 says it is the 24-hour clock.
     .replace(/(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?\s*(?:부터|~|–|—|-)\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?(?:\s*까지)?/g, (all, h1, m1, h2, m2) =>
       Number(h2) > 12 && Number(h1) <= 24 ? at('', h1, m1) + ' – ' + at('', h2, m2) : all)
     .replace(/(\d{1,2}:\d{2})\s*부터\s*(\d{1,2}:\d{2})\s*까지/g, '$1 – $2')
@@ -83,7 +73,6 @@ export function koreanClockWords(source) {
 
 const german0 = (text, locale) => /^de/i.test(locale ?? '') || GERMAN.test(text)
 
-// "Monday to Friday, 9 am to 5 pm" is two comma-separated parts that say one thing: days, then times (or the other way round).
 function joinDaysAndTimes(parts, german) {
   const kind = (part) => {
     const hasTime = new RegExp(RANGE.source, 'i').test(part)
@@ -101,11 +90,9 @@ function joinDaysAndTimes(parts, german) {
 }
 
 export function openNowPlan(facts, locale) {
-  // "9 a.m. to 5 p.m." is read as "9 am to 5 pm".
   const written = typeof facts?.hours === 'string' ? koreanClockWords(facts.hours).replace(/\b([apAP])\.\s?[mM]\b(\.)?/g, (all, letter, stop, at, whole) => letter + 'm' + (stop && /^(?:\s+[A-Z가-힣]|\s*$)/.test(whole.slice(at + all.length)) ? '.' : '')) : ''
   const split = splitHoliday(written)
   if (split.problem) return { reason: split.problem }
-  // "월–금 9–18시 (일요일 휴무)": a bracket that only says which day is closed is a part of its own, like ", 일요일 휴무".
   const text = split.rest.replace(/[(（]([^()（）]*(?:휴무|휴진|쉬어요|쉽니다|closed|geschlossen|ruhetag)[^()（）]*)[)）]/gi, ', $1')
   const ko = /^ko/i.test(locale ?? '')
   const timeZone = typeof facts?.timezone === 'string' && /^[A-Za-z_]+(?:\/[A-Za-z_+-]+){1,2}$/.test(facts.timezone) ? facts.timezone : ko ? 'Asia/Seoul' : null
@@ -113,9 +100,6 @@ export function openNowPlan(facts, locale) {
   if (timeZone && !(() => { try { new Intl.DateTimeFormat('en', { timeZone }); return true } catch { return false } })()) return { reason: `"${timeZone}" is not a time zone name (use one like Europe/London)` }
   if (!timeZone) return { reason: 'the shop time zone is unknown; set the brief timezone (such as Europe/London) only when the owner said it or the owner\'s own address settles it (one zone for the whole country or state); otherwise leave the pieces out and ask the owner' }
   const week = Array(7).fill(null)
-  // "/" and "·" and "|" separate parts the way a comma does: "화–일 07:00 – 19:00 / 월요일 휴무" is two statements.
-  // A full stop between sentences ("Mon–Thu 9am–5pm. Closed Friday to Sunday.") separates parts; a point inside a number ("9.30") does not.
-  // A closing note in brackets, "10:00–19:00 (월요일 휴무)", is its own part.
   const bracketed = text.replace(/\(([^()]*(?:휴무|휴진|closed|geschlossen|ruhetag)[^()]*)\)/gi, ', $1, ')
   const parts = bracketed.split(/(?<!\d)\.(?=\s)|[,;\n/·|•]+/).map((part) => part.trim()).filter(Boolean)
   const segments = joinDaysAndTimes(parts, german0(text, locale))
@@ -147,7 +131,6 @@ export function openNowPlan(facts, locale) {
     explicit.forEach((day) => explicitOpen.add(day))
     timed += 1
   }
-  // "매일 09–18, 월 휴무": a closed day takes its day out of a group. A day written out as open and closed is a contradiction.
   for (const day of closedDays) {
     if (explicitOpen.has(day)) return { reason: 'a day is given both opening times and as closed' }
     week[day] = null
@@ -161,8 +144,6 @@ export function openNowPlan(facts, locale) {
     ? { open: '지금 영업 중 · {time}까지', before: '곧 열어요 · {time}부터', closed: '오늘 영업은 끝났어요 · {day} {time}에 열어요', dayoff: '오늘은 쉬어요 · {day} {time}에 열어요', tomorrow: '내일' }
     : de ? { open: 'Jetzt geöffnet · bis {time} Uhr', before: 'Öffnet gleich · ab {time} Uhr', closed: 'Heute geschlossen · öffnet {day} um {time} Uhr', dayoff: 'Heute geschlossen · öffnet {day} um {time} Uhr', tomorrow: 'morgen' }
       : { open: 'Open now · until {time}', before: 'Opening soon · from {time}', closed: 'Closed for today · opens {day} at {time}', dayoff: 'Closed today · opens {day} at {time}', tomorrow: 'tomorrow' }
-  // A day the hours never mention is closed, as "Mon–Fri 9–5" says. But when another fact of the owner names that day (a Saturday booking,
-  // a Sunday class), the hours do not settle it: the table shows a dash and "open now" says nothing on that day.
   const elsewhere = Object.entries(facts ?? {}).filter(([key, value]) => key !== 'hours' && typeof value === 'string').map(([, value]) => value).join(' ')
   const DAY_WORDS = [/일요일|\bsun(?:day)?s?\b|sonntag/i, /월요일|\bmon(?:day)?s?\b|montag/i, /화요일|\btue(?:s|sday)?s?\b|dienstag/i, /수요일|\bwed(?:nesday)?s?\b|mittwoch/i,
     /목요일|\bthu(?:r|rs|rsday)?s?\b|donnerstag/i, /금요일|\bfri(?:day)?s?\b|freitag/i, /토요일|\bsat(?:urday)?s?\b|samstag/i]
@@ -170,20 +151,17 @@ export function openNowPlan(facts, locale) {
   return { config: { week, timeZone, days, text: labels, ...(unlisted.length ? { unlisted } : {}), ...(/(?:\d\s*|\b)(?:a\.?m\.?|p\.?m\.?)(?![a-z])/i.test(written) ? { clock12: true } : {}), ...(split.notes.length ? { holiday: split.notes.join(' · ') } : {}) } }
 }
 
-// The open-now and week pieces count in one time zone. Say which, so the owner can check it is the shop's own.
 export function timezoneAssumption(ir) {
   const zone = ir?.verifiedFacts?.timezone
   if (typeof zone !== 'string' || !zone) return null
   const placed = Object.values(ir.candidates ?? {}).some((candidate) => Object.values(candidate?.design?.pages ?? {}).some((html) => /data-sb-piece\s*=\s*["'](?:open-now|hours-week)/.test(html)))
   return placed ? { timezone: zone, note: `"Open now" and the week table count in ${zone}. Show this to the owner and ask whether it is the shop's own time zone; if the owner never said it, it was inferred.` } : null
 }
-// "Open now" cannot know a holiday, so hours that mention one are shown as the owner wrote them; the week table still works.
 export const openNowConfig = (facts, locale) => {
   const { config } = openNowPlan(facts, locale)
   return config && !config.holiday ? config : null
 }
 
-// What the dry run tells the agent about each piece: usable for this owner or not, and why.
 export function pieceAvailability(view) {
   const plan = openNowPlan(view.verifiedFacts, view.locale)
   return {
@@ -194,12 +172,9 @@ export function pieceAvailability(view) {
   }
 }
 
-// Fills the placed pieces. The page shows the owner's hours as plain text first, so it is true without script.
-// `problems` collects pieces that were placed wrongly (a tabs box without headings, a priced list that is not priced).
 export function applyPieces(tree, view, problems = [], { locale = view.locale } = {}) {
   const config = openNowConfig(view.verifiedFacts, locale)
   const plan = openNowPlan(view.verifiedFacts, locale)
-  // Hours that cannot be read with certainty are shown as the owner wrote them, with no open or closed claim.
   const ownerHours = typeof view.verifiedFacts?.hours === 'string' ? view.verifiedFacts.hours.trim() : ''
   const state = {}
   const walk = (node) => {

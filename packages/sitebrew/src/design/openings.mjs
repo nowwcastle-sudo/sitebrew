@@ -1,6 +1,3 @@
-// Opening ideas for the first screen, drawn only from what the owner record holds (switch: SITEBREW_CRAFT includes "ideas").
-// A weak model tends to open every site the same way; the sites people remember open with one idea taken from the owner's own facts.
-// This lists the ideas this record can really carry, and each names the facts it needs. It writes no copy and invents no fact.
 const TRUST = new Set(['care', 'professional'])
 const YEARS = /\b(?:19|20)\d{2}\b|\d+\s*(?:years?|yrs?|년)\b/i
 const PRICE = /[$€£₩]\s?\d|\d[\d,.]*\s?(?:원|won|usd|eur|gbp)\b/i
@@ -8,7 +5,6 @@ const BRING = /준비물|가져오|bring|prepare|documents? (?:to|you)|what to b
 const textOf = (value) => typeof value === 'string' ? value : value && typeof value === 'object' ? Object.values(value).map(textOf).join(' ') : ''
 const factEntries = (facts) => Object.entries(facts ?? {}).filter(([key, value]) => !key.startsWith('context-') && typeof value === 'string' && value.trim())
 
-// Candidates that share one section order read as one site in three skins. Three different orders, to hand out one per candidate.
 const ORDERS = [
   { id: 'answer-first', order: 'first screen answer and how to reach you, then what you do, then how to start, then proof or people, then hours and place' },
   { id: 'steps-first', order: 'first screen question, then the steps from first contact to done, then what you do, then who you are, then hours and place' },

@@ -1,5 +1,3 @@
-// A sample address or phone number the owner gave ("hello@bakery.example") blocks publishing on purpose. When that is the only
-// thing blocking, say so in plain words, so nobody hunts for a defect that is not there.
 const STAND_IN_CODES = new Set(['TRUTH_PLACEHOLDER_TEXT', 'PLACEHOLDER_TEXT'])
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 

@@ -6,8 +6,6 @@ const tags = new Set(('div section article header footer aside p h1 h2 h3 h4 h5 
 const voidTags = new Set(['br', 'hr'])
 const attrName = /^(?:className|id|title|role|lang|dir|scope|colSpan|rowSpan|data-[\w-]+|aria-[\w-]+|open|disabled|type)$/
 const blockedAttr = /^data-sb-/i
-// Inline SVG is limited to static shapes. Colour comes from className (theme classes), never from attributes,
-// so there are no url(), href, style, script, event handler or foreignObject paths.
 const number = /^-?\d+(?:\.\d+)?%?$/
 const svgValue = {
   viewBox: /^-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}$/,
@@ -24,7 +22,6 @@ const safeValue = (key, value) => Object.hasOwn(svgValue, key) ? typeof value ==
   : key === 'type' ? value === 'button'
   : (['open', 'disabled'].includes(key) ? value === true : typeof value === 'string')
 
-// Parse a static JSX subset so verification does not execute submitted JavaScript.
 export function parseL2Markup(source) {
   const prologue = /^(?:\s*['"]use client['"]\s*;?\s*)?\s*(?:export\s+default\s+function(?:\s+[\p{L}\w$]+)?\s*\(\s*\)\s*\{\s*return\s*|export\s+default\s+\(\s*\)\s*=>\s*)/u
   const start = prologue.exec(source)
@@ -76,7 +73,6 @@ export function parseL2Markup(source) {
   return tree
 }
 
-// The project IR is editable; reapply the render boundary on every read.
 export function normalizeL2Tree(node, depth = 0) {
   if (typeof node === 'string') return node
   if (depth > 40 || !tags.has(node?.tag) || !Array.isArray(node.children)) throw unsafe()

@@ -1,17 +1,11 @@
-// Brief normalizer: maps the fields people and agents naturally write (hours, services, staff, ...)
-// onto the canonical Site IR inputs, and reports every field it did not use.
-// Single responsibility: input shape only. No validation of the resulting IR, no file or network access.
 import { FORM_PROVIDERS, HOW_TO_CONNECT_FORM, formEndpointProblem } from './form-status.mjs'
 import { isRecord } from './ir.mjs'
 import { parseBusinessNumber, parseKakaoChannel, parseNaverBooking, parseNaverPlace, parseNaverTalk, parsePlainFact, parseVerificationCode } from './channels.mjs'
 
-// Canonical fields compose_candidates already understands. They always win over aliases.
 export const CANONICAL_FIELDS = ['name', 'brandName', 'brand', 'headline', 'subheadline', 'ctaLabel', 'locale', 'locales',
   'siteUrl', 'archetypePreset', 'pages', 'sections', 'globals', 'verifiedFacts', 'sampleFactPaths', 'candidates',
   'selectedCandidate', 'customModules', 'forms', 'assets']
 
-// One short description of the accepted shape. Shown in the compose_candidates tool description and in INVALID_INPUT.
-// The long form lives in docs/guides/brief.md; test/brief.test.mjs keeps both in step with the alias tables below.
 export const BRIEF_REFERENCE = 'name (or businessName, siteName, company); language/locale (ko, en, "Korean"); headline (tagline, slogan); ' +
   'subheadline (description, summary); cta (text or {label, href}); archetype; phone, email, address, hours (also under contact{}); ' +
   'signup/waitlist + formProvider and formEndpoint (no endpoint = no form, only a link); socials {platform: https url}; about (bio, story, mission); lists of items or strings: services, products, menu, team, staff, ' +
@@ -30,24 +24,20 @@ const SCALAR_ALIASES = {
 }
 const FACT_ALIASES = { phone: ['phone', 'tel', 'telephone'], email: ['email'], address: ['address', 'location'],
   hours: ['hours', 'openingHours', 'businessHours'], timezone: ['timezone', 'timeZone'],
-  // Korean contact channels and business information. Each is checked below; a value that does not fit is reported, never used.
   'naver-booking': ['naverBooking', 'naverReservation'], 'naver-place': ['naverPlace', 'naverMap'], 'naver-talk': ['naverTalk', 'talkTalk'],
   representative: ['representative', 'ceo'], 'business-number': ['businessNumber', 'businessRegistrationNumber'],
   'mail-order-number': ['mailOrderNumber', 'mailOrderRegistration'], hosting: ['hosting', 'hostingProvider'], 'sells-online': ['sellsOnline'],
-  // Search console ownership codes (Google Search Console, Naver Search Advisor).
   'google-verification': ['googleVerification', 'googleSiteVerification'], 'naver-verification': ['naverVerification', 'naverSiteVerification'] }
 const ABOUT_ALIASES = ['bio', 'about', 'story', 'mission']
 const CONTEXT_ONLY = ['purpose', 'audience', 'customers', 'targetAudience', 'tone', 'goal', 'mainAction', 'mood', 'style', 'keywords', 'notes',
   'constraints', 'limits', 'rules', 'restrictions', 'avoid', 'instructions']
 const SOCIAL_ALIASES = ['socials', 'social', 'links']
 const SOCIAL_PLATFORMS = ['instagram', 'facebook', 'youtube', 'tiktok', 'threads', 'kakao', 'naverBlog', 'twitter', 'x']
-// The owner's instructions and limits ("do not promise refunds") are their words too, whichever field name the agent used.
 const OWNER_WORDS = ['purpose', 'audience', 'customers', 'targetAudience', 'goal', 'mainAction', 'notes',
   'constraints', 'limits', 'rules', 'restrictions', 'avoid', 'instructions']
 const FORM_WANTED = ['signup', 'waitlist', 'newsletter', 'subscribe', 'contactForm']
 const FORM_FIELDS = ['formProvider', 'formEndpoint', 'formAccessKey']
 
-// Collection fields -> section kind. Listed in render order.
 const COLLECTIONS = [
   ['cards', ['services', 'offerings', 'products', 'menu', 'features', 'programs', 'classes', 'projects', 'works', 'portfolio',
     'team', 'staff', 'doctors', 'steps', 'process']],
@@ -83,7 +73,6 @@ function pick(item, keys) {
   return key === undefined ? undefined : { key, value: text(item[key]) }
 }
 
-// One list item -> { fields, used keys }. Strings become titles; unknown keys are reported by the caller.
 function normalizeItem(item, spec) {
   if (typeof item === 'string' || typeof item === 'number') return text(item) ? { out: { [spec.string]: text(item) }, used: [] } : undefined
   if (!isRecord(item)) return undefined
@@ -140,10 +129,6 @@ function hoursText(value) {
   return ''
 }
 
-/**
- * normalizeBrief({ brief, contentCore }) -> { brief, contentCore, report }
- * Explicit canonical fields are never overwritten. Aliases fill only fields that are still absent.
- */
 export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
   const report = { used: [], mapped: [], contextOnly: [], ignored: [], warnings: [], sections: [] }
   const source = { ...brief, ...contentCore }
@@ -160,7 +145,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
   for (const key of CANONICAL_FIELDS) if (source[key] !== undefined) { report.used.push(key); mark(key) }
   if (isRecord(source.brand) && source.brand.name !== undefined) report.used.push('brand.name')
 
-  // Scalars. Every alias present is accepted; the first one wins and the others are reported as ignored.
   const brandName = isRecord(source.brand) ? source.brand.name : undefined
   for (const [field, aliases] of Object.entries(SCALAR_ALIASES)) {
     const present = aliases.filter((key) => source[key] !== undefined && source[key] !== null)
@@ -199,7 +183,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
   const locale = out.locale ?? contentCore.locale ?? 'ko'
   const labels = LABELS[String(locale).toLowerCase().startsWith('en') ? 'en' : 'ko']
 
-  // Facts. Only strings are stored; nothing is invented.
   const facts = { ...brief.verifiedFacts, ...contentCore.verifiedFacts }
   const contact = isRecord(source.contact) ? source.contact : {}
   if (source.contact !== undefined) mark('contact')
@@ -232,7 +215,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
       }
     } else report.warnings.push(`${socialKey} must be an object like { instagram: "https://..." }. It was not used.`)
   }
-  // A signup or contact form. It works only when a provider endpoint is given; otherwise say so instead of drawing a dead form.
   const wantsForm = FORM_WANTED.filter((key) => source[key] !== undefined && source[key] !== false)
   for (const key of [...FORM_WANTED, ...FORM_FIELDS]) if (source[key] !== undefined) mark(key)
   let submitForm
@@ -257,8 +239,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
   if (facts.email && !EMAIL.test(facts.email)) report.warnings.push('email does not look like an address, so no contact link was made.')
   if (facts.phone && !PHONE.test(facts.phone)) report.warnings.push('phone has characters other than digits, spaces, dots, dashes and +, so no tel link was made.')
 
-  // Context that guides the agent but does not render. What the owner said in their own words (the main action, the purpose,
-  // who comes) is also kept as a fact named context-<field>, so a page that repeats it is repeating the owner, not inventing.
   for (const key of CONTEXT_ONLY) {
     if (source[key] === undefined) continue
     mark(key)
@@ -266,7 +246,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     const said = Array.isArray(source[key]) ? source[key].map(text).filter(Boolean).join(' ') : text(source[key])
     if (OWNER_WORDS.includes(key) && said) facts['context-' + key] = said
   }
-  // A social account given on its own: instagram: "@name" or a link.
   for (const platform of SOCIAL_PLATFORMS) {
     const value = source[platform]
     if (value === undefined) continue
@@ -275,7 +254,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     else if (typeof value !== 'string') report.warnings.push(`${platform} must be a link or @name text. It was not used.`)
   }
 
-  // Channel links and business facts: a value that does not fit its shape is dropped with the reason and where to copy it from.
   const shapes = { 'google-verification': parseVerificationCode, 'naver-verification': parseVerificationCode, 'naver-booking': parseNaverBooking, 'naver-place': parseNaverPlace, 'naver-talk': parseNaverTalk, 'business-number': parseBusinessNumber,
     representative: (value) => parsePlainFact(value), hosting: (value) => parsePlainFact(value), 'mail-order-number': (value) => parsePlainFact(value, { max: 40, needsDigit: true }) }
   for (const [name, parse] of Object.entries(shapes)) {
@@ -290,7 +268,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     if (!result.ok) report.warnings.push(`kakao is kept as a link but is not a Kakao Talk Channel address, so no KakaoTalk button is made: ${result.howTo}`)
   }
 
-  // Content sections. An explicit pages or sections field means the author lays out the site: do not add to it.
   const explicitLayout = has('pages') || has('sections')
   const sections = {}
   const order = []
@@ -349,11 +326,9 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
     if (!handled.has(key)) report.ignored.push({ path: key, reason: 'Unknown field. Not used.' })
   }
 
-  // Assemble. Pages are generated only when something beyond the hero exists, so plain briefs stay as before.
   if (Object.keys(facts).length > 0) out.verifiedFacts = facts
   if (contactLink || submitForm) out.forms = { ...brief.forms, ...(contactLink ? { contactLink } : {}), ...(submitForm ? { submitForm } : {}) }
   if (explicitLayout) {
-    // The author laid the site out; the owner's lists are still placed as sections they can bind to, but no page is added.
     const taken = { ...outCore.sections, ...brief.sections }
     const extra = Object.fromEntries(Object.entries(sections).filter(([id]) => !taken[id]))
     if (Object.keys(extra).length) out.sections = { ...extra, ...brief.sections }
@@ -365,7 +340,6 @@ export function normalizeBrief({ brief = {}, contentCore = {} } = {}) {
       props: Object.fromEntries(['headline', 'subheadline', 'ctaLabel', 'ctaHref'].map((k) => [k, outCore[k] ?? out[k]]).filter(([, v]) => v !== undefined)) },
     ...sections }
   }
-  // Hero text fields travel in the brief; contentCore keeps priority through composeSiteIRFromBrief's merge.
   const hasName = [out.name, out.brandName, brandName, outCore.name, outCore.brandName].some((v) => text(v))
   const meaningful = report.mapped.length > 0 || report.used.some((key) => !['locale', 'locales', 'sampleFactPaths'].includes(key))
   report.empty = !hasName && !meaningful

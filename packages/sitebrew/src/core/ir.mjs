@@ -7,7 +7,6 @@ export const SCHEMA_VERSION = '2.0.0'
 export const CANDIDATE_IDS = ['a', 'b', 'c']
 export const ASSET_SOURCES = ['user-file', 'custom-media', 'ai-gen', 'agent-gen', 'pexels', 'stock-free', 'empty']
 export const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
-// Turns validateSiteIR errors (field paths) into one message the caller can act on.
 const FORM_HELP = 'forms.submitForm is { provider: "formspree" | "web3forms" | "cf-worker", enabled: true, endpoint: "https://..." } (Formspree: https://formspree.io/f/<id>; Web3Forms: accessKey and no endpoint is fine). The endpoint must start with https:// and have no spaces.'
 export function describeIrErrors(errors) {
   const shown = errors.slice(0, 5).join(', ') + (errors.length > 5 ? ` and ${errors.length - 5} more` : '')
@@ -191,7 +190,6 @@ export function validateSiteIR(ir) {
       field(delta, 'widget', (widget) => isRecord(widget) && widget.kind === 'widget' &&
         nonempty(widget.componentId) && isRecord(widget.props), at, true)
       field(delta, 'sectionOverrides', isRecord, at, true)
-      // Agent-written page: the full safety check runs in design/index.mjs (render and truth gate); here only its shape.
       field(delta, 'design', (design) => isRecord(design) && isRecord(design.pages) && Object.values(design.pages).every(string) &&
         (design.css === undefined || string(design.css)) && (design.concept === undefined || string(design.concept)) &&
         (design.fonts === undefined || strings(design.fonts)), at, true)
@@ -317,7 +315,6 @@ export function composeSiteIRFromBrief({ projectId, brief = {}, contentCore = {}
   const verifiedFacts = { ...brief.verifiedFacts, ...contentCore.verifiedFacts }
   for (const id of [globals.headerSectionId, globals.footerSectionId]) {
     if (!Object.hasOwn(sections, id)) Object.defineProperty(sections, id, {
-      // A generated footer repeats the contact facts the owner already verified.
       value: id === globals.footerSectionId
         ? { ...defaultSection(id), factRefs: ['address', 'phone', 'hours'].filter((key) => nonempty(verifiedFacts[key])) }
         : defaultSection(id), enumerable: true, writable: true, configurable: true,

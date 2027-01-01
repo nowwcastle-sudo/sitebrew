@@ -8,7 +8,6 @@ import { timezoneAssumption } from '../src/design/pieces.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
 
-// Tests that go through the facade and need no real page measurements skip the browser; Windows runners start it slowly.
 const noBrowser = { env: { ...process.env, SITEBREW_NO_BROWSER: '1' } }
 const gate = (ir) => runTruthGate(ir, [], { candidateId: 'a' })
 
@@ -122,7 +121,6 @@ test('browser measures what a design really draws: low contrast, tiny targets an
   const css = 'body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}.wrap{position:relative;height:160px}.go{display:inline-block;padding:14px 20px;background:#2a1b10;color:#fff8ec}.art{position:absolute;left:0;top:0;width:200px;height:100px}'
   assert.ok((await run(page(css, overlay))).reasons.includes('CONTROL_COVERED'))
   assert.ok(!(await run(page(css + '.art{pointer-events:none}', overlay))).reasons.includes('CONTROL_COVERED'))
-  // Fields are held inside their box by the page floor (max-width 100%), so a wide button shows the clip check.
   const clip = '<main><h1>하루 제과점</h1><div class="card"><button type="button" class="wide">보내기</button></div></main>'
   assert.ok((await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:320px}', clip))).reasons.includes('CONTROL_CLIPPED'))
   assert.ok(!(await run(page(css + '.card{overflow:hidden;width:200px}.wide{width:100%}', clip))).reasons.includes('CONTROL_CLIPPED'))
@@ -136,12 +134,10 @@ test('claims check works both ways: invented promises and figures are caught, or
   const { parseDesignHtml } = await import('../src/design/html.mjs')
   const owner = { facts: { hours: '매일 07:00 – 20:30', phone: '02-3446-8821', price: '소금빵 3,800원', note: '카드 결제 가능' }, name: '하루 제과점' }
   const audit = (html) => auditDesignClaims(parseDesignHtml(html).tree, owner).map(({ code, text }) => code.replace('DESIGN_', '') + ':' + text)
-  // Caught: things the owner never said.
   assert.deepEqual(audit('<p>오후 6시 30분 이후 당일 무료 배송, 환불 보장</p>').sort(),
     ['FIGURE_NOT_IN_BRIEF:6시', 'PROMISE_NOT_IN_BRIEF:무료', 'PROMISE_NOT_IN_BRIEF:배송', 'PROMISE_NOT_IN_BRIEF:환불', 'PROMISE_NOT_IN_BRIEF:보장', 'PROMISE_NOT_IN_BRIEF:당일'].sort())
   assert.deepEqual(audit('<p>소금빵 4,500원 · 20% 할인 · 1위</p>').filter((item) => item.startsWith('FIGURE')), ['FIGURE_NOT_IN_BRIEF:4,500원', 'FIGURE_NOT_IN_BRIEF:20%'])
   assert.ok(audit('<p>Free delivery and a money-back guarantee</p>').length >= 3)
-  // Not blocked: plain description, the owner's own numbers in another form, decoration, the owner's stated payment.
   assert.deepEqual(audit('<h1>매일 아침 직접 굽는 빵</h1><p>따뜻한 빵과 커피, 동네 사람들이 오래 찾는 가게예요.</p><p>문의는 아래 양식으로 보내 주세요.</p>'), [])
   assert.deepEqual(audit('<p>오후 8시 30분까지 열어요. 소금빵은 3,800원, 카드 결제 가능해요.</p><span>01</span><span>02</span>'), [])
   assert.deepEqual(audit('<p>A warm neighbourhood bakery. Come by any morning.</p>'), [])
@@ -265,13 +261,11 @@ test('added text review: sentences the owner never said block publishing until t
   assert.deepEqual(list('<p>대표 세무사 한 명과 직원 두 명이 일하는 작은 사무소입니다.</p><p>Walk-ins are welcome for punctures.</p><h2>이런 일을 맡습니다</h2>'), [])
   assert.ok(list('<p>아이가 아플 때 먼저 전화 주세요. 접수 전에 꼭 확인합니다.</p>').includes('아이가 아플 때 먼저 전화 주세요.'))
   assert.equal(list('<p>We always call you back within the hour with a written quote.</p>').length, 1)
-  // The owner's own words in a new order are still a new rule: "call first" is not "call to confirm".
   const clinic = { faq: [{ a: '아이가 아플 때 부모님이 궁금해하는 것을 설명합니다. 영유아 검진과 예방접종은 전화로 먼저 확인해 주세요.' }] }
   assert.deepEqual(addedSentences(parseDesignHtml('<h1>아이가 아플 때 먼저 전화 주세요</h1><p>영유아 검진과 예방접종은 전화로 먼저 확인해 주세요.</p>').tree, clinic), ['아이가 아플 때 먼저 전화 주세요'])
   const ir = composeSiteIRFromBrief(brief('<main><p>{{facts.hours}} {{facts.phone}}</p><p>우리 빵은 하루 안에 모두 팔아요 정말로 그래요.</p></main>'))
   const added = (value) => gate({ ...value, selectedCandidate: 'a' }).blockers.filter(({ code }) => code === 'DESIGN_ADDED_TEXT_UNREVIEWED')
   assert.equal(added(ir).length, 1)
-  // The owner reads the list and accepts it: the blocker goes; a new sentence asks again.
   const { l1Patch } = await import('../src/core/l1.mjs')
   assert.throws(() => l1Patch(ir, { design: { a: { review: { action: 'accept-all' } } } }), /ownerQuote/)
   const accepted = l1Patch(ir, { design: { a: { review: { action: 'accept-all', ownerQuote: '네 그 문장들 괜찮아요' } } } })
@@ -279,9 +273,7 @@ test('added text review: sentences the owner never said block publishing until t
   assert.equal(added(accepted).length, 0)
   const changed = l1Patch(accepted, { design: { a: { pages: { '/': '<main><p>{{facts.hours}} {{facts.phone}}</p><p>우리 빵은 하루 안에 모두 팔아요 정말로 그래요.</p><p>전화로 먼저 말씀해 주셔야 접수가 됩니다 꼭 지켜 주세요.</p></main>' } } } })
   assert.deepEqual(added(changed).flatMap(({ sentences }) => sentences), ['전화로 먼저 말씀해 주셔야 접수가 됩니다 꼭 지켜 주세요.'])
-  // A design cannot arrive already accepted.
   assert.equal(l1Patch(ir, { design: { a: { reviewedText: ['x'] } } }).candidates.a.design.reviewedText, undefined)
-  // A phone or email the owner gave must be on the site.
   const hidden = composeSiteIRFromBrief(brief('<main><h1>x</h1></main>'))
   hidden.verifiedFacts.email = 'hi@shop.test'
   assert.deepEqual(gate({ ...hidden, selectedCandidate: 'a' }).blockers.filter(({ code }) => code === 'DESIGN_FACT_NOT_SHOWN').map(({ fact }) => fact).sort(), ['email', 'hours', 'phone'])
@@ -335,7 +327,6 @@ test('the owner settles each proposal: accept, edit or remove; a removal leaves 
   assert.equal(pending().length, 0, 'the owner\'s own wording is not a proposal')
   assert.match(JSON.stringify(prepareDesign(resolveCandidate(ir2, 'a'), '/').tree), /직원이 안내해 드립니다/)
   assert.throws(() => l1Patch(ir2, { design: { a: { review: { action: 'accept', sentence: '없는 문장입니다 정말로 없어요.', ownerQuote: '네 맞아요' } } } }), /waiting/)
-  // The review view marks what is still waiting.
   const marked = prepareDesign(resolveCandidate(ir, 'a'), '/', { markProposals: true }).tree
   assert.match(JSON.stringify(marked), /sbd-proposal/)
 })
@@ -570,11 +561,9 @@ test('built-in pieces: hours by day, tabs and a priced list are written by siteb
   assert.match(html, /<li><span>Salt bread<\/span><span>3,800원<\/span><\/li>/)
   assert.match(html, /data-sb-order-config=/)
   assert.deepEqual(Object.keys(pieceAvailability(view)).sort(), ['business-info', 'channels', 'checklist', 'hours-week', 'map-links', 'menu', 'open-now', 'order-total', 'tabs'])
-  // Placed wrongly: no hours, no headings in the tabs, a section with no prices.
   const bad = composeSiteIRFromBrief(pieceBrief('<main><h1>x</h1><ul data-sb-piece="hours-week"></ul><div data-sb-piece="tabs"><p>one</p><p>two</p></div><div data-sb-piece="order-total" data-sb-from="hero"></div></main>', { hours: '' }))
   const problems = designBlockers(resolveCandidate(bad, 'a')).filter(({ code }) => code === 'DESIGN_PIECE_INVALID').map(({ piece }) => piece).sort()
   assert.deepEqual(problems, ['order-total', 'tabs'])
-  // A piece on a host it does not fit is refused by the parser.
   assert.ok(parseDesignHtml('<p data-sb-piece="tabs"></p>').issues.length)
 })
 
@@ -696,7 +685,6 @@ test('hours are read only when the text says one thing: a closed day stays close
   const { openNowPlan } = await import('../src/design/pieces.mjs')
   const week = (text, locale = 'ko', timezone) => { const plan = openNowPlan({ hours: text, ...(timezone ? { timezone } : {}) }, locale); return plan.config ? plan.config.week.map((range) => range ? range.join('-') : 'x').join(' ') : 'NO ' + plan.reason }
   const tueSun = '0-0'.replace('0-0', '420-1140')
-  // Sunday first (0), Monday is 1.
   assert.equal(week('화–일 07:00 – 19:00 / 월요일 휴무'), [tueSun, 'x', tueSun, tueSun, tueSun, tueSun, tueSun].join(' '), 'the reported case')
   for (const text of ['화–일 07:00 – 19:00, 월 휴무', '매주 월요일 휴무, 화~일 07:00 - 19:00', '매일 07:00 – 19:00, 월요일 휴무', '매일 07:00 – 19:00\n월요일 휴무']) {
     assert.equal(week(text).split(' ')[1], 'x', text + ': Monday is closed')
@@ -704,24 +692,19 @@ test('hours are read only when the text says one thing: a closed day stays close
   }
   assert.equal(week('Daily 9am-5pm, closed Mondays', 'en', 'Europe/London').split(' ')[1], 'x')
   assert.equal(week('월~금 09:00-18:00 · 토 10:00-14:00 · 일 휴무').split(' ')[0], 'x')
-  // A bracket that only names the closed day, and "정기휴무", are written this way on real shop signs.
   for (const text of ['화~일 07:00-19:00 (월요일 휴무)', '화~일 07:00-19:00, 월 정기휴무']) {
     assert.equal(week(text), [tueSun, 'x', tueSun, tueSun, tueSun, tueSun, tueSun].join(' '), text)
   }
-  // Not certain: the piece must not guess.
   for (const text of ['월 09:00-18:00, 월 휴무', '평일 09:00-18:00, 공휴일 10:00-14:00', '월–금 09:00–12:00 13:00–18:00', '평일 09:00-18:00 점심 12:00-13:00', '24시간 영업', '월 09:00-18:00 휴무']) {
     assert.match(week(text), /^NO /, text)
   }
-  // Korean clock words and particles as owners write them.
   for (const text of ['매일 오전 7시부터 오후 7시까지, 매주 월요일은 쉬어요', '매일 오전 7시 – 오후 7시 / 월요일 휴무', '화~일 07:00부터 19:00까지, 월요일은 쉬어요']) {
     assert.equal(week(text), [tueSun, 'x', tueSun, tueSun, tueSun, tueSun, tueSun].join(' '), text)
   }
   assert.equal(week('매일 7시 – 19시'), Array(7).fill('420-1140').join(' '), '19시 says 24-hour, so 7시 to 19시 is read')
   assert.equal(week('월요일–토요일 8시–18시, 일요일 휴무'), ['x', ...Array(6).fill('480-1080')].join(' '))
-  // "화요일부터 일요일까지" (day span with 부터/까지), a closing note in brackets, and the closed day after a comma.
   assert.equal(week('화요일부터 일요일까지 오전 10시부터 오후 7시까지, 월요일 휴무'), ['600-1140', 'x', ...Array(5).fill('600-1140')].join(' '))
   assert.equal(week('화요일부터 일요일까지 10:00–19:00 (월요일 휴무)'), ['600-1140', 'x', ...Array(5).fill('600-1140')].join(' '))
-  // Days and times written as two comma-separated parts, in either order.
   assert.equal(week('Monday to Friday, 9 am to 5 pm', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.equal(week('9 am to 5 pm, Monday to Friday', 'en', 'America/New_York'), ['x', ...Array(5).fill('540-1020'), 'x'].join(' '))
   assert.match(week('매일 7시 – 7시'), /^NO /, 'two bare hours that could be either clock are not read')
@@ -765,7 +748,6 @@ test('design folder: ordinary files in design/a|b|c are read as the candidates, 
     assert.match(design.pages['/'], /<svg role="img" aria-label="빵 그림"/, 'a local drawing is inlined with its label')
     assert.match(design.pages['/'], /\{\{facts\.hours\}\}|\{\{facts\.phone\}\}/, 'owner values became bindings')
     assert.equal(composed.data.ir.candidates.a.design.concept, 'Concept a')
-    // Editing the files and asking again replaces the pages; a new page becomes a page of the site.
     writeFileSync(join(root, 'design', 'a', 'style.css'), "body{background:#ffd;color:#222;font-family:'Gowun Batang',serif}")
     writeFileSync(join(root, 'design', 'a', 'visit', 'index.html'), '<!doctype html><html><head><title>오시는 길</title></head><body><main><h1>오시는 길</h1><p>02-3446-8821</p></main></body></html>')
     mkdirSync(join(root, 'design', 'a', 'about'), { recursive: true })
@@ -840,13 +822,10 @@ test('an owner\'s own limit said again is not a proposal; a real claim next to i
   const owner = { notes: 'Please do not promise refunds or specific savings. 환불이나 절세 금액은 약속하지 않아요.', bio: '반려동물 진료를 하는 작은 병원입니다.' }
   const list = (html) => addedSentences(parseDesignHtml(html).tree, owner)
   assert.deepEqual(list('<p>We do not promise refunds or specific savings on this page.</p><p>환불은 약속하지 않아요.</p>'), [])
-  // The same words as a claim, or with another claim in the same sentence, are not the owner's limit.
   assert.equal(list('<p>We guarantee refunds on every order, never mind the fine print.</p>').length, 1)
   assert.equal(list('<p>We do not promise refunds, but we offer a free trial for everyone.</p>').length, 1)
   assert.equal(list('<p>환불을 약속해요 그리고 누구나 이용해요.</p>').length, 1)
-  // A limit the owner never set is not restated by anyone else.
   assert.equal(addedSentences(parseDesignHtml('<p>We do not promise refunds or specific savings on this page.</p>').tree, { bio: 'A small advisory firm.' }).length, 1)
-  // Plain description of a vet's work is not a promise: pets, "first" in a treatment, "truly necessary".
   const vet = '반려동물의 상태를 먼저 살펴보고 꼭 필요한 검사만 권해요.'
   assert.equal(sentenceRisk(vet), 'low')
   assert.equal(sentenceRisk('아이가 아플 때 먼저 전화 주세요.'), 'high')
@@ -887,7 +866,6 @@ test('home page checks: a way to get in touch, the form on the home page when th
   assert.deepEqual(codes(homeFormIssues(tree('<p>안녕</p>'), [tree(form)])), ['DESIGN_HOME_NO_FORM'])
   assert.deepEqual(homeFormIssues(tree(form), [tree(form)]), [])
   assert.deepEqual(homeFormIssues(tree('<p>안녕</p>'), [tree('<p>소개</p>')]), [], 'no form anywhere, nothing to ask')
-  // Through the gate: a home page that leaves out what the owner gave blocks publishing and says which.
   const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>매일 굽는 빵</p></main>'))
   const blocker = gate({ ...ir, selectedCandidate: 'a' }).blockers.find(({ code }) => code === 'DESIGN_HOME_INCOMPLETE')
   assert.deepEqual(blocker.missing.sort(), ['hours', 'phone'])
@@ -925,7 +903,6 @@ test('trust trades: a contact form needs a consent box and a note that sending i
   assert.deepEqual(formConsentIssues(tree('<form data-sb-form="contact"><input type="checkbox" name="c" required><button>Send</button></form><p>This is not a booking or an engagement.</p>'), 'professional'), [])
   assert.deepEqual(formConsentIssues(tree(bare), 'food'), [], 'a bakery form is left alone')
   assert.deepEqual(formConsentIssues(tree('<p>No form here.</p>'), 'care'), [], 'no form, nothing to ask')
-  // Through the gate: a clinic site whose form lacks both blocks publishing and says which.
   const ir = composeSiteIRFromBrief(brief('<main><h1>{{brand.name}}</h1><p>{{facts.hours}} {{facts.phone}}</p>' + bare + '</main>'))
   ir.trade = 'care'
   const found = gate({ ...ir, selectedCandidate: 'a' }).blockers.filter(({ code }) => code.startsWith('DESIGN_FORM_NO_'))
@@ -992,7 +969,6 @@ test('a design names a picture by its asset id; the id keeps working after the f
   const srcs = designTree(view, view.design.pages['/'])[0].children.filter((node) => node.tag === 'img').map((node) => node.attributes.src)
   assert.deepEqual(srcs, ['/media/sitebrew-media/abc123.jpg', '/media/ghost'])
   assert.deepEqual(designAssets(view, '/').unknown, ['/media/ghost'])
-  // The file name alone finds the asset too (agents write /media/<hash>.jpg without the folder).
   const bare = composeSiteIRFromBrief(brief('<main><img src="/media/abc123.jpg" alt=""></main>'))
   bare.assets = ir.assets
   const bareView = resolveCandidate(bare, 'a')
@@ -1087,12 +1063,10 @@ test('only a denial of an assurance is harmless; a denial about price, privacy, 
     'We do not give refunds.', 'No warranty on repairs.', '환불은 해 드리지 않아요.', '보증 기간은 없어요.', 'We cannot promise a refund.', '환불은 약속하지 않아요.']) {
     assert.equal(sentenceRisk(claim), 'high', claim)
   }
-  // The audit still blocks a denial that is really a claim; only an assurance denial passes without the owner's word.
   const blocked = (html) => auditDesignClaims(parseDesignHtml(html).tree, {}).map(({ text }) => text)
   assert.deepEqual(blocked('<p>We do not guarantee any result.</p>'), [])
   assert.ok(blocked('<p>We do not offer free parking.</p>').includes('free parking'))
   assert.ok(blocked('<p>주차는 되지 않아요.</p>').includes('주차'))
-  // and such a sentence is a proposal the owner must settle.
   assert.equal(addedSentences(parseDesignHtml('<p>첫 방문 비용은 받지 않아요 그래서 걱정 마세요.</p>').tree, { bio: '작은 병원입니다.' }).length, 1)
 })
 
@@ -1461,7 +1435,6 @@ test('one change of the phone or email reaches the visible text, every spelling,
   assert.ok((out.match(/\(608\) 555-0177/g) ?? []).length >= 4, 'every spelling in the text and the label shows the new number')
   assert.deepEqual(contactLinkIssues(tree).map(({ href }) => href), ['tel:5125550199'], 'a link to a number that is not the owner\'s is named; 911 is not')
   assert.ok(report.bound.some(({ fact }) => fact === 'phone'))
-  // The address written as an entity, with %40, or split by <wbr> is bound too; one left spelled out in a sentence is a blocker.
   const odd = adoptSite({ pages: { '/': '<p>Write to hello&#64;calderfinch.example or hello<wbr>@calderfinch.example</p><a href="mailto:hello%40calderfinch.example">mail</a>' }, facts }).design.pages['/']
   assert.equal(/calderfinch/i.test(odd), false, odd)
   const { contactTextIssues } = await import('../src/design/contact-links.mjs')
@@ -1527,7 +1500,6 @@ test('adopt: a type=button inside a form is a dead button, a submit button is no
   const items = report.notTakenIn.filter(({ kind }) => kind === 'button' || kind === 'sentence').map(({ item }) => item)
   assert.ok(items.includes('Flip on what you need.') && items.includes('Your checked items are collected for the call.'), JSON.stringify(items))
   assert.equal(linkAriaIssues(parseDesignHtml('<a href="/x" aria-pressed="true">Mark</a><a href="/y" aria-current="page">Home</a>').tree).length, 1)
-  // The sentences stay on the design and block until they are gone from the page.
   const { staleInstructionIssues } = await import('../src/design/contact-links.mjs')
   assert.deepEqual(design.stale, ['Flip on what you need.', 'Your checked items are collected for the call.'])
   assert.equal(staleInstructionIssues(['Flip on what you need.', 'Open daily'], design.stale).length, 1)
@@ -1547,19 +1519,15 @@ test('adopt: a button that only ticked a checkbox of the page becomes a label fo
 test('adopt: wording and markup of the real salon cases: strand buttons become labels, orphan checkboxes and a replaced memo form leave stale sentences, real checkboxes in the form do not', async () => {
   const { adoptSite } = await import('../src/design/adopt.mjs')
   const script = '<script>document.querySelectorAll("[data-svc]").forEach(function(b){b.onclick=function(){}})</script>'
-  // Buttons named "<service> 문의에 담기" tick the checkbox whose value is the data-svc value.
   const strands = '<div class="strands"><button type="button" class="strand" data-svc="커트" aria-pressed="false"><span class="w">커트</span><span class="add">문의에 담기</span> <span class="state">담김</span></button><button type="button" class="strand" data-svc="펌"><span class="w">펌</span></button></div>' +
     '<form><label><input type="checkbox" name="svc" value="커트"> 커트</label><label><input type="checkbox" name="svc" value="펌"> 펌</label><textarea name="m"></textarea><button type="submit">보내기</button></form>' + script
   const c = adoptSite({ pages: { '/': strands } })
   assert.equal((c.design.pages['/'].match(/<label for="/g) ?? []).length, 2, c.design.pages['/'])
   assert.doesNotMatch(c.design.pages['/'], /<button[^>]*data-svc/)
-  // Checkboxes outside the form: the sentence that says they are collected below is stale.
   const outside = '<section><div><h2>시술</h2><p>체크하면 아래 예약 문의 장에 담깁니다.</p></div><ul><li><label><input type="checkbox" data-pick="커트"><span class="nm">커트</span><span class="hint">문의에 담기</span></label></li></ul></section><form><label><input type="checkbox" name="svc" value="커트"> 커트</label><button type="submit">보내기</button></form>' + script
   assert.deepEqual(adoptSite({ pages: { '/': outside } }).design.stale, ['체크하면 아래 예약 문의 장에 담깁니다.'])
-  // A memo form the built-in form replaced no longer moves anything into another form.
   const memo = '<section class="memo"><div><h2>상담 때 이야기할 것</h2><p>적은 내용은 예약 문의 폼으로 옮겨집니다.</p></div><form data-memo><textarea id="m1"></textarea><button type="submit">예약 문의로 옮기기</button></form></section>' + script
   assert.deepEqual(adoptSite({ pages: { '/': memo } }).design.stale, ['적은 내용은 예약 문의 폼으로 옮겨집니다.'])
-  // Real checkboxes inside the form make "Flip on what you need" true: nothing is reported.
   const real = '<section><p>Flip on what you need.</p><form><div class="sw"><input type="checkbox" id="j1" name="job" value="Lighting"><label for="j1">Lighting</label></div><textarea name="m"></textarea><button type="submit">Send</button></form></section>' + script
   assert.equal(adoptSite({ pages: { '/': real } }).design.stale, undefined)
 })

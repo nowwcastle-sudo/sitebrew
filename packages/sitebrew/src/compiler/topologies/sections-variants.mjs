@@ -1,5 +1,3 @@
-// Section layouts that give the three candidates different page structure.
-// Markup differences live here; looks live in core/theme.css under [data-sb-topology].
 const ordered = (primary) => (_h, { head, groups, media, facts, contact }) =>
   [head, ...primary.map((name) => groups[name]), ...Object.keys(groups).filter((name) => !primary.includes(name))
     .map((name) => groups[name]), facts, ...media, contact]

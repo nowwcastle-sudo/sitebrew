@@ -75,7 +75,6 @@ function referenceOverrides(dna) {
 
 const hasEntries = (value) => Object.values(value ?? {}).some((v) => Array.isArray(v) ? v.length : v != null && v !== '')
 
-// Fill the widget from section data when the brief gave no widgetProps; the renderer hides a widget that stays empty.
 function widgetPropsFor(componentId, contentCore) {
   if (hasEntries(contentCore.widgetProps)) return contentCore.widgetProps
   const props = Object.values(contentCore.sections ?? {}).map((section) => section?.props ?? {})
@@ -95,7 +94,6 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
   const mode = contentCore.brand?.mode ?? brief.brand?.mode ?? 'light'
   const frontierDisplay = ['dashboard', 'public'].includes(archetype) ? 'D1' : 'D2'
   const profile = tradeProfile(inferTrade({ brief, contentCore }))
-  // Monospace display faces read as developer tools; only technical archetypes keep them.
   const monoDisplay = new Set(['r1-measure', 'r10-console', 'r6-civic'])
   const tradeRank = (recipe) => { const at = profile?.recipes.indexOf(recipe.id) ?? -1; return at === -1 ? 99 : at }
   const ranked = active.sort((x, y) => Number(Boolean(y.dashboardOnly)) - Number(Boolean(x.dashboardOnly)) ||
@@ -176,7 +174,6 @@ export function generateCandidateDeltas({ brief = {}, contentCore = {}, referenc
     candidate, distances: previous.map((other) => distance(candidate, other)),
   })).filter(({ candidate, distances }) => distances.every(({ diffAxes }) => diffAxes.filter((axis) => axis !== 'mode').length >= 2) &&
     previous.every((other, index) => other.recipeId !== candidate.recipeId ||
-      // Older callers can explicitly pin a recipe for multiple dedicated variants.
       (supplied[id]?.recipeId === candidate.recipeId && supplied[CANDIDATE_IDS[index]]?.recipeId === candidate.recipeId)))
     .sort((x, y) => y.distances.filter((item) => item.materialBonus).length -
       x.distances.filter((item) => item.materialBonus).length).map(({ candidate }) => candidate)

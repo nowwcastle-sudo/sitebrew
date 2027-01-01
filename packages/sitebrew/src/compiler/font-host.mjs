@@ -1,7 +1,3 @@
-// Fonts a site names are fetched once, on the owner's computer at compile time, and written into the site folder, so a visitor's
-// browser never contacts Google Fonts or a CDN. Only what the pages need is kept: the slices (unicode-range) that hold a letter
-// the site uses, and the weights the stylesheet asks for. A family that cannot be fetched keeps its CDN link and is reported;
-// nothing is dropped silently.
 import { createHash } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -16,7 +12,6 @@ export const SHEET_HOSTS = new Set(['fonts.googleapis.com', 'cdn.jsdelivr.net'])
 export const FILE_HOSTS = new Set(['fonts.gstatic.com', 'cdn.jsdelivr.net'])
 export const FONT_LIMITS = Object.freeze({
   sheet: 2_000_000, file: 700_000,
-  // A font that is one file with no slices cannot be cut down to the page's letters without a font tool.
   whole: 250_000,
   site: 6_000_000, timeoutMs: 15_000,
 })
@@ -102,7 +97,6 @@ export function parseFontFaces(css, sheetUrl) {
 
 const hits = (ranges, points) => points.some((point) => ranges.some(([from, to]) => point >= from && point <= to))
 
-// Which static weight the browser would use for a requested weight, given the weights that are there (CSS font matching).
 function matchWeight(wanted, available) {
   if (available.includes(wanted)) return wanted
   const lighter = available.filter((weight) => weight < wanted).sort((a, b) => b - a)
@@ -113,7 +107,6 @@ function matchWeight(wanted, available) {
 }
 
 const NAMED = { thin: 100, extralight: 200, light: 300, normal: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900 }
-// The weights a stylesheet (and inline styles) ask for, or null when it cannot be told (a variable, bolder, lighter): then all stay.
 export function usedWeights(text) {
   const weights = new Set([400, 700])
   for (const [, value] of text.matchAll(/font-weight\s*:\s*([^;}"']+)/gi)) {
@@ -200,7 +193,7 @@ function cached(cacheDir, key) {
 }
 function keep(cacheDir, key, bytes) {
   if (!cacheDir) return
-  try { mkdirSync(cacheDir, { recursive: true }); writeFileSync(join(cacheDir, hash(key)), bytes) } catch { /* a cache that cannot be written only costs a download */ }
+  try { mkdirSync(cacheDir, { recursive: true }); writeFileSync(join(cacheDir, hash(key)), bytes) } catch {   }
 }
 
 async function load(fetchImpl, cacheDir, url, limit, allowedHosts) {
@@ -216,9 +209,6 @@ async function load(fetchImpl, cacheDir, url, limit, allowedHosts) {
   }
 }
 
-// The copyright notice and licence text sit in the font's own name table (name ids 0, 13, 14). The WOFF2 container keeps that table
-// untransformed inside one Brotli stream, so it can be read without a font library. Returns null when the file is not what it
-// should be; the caller then says so instead of guessing a notice.
 const KNOWN_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC',
   'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL',
   'SVG ', 'sbix', 'acnt', 'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar', 'mort', 'morx', 'opbd',
@@ -243,7 +233,7 @@ export function readFontNotices(woff) {
       if (tag === 'name') return nameStrings(data.subarray(offset, offset + size))
       offset += size
     }
-  } catch { /* fall through */ }
+  } catch {   }
   return null
 }
 function nameStrings(table) {
@@ -284,7 +274,6 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
     } catch (error) { fail(link, whyOf(error)); continue }
     if (!faces.length) { fail(link, 'no-font-faces'); continue }
     const family = faces[0].family
-    // The slices that hold a letter of the site, then the weights the browser would pick for the weights used.
     let chosen = faces.filter(({ range }) => !range || hits(range, points))
     if (weights) {
       const statics = [...new Set(faces.filter(({ variable }) => !variable).flatMap(({ weights: list }) => list))]
@@ -326,7 +315,6 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
   return { files, css, hostedLinks, hosted, fellBack, bytes, notice: fontNotice({ hosted, fellBack, bytes }) }
 }
 
-// Travels with the font files: who owns each family, under which licence, and the licence text itself (OFL 1.1 asks for both).
 function fontsTxt({ hosted, hostedLinks, notices }) {
   const families = hosted.filter(({ files }) => files).map(({ family }) => family)
   return ['Fonts in this folder', '====================', '',

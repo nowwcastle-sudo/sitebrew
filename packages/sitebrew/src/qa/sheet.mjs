@@ -1,5 +1,3 @@
-// One picture of the first screens of every candidate, desktop and phone side by side, so a chooser reads one image instead of a dozen.
-// Pure Node PNG compositing (zero Chrome launches); nothing here judges the drafts.
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'

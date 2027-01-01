@@ -144,7 +144,6 @@ test('a collecting form needs a privacy policy page; a clinic site may not carry
   assert.deepEqual(risky.blockers.map(({ code, law }) => [code, law]), [['TRUTH_MEDICAL_AD_RISK', '의료법 제56조 제2항 제3호·제8호']])
   clinic.sections.hero.props.headline = '해운대에서 임플란트를 진료합니다'
   assert.equal(runTruthGate(clinic, [], { env: {} }).ok, true)
-  // Harmless uses must not block. Words that are only sometimes a claim warn with the law item instead.
   for (const harmless of ['100% 예약제로 운영합니다', '오늘 최고 기온 33도, 대기실이 시원해요', '1위 순번 대기표를 뽑아 주세요']) {
     clinic.sections.hero.props.headline = harmless
     const result = runTruthGate(clinic, [], { env: {} })

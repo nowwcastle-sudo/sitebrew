@@ -38,7 +38,6 @@ function catalogFonts() {
   return fontsIndex ??= JSON.parse(readFileSync(new URL('design-catalog.json', assets), 'utf8')).fontsIndex
 }
 
-// Catalog families an agent-written design may load: { family, korean }.
 export const catalogFamilies = () => Object.values(catalogFonts()).map(({ family, korean }) => ({ family, korean }))
 
 export function resolveFontLinks(tokens) {
@@ -49,7 +48,6 @@ export function resolveFontLinks(tokens) {
     .filter(isFontCdnUrl))]
 }
 
-// Stylesheet links for catalog families named by an agent-written design; unknown names are ignored.
 export function catalogFontLinks(families) {
   const index = catalogFonts()
   return [...new Set((families ?? []).map((family) => Object.hasOwn(index, family) ? index[family].cdnUrl : null).filter(isFontCdnUrl))]
@@ -117,7 +115,6 @@ function recipeTypography(meta, families, overrides) {
 }
 
 function onPrimary(background) {
-  // The off-black leaves a narrow midtone gap. True black covers it at AA.
   return ['#ffffff', '#111827', '#000000'].find((ink) => contrastRatio(ink, background) >= 4.5) ?? '#ffffff'
 }
 
@@ -145,7 +142,6 @@ export function resolveLayoutSkeleton(view, tokens) {
   const editorial = axes.header === 'H5' || axes.display === 'D3' || signature.includes('doc-page') ||
     /title|stills|illustration/.test(hero)
   const framed = ['C4', 'C5'].includes(axes.surface) || /frame|window|panel/.test(hero)
-  // Give each comparison slot its own family so any recipe combination stays distinguishable.
   if (view.candidateId === 'a') return editorial ? 'editorial' : 'split'
   if (view.candidateId === 'b') return framed ? 'framed' : 'bento'
   if (view.candidateId === 'c' || /band|banner/.test(hero)) return 'band'

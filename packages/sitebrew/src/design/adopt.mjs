@@ -1,7 +1,3 @@
-// "Design freely, then adopt": the agent writes an ordinary website (full HTML documents with <style>, inline styles,
-// fonts and a little script) and Sitebrew takes it in. What it can take in becomes a checked design: styles move to the
-// scoped stylesheet, owner values become bindings, forms become the built-in form, fonts map to the catalog.
-// What it cannot take in is listed in the report; nothing is dropped silently.
 import { mapInteractions, sentencesAroundDeadControls } from './script-map.mjs'
 import { shorthandFamilies } from './font-shorthand.mjs'
 import { isFontCdnUrl, koreanFontFamilyFromCdnUrl } from '../core/font-sources.mjs'
@@ -9,8 +5,6 @@ import { catalogFamilies } from '../core/tokens.mjs'
 import { scopeDesignCss, splitTop } from './css.mjs'
 import { fillBindings, replaceStyleBlocks, scanHtmlCommentEnd, scanHtmlTagEnd } from './html.mjs'
 
-// A page <title> written with bindings ("오시는 길 · {{brand.name}}") must not reach the page title as braces:
-// bindings are filled from the same record the page gets, unknown ones are dropped with the separator they leave behind.
 const fillTitle = (text, facts, brandName) => fillBindings(text, { facts, brand: { name: brandName } })
   .replace(/\s+/g, ' ').replace(/^[\s·|–—-]+|[\s·|–—-]+$/g, '')
 const clip = (text, n = 90) => String(text).replace(/\s+/g, ' ').trim().slice(0, n)
@@ -28,12 +22,9 @@ function fontsFromLinks(html, report) {
       if (koFamily) names.add(koFamily)
     }
   }
-  // Every family of every font-family list, not only the first: a second catalog family must be listed too.
   for (const [, list] of html.matchAll(/font-family\s*:\s*([^;}]+)/gi)) {
     for (const family of list.split(',')) { const name = family.trim().replace(/^["']|["']$/g, '').replace(/\s*!important$/i, '').trim(); if (name) names.add(name) }
   }
-  // The `font:` shorthand names a family after the size ("700 2rem/1.1 Fraunces, serif"), and a custom property may hold the stack
-  // (`--display: "Fraunces", serif`). A catalog family named there is loaded too; an unknown one inside a custom property is left alone.
   for (const [, value] of html.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/gi)) {
     for (const name of shorthandFamilies(value)) names.add(name)
   }
@@ -50,8 +41,6 @@ function fontsFromLinks(html, report) {
   return [...new Set(fonts)]
 }
 
-// A design that ships its own font file names it with its own @font-face ("Hanken", "Atkinson Next"). When the name is, or
-// is part of, a family Sitebrew loads ("Hanken Grotesk", "Atkinson Hyperlegible Next"), the page uses that family instead.
 const words = (text) => String(text).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
 function catalogMatch(name, known) {
   const mine = words(name)
@@ -80,7 +69,6 @@ function applyFontAliases(html, report) {
   return out
 }
 
-// Links between the pages of an ordinary website are relative files ("visit.html", "../index.html", "menu/"). Here every page is a route.
 const routeOfHref = (href, route, known) => {
   if (!href || /^(?:[a-z][a-z0-9+.-]*:|\/|#|\?)/i.test(href)) return null
   const [path, hash = ''] = href.split('#')
@@ -95,9 +83,6 @@ const routeOfHref = (href, route, known) => {
   return null
 }
 
-// An inline style beats every ordinary rule of the page, whatever its selector. As a class it would lose to ".info .v" and
-// the like, so the moved declarations are marked important, which keeps that order. Motion, minimum sizes and generated
-// content stay as they are: Sitebrew's own floors for those are important too, and an inline value must not win over them.
 const FLOORED = /^(?:animation|transition|scroll-behavior|min-width|min-height|outline|content$)/
 const asInlinePriority = (text) => splitTop(text, ';').map((declaration) => {
   const at = declaration.indexOf(':')
@@ -122,7 +107,6 @@ function inlineStylesToClasses(html, css, counter) {
 }
 
 const digits = (value) => String(value ?? '').replace(/\D/g, '')
-// The same telephone number written two ways: equal digits, or one with a country code in front (the national zero left out).
 const sameNumber = (a, b) => {
   const x = digits(a).replace(/^0+/, ''), y = digits(b).replace(/^0+/, '')
   if (x.length < 7 || y.length < 7) return false
@@ -137,18 +121,14 @@ function bindFacts(html, facts, brandName, report) {
     const hits = out.match(pattern)?.length ?? 0
     if (hits) { out = out.replace(pattern, '{{' + path + '}}'); report.bound.push({ fact: label, times: hits }) }
   }
-  // The owner's number, however the designer wrote it: "(512) 555-0124", "512.555.0124", "+1 512 555 0124" and tel:+15125550124 are one
-  // number. Every spelling becomes the binding, so one edit of the fact reaches the visible text, the link and the aria-labels.
   if (digits(facts.phone).length >= 6) {
     out = out.replace(/tel:\+?[\d\s().-]{6,24}/gi, (match) => sameNumber(match, facts.phone) ? 'tel:{{facts.phone}}' : match)
     const spelled = /(?<![\w.{}-])\+?\(?\d[\d\s().-]{5,17}\d(?![\w}])/g
     let spellings = 0
-    // A number inside some other web address (wa.me/15125550124) stays: a filled-in "(512) 555-0124" would break that link.
     out = out.replace(spelled, (match, at, whole) => match.includes('{{') || !sameNumber(match, facts.phone) || /\shref\s*=\s*["'][^"']*$/i.test(whole.slice(Math.max(0, at - 160), at)) ? match : (spellings += 1, '{{facts.phone}}'))
     if (spellings) report.bound.push({ fact: 'phone', times: spellings })
   }
   if (facts.email) {
-    // "@" written as an entity or %40, and an address broken up with soft hyphens or <wbr>, are still the same address.
     out = out.replace(/&#(?:x40|64);|&commat;/gi, '@').replace(/(mailto:[^"'\s>]*?)%40/gi, '$1@')
     const soft = '(?:<wbr\\s*\\/?>|&shy;|&#173;|\\u00ad|\\u200b)*'
     const mail = new RegExp([...String(facts.email).trim()].map(escapeRe).join(soft), 'gi')
@@ -372,7 +352,6 @@ function stripAdoptScriptsAndShell(html, route, facts, brandName, report) {
   return { html: out, title, hadScript }
 }
 
-// pages: { route: full HTML document or fragment }. Returns { design, report }.
 export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   const report = { bound: [], swapped: [], notTakenIn: [], moved: [] }
   const css = []
@@ -409,10 +388,7 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
     })
     if (relinked) report.moved.push({ route, what: 'links to other pages of the site', count: relinked, to: 'routes' })
     html = bindFacts(html, facts, brandName, report)
-    // A form with an email or message field becomes the built-in contact form.
     html = html.replace(/<form\b([^>]*)>([\s\S]*?)<\/form\s*>/gi, (all, attrs, inner) => {
-      // Any form that collects something (a field and a button) becomes the built-in form: an order form with a name,
-      // a phone and a pickup time has no email or message box, and without the swap it would do nothing when sent.
       const collects = /<(?:textarea|select)\b|<input\b(?![^>]*type=["']?(?:hidden|search)["']?)/i.test(inner) && /<button\b|type=["']?submit/i.test(inner)
       if (/data-sb-form/.test(attrs) || !collects) return all
       report.swapped.push({ route, kind: 'form', to: 'built-in contact form (opens the mail app or posts to a form service); class and id kept' })
@@ -428,7 +404,6 @@ export function adoptSite({ pages, facts = {}, brandName = '', concept = '' }) {
   const joined = css.join('\n')
   const checked = scopeDesignCss(joined, 'x')
   for (const issue of checked.issues) report.notTakenIn.push({ kind: 'css', item: issue.detail, why: issue.code })
-  // Sentences that describe what a script not carried used to do: kept with the design so they block until they are removed or rewritten.
   const stale = [...new Set(report.notTakenIn.filter(({ why }) => /^this sentence /.test(why ?? '')).map(({ item }) => item))].slice(0, 12)
   return { design: { concept, css: joined, fonts, pages: outPages, ...(stale.length ? { stale } : {}) }, titles, report }
 }

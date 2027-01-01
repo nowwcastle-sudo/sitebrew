@@ -101,7 +101,6 @@ function pageFile(route, prefixSegments = []) {
   return ['app', ...prefixSegments, ...segments, 'page.tsx'].join('/')
 }
 
-// Next's metadata field for the search-console ownership tags (they must sit in <head>, which this field guarantees).
 const verificationMetadata = ({ google, naver } = {}) => google || naver
   ? { verification: { ...(google ? { google } : {}), ...(naver ? { other: { 'naver-site-verification': naver } } : {}) } } : {}
 
@@ -118,7 +117,6 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, 
   const topologies = new URL('./topologies/', import.meta.url)
   const fontsFor = (designObj) => {
     const allFonts = designObj ? designObj.fonts : resolveFontLinks(tokens)
-    // Hosted families are served from the site itself; a family that could not be fetched keeps its CDN link.
     return hostedFonts?.css ? [basePath + '/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))] : allFonts
   }
   const renderLayout = ({ locale, mainDoc, designObj, fontLinksList, cssPrefix }) => {
@@ -356,14 +354,10 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   return { files, documents, css, truthGate, handoff, searchReady: search.report, fontNeeds: fontNeedsOf(documents, tokens, files), staticPreviewFiles }
 }
 
-// What the font hosting step needs to know about a built site: the catalog links it loads, every string that ships (so only the
-// slices holding a used letter are kept), and, for an agent-designed site whose stylesheet is complete, the weights it uses.
 function fontNeedsOf(documents, tokens, files) {
   const designed = documents.every(({ design }) => design)
   const text = Object.values(files).filter((value) => typeof value === 'string').join('\n')
   if (designed) return { links: designHead(documents[0].design).fonts, unused: [], text, weights: usedWeights(text) }
-  // A font stack lists fallbacks ("Pretendard Variable", "Pretendard", "SUIT Variable", "Noto Sans KR"). A browser only reaches for one when
-  // the family before it lacks a letter, so what follows the first family that holds Korean is never used and is not copied.
   const korean = new Set(catalogFamilies().filter(({ korean: ko }) => ko).map(({ family }) => family))
   const cut = Object.fromEntries(Object.entries(tokens.fonts).map(([role, stack]) => {
     const names = stack.split(',').map((name) => name.trim())
@@ -374,7 +368,6 @@ function fontNeedsOf(documents, tokens, files) {
   return { links, unused: resolveFontLinks(tokens).filter((link) => !links.includes(link)), text, weights: null }
 }
 
-// Dry build used before compiling, to learn what the font hosting step has to fetch.
 export function fontNeeds({ projectRoot, projectId, expectedRevision, outputMode, siteUrl, registry = projectRegistry, env = process.env }) {
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
   return buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env }).fontNeeds

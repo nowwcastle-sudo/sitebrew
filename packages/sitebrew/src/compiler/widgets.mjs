@@ -11,7 +11,6 @@ const WIDGET_DATA_KEYS = {
   'widget-pricing-calculator': ['plans', 'tiers'], 'widget-menu-filter': ['items'], 'widget-schedule-slots': ['slots'],
   'widget-faq-search': ['items', 'faqs'], 'widget-before-after': ['metrics'],
 }
-// A widget with nothing to show only prints a placeholder, so callers skip it.
 export const widgetHasData = (id, props = {}) => (WIDGET_DATA_KEYS[id] ?? []).some((key) => entries(props[key]).length)
 
 export function widgetTree(id, props, locale, n) {
@@ -87,7 +86,6 @@ export function widgetTree(id, props, locale, n) {
   return n('div', 'widget', { className: 'sb-widget sb-surface', 'data-sb-widget': id }, content)
 }
 
-// Shared event handler for the static shell and the compiled client component.
 export function handleWidgetEvent(event) {
   if (event.defaultPrevented || !(event.target instanceof Element)) return
   const widget = event.target.closest('[data-sb-widget]')

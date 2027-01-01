@@ -1,4 +1,3 @@
-// The one way a render tree becomes HTML text: the Studio preview, and the compiled site where React must not touch a piece's children.
 export function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 }

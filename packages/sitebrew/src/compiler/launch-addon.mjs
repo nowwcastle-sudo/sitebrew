@@ -127,7 +127,6 @@ function jsonEntries(bytes) {
     const binary = Buffer.from(encoded, 'base64')
     const canonical = binary.toString('base64') === encoded
     if (content.startsWith('base64:') && !canonical) throw invalidBundle()
-    // Use utf8: for plain text that also happens to be canonical base64.
     return [path, canonical ? binary : Buffer.from(content.replace(/^utf8:/, ''))]
   })
 }
@@ -281,7 +280,6 @@ function stagedFiles(root) {
   return Object.fromEntries(paths.map((path) => [path, read(root, path)]))
 }
 
-// The repository composer also accepts a Web Factory input contract with a strict file inventory.
 function composeInput({ root, stage, lfDir, siteFiles, ir, handoff }) {
   const siteDir = ensureSafeDirectory(root, stage + '/site')
   for (const [path, bytes] of Object.entries(siteFiles)) atomicWriteFileSafe(siteDir, path, bytes, 'utf8')

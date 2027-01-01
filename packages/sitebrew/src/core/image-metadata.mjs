@@ -1,20 +1,13 @@
 import { crc32 } from 'node:zlib'
 
-// Removes location, camera, date, author and free-text metadata from a JPEG, PNG or WebP before the file
-// reaches a public site. A phone photo carries the GPS position of where it was taken; for a home studio
-// or a salon that is the owner's address. Pixels, colour profile and picture rotation are kept.
-// SVG needs no pass: the media gate already rejects metadata, comments and scripts in SVG.
-// Pure function: bytes in, bytes out. A file that cannot be parsed throws, so nothing unchecked is published.
 
 const UNREADABLE = 'The image could not be read to remove its location and camera data. Save it again as a normal JPEG, PNG or WebP.'
 const unreadable = () => Object.assign(new Error(UNREADABLE), { code: 'IMAGE_METADATA_UNREADABLE' })
 
 const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
-// Kept PNG chunks: what draws the picture, its colours and its animation. Everything else is dropped.
 const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'bKGD',
   'pHYs', 'hIST', 'cICP', 'mDCV', 'cLLI', 'acTL', 'fcTL', 'fdAT'])
 
-// Reads the rotation (1-8) from a TIFF block. Any problem means "not rotated".
 function readOrientation(tiff) {
   try {
     const little = tiff.toString('latin1', 0, 2) === 'II'
@@ -29,11 +22,10 @@ function readOrientation(tiff) {
         return value >= 1 && value <= 8 ? value : 1
       }
     }
-  } catch { /* fall through */ }
+  } catch {   }
   return 1
 }
 
-// A TIFF block holding the rotation and nothing else.
 const orientationTiff = (value) => Buffer.from([0x4d, 0x4d, 0, 0x2a, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1,
   0, value, 0, 0, 0, 0, 0, 0])
 

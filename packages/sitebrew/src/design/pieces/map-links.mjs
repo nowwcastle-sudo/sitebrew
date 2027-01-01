@@ -1,5 +1,3 @@
-// <div data-sb-piece="map-links">: where to find the business on Naver Map and Kakao Map. A place link the owner copied from
-// Naver Map wins; without one the owner's own address text is used as a map search (a search, never a claim that a place exists).
 import { channelPlan } from '../../core/channels.mjs'
 
 const LABEL = {

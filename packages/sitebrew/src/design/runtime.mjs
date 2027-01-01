@@ -1,5 +1,3 @@
-// The only script a design page gets. It is ours, not the agent's: it turns a <form data-sb-form="contact">
-// into an honest mail or POST submission and says what happened.
 import { PIECE_RUNTIME } from './piece-runtime.mjs'
 const scriptJson = (value) => JSON.stringify(value).replace(/</g, '\\u003c')
 

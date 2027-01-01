@@ -64,13 +64,11 @@ async function readBody(req) {
     size += chunk.length
     if (size <= MAX_BODY) chunks.push(chunk)
   }
-  // Drain the request before replying so a client still uploading gets the 413 instead of a TCP reset.
   if (size > MAX_BODY) throw errorWithCode('BODY_TOO_LARGE', 'Request body exceeds 1 MB.')
   try {
     const body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)))
     if (isRecord(body)) return body
   } catch {
-    // Parsing and type failures share the same client response.
   }
   throw invalid('Provide a UTF-8 JSON object.')
 }
@@ -378,7 +376,6 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
     return closing
   }
   try {
-    // Start sequentially so a bind failure cannot leave another listener pending.
     previewPort = await listen(preview)
     previewOrigin = 'http://' + HOST + ':' + previewPort
     controlPort = await listen(control)
@@ -395,7 +392,6 @@ export async function startStudioServer({ projectId, projectRoot, mode = 'compar
         diskStamp = stamp
         if (state.ir.revision !== previewIR.revision) onRevision(state)
       } catch {
-        // A competing writer or atomic rename can make the state temporarily unreadable.
       }
     }, 400).unref()
     return { projectId, mode, controlOrigin, controlUrl: controlOrigin, previewOrigin,

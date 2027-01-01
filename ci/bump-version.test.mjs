@@ -1,6 +1,3 @@
-// bump-version: the compat table gets its new guides row whatever line ending the working copy has.
-// plugins/ has no .gitattributes on purpose (the plugin directory refuses attributes that rewrite content), so a Windows
-// checkout with core.autocrlf=true gives compat.json CRLF line endings.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addCompatEntry } from './bump-version.mjs'

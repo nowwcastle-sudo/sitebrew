@@ -1,5 +1,3 @@
-// "Did the guard step keep the design?" Captures the original page (isolated natively via Chrome CDP) and the adopted
-// page via the shared Chrome CDP pool, then compares pixels in pure Node (zero extra Chrome processes).
 import { mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -84,7 +82,6 @@ async function capturePngBuffer(pool, filePath, allowedRoot) {
 
 const where = (index) => `${Math.round(index / BANDS * 100)}–${Math.round((index + 1) / BANDS * 100)}% down the page`
 
-// pairs: [{ candidate, route, originalFile, adoptedHtml }]. Answers { candidate, route, diff, worst, hint } per pair.
 export async function compareAdoption({ chromePath, pairs, browserPool }) {
   if (!pairs?.length) return []
   if (!browserPool && !chromePath) return pairs.map(({ candidate, route }) => ({ candidate, route, measured: false }))
@@ -121,6 +118,6 @@ export async function compareAdoption({ chromePath, pairs, browserPool }) {
     return out
   } finally {
     if (ownPool) await pool.close()
-    try { rmSync(temp, { recursive: true, force: true }) } catch { /* temp only */ }
+    try { rmSync(temp, { recursive: true, force: true }) } catch {   }
   }
 }

@@ -1,6 +1,3 @@
-// <div data-sb-piece="channels">: the owner's own Kakao Talk channel, Naver booking and Naver Talk Talk links as plain buttons.
-// Sitebrew writes the links and the words from the owner's facts (see core/channels.mjs). No script, no app key, no widget:
-// a link either exists because the owner gave it, or no button is drawn. With none at all the host stays hidden.
 import { channelPlan } from '../../core/channels.mjs'
 
 const LABEL = {

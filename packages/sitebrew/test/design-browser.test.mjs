@@ -8,7 +8,6 @@ import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
 
-// Tests that start a real browser live here so a slow machine runs them next to, not inside, the other design tests.
 test('screenshots: compose pictures every designed candidate on desktop and phone, and a revise replaces only the candidate it redrew', async (t) => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { ProjectRegistry } = await import('../src/core/project.mjs')
@@ -217,7 +216,6 @@ test('dry run: a drawn page gets the browser verdict before anything is saved, a
     const skipped = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true, runBrowserSmoke: false }, registry, { env })
     assert.equal(skipped.data.qaPreview, undefined)
     assert.doesNotThrow(() => registry.readProject(root, 0), 'a dry run saves nothing: the project is still at revision 0')
-    // What the dry run says is what the real compose then says: the agent never meets a new verdict after saving.
     const named = (reasons) => [...new Set(reasons.filter(({ gate }) => gate !== 'mobileOverflow').map(({ gate, code }) => gate + ':' + code))].sort()
     const real = await callTool('sitebrew_compose_candidates', input, registry, { env })
     assert.ok(real.ok, real.summary)
@@ -330,7 +328,6 @@ test('browser: text kept for screen readers only is not text at the edge, plain 
   assert.ok(!parked.reasons.includes('TEXT_AT_EDGE'), 'a skip link parked off the page is not text at the edge: ' + JSON.stringify(parked.design.edgeText))
   const shown = await run(page('body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0}', '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
   assert.ok(shown.reasons.includes('TEXT_AT_EDGE'))
-  // A wide window: a block pushed flush to the window side is reported, the same page with its margin is not.
   const wide = async (css) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 768: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 375: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')] } })).viewports[1440]
   assert.ok((await wide(base.replace('main{padding:0 20px}', 'main{padding:0}'))).reasons.includes('TEXT_AT_EDGE'), 'text flush to the window edge on desktop')
   assert.ok(!(await wide(base.replace('main{padding:0 20px}', 'main{padding:0 5vw}'))).reasons.includes('TEXT_AT_EDGE'), 'padded text on desktop is fine')
@@ -456,7 +453,6 @@ test('browser: a form whose fields are marked aria-required only is not sent emp
     const form = '<form data-sb-form="contact"><label for="n">Your name</label><input id="n" name="name" aria-required="true"><label for="e">Email</label><input id="e" name="email" type="email" required>' +
       '<textarea id="m" name="message" aria-label="Message" aria-required="true"></textarea><div role="radiogroup" aria-label="How" aria-required="true"><input type="radio" name="how" value="call"><input type="radio" name="how" value="mail"></div>' +
       '<input type="checkbox" name="svc" value="a" aria-required="true"><input type="checkbox" name="svc" value="b" aria-required="true"><input type="checkbox" id="ok" name="ok" aria-required="true"><button type="submit">Send</button></form>'
-    // Nothing leaves the page: fetch is replaced by a counter before the runtime loads.
     const stub = 'window.__sent=[];window.fetch=function(u,o){window.__sent.push(o.body);return Promise.resolve({ok:true})};'
     const run = `function set(n,v){var x=document.querySelector('[name='+n+']');x.value=v}
 function go(){var f=document.querySelector('form');f.requestSubmit();var s=f.querySelector('[data-sb-form-status]');return {sent:window.__sent.length,active:document.activeElement&&(document.activeElement.name||document.activeElement.id),status:s?s.textContent:'',invalid:[].map.call(f.querySelectorAll('[aria-invalid]'),function(x){return x.name||x.getAttribute('aria-label')})}}
@@ -532,7 +528,6 @@ test('browser pool: shared pool runs prerender, smoke, shots, and compareAdoptio
     const slice1 = shots.files.find((f) => f.view === 'desktop' && f.scrolledTo === 0)
     const slice2 = shots.files.find((f) => f.view === 'desktop' && f.scrolledTo === 900)
     assert.ok(slice1 && slice2)
-    // Verify slice 1 shows the #111 fixed header at y=20, while slice 2 at y=900 captures cleanly via CDP clip without header overlap
     const png1 = decodePng(readFileSync(slice1.path))
     const png2 = decodePng(readFileSync(slice2.path))
     const top1 = (20 * png1.width + 100) * 4

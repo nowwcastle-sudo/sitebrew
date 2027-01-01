@@ -24,7 +24,6 @@ export function isBlockedIp(ip) {
   const canonical = new URL('http://[' + ip + ']/').hostname.slice(1, -1)
   const mapped = /^::ffff:([a-f\d]+):([a-f\d]+)$/.exec(canonical)
   if (mapped) return blockedV4(parseInt(mapped[1], 16) * 65536 + parseInt(mapped[2], 16))
-  // Only global unicast, excluding special-purpose prefixes within that allocation.
   const [first, second] = canonical.split(':').map((part) => parseInt(part, 16))
   return (first & 0xe000) !== 0x2000 || first === 0x2002 ||
     (first === 0x2001 && (second < 0x200 || second === 0xdb8 || Number.isNaN(second))) ||

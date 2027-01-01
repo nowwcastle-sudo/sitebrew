@@ -2,8 +2,6 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-// The pictures of a draft are taken from a page opened as a local file, where /media/<path> points nowhere and every photo shows as
-// a broken image. Point each one at the real file instead (the project folder, then the media folder), for the pictures only.
 export function withFileMedia(renderedByCandidate, roots) {
   const bases = roots.filter(Boolean)
   const toFileUrl = (path) => {

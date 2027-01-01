@@ -20,7 +20,6 @@ export function l1Patch(ir, payload = {}) {
     else if (['addSections', 'addPages'].includes(key) && Array.isArray(value)) continue
     else if (!merge.includes(key) || !isRecord(value)) throw errorWithCode('INVALID_INPUT', 'Invalid L1 patch field: ' + key)
   }
-  // The contact link was made from the email or phone fact: when that fact changes, the link (and the sentence "this opens an email to ...") follows it.
   const link = ir.forms?.contactLink
   if (link && isRecord(patch.verifiedFacts) && !Object.hasOwn(patch, 'forms')) {
     const [before, after] = link.type === 'mailto' ? [ir.verifiedFacts?.email, patch.verifiedFacts.email] : link.type === 'tel' ? [ir.verifiedFacts?.phone, patch.verifiedFacts.phone] : []
@@ -46,8 +45,6 @@ export function l1Patch(ir, payload = {}) {
   return next
 }
 
-// patch.addSections: [{ section: { id, componentId, props, kind?, factRefs?, assetIds? }, pageId?, afterSectionId? }]
-// Adds new sections to existing pages. Without afterSectionId the section goes to the end of the page.
 function addSections(ir, entries) {
   let { sections, pages } = ir
   for (const entry of entries) {
@@ -67,7 +64,6 @@ function addSections(ir, entries) {
   return { ...ir, sections, pages }
 }
 
-// patch.addPages: [{ id, route, title, description?, legal? }]. New pages start empty; fill them with addSections.
 function addPages(ir, entries) {
   const pages = [...ir.pages]
   for (const entry of entries) {
@@ -83,10 +79,6 @@ function addPages(ir, entries) {
   return { ...ir, pages }
 }
 
-// patch.design: { a: { pages: { '/': html }, css?, fonts?, concept? } } edits an agent-written candidate in place.
-// Pages merge by route, so one page can change without resending the others. Safety checks run in the truth gate and at render.
-// patch.design.all = { vars: { '--accent': '#2a6' } } sets named CSS custom properties on every designed candidate at once
-// (a main-colour request must reach all three, not one). Each candidate keeps its colours as variables on body for this to bite.
 function sharedVars(ir, vars) {
   if (!isRecord(vars) || !Object.keys(vars).length) throw errorWithCode('INVALID_INPUT', 'design.all.vars is { "--name": "value" }.')
   const declarations = Object.entries(vars).map(([name, value]) => {
@@ -127,8 +119,6 @@ function designPatch(ir, patch) {
 const REVIEW_ACTIONS = ['accept', 'accept-low', 'accept-all', 'accept-reason', 'remove', 'remove-all', 'remove-reason', 'edit']
 const REASONS = ['figure', 'rule', 'advice', 'promise', 'practice']
 
-// The owner settles text the designer added. From chat the owner's own words are required, so an agent cannot quietly
-// confirm for them; Studio passes by 'studio' because there a person pressed the button.
 export function reviewDesign(ir, id, input, by) {
   const design = ir.candidates?.[id]?.design
   if (!design) throw errorWithCode('INVALID_INPUT', `Candidate ${id} has no agent-written design to review.`)

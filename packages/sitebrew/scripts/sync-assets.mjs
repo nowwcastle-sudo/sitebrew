@@ -73,14 +73,12 @@ for (const path of filesUnder(join(factory, 'icons')).filter((path) => /\.tsx?$/
 for (const path of filesUnder(join(factory, 'styles')).filter((path) => path.endsWith('.css') || path === 'compat.json')) {
   assets.set('styles/' + path, read(join(factory, 'styles', path)))
 }
-// The source compatibility table lives under styles. Also expose it beside the bundled helpers.
 assets.set('lib/compat.json', assets.get('styles/compat.json'))
 
 const excludedRecipes = []
 const recipePaths = filesUnder(join(factory, 'recipes')).filter((path) => /^[^/]+\/DESIGN\.md$/.test(path))
 const recipes = []
 
-// Parse the recipe schema's YAML subset: scalars, flow collections and indented blocks.
 // shortcut: anchors, tags and folded/quoted multiline scalars are outside the recipe schema.
 function flowParts(value) {
   const parts = []

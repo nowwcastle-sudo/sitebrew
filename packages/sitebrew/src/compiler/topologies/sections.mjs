@@ -40,7 +40,6 @@ export function richGroups(region, n, href, topologyId, itemHeadingTag = 'h3') {
               part(itemHeadingTag, 'title', title), n('span', id + '-leader', { className: 'sb-price-leader', 'aria-hidden': 'true' }),
               part('p', 'meta', item.meta, { className: 'sb-card-meta' }), part('p', 'body', body), link())
           }
-          // Auto numbers are structural only in ledger/zigzag rows; in card grids they read as generated filler.
           const numbered = zigzag || topologyId === 'features/spec-ledger'
           const index = part('span', 'index', item.tag ?? item.eyebrow ?? (numbered ? String(i + 1).padStart(2, '0') : null), { className: 'sb-card-index' })
           return n('article', id, { className: 'sb-card sb-surface' },

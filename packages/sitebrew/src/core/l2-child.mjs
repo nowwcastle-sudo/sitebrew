@@ -3,7 +3,6 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 
 const envKeys = ['NODE_ENV', 'PATH', 'SITEBREW_L2_STAGE', 'SITEBREW_L2_CANDIDATE_HTML']
-// Windows supplies OS variables even when spawn receives a replacement environment.
 for (const name of Object.keys(process.env)) if (!envKeys.includes(name)) delete process.env[name]
 const { SITEBREW_L2_STAGE: stage, SITEBREW_L2_CANDIDATE_HTML: index } = process.env
 const pages = new Map(Object.entries(JSON.parse(readFileSync(join(stage, index), 'utf8')))

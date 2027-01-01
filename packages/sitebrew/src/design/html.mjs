@@ -1,14 +1,9 @@
-// Agent-written page markup: a small HTML dialect parsed into the same {tag, attributes, children} tree the
-// renderer already uses. Anything outside the allowlists is dropped and reported, never passed through.
 import { craftDeviceRule } from './craft-base.mjs'
 
 const HTML_TAGS = new Set(('div span section article header footer main nav aside h1 h2 h3 h4 h5 h6 p a ul ol li dl dt dd ' +
   'figure figcaption blockquote cite q strong em b i small mark s time address br hr table caption thead tbody tfoot ' +
   'tr th td details summary button label input textarea select option fieldset legend output img picture source sup sub del ins abbr code kbd pre wbr bdi').split(' '))
-// A tag that is not allowed is reported and removed, but what it holds stays; only these hold things that must never reach the page.
 const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'title', 'head', 'frame', 'frameset', 'applet', 'xmp', 'math'])
-// Drawing, gradients, patterns, masks and filters. A filter may blur, shift, recolour or add grain; it cannot load a file
-// (no feImage) and `use` may only repeat a shape from the same drawing.
 const SVG_TAGS = new Map(['svg', 'a', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polygon', 'polyline', 'defs', 'linearGradient',
   'radialGradient', 'stop', 'clipPath', 'text', 'tspan', 'pattern', 'mask', 'symbol', 'use', 'filter', 'feGaussianBlur', 'feOffset',
   'textPath', 'title', 'desc', 'feColorMatrix', 'feTurbulence', 'feDisplacementMap', 'feBlend', 'feFlood', 'feComposite', 'feMerge', 'feMergeNode', 'feDropShadow']
@@ -20,7 +15,6 @@ const VOID = new Set(['br', 'hr', 'img', 'input', 'source', 'wbr'])
 const num = /^-?(?:\d+(?:\.\d+)?|\.\d+)%?$/
 const SRCSET = /^\s*\/media\/[^\s"'<>\\,]+(?:\s+(?:\d+(?:\.\d+)?[wx]))?(?:\s*,\s*\/media\/[^\s"'<>\\,]+(?:\s+(?:\d+(?:\.\d+)?[wx]))?)*\s*$/
 const color = /^(?:none|currentColor|#[\da-f]{3,8}|var\(--[\w-]+\)|(?:rgb|hsl)a?\([\d\s.,%/]+\)|url\(#[\w-]+\))$/i
-// Any human text (Korean included) except markup characters; used for aria-* and data-*.
 const token = /^[^<>"`\\]{0,120}$/
 const UNITS = /^(?:userSpaceOnUse|objectBoundingBox)$/
 const SVG_ATTRS = {
@@ -78,8 +72,6 @@ const decode = (text) => text.replace(/&(?:#(\d{2,6})|#x([\da-f]{2,5})|([a-z]{2,
   return Object.hasOwn(NAMED, name.toLowerCase()) ? NAMED[name.toLowerCase()] : match
 })
 const CLASS = /^[\w -]{1,200}$/
-// Namespace attributes a standalone .svg file carries. React does not need them, so they are dropped instead of refused;
-// only the real W3C values are dropped, and xlink:href stays blocked below.
 const SVG_NAMESPACE = {
   xmlns: /^https?:\/\/www\.w3\.org\/2000\/svg$/, 'xmlns:xlink': /^https?:\/\/www\.w3\.org\/1999\/xlink$/, version: /^1\.[01]$/,
 }
@@ -100,11 +92,9 @@ function cleanAttrs(tag, svg, raw, issue) {
     else if (name === 'data-sb-craft') rule = craftDeviceRule()
     else if (/^aria-[\w-]+$/.test(name)) rule = token
     else if (/^data-(?!sb-)[\w-]+$/.test(name)) rule = token
-    // A link drawn inside a picture (a shape that goes to a section) follows the same address rules as any other link.
     else if (svg && tag === 'a' && PER_TAG.a[name]) rule = PER_TAG.a[name]
     else if (svg) { key = rawName; rule = SVG_ATTRS[rawName] ?? SVG_ATTRS[name] ?? GLOBAL[name]; if (SVG_ATTRS[name]) key = name }
     else rule = PER_TAG[tag]?.[name] ?? GLOBAL[name]
-    // A binding like href="tel:{{facts.phone}}" is checked again after the value is filled in.
     const bound = /\{\{[\w.-]+\}\}/.test(value) && tag === 'a' && name === 'href'
     if (!rule || (!rule.test(value) && !bound)) {
       issue('DESIGN_ATTR_REJECTED', where + '=' + JSON.stringify(value).slice(0, 60) + (rule ? ' expected ' + rule.source.slice(0, 70) : ' not allowed here'))
@@ -121,7 +111,6 @@ function cleanAttrs(tag, svg, raw, issue) {
     attributes[RENAME[key] ?? RENAME[name] ?? key] = value === '' && Object.hasOwn(GLOBAL, name) && name === 'hidden' ? true
       : value === '' && ['required', 'checked', 'disabled', 'selected', 'open', 'hidden'].includes(name) ? true : value
   }
-  // A link that opens a new window never hands the new page control of this one.
   if (tag === 'a' && attributes.target === '_blank' && !/\bnoopener\b/.test(attributes.rel ?? '')) attributes.rel = ((attributes.rel ?? '') + ' noopener').trim()
   return attributes
 }
@@ -144,7 +133,6 @@ export function parseDesignHtml(source) {
     if (stray) { issue('DESIGN_STRAY_BRACKET', '<'); top.node.children.push('<'); continue }
     if (literal !== undefined) {
       const value = decode(literal).replace(/\s+/g, ' ')
-      // A space between two inline things ("dressing," <i>remembering</i>) is content; between rows of a table it is not.
       if (value.trim()) top.node.children.push(value)
       else if (top.node.children?.length && !NO_SPACE_PARENTS.has(top.name)) {
         const last = top.node.children.at(-1)
@@ -195,10 +183,8 @@ export const bindingsIn = (tree) => {
 
 const lookup = (data, path) => path.split('.').reduce((value, key) => value == null ? undefined : value[key], data)
 
-// A text with its {{bindings}} filled from the record (an empty string where a value is missing).
 export const fillBindings = (text, data) => String(text).replace(BIND, (_, path) => { const found = lookup(data, path); return typeof found === 'string' || typeof found === 'number' ? String(found) : '' })
 
-// Replace {{facts.hours}}, {{brand.name}}, {{sections.menu.items.0.meta}} with the single recorded value.
 export function bindDesignTree(tree, data) {
   const missing = []
   const fill = (value, encode = false) => value.replace(BIND, (all, path, at) => {
@@ -207,18 +193,15 @@ export function bindDesignTree(tree, data) {
     missing.push(path)
     return ''
   })
-  // A value placed after the "?" of a web link (a map search for the address) is made safe for a link, so it need not be hand-encoded.
   const walk = (node) => typeof node === 'string' ? fill(node) : {
     tag: node.tag,
     attributes: Object.fromEntries(Object.entries(node.attributes).map(([key, value]) => [key, typeof value === 'string' ? fill(value, key === 'href' && /^https?:/i.test(value)) : value])),
     children: node.children.map(walk),
   }
   const bound = tree.map(walk)
-  // A href built from a fact must still be a safe link after binding.
   const unsafe = []
   const check = (node) => {
     if (typeof node === 'string') return
-    // A phone number is written for people ("+1 555 0134", "02-555-0142"); a tel: link wants digits only.
     if (node.tag === 'a' && /^tel:/i.test(node.attributes.href ?? '')) node.attributes.href = 'tel:' + node.attributes.href.slice(4).replace(/[^\d+]/g, '')
     if (node.tag === 'a' && typeof node.attributes.href === 'string' && !PER_TAG.a.href.test(node.attributes.href)) {
       unsafe.push(node.attributes.href)
@@ -248,7 +231,6 @@ const collectImageSources = (tree) => tree.flatMap((node) => {
   return [...own, ...collectImageSources(node.children)]
 })
 
-// Every <img> and <source> picture source in a tree, so the caller can check each one points at a real, filled asset.
 export const imageSources = (tree) => [...new Set(collectImageSources(tree))]
 
 export function scanHtmlCommentEnd(html, lt) {
@@ -299,7 +281,6 @@ function scanForeignStyleEnd(text, startPos) {
   return { bodyEnd: text.length, nextEnd: text.length }
 }
 
-// Inject snippet after the first real <head...> opening tag, skipping HTML comments, raw-text elements, and quoted attributes.
 export function injectIntoHtmlHead(html, snippet, { fallbackPrepend = false } = {}) {
   const text = String(html ?? '')
   const foreignStack = []
@@ -373,7 +354,6 @@ export function injectIntoHtmlHead(html, snippet, { fallbackPrepend = false } = 
   return (fallbackPrepend ? snippet : `<head>${snippet}</head>`) + text
 }
 
-// Replace real <style> blocks while skipping HTML comments, bogus comments/doctypes, foreign CDATA, and other RAWTEXT/RCDATA elements.
 export function replaceStyleBlocks(html, replacer) {
   const text = String(html ?? '')
   const foreignStack = []

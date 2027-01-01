@@ -1,5 +1,3 @@
-// Per-candidate page structure: which layout each kind of section gets and in what order
-// the sections appear. Pure functions over contentCore; no I/O.
 import { resolveSectionTopology } from '../compiler/topologies/index.mjs'
 
 const KIND_BY_PREFIX = [
@@ -18,7 +16,6 @@ export const sectionKind = (section) => {
 
 const hasPrices = (section) => (section.props?.items ?? []).some((item) => item && typeof item === 'object' && item.meta)
 
-// Order is the sequence of section kinds after the hero; "close" always stays last.
 export const LAYOUT_PROFILES = Object.freeze({
   a: { order: ['offer', 'story', 'proof', 'faq'],
     topologies: { offer: (s) => hasPrices(s) ? 'features/price-list' : 'features/spec-ledger', proof: () => 'social-proof/editorial-quote',

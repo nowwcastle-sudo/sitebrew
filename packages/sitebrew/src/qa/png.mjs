@@ -1,4 +1,3 @@
-// Pure Node.js PNG decoder, encoder, resizer, compositor, and pixel-band comparator using built-in node:zlib.
 import { crc32, deflateSync, inflateSync } from 'node:zlib'
 
 const PNG_SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])

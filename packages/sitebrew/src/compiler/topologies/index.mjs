@@ -75,9 +75,7 @@ export function designAttributes({ layoutSkeleton, axes, trade, scriptDisplay, h
 const hasHeading = (item) => typeof item !== 'string' && (item.tag === 'h1' || item.children.some(hasHeading))
 const h = (tag, attributes, ...children) => ({ tag, attributes, children: children.flat(Infinity).filter((child) => child != null) })
 
-// Both surfaces consume the same text nodes, elements and Sitebrew identities.
 export function buildRenderTree(document, { routeUrl = (route) => route, assetUrl = mediaUrl } = {}) {
-  // An agent-written page replaces the recipe layout; the tree was checked and bound before it got here.
   if (document.design) {
     const rewriteMedia = (url) => /^\/media\//.test(url ?? '')
       ? assetUrl(url.slice(7).split('/').map(decodeURIComponent).join('/'))
@@ -117,8 +115,6 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
     const suffix = href.search(/[?#]/)
     return suffix === -1 ? routeUrl(href) : routeUrl(href.slice(0, suffix)) + href.slice(suffix)
   }
-  // One entry only repeats the brand link, so a one-page site gets no nav.
-  // A one-page site gets jump links to its own sections instead of a lone link to itself.
   const anchors = navLinks.length < 2 ? sections.filter((region, index) => index > 0 && !isHeroRegion(region) &&
     resolveSectionTopology(region) !== 'contact/split-form' && resolveSectionTopology(region) !== 'contact/centered-band' &&
     typeof region.props?.headline === 'string' && [...region.props.headline].length <= 14).slice(0, 4) : []

@@ -1,5 +1,3 @@
-// Browser side of the built-in pieces (open-now, hours-week, tabs, order-total). It is sitebrew's script, inlined into every design
-// page by runtime.mjs. Each piece works on markup sitebrew already wrote, so a page with no script is still true and readable.
 export const PIECE_RUNTIME = String.raw`
 function now(tz){var W={Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:0},d=0,h=0,m=0;
 new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){if(x.type==='weekday')d=W[x.value];if(x.type==='hour')h=+x.value;if(x.type==='minute')m=+x.value});return{d:d,t:h*60+m}}

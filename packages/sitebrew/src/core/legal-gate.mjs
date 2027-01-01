@@ -1,18 +1,7 @@
-// What a Korean site must have or avoid before it is published, read from the law text on 2026-12-24.
-// Single responsibility: turn a resolved site view into blockers. No file or network access.
-//
-// 개인정보 보호법 제30조 제1항: whoever processes personal data must set and publish a privacy policy.
-//   A site that only shows a phone number or a mailto link processes none. A working form does (email, message).
-// 의료법 제56조 제2항: medical advertising (any medium, a clinic's own website included) must not carry patient
-//   experience stories (2호), comparison with other providers (4호), operation scenes (6호), exaggeration or false
-//   claims (3호, 8호). 제57조 pre-review applies to listed media only; a clinic's own website is not among them
-//   (시행령 제24조), so the rules apply without a review step.
 const MEDICAL_WORDS = /치과|의원|병원|한의원|클리닉|의료|진료|dental|dentist|clinic|hospital|medical/i
 const MEDICAL_PRESETS = new Set(['clinic', 'medical'])
 const PRIVACY_PAGE = /privacy|개인정보/i
 
-// Clear cases block publishing. Words that are only sometimes a claim ("최고 기온", "100% 예약제") warn with the law item,
-// because a blocked publish on innocent text would be worse than a missed hint.
 const CARE = '(?:병원|치과|의원|한의원|클리닉|실력|기술|의료|진료|시술|치료|수술|임플란트|교정|의료진|원장|전문의)'
 const MEDICAL_BLOCK = [
   { law: '의료법 제56조 제2항 제2호', pattern: /치료\s*(?:경험담|후기)|환자\s*후기|시술\s*후기|before\s*(?:\/|&|and)?\s*after|비포\s*애프터|전후\s*사진/i },

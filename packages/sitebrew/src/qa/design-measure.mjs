@@ -1,6 +1,3 @@
-// Runs inside the smoke page (it is stringified into it), so it must not use imports or outer names.
-// Measures what only a browser can: real text contrast against the real background, body text size,
-// and the smallest touch target that is not a link inside a sentence.
 export function designMeasure(doc, host) {
   const win = doc.defaultView
   const canvas = host.createElement('canvas')
@@ -21,9 +18,6 @@ export function designMeasure(doc, host) {
   const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 })
     .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
   const ratio = (x, y) => { const [a, b] = [lum(x), lum(y)].sort((p, q) => q - p); return (a + 0.05) / (b + 0.05) }
-  // Backgrounds behind a node, as every colour the text can sit on: null when a real picture sits behind it (colour alone cannot tell).
-  // A drawn pattern or texture (an SVG data address) leaves the colour under it as the backdrop; a gradient gives one colour per stop plus the colour under it
-  // (a stripe or a small no-repeat gradient leaves it showing), and then the best of them counts (text over a gradient is only reported when it fails on every one).
   const backdrop = (node) => {
     const layers = []
     for (let at = node; at; at = at.parentElement) {
@@ -32,9 +26,8 @@ export function designMeasure(doc, host) {
       let stops = null
       if (image !== 'none') {
         if (/url\(\s*["']?data:image\/svg\+xml/i.test(image) && !/(?:^|[\s,])url\((?!\s*["']?data:image\/svg)/i.test(image)) {
-          // A drawn texture may paint its own solid shapes (roof tiles in brick red): the colours it uses count as places the text can sit.
           let source = image
-          try { source = decodeURIComponent(image) } catch { /* keep the raw text */ }
+          try { source = decodeURIComponent(image) } catch {   }
           stops = [...new Set(source.match(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi) ?? [])].slice(0, 12).map((hex) => rgba(hex.length === 4 ? '#' + [...hex.slice(1)].map((c) => c + c).join('') : hex))
         }
         else if (/gradient\(/i.test(image) && !/url\(/i.test(image)) stops = (image.match(/rgba?\([^)]*\)/g) ?? []).map(rgba).filter((color) => color[3] > 0)
@@ -69,7 +62,6 @@ export function designMeasure(doc, host) {
     const style = win.getComputedStyle(node)
     const size = parseFloat(style.fontSize)
     const own = [...node.childNodes].filter((child) => child.nodeType === 3).map((child) => child.nodeValue).join('').trim()
-    // Text hidden from readers (a big decorative word) is still drawn, and the accessibility audit still measures its contrast; it only does not count as body text.
     if (/^(P|LI|DD|TD|BLOCKQUOTE|LABEL)$/.test(node.tagName) && own.length >= 25 && !node.closest('[aria-hidden="true"]')) bodySizes.push(size)
     const fg = rgba(style.color)
     if (fg[3] === 0) continue
@@ -83,8 +75,6 @@ export function designMeasure(doc, host) {
     if (value < (large ? 3 : 4.5)) fails.push({ scope, text: own.slice(0, 40) || node.textContent.trim().slice(0, 40), ratio: Math.round(value * 100) / 100 })
   }
   bodySizes.sort((a, b) => a - b)
-  // A link inside a sentence is exempt (WCAG 2.5.8); a link alone in its block is not.
-  // A button or link that something else sits on cannot be pressed, however good it looks. Checked on the whole page at once.
   const frame = win.frameElement
   const heightBefore = frame?.style.height
   if (frame) frame.style.height = doc.documentElement.scrollHeight + 'px'
@@ -98,10 +88,8 @@ export function designMeasure(doc, host) {
         ? [{ scope, label: (control.textContent || control.getAttribute('aria-label') || control.tagName).trim().slice(0, 30), by: above.tagName.toLowerCase() + (above.getAttribute('class') ? '.' + above.getAttribute('class').split(/\s+/)[0] : '') }]
         : []
     })
-  // A field or button cut off by a box that hides its overflow (a form wider than its card on a phone).
   const clipped = [...doc.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select')]
     .filter((control) => control.getClientRects().length && visible(control))
-    // A skip link waits off the edge of the page until it is focused: that is its job, not a clipped control.
     .filter((control) => !(control.tagName === 'A' && /^#/.test(control.getAttribute('href') ?? '') && /skip|jump to|main content|본문|건너/i.test(control.textContent ?? '')))
     .flatMap((control) => {
       const box = control.getBoundingClientRect()
@@ -117,8 +105,6 @@ export function designMeasure(doc, host) {
       }
       return []
     })
-  // Two pieces of text drawn on top of each other. Decoration hidden from readers is left out.
-  // Text kept for screen readers only (a 1px box that hides its overflow, or a clip rectangle of nothing) is not on the page for a sighted visitor.
   const hiddenFromSight = (owner) => {
     for (let at = owner; at && at !== doc.body; at = at.parentElement) {
       const style = win.getComputedStyle(at)
@@ -143,23 +129,18 @@ export function designMeasure(doc, host) {
     const range = doc.createRange()
     range.selectNodeContents(node)
     const box = range.getBoundingClientRect()
-    // One entry per drawn line, not per text node: a heading broken over three lines has three small boxes, and only the one that
-    // runs into the paragraph below matters (the box of the whole node would dilute it).
     for (const rect of range.getClientRects()) if (rect.width > 2 && rect.height > 2) lines.push({ owner, box: rect, text: node.nodeValue.trim().slice(0, 24) })
     if (box.width > 2 && box.height > 2 && !range.getClientRects().length) lines.push({ owner, box, text: node.nodeValue.trim().slice(0, 24) })
-    // Text squeezed into a sliver (a word per line) or pressed against the screen edge reads as broken on a phone.
     const rects = [...range.getClientRects()].filter((rect) => rect.width > 1)
     const rows = new Set(rects.map((rect) => Math.round(rect.top / 4))).size
     const length = node.nodeValue.trim().length
     if (((length >= 24 && rows >= 4) || (length >= 12 && rows >= 3)) && length / rows < 6) crushed.push({ scope, text: node.nodeValue.trim().slice(0, 30), charsPerLine: Math.round(length / rows) })
-    // A phone number broken over two lines cannot be read out or remembered. Each number is measured on its own, not its paragraph.
     for (const match of node.nodeValue.matchAll(/\+?\(?\d{2,4}\)?[\s.-]\d{3,4}[\s.-]\d{3,4}/g)) {
       const part = doc.createRange()
       part.setStart(node, match.index)
       part.setEnd(node, match.index + match[0].length)
       if (new Set([...part.getClientRects()].filter((rect) => rect.width > 1).map((rect) => Math.round(rect.top / 4))).size > 1) phoneWrapped.push({ scope, text: match[0] })
     }
-    // A heading whose word is cut across two lines ("Circuit directo/ry") reads as broken at any width.
     if (/^H[1-3]$/.test(owner.tagName) && /[A-Za-z가-힣]{6,}/.test(node.nodeValue)) {
       for (const word of node.nodeValue.matchAll(/[A-Za-z가-힣]{6,}/g)) {
         const part = doc.createRange()
@@ -169,14 +150,9 @@ export function designMeasure(doc, host) {
         if (rows.size > 1 && win.getComputedStyle(owner).wordBreak !== 'keep-all') { wordBroken.push({ scope, text: word[0] }); break }
       }
     }
-    // Text parked entirely off the page (a skip link waiting at left:-999px) is not pressed against the edge: nobody sees it.
-    // Phones: any text near an edge. Wider windows: text sitting flush against the edge (a box pushed to the window side), but not text that deliberately bleeds past it.
     const flush = edge2 <= 480 ? (box.right > 0 && box.left < edge2 && (box.left < 6 || box.right > edge2 - 6)) : (box.left >= 0 && box.right <= edge2 && (box.left < 6 || box.right > edge2 - 6))
     if (flush && length >= 4 && win.getComputedStyle(owner).position !== 'fixed') edgeText.push({ scope, text: node.nodeValue.trim().slice(0, 30) })
   }
-  // Text that something else lies over: a picture, a drawing, a coloured box or a bar painted above it hides it, however good it looks.
-  // Checked on the whole page at once, so a bar fixed to the bottom is tested where it lands on the last lines of the page. Text drawn
-  // on top of a picture is fine (the picture sits below it); a texture laid over the whole page is left alone.
   const textCovered = []
   const lift = doc.createElement('style')
   lift.textContent = '*{pointer-events:auto!important}'
@@ -203,7 +179,6 @@ export function designMeasure(doc, host) {
     }
   }
   lift.remove()
-  // On a phone a header whose links pile up in rows (or fill a third of the screen) needs a menu button, or one scrolling row.
   const navStacked = []
   if (edge2 <= 480) {
     const high = win.innerHeight || doc.documentElement.clientHeight
@@ -229,7 +204,6 @@ export function designMeasure(doc, host) {
       if (w > 2 && h > 2 && (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height) > 0.5) { overlaps.push({ scope, a: a.text, b: b.text, covered: Math.round(100 * (w * h) / Math.min(a.box.width * a.box.height, b.box.width * b.box.height)) + '%' }); break }
     }
   }
-  // Letters drawn inside a picture (a dial, a sign, a chart label) that run into the page's own text, or into each other.
   const drawn = [...doc.querySelectorAll('svg text')].filter((node) => visible(node) && !hiddenFromSight(node.closest('svg'))).slice(0, 80).map((node) => ({ node, box: node.getBoundingClientRect(), text: node.textContent.trim().slice(0, 24) })).filter(({ box, text }) => text && box.width > 4 && box.height > 4)
   const cover = (a, b) => {
     const w = Math.min(a.right, b.right) - Math.max(a.left, b.left)
@@ -242,7 +216,6 @@ export function designMeasure(doc, host) {
     const twin = drawn.slice(i + 1).find((other) => other.node.closest('svg') === drawn[i].node.closest('svg') && cover(drawn[i].box, other.box) > 0.5)
     if (twin) overlaps.push({ scope, a: drawn[i].text, b: twin.text })
   }
-  // Page shape: how much of the width the content uses, whether anything is drawn, and whether the page names itself and links onward.
   const rootNode = doc.querySelector('.sbd-root')
   const brand = (rootNode?.getAttribute('data-sb-brand') ?? '').trim().toLowerCase()
   const pageCount = Number(rootNode?.getAttribute('data-sb-pages') ?? 1)
@@ -269,7 +242,6 @@ export function designMeasure(doc, host) {
   const targets = [...doc.querySelectorAll('a[href], button, input:not([type=hidden]), textarea, select, summary, [role=button]')]
     .filter((element) => element.getClientRects().length && !element.disabled && !(element.tagName === 'A' && inSentence(element)))
     .map((element) => { const { width, height } = element.getBoundingClientRect(); return { size: Math.min(width, height), label: (element.textContent || element.getAttribute('aria-label') || element.name || element.tagName).trim().slice(0, 30) + ' <' + element.tagName.toLowerCase() + (element.getAttribute('class') ? ' class=' + element.getAttribute('class').split(/\s+/)[0] : '') + '>' } })
-  // Overflow that matters: text or a control reaching past the screen edge. Pure decoration the page clips is not a defect.
   const edge = doc.documentElement.clientWidth
   const spill = [...doc.body.querySelectorAll('a, button, input, textarea, select, img, h1, h2, h3, h4, p, li, span, label')]
     .filter((node) => visible(node) && ([...node.childNodes].some((child) => child.nodeType === 3 && child.nodeValue.trim()) || !['SPAN', 'P', 'LI', 'LABEL', 'H1', 'H2', 'H3', 'H4'].includes(node.tagName)))

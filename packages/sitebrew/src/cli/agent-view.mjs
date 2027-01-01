@@ -1,19 +1,13 @@
-// What an agent reads after compose or revise. The saved project model (data.ir), the candidate views and the full gate tables
-// are the same facts the verdicts already summarise, and together they were 150 to 360 KB per answer. Even trimmed, an answer can be cut in the
-// middle by the host (a terminal shows about 30 KB), so the verdict comes first and the long lists last: whatever is cut is the least needed part.
-// SITEBREW_FULL_RESULT=1 returns the unabridged answer (tests, tooling).
 const OMITTED = ['ir', 'candidates', 'truthByCandidate', 'tokenDeltaMetrics']
 const FIRST = ['verdict', 'projectId', 'revision', 'qaReport', 'designBlockers', 'adoptionReport', 'inputReport', 'ownerDecisions', 'timezoneToConfirm', 'missingMediaSlots', 'designFolder', 'truthGate']
 const LAST = ['awaitingOwner', 'screenshots']
 const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-// The same sentence list without its repeats: `sentences` is high plus low, and `shown` only matters where it differs from the sentence.
 const compactAwaiting = (entries) => entries.map(({ sentences, shown, ...rest }) => {
   const known = (rest.high?.length ?? 0) + (rest.low?.length ?? 0)
   const differing = Object.fromEntries(Object.entries(shown ?? {}).filter(([sentence, text]) => sentence !== text))
   return { ...rest, ...(Array.isArray(sentences) && sentences.length !== known ? { sentences } : {}), ...(Object.keys(differing).length ? { shown: differing } : {}) }
 })
-// A picture is found by its path; the name already says candidate, page and size.
 const compactShots = ({ files, ...rest }) => ({ ...rest, ...(Array.isArray(files) ? { files: files.map(({ candidate, route, view, path }) => ({ candidate, route, view, path })) } : {}) })
 
 function verdictOf(data, qa) {
@@ -29,7 +23,6 @@ export function agentView(result, env = process.env) {
   if (env.SITEBREW_FULL_RESULT === '1' || !isRecord(result?.data) || !isRecord(result.data.ir)) return result
   const { ir, candidates, truthByCandidate, ...data } = result.data
   delete data.tokenDeltaMetrics
-  // The gate tables keep their verdicts (one word per gate) and the owner list keeps its place as a pointer, so what the skills name still resolves.
   const { hardGates, awaitingOwner, ...qa } = data.qaReport ?? {}
   if (hardGates) qa.hardGates = Object.fromEntries(Object.entries(hardGates).map(([gate, outcome]) => [gate, outcome?.status]))
   if (awaitingOwner) qa.awaitingOwner = { count: awaitingOwner.length, sameAs: 'data.awaitingOwner' }

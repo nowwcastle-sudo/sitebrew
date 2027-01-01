@@ -47,7 +47,6 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
   const ir = { ...composeSiteIRFromBrief({ projectId, contentCore: core, deltas: {
     b: { copyDelta: { headline: 'Sized for the workbench' } },
   } }), schemaVersion: '1.0.0', revision: 2 }
-  // Version 1 stored compact copy, recipe and axis deltas in the snapshots.
   delete ir.candidates.b.axes
   const oldFiles = {
     'app/globals.css': '.v1 { color: black; }\n',

@@ -15,7 +15,6 @@ import { resolveDesignTokens, resolveFontLinks } from '../src/core/tokens.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { composeArgs, multiPageArgs, withTemp } from './helpers.mjs'
 
-// A site with a working contact form must publish a privacy policy (개인정보 보호법 제30조).
 const withPrivacyPage = (projectId) => {
   const args = multiPageArgs(projectId)
   args.contentCore.pages.push({ id: 'privacy', route: '/privacy', title: '개인정보처리방침', sectionIds: ['privacy'], legal: true })
@@ -202,7 +201,6 @@ test('compile checks Node and detects all output collisions before writing; inta
         (error) => error.code === 'FILE_OWNERSHIP_CONFLICT' && error.details.conflicts[0].reason === owner)
     }
 
-    // Use a separate registered root so the unowned file above stays intact.
     const clean = join(root, 'clean')
     mkdirSync(clean)
     const cleanOpts = await project(clean)
