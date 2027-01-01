@@ -1,24 +1,28 @@
 ---
 name: deliver
-description: Use when someone wants to publish, go live, launch, share a link, host on Vercel, Netlify, Cloudflare Pages, GitHub Pages, AWS or Docker, or download the finished site ("배포해줘", "공개해줘"). Compiles, gets approval, then deploys or exports. Not for edits (revise) or a new site (new).
+description: Use when a user wants to compile, preview-share, export, or publish a Sitebrew site to Cloudflare Workers, Cloudflare Pages, Vercel, Netlify, GitHub Pages, AWS, Docker, or local code ("배포해줘", "공개해줘"). Not for creating a new site (new) or editing content (revise).
 ---
 
-Use plain words in chat (no IR, VDOM, recipe codes, token names, hex codes or CSS; only the version check hash may be shown).
+Speak plain user language in chat; never expose IR, VDOM, recipe IDs, token names, or CSS (only the deployment `artifactHash` check code may be shown).
 
-Read `references/targets.md` before step 1. Read `references/errors-and-recovery.md` only on an error, blocker or unclear deploy; skip it on a clean run.
+## Reference Routing
 
-1. Settle three questions with the owner, pick `target`, `visibility` and `outputMode` from the targets file, and say the pick in one sentence. Who may see it: only them, a few people for a while, or everyone? Does it need a permanent address, and do they already have a host account? Do visitors send messages (set up a form path first)? A request for a copy of the site needs no target: compile and stop after step 2.
-2. `sitebrew_compile` at the latest revision. On `CANDIDATE_NOT_CHOSEN` have the owner pick (Studio, or `sitebrew_revise` L1 `selectedCandidate`); pass `acceptDefaultCandidate: true` only if they say to build the first. On Windows the first build takes 1 to 2 minutes; say so. On blockers, fix what you can and recompile. Ask for facts you lack.
-3. Empty photo slots are left out: name them and ask if the owner wants photos first (`sitebrew_revise`, recompile). `TRUTH_*` blocks publishing; fix them (errors file). Before deploy, you can run `optbrew preview --dir <project>` for a static SEO/NEO/AI check.
-4. `sitebrew_deploy_prepare` with `target`, `visibility`, `expectedRevision`. Tell the user the target, who can see it, and the version check code (the artifact hash).
-5. Get a clear yes to those three things, in chat or in Studio. "Looks good" about the design is not that yes.
-6. `sitebrew_deploy_execute` with `approvalId`. For a chat yes also pass `target`, `visibility`, `artifactHash`.
-7. Report `url` (live), `files` (export folder, not live yet) or `lifetime` (share expiry). Ask the user to open it, and to send a test message if the site has a form. Offer an `optbrew` audit once if the result has `optbrewHint`.
+| Trigger | Load On-Demand | Scope |
+|---|---|---|
+| Before step 1 (always) | `references/targets.md` | Target selection, `visibility`, `outputMode`, forms, and `siteUrl` |
+| Any blocker or unclear deploy | `references/errors-and-recovery.md` | Blocker remediation table and `DEPLOY_RECOVERY_REQUIRED` protocol |
 
-NEVER:
-- Reuse an approval after a recompile or edit. The hash no longer matches.
-- Retry an unclear `sitebrew_deploy_execute`. The approval is spent first. Use the recovery steps.
-- Work around a `TRUTH_*` block. It keeps sample content and false claims from visitors.
-- Leave `visibility` out. The default may be public.
-- Call an exported target live. Nothing runs until the owner uploads or pushes the files.
-- Ask for tokens in chat (they stay in history), or edit `.sitebrew/project.json` (it guards against double deploys).
+## Execution Loop
+
+1. Read `references/targets.md`. Confirm audience (`local`, `shared-preview`, `production`), permanence/host account, and form delivery with the owner; state chosen `target`, `visibility`, and `outputMode` in one sentence (if the owner only wants exported Next.js source, stop after step 2).
+2. Call `sitebrew_compile` (`expectedRevision`, `outputMode`, optional `siteUrl`). On `CANDIDATE_NOT_CHOSEN`, have the owner pick in Studio or via `sitebrew_revise` (`selectedCandidate`); pass `acceptDefaultCandidate: true` only when explicitly requested.
+3. Report any omitted empty photo slots (`missingMediaSlots`) and resolve `TRUTH_*` or `DESIGN_*` publish blockers via `sitebrew_revise` + recompile. Optional pre-publish check: `optbrew preview --dir <project>`.
+4. Call `sitebrew_deploy_prepare` (`target`, `visibility`, `expectedRevision`) and display `target`, `visibility`, and `artifactHash` to the owner.
+5. Obtain explicit confirmation of those exact three values in chat or Studio ("looks good" on visual design is not deploy approval).
+6. Call `sitebrew_deploy_execute` (`approvalId`, `target`, `visibility`, `artifactHash`). Report `url` (live), `files` (exported config, not live until pushed), or `lifetime` (`instant-share`), and mention `optbrewHint` once if present.
+
+## Hard Boundaries (NEVER)
+
+- NEVER reuse an `approvalId` after recompiling/editing or retry an interrupted `sitebrew_deploy_execute` without checking remote status (`references/errors-and-recovery.md`).
+- NEVER omit `visibility`, bypass `TRUTH_*` blockers, or describe an `exported` target as already live.
+- NEVER request provider API tokens in chat or manually edit `.sitebrew/project.json` or `.sitebrew/approvals.json`.

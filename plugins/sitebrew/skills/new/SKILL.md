@@ -1,24 +1,33 @@
 ---
 name: new
-description: Use when someone wants a new website, landing page, homepage, shop or portfolio ("make me a site", "홈페이지 만들어줘"). Designs three different site concepts from a short chat and opens Studio to compare. Not for editing a project (revise) or going live (deliver).
+description: Use when a user wants to create a new website, landing page, shop, clinic, or portfolio ("make me a site", "홈페이지 만들어줘") by drafting three distinct candidates and comparing them in local Sitebrew Studio. Not for editing an existing project (revise) or publishing/deploying (deliver).
 ---
 
-Use plain words in chat; never IR, VDOM, recipe codes, token names or CSS.
+Speak plain user language in chat; never expose IR, VDOM, recipe IDs, token names, or raw CSS.
 
-Ask once, skipping what the user said: purpose, audience, the one action a visitor should take, language, a reference site or image. Before step 3 `references/concepts.md` has you ask once for the few facts that help most; carry on if unanswered. Use only facts the user gives; leave the rest empty (an honest gap). Use a new empty folder.
+## Reference Routing
 
-1. `sitebrew_preflight` with `projectDir` and `create: true`; keep `projectId`. Blockers: `NODE_VERSION_UNSUPPORTED` (user installs the `minimum` Node), `UNSAFE_PATH` (other folder).
-2. Optional: `sitebrew_extract_reference` with `url` or `imagePath`. Keep `referenceDna`. Borrow mood only, never text, logo or photos.
-3. Read `references/concepts.md` and find three concepts from this owner's facts, name and customers. Do not start HTML until its tests pass.
-4. Write all three concepts, each complete (every page, the form, the phone layout), as ordinary websites in the project folder: `design/a/index.html`, more pages, a `style.css`, drawings as `.svg`, a `concept.txt` line. Type the owner's phone, hours, address, email and name as plain text; Sitebrew binds them. Until all three exist read nothing else. Then read `references/page-craft.md` and `references/agent-design.md` and call `sitebrew_compose_candidates` once with `dryRun: true`, `designFolder: "design"`, `brief` (`references/brief-fields.md`), `contentCore: {}`: it measures them (`data.qaPreview`) and lists what it could not take in. Fix only `designBlockers` and `qaPreview` flags, keeping each concept's idea and layout, then call again without `dryRun`.
-5. Read `qaReport.blockingReasons`, `blockers`, `adoptionReport`, `screenshots` (`page-craft.md`, "Before you send"). Fix defects by editing the files, then `sitebrew_revise`, `mode: "L1"`, `expectedRevision` from the last result, `payload: { designFolder: "design" }`, up to three times. `awaitingOwner` sentences are not defects: keep them. Tell the owner what `ignored`, `warnings` and `inputReport.forms` say (`not-connected`: nothing is collected). `qaReport` blockers are saved: fix them by revise, not compose.
-6. `data.missingMediaSlots` not empty: `references/media-slots.md`, else do not load it. `references/brief-shapes.md` only if the owner wants a quick plain draft without designs.
-7. `sitebrew_studio_open` with `mode: "compare"`; share the link. List the owner's proposals. Say each concept in one plain sentence in the owner's language, then which you prefer. In chat the pick is `sitebrew_revise`, `mode: "L1"`, `expectedRevision` = latest, `payload: { selectedCandidate: "a" }`. Offer `sitebrew:revise` or `:deliver`.
+| Phase | Load On-Demand | Purpose |
+|---|---|---|
+| Optional skill check | `references/design-skills.md` | Arbitrate installed frontend design skills before drafting |
+| Pre-HTML ideation | `references/concepts.md` | Derive 3 distinct owner-fact concepts and pass pre-HTML tests |
+| Brief normalization | `references/brief-fields.md` | Map raw owner facts, channels, forms, and context limits |
+| Authoring & QA | `references/page-craft.md`, `references/agent-design.md` | HTML/CSS dialect, pieces, perceptual bounds, and blocker fixes |
+| Empty media slots | `references/media-slots.md` | Load only when `data.missingMediaSlots` is non-empty |
+| Plain recipe draft | `references/brief-shapes.md` | Load only when user requests fast recipe mode without custom HTML |
 
-NEVER:
-- Reuse one concept in three colours.
-- Type a price, hour, promise or review the owner did not give. The audit blocks it.
-- Draw a photo or fill a photo slot with a stock or generated image: visitors take it for the real place.
-- Say a field is on the site while `inputReport.ignored` lists it.
-- Ask for API keys in chat.
-- Compose twice in one folder (`REVISION_CONFLICT`).
+## Execution Loop
+
+1. Ask at most once for missing essentials (purpose, audience, primary visitor action, language, reference URL/image, core business facts). Proceed with honest gaps if unanswered.
+2. Call `sitebrew_preflight` (`projectDir`, `create: true`) and retain `projectId`. Optional: call `sitebrew_extract_reference` (`url` or `imagePath`) for mood `referenceDna`.
+3. Follow `references/concepts.md`: optional `sitebrew_compose_candidates` (`dryRun: true`, `brief`, `contentCore: {}`) to inspect `bindable` and `qaLessonsWarning`, then build 3 distinct concepts as ordinary files in `design/a/`, `design/b/`, `design/c/` (`index.html`, subpages, `style.css`, `.svg`, `concept.txt`) with identical routes.
+4. Validate via `sitebrew_compose_candidates` (`dryRun: true`, `designFolder: "design"`, `brief`, `contentCore: {}`). Fix `designBlockers` and `qaPreview.blockingReasons`, then call `sitebrew_compose_candidates` without `dryRun` once.
+5. Inspect `qaReport.fixFirst`, `blockers`, `adoptionReport`, and `screenshots`. Repair defects in `design/*` and apply via `sitebrew_revise` (`mode: "L1"`, `expectedRevision`, `payload: { designFolder: "design" }`, max 3 passes). Keep `awaitingOwner` proposals intact and report `inputReport` (`ignored`, `warnings`, `forms.status`).
+6. Open `sitebrew_studio_open` (`mode: "compare"`), share the loopback link, summarize each concept in one plain sentence, present `awaitingOwner` proposals, and record any chat pick via `sitebrew_revise` (`mode: "L1"`, `payload: { selectedCandidate: "a" }`).
+
+## Hard Boundaries (NEVER)
+
+- NEVER recolor one layout across three candidates (`DESIGN_CLONED`).
+- NEVER invent prices, hours, promises, credentials, or reviews not in owner facts.
+- NEVER place generated or stock images into `real-required` photo slots.
+- NEVER claim an `inputReport.ignored` field is live on the site, ask for API keys in chat, or call `sitebrew_compose_candidates` twice on one project (`REVISION_CONFLICT`).
