@@ -1,13 +1,10 @@
 #!/usr/bin/env node
-import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
 const SHELLS = new Set(['run_command', 'Bash', 'PowerShell', 'shell', 'exec_command'])
 const WRITES = new Set(['write_file', 'edit_file', 'write_to_file', 'replace_file_content', 'multi_replace_file_content', 'Write', 'Edit', 'MultiEdit', 'apply_patch'])
 const PROTECTED = /(?:^|\/)\.sitebrew\/(?:approvals|project)\.json$/i
-const sha = (s) => createHash('sha256').update(s).digest('hex')
 const readJson = (p) => { try { return existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null } catch { return null } }
 const out = (obj) => { process.stdout.write(JSON.stringify(obj) + '\n'); process.exit(0) }
 
@@ -77,6 +74,8 @@ if (event === 'Stop') {
     ? `Deployment ${manifest.lastDeploy.deployId ?? ''} is still pending in .sitebrew/project.json. Verify remote status before stopping.`
     : openStalePins.length ? `${openStalePins.length} open Studio pin(s) precede revision ${manifest.revision}. Acknowledge resolved pins via sitebrew_pins_ack before stopping.` : ''
   if (!reason) allow()
+  const [{ createHash }, { tmpdir }] = await Promise.all([import('node:crypto'), import('node:os')])
+  const sha = (s) => createHash('sha256').update(s).digest('hex')
   const cbFile = join(tmpdir(), 'sitebrew-cb-' + sha(cwd + ':' + sessionId).slice(0, 16) + '.json')
   const digest = sha(JSON.stringify({ sessionId, reason, rev: manifest.revision, dep: manifest.lastDeploy?.deployId }))
   if (readJson(cbFile)?.digest === digest) allow()
