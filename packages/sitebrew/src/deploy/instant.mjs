@@ -29,11 +29,9 @@ async function staticOrigin(root) {
             'X-Content-Type-Options': 'nosniff' }).end(req.method === 'HEAD' ? undefined : bytes)
           return
         } catch {
-          // Try the next static export route shape.
         }
       }
     } catch {
-      // Invalid path encoding receives the same response as an absent file.
     }
     res.writeHead(404).end()
   })

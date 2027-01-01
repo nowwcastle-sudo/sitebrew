@@ -41,7 +41,6 @@ function supported(path, bytes) {
   }
 }
 
-// Pictures are stored without location or camera data; a file that cannot be cleaned is refused.
 function cleaned(bytes, assetId) {
   try {
     return stripImageMetadata(bytes)

@@ -1,4 +1,3 @@
-
 import { randomUUID } from 'node:crypto'
 import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readSync,
@@ -7,6 +6,8 @@ import {
 import { dirname, isAbsolute, join, parse, relative, resolve, sep, win32 } from 'node:path'
 
 export const DEFAULT_MAX_BYTES = 64 * 1024 * 1024
+const ROOT_CACHE_MAX = 64
+const verifiedRoots = new Map()
 
 export function isNetworkOrDevicePath(p) {
   return typeof p === 'string' && /^(?:[\\/]{2}|[\\/]\?\?[\\/])/.test(p)
@@ -58,12 +59,10 @@ function inside(root, target) {
   return rel !== '' && rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel)
 }
 
-// Walk from the volume down so lstat never intentionally traverses a junction.
-function walk(target, { create = false } = {}) {
-  const volume = parse(target).root
-  const parts = relative(volume, target).split(sep).filter(Boolean)
-  let deepest = volume
-  let cursor = volume
+function walkSegments(base, target, { create = false } = {}) {
+  const parts = relative(base, target).split(sep).filter(Boolean)
+  let deepest = base
+  let cursor = base
   for (const part of parts) {
     cursor = join(cursor, part)
     let stat = lstatIfPresent(cursor)
@@ -83,6 +82,32 @@ function walk(target, { create = false } = {}) {
     deepest = cursor
   }
   return deepest
+}
+
+function walk(target, options) {
+  return walkSegments(parse(target).root, target, options)
+}
+
+function resolveVerifiedRoot(target, { create = false } = {}) {
+  if (!create) {
+    const cached = verifiedRoots.get(target)
+    if (cached) {
+      const stat = lstatIfPresent(target)
+      if (stat && !stat.isSymbolicLink() && stat.isDirectory() &&
+          stat.dev === cached.dev && stat.ino === cached.ino && stat.birthtimeNs === cached.birthtimeNs) {
+        return cached.canonicalRoot
+      }
+      verifiedRoots.delete(target)
+    }
+  }
+  walk(target, { create })
+  const stat = lstatSync(target, { bigint: true })
+  if (stat.isSymbolicLink()) throw refuse('link', 'Symbolic links and junctions are forbidden.')
+  if (!stat.isDirectory()) throw refuse('notDirectory', 'Expected a local directory.')
+  const canonicalRoot = realpathSync.native(target)
+  if (verifiedRoots.size >= ROOT_CACHE_MAX) verifiedRoots.delete(verifiedRoots.keys().next().value)
+  verifiedRoots.set(target, { canonicalRoot, dev: stat.dev, ino: stat.ino, birthtimeNs: stat.birthtimeNs })
+  return canonicalRoot
 }
 
 export function assertNoLinkInPath(p, { stopAt } = {}) {
@@ -105,14 +130,12 @@ export function realInside(root, p) {
 
 export function localDirectory(p, { create = false } = {}) {
   const target = localPath(p)
-  walk(target, { create })
-  if (!lstatSync(target).isDirectory()) throw refuse('notDirectory', 'Expected a local directory.')
-  return realpathSync.native(target)
+  return resolveVerifiedRoot(target, { create })
 }
 
 export function resolveSafeWritePath(root, relOrAbsPath) {
   const rootPath = localPath(root)
-  const canonicalRoot = localDirectory(rootPath)
+  const canonicalRoot = resolveVerifiedRoot(rootPath)
   if (typeof relOrAbsPath !== 'string' || !relOrAbsPath.trim()) {
     throw refuse('empty', 'A target path is required.')
   }
@@ -122,9 +145,11 @@ export function resolveSafeWritePath(root, relOrAbsPath) {
     throw refuse('invalidName', 'Expected an unambiguous relative path.')
   }
   const path = absolute ? localPath(relOrAbsPath) : join(rootPath, ...relOrAbsPath.split(/[\\/]/))
-  if (!inside(rootPath, path) && !inside(canonicalRoot, path)) throw refuse('outside', 'Path is outside its root.')
-  const deepest = walk(path)
-  const ancestor = realpathSync.native(deepest)
+  const underRawRoot = inside(rootPath, path)
+  if (!underRawRoot && !inside(canonicalRoot, path)) throw refuse('outside', 'Path is outside its root.')
+  const walkBase = underRawRoot ? rootPath : canonicalRoot
+  const deepest = walkSegments(walkBase, path)
+  const ancestor = deepest === rootPath ? canonicalRoot : realpathSync.native(deepest)
   if (relative(canonicalRoot, ancestor) !== '' && !inside(canonicalRoot, ancestor)) {
     throw refuse('outside', 'Canonical path is outside its root.')
   }
@@ -132,9 +157,12 @@ export function resolveSafeWritePath(root, relOrAbsPath) {
 }
 
 export function ensureSafeDirectory(root, target) {
-  const path = resolveSafeWritePath(root, target)
-  walk(path, { create: true })
-  return resolveSafeWritePath(root, path)
+  const rootPath = localPath(root)
+  const canonicalRoot = resolveVerifiedRoot(rootPath)
+  const path = resolveSafeWritePath(rootPath, target)
+  const walkBase = inside(rootPath, path) ? rootPath : canonicalRoot
+  walkSegments(walkBase, path, { create: true })
+  return resolveSafeWritePath(rootPath, path)
 }
 
 export function atomicWriteFileSafe(root, targetPath, content, encoding) {
@@ -142,19 +170,20 @@ export function atomicWriteFileSafe(root, targetPath, content, encoding) {
   const parent = dirname(target)
   if (!lstatIfPresent(parent)?.isDirectory()) ensureSafeDirectory(root, parent)
   const temp = join(parent, '.sitebrew-' + randomUUID() + '.tmp')
+  const verifiedTemp = resolveSafeWritePath(root, temp)
   let created = false
   try {
-    const fd = openSync(resolveSafeWritePath(root, temp), 'wx', 0o600)
+    const fd = openSync(verifiedTemp, 'wx', 0o600)
     created = true
     try {
       writeFileSync(fd, content, encoding)
     } finally {
       closeSync(fd)
     }
-    renameSync(resolveSafeWritePath(root, temp), resolveSafeWritePath(root, target))
+    renameSync(resolveSafeWritePath(root, verifiedTemp), resolveSafeWritePath(root, target))
     created = false
   } finally {
-    if (created) safeRemoveFile(root, temp)
+    if (created) safeRemoveFile(root, verifiedTemp)
   }
 }
 
@@ -171,8 +200,6 @@ export function sameOpenedFile(before, stat, after, platform = process.platform)
   if (!stat.isFile()) return false
   if (platform !== 'win32') return stat.dev === before.dev && stat.ino === before.ino
 
-  // Windows fstat can report a different volume ID or a zero inode.
-  // Require the path metadata to agree across both lstat calls.
   return !!after && !after.isSymbolicLink() && after.isFile() &&
     after.dev === before.dev && after.ino === before.ino && after.size === before.size &&
     after.mtimeNs === before.mtimeNs && after.birthtimeNs === before.birthtimeNs &&
@@ -183,8 +210,9 @@ export function sameOpenedFile(before, stat, after, platform = process.platform)
 
 function openChecked(p, { root, maxBytes = DEFAULT_MAX_BYTES, magic } = {}) {
   const file = root === undefined ? localPath(p) : resolveSafeWritePath(root, p)
-  walk(file)
+  if (root === undefined) walk(file)
   const before = lstatSync(file, { bigint: true })
+  if (before.isSymbolicLink()) throw refuse('link', 'Symbolic links and junctions are forbidden.')
   if (!before.isFile()) throw refuse('notFile', 'Expected a regular file.')
   const flags = process.platform === 'win32'
     ? constants.O_RDONLY

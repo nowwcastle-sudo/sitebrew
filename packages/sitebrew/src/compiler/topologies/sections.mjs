@@ -6,7 +6,7 @@ const scalar = (value) => Number.isFinite(value) ? String(value) : text(value)
 const list = (value) => Array.isArray(value) ? value : []
 const propsList = (props, ...keys) => keys.map((key) => list(props[key])).find((items) => items.length) ?? []
 
-export function richGroups(region, n, href, topologyId) {
+export function richGroups(region, n, href, topologyId, itemHeadingTag = 'h3') {
   const bento = topologyId === 'features/bento-asymmetric'
   const zigzag = topologyId === 'features/zigzag-split'
   const grids = [
@@ -37,16 +37,15 @@ export function richGroups(region, n, href, topologyId) {
           if (region.widget === 'widget-menu-filter' || !(text(title) || text(body))) return null
           if (topologyId === 'features/price-list') {
             return n('article', id, { className: 'sb-price-row' },
-              part('h3', 'title', title), n('span', id + '-leader', { className: 'sb-price-leader', 'aria-hidden': 'true' }),
+              part(itemHeadingTag, 'title', title), n('span', id + '-leader', { className: 'sb-price-leader', 'aria-hidden': 'true' }),
               part('p', 'meta', item.meta, { className: 'sb-card-meta' }), part('p', 'body', body), link())
           }
-          // Auto numbers are structural only in ledger/zigzag rows; in card grids they read as generated filler.
           const numbered = zigzag || topologyId === 'features/spec-ledger'
           const index = part('span', 'index', item.tag ?? item.eyebrow ?? (numbered ? String(i + 1).padStart(2, '0') : null), { className: 'sb-card-index' })
           return n('article', id, { className: 'sb-card sb-surface' },
             zigzag ? n('div', id + '-accent', { className: 'sb-zigzag-accent' }, index) : index,
             n('div', id + '-copy', { className: 'sb-card-copy' },
-              part('h3', 'title', title), part('p', 'body', body), part('p', 'meta', item.meta, { className: 'sb-card-meta' }), link()))
+              part(itemHeadingTag, 'title', title), part('p', 'body', body), part('p', 'meta', item.meta, { className: 'sb-card-meta' }), link()))
         }
         case 'metrics': {
           const value = part('p', 'value', item.value ?? item.amount ?? item.number, { className: 'sb-metric-value' })
@@ -59,7 +58,7 @@ export function richGroups(region, n, href, topologyId) {
             part('li', 'feature-' + j, feature?.title ?? feature?.label ?? feature?.description ?? feature))
           const recommended = item.featured === true || item.recommended === true
           return n('article', id, { className: 'sb-tier-card sb-surface' + (recommended ? ' sb-tier-featured' : '') },
-            n('div', id + '-copy', { className: 'sb-tier-copy' }, part('h3', 'title', title),
+            n('div', id + '-copy', { className: 'sb-tier-copy' }, part(itemHeadingTag, 'title', title),
               part('p', 'price', item.price, { className: 'sb-tier-price' }), part('p', 'body', body),
               features.some(Boolean) ? n('ul', id + '-features', {}, features) : null), link(recommended))
         }
@@ -72,7 +71,7 @@ export function richGroups(region, n, href, topologyId) {
         }
         case 'faqs':
           if (topologyId === 'faq/open-grid' && text(item.question ?? title) && text(item.answer ?? body)) {
-            return n('article', id, { className: 'sb-qa' }, part('h3', 'question', item.question ?? title), part('p', 'answer', item.answer ?? body))
+            return n('article', id, { className: 'sb-qa' }, part(itemHeadingTag, 'question', item.question ?? title), part('p', 'answer', item.answer ?? body))
           }
           return region.widget !== 'widget-faq-search' && text(item.question ?? title) && text(item.answer ?? body)
             ? n('details', id, {}, part('summary', 'question', item.question ?? title), part('p', 'answer', item.answer ?? body)) : null

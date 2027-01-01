@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { join } from 'node:path'
 import test from 'node:test'
 import { submitStaticForm } from '../src/compiler/forms.mjs'
-import { validateLaunchAddonPreflight } from '../src/compiler/launch-addon.mjs'
+import { applyLaunchAddon, launchAddonManifest, validateLaunchAddonPreflight } from '../src/compiler/launch-addon.mjs'
 import { compileSiteToNextjs } from '../src/compiler/nextjs.mjs'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
@@ -42,9 +42,14 @@ test('OG card XML, locale alternate routes, crawl skeleton and Optbrew handoff',
     const models = JSON.parse(read(root, 'lib/site-model.json'))
     assert.deepEqual(models[1].alternates, { ko: '/', en: '/en' })
     assert.deepEqual(models.map(({ locale }) => locale), ['ko', 'en'])
+    assert.equal(existsSync(join(root, 'app/layout.tsx')), false)
+    assert.match(read(root, 'app/(ko)/layout.tsx'), /import '\.\.\/utilities\.css'[\s\S]*<html lang=\{"ko"\}/)
+    assert.match(read(root, 'app/en/layout.tsx'), /import '\.\.\/utilities\.css'[\s\S]*<html lang=\{"en"\}/)
+    assert.ok(existsSync(join(root, 'app/(ko)/page.tsx')))
+    assert.doesNotMatch(read(root, 'app/en/page.tsx'), /<div lang=/)
     assert.match(read(root, 'app/en/page.tsx'), /"languages":\{"ko":"https:\/\/studio.invalid\/workshop\/","en":"https:\/\/studio.invalid\/workshop\/en"\}/)
     const { optbrew } = opts.registry.readProject(root).manifest.handoff
-    assert.deepEqual(optbrew, { siteDir: root, siteUrl: 'https://studio.invalid/workshop', locale: 'ko', locales: ['ko', 'en'],
+    assert.deepEqual(optbrew, { siteDir: '.', siteUrl: 'https://studio.invalid/workshop', locale: 'ko', locales: ['ko', 'en'],
       routes: ['/', '/en'], brandEntity: { name: 'Studio <foreignObject> & "Sol"', archetypePreset: 'general' },
       verifiedFacts: { phone: '+82 2 555 0123' }, readyForAudit: true, truthGatePassed: true })
     assert.equal(existsSync(join(root, 'public/llms.txt')), false)
@@ -54,6 +59,7 @@ test('without a site URL canonical and alternate links use clean paths; one loca
   withTemp((root) => {
     const opts = project(root, { headline: 'Workshop', locales: ['ko'] })
     assert.equal(compileSiteToNextjs(opts).ok, true)
+    assert.match(read(root, 'app/layout.tsx'), /import '\.\/utilities\.css'[\s\S]*<html lang=\{"ko"\}/)
     assert.match(read(root, 'app/sitemap.ts'), /"url":"\/"/)
     assert.match(read(root, 'app/robots.ts'), /"sitemap":"\/sitemap\.xml"/)
     assert.match(read(root, 'app/page.tsx'), /rel="canonical" href=\{"\/"\}/)
@@ -62,6 +68,12 @@ test('without a site URL canonical and alternate links use clean paths; one loca
     const { ir } = opts.registry.readProject(root)
     opts.registry.commitRevision({ projectRoot: root, expectedRevision: 2, nextIR: { ...ir, locales: ['ko', 'en'] } })
     assert.equal(compileSiteToNextjs({ ...opts, expectedRevision: 3 }).ok, true)
+    assert.equal(existsSync(join(root, 'app/layout.tsx')), false)
+    assert.equal(existsSync(join(root, 'app/page.tsx')), false)
+    assert.match(read(root, 'app/(ko)/layout.tsx'), /<html lang=\{"ko"\}/)
+    assert.match(read(root, 'app/en/layout.tsx'), /<html lang=\{"en"\}/)
+    assert.ok(existsSync(join(root, 'app/(ko)/page.tsx')))
+    assert.doesNotMatch(read(root, 'app/en/page.tsx'), /<div lang=/)
     assert.match(read(root, 'app/en/page.tsx'), /rel="alternate" hrefLang=\{"en"\} href=\{"\/en"\}/)
   }))
 
@@ -107,6 +119,7 @@ test('generated contact component and Worker provide status UI, CORS and a honey
       submitForm: { provider: 'cf-worker', enabled: true, endpoint: 'https://forms.studio.invalid/contact' },
     } })
     assert.equal(compileSiteToNextjs(opts).ok, true)
+    assert.match(read(root, 'app/layout.tsx'), /import '\.\/utilities\.css'[\s\S]*<html lang=\{"ko"\}/)
     const component = read(root, 'components/sitebrew/ContactForm.tsx')
     assert.match(component, /'idle' \| 'pending' \| 'success' \| 'error'/)
     assert.match(component, /aria-live="polite"/)
@@ -158,4 +171,35 @@ test('Launch Add-on checks Node, host and database and preserves existing pages 
     assert.equal(manifest.composeProduct.export, 'composeProduct')
     assert.deepEqual(manifest.preservePaths, ['app/page.tsx', 'app/studio-notes/page.tsx', custom])
     assert.doesNotMatch(JSON.stringify(manifest), /postgres:\/\//)
+  }))
+
+test('Launch Add-on compose bridge detects primary home page inside route group for multilingual sites', () =>
+  withTemp(async (root) => {
+    const opts = project(root, { headline: 'Workshop', locales: ['ko', 'en'] })
+    const lfDir = join(root, 'lf')
+    mkdirSync(join(lfDir, 'features'), { recursive: true })
+    mkdirSync(join(lfDir, 'scripts', 'compose'), { recursive: true })
+    writeFileSync(join(lfDir, 'features/outcomes.generated.json'), JSON.stringify({ outcomes: [{ id: 'signup', requires: [] }] }))
+    writeFileSync(join(lfDir, 'scripts/compose/rules.json'), JSON.stringify({ rules: [{ kind: 'layoutMerge' }, { kind: 'mergeDeps' }] }))
+    writeFileSync(join(lfDir, 'scripts/compose/compose-product.mjs'), [
+      "import { cpSync, existsSync, readFileSync, writeFileSync } from 'node:fs'",
+      "import { join } from 'node:path'",
+      "export function composeProduct({ siteDir, to }) {",
+      "  if (!existsSync(join(siteDir, 'app/page.tsx'))) throw new Error('missing bridged app/page.tsx')",
+      "  cpSync(siteDir, to, { recursive: true })",
+      "  writeFileSync(join(to, 'bridged-page.txt'), readFileSync(join(siteDir, 'app/page.tsx'), 'utf8'))",
+      "}",
+    ].join('\n'))
+    const result = await applyLaunchAddon({
+      ...opts,
+      launchAddons: ['auth'],
+      launchFactoryDir: lfDir,
+      nodeVersion: '24.13.0',
+      env: { DATABASE_URL: 'postgres://localhost/studio' },
+    })
+    assert.equal(result.ok, true, result.summary)
+    assert.deepEqual(result.data.launchAddon.preservedPages, ['app/(ko)/page.tsx', 'app/en/page.tsx'])
+    assert.equal(read(root, 'bridged-page.txt'), read(root, 'app/(ko)/page.tsx'))
+    assert.equal(existsSync(join(root, 'app/page.tsx')), false)
+    assert.equal(launchAddonManifest({ projectRoot: root, launchAddons: ['auth'], manifest: opts.registry.readProject(root).manifest, files: {} }).preservePaths.includes('app/(ko)/page.tsx'), true)
   }))

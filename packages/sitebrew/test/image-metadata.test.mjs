@@ -11,7 +11,6 @@ import { withTemp } from './helpers.mjs'
 const photo = (name) => readFileSync(fileURLToPath(new URL('./fixtures/photos/' + name, import.meta.url)))
 const SECRETS = ['PhoneMakerXYZ', 'SecretCommentXYZ', 'SecretXmpXYZ', 'SecretTrailerXYZ', 'SecretTextXYZ', 'SecretItxtXYZ']
 const leaks = (bytes) => SECRETS.filter((word) => bytes.includes(Buffer.from(word)))
-// The rotation tag 0x0112, type SHORT, count 1, value n, as a minimal EXIF block writes it.
 const hasRotation = (bytes, n) => bytes.includes(Buffer.from([0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, n]))
 const pngChunks = (bytes) => {
   const found = []
@@ -84,7 +83,6 @@ test('import and compile reads never hand out the owner\'s original bytes', asyn
     assert.deepEqual(leaks(stored), [])
     assert.ok(hasRotation(stored, 6))
     assert.equal(nextIR.assets.hero.path, Object.keys(filesToWrite)[0])
-    // A photo the owner placed in the project by hand is cleaned when it is compiled or previewed.
     const placed = readMediaAsset({ source: 'user-file', path: 'shop.jpg' }, dir)
     assert.deepEqual(leaks(placed), [])
   })

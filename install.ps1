@@ -8,7 +8,7 @@
 # What it does, in this order: (1) check Git and Node.js (and npm) - if one is missing it says why, asks "[Y/n]" and installs it with winget only after you agree;
 # (2) pick the agent you will use (Claude Code, Codex or both) and check that the CLI exists - same ask-first rule;
 # (3) get the Sitebrew repository at the published commit (skipped when this file already sits inside a clone), then ask whether to remember its folder in SITEBREW_DIR;
-# (4) install the plugin into the chosen agent; (5) run the doctor; (6) print the one thing to do next - only when everything above worked.
+# (4) install the plugin into the chosen agent; (5) print the one thing to do next - only when everything above worked.
 # -Yes answers every question with yes (the only way to skip a question). -WhatIf changes nothing: it prints what it would ask and run.
 # It refuses to start in an administrator window (the install would go into the administrator profile) and with a target folder under Windows or Program Files.
 # Exit codes (the window itself is never closed when the file is run through irm | iex; there the code is in $LASTEXITCODE):
@@ -22,7 +22,7 @@ param(
   [string]$Tool = 'ask',
   [string]$Folder = '',
   [string]$Owner = 'nowwcastle-sudo',
-  [string]$Tag = 'v2.1.0',
+  [string]$Tag = 'v2.2.0',
   [string]$Commit = '',
   [switch]$Yes,
   [switch]$WhatIf
@@ -175,7 +175,7 @@ function Test-ToolOk($t) {
   return $true
 }
 
-# winget: user scope first, then the machine default when the installer has no user scope. Returns $true when the tool is on PATH afterwards.
+# winget: user scope only. Returns $true when the tool is on PATH afterwards.
 function Install-Tool($t) {
   $winget = Get-Winget
   $base = @('install', '--id', $t.winget, '-e', '--source', 'winget', '--accept-package-agreements', '--accept-source-agreements')
@@ -188,10 +188,6 @@ function Install-Tool($t) {
     return $false
   }
   & $winget.Source @($base + @('--scope', 'user')) | Out-Host
-  if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335189) {
-    Say '사용자 범위 설치가 안 돼서 기본 범위로 한 번 더 시도해요(Windows 가 관리자 확인 창을 띄울 수 있어요).' 'The user-scope install failed; trying once more with the default scope (Windows may show an administrator prompt).'
-    & $winget.Source @base | Out-Host
-  }
   $code = $LASTEXITCODE
   Update-SessionPath
   return ((Test-ToolOk $t) -and ($code -eq 0 -or $code -eq -1978335189))
@@ -248,7 +244,7 @@ function Save-UserEnv([string]$name, [string]$value) {
   [Environment]::SetEnvironmentVariable($name, $value, 'User')
 }
 
-# After the clone: with a yes, keep the folder in SITEBREW_DIR so the doctor and the intake find it from any folder; with a no, say what to pass instead.
+# After the clone: with a yes, keep the folder in SITEBREW_DIR so the tools find it from any folder; with a no, say what to pass instead.
 function Remember-KitFolder([string]$repo) {
   if ($env:SITEBREW_DIR -and $env:SITEBREW_DIR.TrimEnd('\') -eq $repo.TrimEnd('\')) { return }
   $ko = "이 Sitebrew 폴더($repo)를 사용자 환경 변수 SITEBREW_DIR 에 저장할까요? 저장하면 다른 폴더에서 Claude Code 나 Codex 를 열어도 도구가 이 폴더를 찾아요."
@@ -259,7 +255,7 @@ function Remember-KitFolder([string]$repo) {
     $env:SITEBREW_DIR = $repo
     Say 'SITEBREW_DIR 를 저장했어요. 새로 여는 창부터 적용돼요.' 'SITEBREW_DIR is saved. It applies to windows you open from now on.'
   } else {
-    Say "저장하지 않았어요. 다른 폴더에서 열 때는 doctor 와 intake 에 --kit `"$repo`" 를 붙여요." "Not saved. When you open the agent in another folder, add --kit `"$repo`" to the doctor and intake commands."
+    Say "저장하지 않았어요. 나중에 사용자 환경 변수 SITEBREW_DIR 에 `"$repo`" 를 설정할 수 있어요." "Not saved. You can set SITEBREW_DIR to `"$repo`" later."
   }
 }
 
@@ -363,8 +359,8 @@ function Invoke-Main {
   if ($chosen -eq 'ask') {
     if ($Yes -or $WhatIf) { $chosen = 'claude' }
     else {
-      Write-Host '사이트 문구를 쓰고 대화로 만드는 에이전트가 필요해요 (04 단계). 어느 것을 쓸까요?'
-      Write-Host '  An agent is needed to write the site copy (step 04). Which one do you use?  1) Claude Code  2) Codex  3) both'
+      Write-Host '사이트 문구를 쓰고 대화로 만드는 에이전트가 필요해요. 어느 것을 쓸까요?'
+      Write-Host '  An agent is needed to write the site copy. Which one do you use?  1) Claude Code  2) Codex  3) both'
       $a = ''
       try { if (-not [Console]::IsInputRedirected) { $a = Read-Host '  [1/2/3]' } } catch { }
       $chosen = switch ($a.Trim()) { '2' { 'codex' } '3' { 'both' } default { 'claude' } }
@@ -466,15 +462,7 @@ function Invoke-Main {
     }
   }
 
-  # 5. doctor
-  $doctor = Join-Path $repo 'plugins\sitebrew\scripts\doctor.mjs'
-  if ($WhatIf) {
-    Write-Host "[WhatIf] would run: node `"$doctor`" --kit `"$repo`""
-  } elseif ((Test-Path -LiteralPath $doctor) -and ($null -ne (Get-ToolVersion (Get-Req 'node')))) {
-    & node $doctor --kit $repo | Out-Host
-  }
-
-  # 6. next - only when nothing is missing
+  # 5. next - only when nothing is missing
   Write-Host ''
   if (-not $WhatIf) {
     if ($pluginFailed.Count -gt 0) {

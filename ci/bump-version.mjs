@@ -1,26 +1,17 @@
 #!/usr/bin/env node
-// Sets the one release number everywhere (the same places ci/check-single-version.mjs reads), then runs that check.
-//   node ci/bump-version.mjs X.Y.Z [--root <repository folder>]
-// Updates plugin README launcher pins. Add root and launch-factory README release rows by hand (see docs/RELEASING.md).
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { COMPAT, SITES, check, kitRangeOf } from './check-single-version.mjs'
 
-/**
- * A new guides["X.Y.Z"] entry in the compat table (old plugin versions keep their rows).
- * "status" says the row was written before its tag existed; the release steps never change it (nothing reads it).
- */
 export function addCompatEntry(text, version) {
   const parsed = JSON.parse(text)
   if (parsed.guides?.[version]) return text
-  // plugins/ has no .gitattributes (the plugin directory refuses them), so a Windows checkout can give this file CRLF: keep its line ending.
   const re = /("guides":[ \t]*\{(\r?\n))/
   const m = re.exec(text)
   if (!m) throw new Error(`${COMPAT}: "guides" object not found`)
   const eol = m[2]
-  // Until the new tag exists, keep every public installer on the preceding immutable release. fill-install-commit replaces it after tagging.
   const priorCommit = Object.values(parsed.guides ?? {}).map((g) => g.sitebrew?.commit).find((c) => /^[0-9a-f]{40}$/.test(c ?? ''))
   const row = `{ "tag": "v${version}"${priorCommit ? `, "commit": "${priorCommit}"` : ''}, "status": "pending-release", "range": "${kitRangeOf(version)}" }`
   return text.replace(re, `$1    "${version}": {${eol}      "sitebrew": ${row}${eol}    },${eol}`)

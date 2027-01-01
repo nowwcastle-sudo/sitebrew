@@ -1,29 +1,30 @@
-# Choosing a target
+# Delivery Targets & Output Modes
 
-Match the owner's answers (who sees it, permanent or not, host account or not) to a row. Rules of thumb: showing it for a while needs no account, so `instant-share`; a permanent address with no preference means `vercel` (the one row that also runs server output); a host the owner already pays for decides the row (`netlify`, `cloudflare-pages`); their own server or a Git repository means files only.
+## Target Selection Matrix
 
-| The user wants | `target` | `visibility` | Needs |
-|---|---|---|---|
-| A private check on their own computer | `docker` | `local` | Docker, to run the exported `Dockerfile`. Without Docker use the Studio preview. |
-| To show it for a while, no account | `instant-share` | `shared-preview` | `cloudflared` installed. The link works only while this Sitebrew session stays open (`lifetime`), so tell the user not to close it. |
-| A permanent address (default when they have no preference: `vercel`, `production`) | `vercel` | `production` or `shared-preview` | `vercel` CLI logged in, env `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID`. A generated site's first `npm install` takes 1 to 2 minutes on Windows (63 to 85 seconds measured) |
-| The same on Netlify (static only) | `netlify` | `production` or `shared-preview` | a Netlify site the user created or linked |
-| The same on Cloudflare (static only) | `cloudflare-pages` | `production` or `shared-preview` | `wrangler`, env `SITEBREW_CLOUDFLARE_PROJECT` and `SITEBREW_CLOUDFLARE_PRODUCTION_BRANCH` |
-| Free hosting from a Git repository | `github-pages` | `production` | static only. Sitebrew writes files; the user pushes them. |
-| Their own cloud or server | `aws` or `docker` | `production` | files only: `deploy/aws-s3-cloudfront.json` (static) or `amplify.yml` (server); `Dockerfile` (static nginx, server node) |
-| A copy of the finished site | none | | `sitebrew_compile` alone writes the Next.js code into the project folder (`writtenFiles`), also while photos are still empty. Stop after step 2 and point to the folder. No deploy is needed. |
+| User Intent | `target` | `visibility` | `outputMode` | Host Prerequisites |
+|---|---|---|---|---|
+| Temporary link, zero account | `instant-share` | `shared-preview` | `static` / `server` | `cloudflared` installed; link lives while session stays open |
+| Permanent default (static or server) | `vercel` | `production` / `shared-preview` | `static` / `server` | `vercel` logged in; `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` set |
+| Cloudflare recommended static edge | `cloudflare-workers` | `production` / `shared-preview` | `static` | `wrangler` logged in; `SITEBREW_CLOUDFLARE_WORKER` set; writes `wrangler.jsonc` |
+| Cloudflare legacy Pages project | `cloudflare-pages` | `production` / `shared-preview` | `static` | `wrangler` logged in; `SITEBREW_CLOUDFLARE_PROJECT`, `SITEBREW_CLOUDFLARE_PRODUCTION_BRANCH` |
+| Netlify static site | `netlify` | `production` / `shared-preview` | `static` | `netlify` logged in; `NETLIFY_SITE_ID` set (or exports `netlify.toml`) |
+| GitHub repository static workflow | `github-pages` | `production` | `static` | Exports `.github/workflows/deploy-pages.yml`; user pushes repo |
+| Self-managed AWS or container | `aws` / `docker` | `production` (`docker`: `local`) | `static` / `server` | Exports `deploy/aws-s3-cloudfront.json`, `amplify.yml`, or `Dockerfile` |
+| Owned Next.js codebase only | *(none)* | *(none)* | `static` / `server` | Run `sitebrew_compile` only and point user to `writtenFiles` |
 
-- Env names go in the user's own terminal before starting. The names are not secrets, values are. Never ask for tokens or keys in chat. The tool reads them at start, so restart the session after setting them.
-- `visibility`: `production` is the main public address. `shared-preview` is a separate preview address at the host, not the main one; who can open it is the host's setting (some hosts protect previews with a login), so tell the user to check. For `instant-share` the link opens for anyone who has it, until the session ends. `local` is private to their computer. `visibility` left out means the first choice of the row, which is `production` for `vercel`. Always send it.
-- `local` exists only on `docker`. While a `TRUTH_*` blocker stays, only `local` and the Studio preview work.
-- Exported targets end with status `exported` and a `files` list. Nothing is live until the user runs or pushes those files.
+## Anti-Attractor Bounds
 
-## Static or server (`outputMode`)
+| NEVER Default | Counter-Structure |
+|---|---|
+| Defaulting brochure sites to `outputMode: "server"` | Use `outputMode: "static"` (`<100ms` native `out/` build) unless `launchAddons` or `launch-addon` forms require `server` |
+| Omitting `visibility` in `sitebrew_deploy_prepare` | Always send explicit `visibility` (`local`, `shared-preview`, or `production`) |
+| Asking for provider tokens in chat | Give env var names only (`VERCEL_ORG_ID`, `SITEBREW_CLOUDFLARE_WORKER`, `NETLIFY_SITE_ID`); user sets them in terminal |
 
-Use `static`. `server` is needed only when `forms.submitForm.provider` is `launch-addon` or the user wants Launch Add-ons. A mailto or tel link and external form services (`formspree`, `web3forms`, `cf-worker`) work on static. Server output runs on `vercel`, `aws`, `docker`, `instant-share`. Other targets fail with `TARGET_UNSUPPORTED_FOR_SERVER`.
+## Pre-Compile Invariants (`❌ -> ✅`)
 
-## Forms and address, before compile
-
-- A contact form needs a way to deliver messages: `forms.contactLink` (`{ "type": "mailto" or "tel", "value": "..." }`) or `forms.submitForm` (`{ "provider": ..., "endpoint": "https://...", "enabled": true }`). Without one, visitors get `FORM_UNCONFIGURED`. Set it with `sitebrew_revise`, `mode: "L1"`, `payload: { "forms": { ... } }`, then compile.
-- If the user already has a domain, pass it as `siteUrl` (plain https address, no login, query or `#`) to `sitebrew_compile`. It only tells the site its own address. Connecting the domain, including DNS, is done at the host by the user.
-- No account yet and no wish to make one: offer `instant-share` first to show the site, and set up a host later.
+- ❌ Compiling connected form without `/privacy` -> ✅ Add `legal: true` `/privacy` page with owner text before external publish (`TRUTH_PRIVACY_POLICY_MISSING`).
+- ❌ Leaving `forms` unset when visitors submit messages -> ✅ Set `forms.contactLink` (`mailto`/`tel`) or `forms.submitForm` (`formspree`, `web3forms`, `cf-worker`, `launch-addon`) via `sitebrew_revise`.
+- ❌ Passing query/hash/credentials in `siteUrl` -> ✅ Pass clean origin/path HTTPS URL to `sitebrew_compile`; user configures DNS at host.
+- ❌ Treating `status: "exported"` as live -> ✅ State clearly that exported files (`wrangler.jsonc`, `Dockerfile`, `amplify.yml`, workflow) go live only after user deploys/pushes.
+- ❌ Publishing externally while `TRUTH_*` blocks -> ✅ Only `docker` with `visibility: "local"` or Studio preview is permitted until `TRUTH_*` clears.

@@ -1,4 +1,3 @@
-// Shared by the design tests: one small bakery record, and the same record with hours, a priced menu and the built-in pieces.
 export const brief = (html, css = 'h1{color:red}') => ({
   projectId: 'sb-design-test', brief: {}, contentCore: {
     locale: 'ko', archetypePreset: 'local', brand: { name: '하루 제과점' },

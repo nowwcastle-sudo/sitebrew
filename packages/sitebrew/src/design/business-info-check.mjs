@@ -1,6 +1,3 @@
-// A shop that takes orders or payments on its site is a "cyber mall" under the Electronic Commerce Act (art. 10(1), Enforcement Decree
-// art. 11-4): it must show who runs it. This check is on only when the owner said the site sells online (fact sells-online = yes);
-// a plain information site is not stopped, it only gets the facts reported.
 import { businessPlan } from '../core/channels.mjs'
 
 const PLACED = /data-sb-piece\s*=\s*["']business-info["']/

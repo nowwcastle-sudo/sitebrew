@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-// SessionStart hook - zero dependency (Node built-ins only).
-// Claude Code hands the non-secret directory a user typed into the plugin settings dialog (userConfig) to hook processes as
-// CLAUDE_PLUGIN_OPTION_CUSTOM_MEDIA_DIR. It does not hand that value to later shell commands, and the kit reads a plain environment variable.
-// This hook appends only that directory assignment to CLAUDE_ENV_FILE. Provider credentials are intentionally not plugin options and are never
-// promoted into every command of the session; users who need one supply it to the exact trusted operation through their environment.
-// Rules: only the declared non-secret name; a variable the user already set (non-empty) wins; an empty variable does not;
-// empty, multi-line and single-quote-containing values are skipped one by one (a quote would need the form 'a'\''b', which is not a plain assignment,
-// and PowerShell would then receive none of the variables); values are trimmed and single-quoted; a line that is already in the file is not written
-// again (a resumed or compacted session runs this hook again); a missing final newline of the existing file is added first; nothing is printed
-// (a hook's output goes into the conversation); any problem ends quietly with exit 0 so a session never fails.
-// It also leaves a names-only status file (CLAUDE_PLUGIN_DATA/env-bridge-status.json) so the doctor can say what was not copied - never a value.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -17,37 +6,48 @@ import { OPTION_NAMES, customMediaValue } from './lib/kit.mjs'
 
 export const NAMES = OPTION_NAMES
 
-/** One shell-safe export line, or null when the value cannot be written as a plain assignment (empty, a line break, a single quote). */
 export function exportLine(name, value) {
   if (typeof value !== 'string') return null
-  const v = value.trim()
-  if (v === '' || /[\r\n\0']/.test(v)) return null
-  return `export ${name}='${v}'\n`
+  const trimmed = value.trim()
+  if (trimmed === '' || /[\r\n\0']/.test(trimmed)) return null
+  const normalized = /^[A-Za-z]:\\/.test(trimmed) ? trimmed.replaceAll('\\', '/') : trimmed
+  return `export ${name}='${normalized}'\n`
 }
 
-/** Per name: the line to write, or why nothing is written. `existing` is the text already in the file. */
 export function plan(env = process.env, existing = '') {
   const lines = []
   const skippedQuote = []
   const powershellBlocked = []
   for (const name of NAMES) {
-    if (typeof env[name] === 'string' && env[name].trim() !== '') continue // the user's own variable wins; an empty one does not
+    if (typeof env[name] === 'string' && env[name].trim() !== '') continue
     const raw = customMediaValue(env)
     if (typeof raw === 'string' && raw.includes("'") && !/[\r\n\0]/.test(raw)) skippedQuote.push(name)
     const line = exportLine(name, raw)
     if (!line) continue
-    if (/[\\/]/.test(raw.trim())) powershellBlocked.push(name)
+    if (/[`$;&|<>"]/.test(raw.trim())) powershellBlocked.push(name)
     if (!existing.split('\n').includes(line.trimEnd())) lines.push(line)
   }
   return { lines, skippedQuote, powershellBlocked }
 }
 
-/** The lines to append for this environment (kept for callers that do not read the existing file). */
 export function linesFor(env = process.env, existing = '') {
   return plan(env, existing).lines
 }
 
+function writeBridgeStatus(dataDir, status) {
+  if (!dataDir) return
+  try {
+    mkdirSync(dataDir, { recursive: true })
+    writeFileSync(join(dataDir, 'env-bridge-status.json'), JSON.stringify(status) + '\n')
+  } catch (error) {
+    if (process.env.SITEBREW_DEBUG === '1') {
+      process.stderr.write(`[sitebrew:env-bridge] status write failed (${error?.code ?? 'ERR'})\n`)
+    }
+  }
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const data = process.env.CLAUDE_PLUGIN_DATA
   try {
     const file = process.env.CLAUDE_ENV_FILE
     const existing = file && existsSync(file) ? readFileSync(file, 'utf8') : ''
@@ -56,12 +56,16 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       const lead = existing !== '' && !existing.endsWith('\n') ? '\n' : ''
       appendFileSync(file, lead + p.lines.join(''), { mode: 0o600 })
     }
-    const data = process.env.CLAUDE_PLUGIN_DATA
-    if (data) {
-      mkdirSync(data, { recursive: true })
-      writeFileSync(join(data, 'env-bridge-status.json'), JSON.stringify({ skippedQuote: p.skippedQuote, powershellBlocked: process.platform === 'win32' ? p.powershellBlocked : [] }) + '\n')
+    writeBridgeStatus(data, {
+      ok: true,
+      skippedQuote: p.skippedQuote,
+      powershellBlocked: process.platform === 'win32' ? p.powershellBlocked : [],
+    })
+  } catch (error) {
+    const code = String(error?.code ?? 'ENV_BRIDGE_FAILED')
+    writeBridgeStatus(data, { ok: false, error: code, skippedQuote: [], powershellBlocked: [] })
+    if (process.env.SITEBREW_DEBUG === '1') {
+      process.stderr.write(`[sitebrew:env-bridge] ${code}\n`)
     }
-  } catch {
-    // never fail a session start because of this hook
   }
 }

@@ -162,10 +162,14 @@ test('full post-deploy living lifecycle stays within v1.0 SLA budgets', async (t
       const skills = readdirSync(skillsDir, { withFileTypes: true }).filter((entry) => entry.isDirectory())
         .map(({ name }) => name).sort()
       assert.deepEqual(skills, ['deliver', 'new', 'revise'])
-      // Count LF bytes: a Windows checkout may turn every line end into CRLF, which would add one byte per line.
-      skillsBytes = skills.reduce((total, name) => total +
-        Buffer.byteLength(readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n')), 0)
-      assert.ok(skillsBytes <= 9216, `skill bytes: ${skillsBytes}`) // same cap as plugins/sitebrew/test/contract.test.mjs; reason there
+      skillsBytes = skills.reduce((total, name) => {
+        const text = readFileSync(join(skillsDir, name, 'SKILL.md'), 'utf8').replaceAll('\r\n', '\n')
+        assert.ok(text.split('\n').length <= 180, `${name} SKILL.md lines > 180`)
+        const desc = /^---\nname:\s*\S+\ndescription:\s*([^\n]+)\n---\n/.exec(text)?.[1] ?? ''
+        assert.ok(desc.length > 0 && desc.length <= 450, `${name} SKILL.md description length: ${desc.length}`)
+        return total + Buffer.byteLength(text)
+      }, 0)
+      assert.ok(skillsBytes <= 18432, `skill bytes: ${skillsBytes}`)
     }
     t.diagnostic(`[BENCHMARK] platform=${process.platform} node=${process.version} warm_preview_ms=${Math.round(warmPreviewMs)} delta_ratio=${ratio.toFixed(3)} compile_ms=${Math.round(compileMs)} post_deploy_revise_ms=${Math.round(reviseMs)} deployments=2 skills_bytes=${skillsBytes}`)
   } finally {

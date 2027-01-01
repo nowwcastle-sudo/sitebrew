@@ -1,4 +1,3 @@
-// One shared line reader on stdin. End of input (or no input for 15 s when stdin is not a terminal) counts as "no answer".
 import readline from 'node:readline'
 
 let rl = null
@@ -16,7 +15,6 @@ function start() {
   })
 }
 
-/** Print the question, return the typed line, or null when there is no answer. */
 export function ask(question) {
   process.stdout.write(`${question} `)
   start()
@@ -35,12 +33,10 @@ export function ask(question) {
   })
 }
 
-/** Close stdin reading so the process can exit. */
 export function endPrompt() {
   rl?.close()
 }
 
-/** Y/n question: Enter or y/yes = true. No answer = false. */
 export async function confirm(question) {
   const a = await ask(question)
   if (a === null) return { yes: false, noInput: true }

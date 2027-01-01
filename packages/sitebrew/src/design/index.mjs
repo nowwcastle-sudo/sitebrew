@@ -19,7 +19,6 @@ import { bindDesignTree, bindingsIn, fillBindings, imageSources, parseDesignHtml
 
 export const DESIGN_ROUTE = /^\/(?:[\p{L}\p{N}][\p{L}\p{N}._~-]*(?:\/[\p{L}\p{N}][\p{L}\p{N}._~-]*)*)?$/u
 
-// Problems a stored design has on its own, without any owner data: unsafe markup or CSS, or a bad shape.
 export function checkDesign(design) {
   const issues = []
   if (design === undefined) return issues
@@ -44,30 +43,48 @@ export function checkDesign(design) {
 const briefOf = (view) => [Object.values(reviewOf(view.design).edited), view.verifiedFacts, view.brand?.name, view.pages.map(({ title, description }) => [title, description]),
   Object.values(view.sections).map(({ props }) => props), view.forms]
 
-// The page as the owner has settled it: removed sentences gone, edited ones replaced.
-// <img src="/media/<assetId>"> names a picture by the id the brief gave it; it is rewritten to the asset's current file path (an import
-// moves the file to sitebrew-media/<hash>), so a page written before the import stays right after it.
 function resolveAssetIds(tree, assets) {
   const filled = Object.entries(assets ?? {}).filter(([, asset]) => asset.source !== 'empty' && typeof asset.path === 'string')
   const byId = new Map(filled.map(([id, asset]) => [id, assetPath(asset.path)]))
-  // A file name alone ("/media/<hash>.jpg") also finds its asset when only one asset has that name.
   const names = new Map()
   for (const [, asset] of filled) { const path = assetPath(asset.path); const name = path.split('/').pop(); names.set(name, names.has(name) ? null : path) }
+  const resolveUrl = (url) => {
+    if (typeof url !== 'string' || !/^\/media\/[^/]+$/.test(url)) return url
+    const key = decodeURIComponent(url.slice(7))
+    const target = byId.get(key) ?? names.get(key) ?? null
+    return target ? '/media/' + target.split('/').map(encodeURIComponent).join('/') : url
+  }
+  const resolveSrcSet = (srcSet) => typeof srcSet !== 'string' ? srcSet
+    : srcSet.split(',').map((part) => {
+      const trimmed = part.trim()
+      if (!trimmed) return trimmed
+      const space = trimmed.search(/\s/)
+      if (space === -1) return resolveUrl(trimmed)
+      return resolveUrl(trimmed.slice(0, space)) + trimmed.slice(space)
+    }).join(', ')
   const walk = (node) => {
     if (typeof node === 'string') return node
-    const key = node.tag === 'img' && /^\/media\/[^/]+$/.test(node.attributes?.src ?? '') ? decodeURIComponent(node.attributes.src.slice(7)) : null
-    const target = key === null ? null : byId.get(key) ?? names.get(key) ?? null
-    const attributes = target ? { ...node.attributes, src: '/media/' + target.split('/').map(encodeURIComponent).join('/') } : node.attributes
+    let attributes = node.attributes
+    if (node.tag === 'img' || node.tag === 'source') {
+      const nextSrc = node.tag === 'img' && attributes?.src ? resolveUrl(attributes.src) : attributes?.src
+      const nextSrcSet = attributes?.srcSet ? resolveSrcSet(attributes.srcSet) : attributes?.srcSet
+      if (nextSrc !== attributes?.src || nextSrcSet !== attributes?.srcSet) {
+        attributes = {
+          ...attributes,
+          ...(nextSrc !== undefined ? { src: nextSrc } : {}),
+          ...(nextSrcSet !== undefined ? { srcSet: nextSrcSet } : {}),
+        }
+      }
+    }
     return { ...node, attributes, children: node.children.map(walk) }
   }
   return tree.map(walk)
 }
 export const designTree = (view, source) => repairA11y(resolveAssetIds(applyReview(parseDesignHtml(source).tree, reviewOf(view.design)), view.assets))
 
-export function designData(view) {
+export function designData(view, { locale = view.locale } = {}) {
   return {
-    // What the owner told the designer (context-notes, context-mainAction ...) steers the copy; it is never public text a page can bind.
-    facts: Object.fromEntries(Object.entries(view.verifiedFacts ?? {}).filter(([key]) => !key.startsWith('context-'))), brand: { name: view.brand?.name }, locale: view.locale,
+    facts: Object.fromEntries(Object.entries(view.verifiedFacts ?? {}).filter(([key]) => !key.startsWith('context-'))), brand: { name: view.brand?.name }, locale,
     sections: Object.fromEntries(Object.entries(view.sections).map(([id, section]) => [id, { props: section.props }])),
   }
 }
@@ -77,23 +94,21 @@ const craftLayers = (scope) => {
   return [modes.has('tokens') && craftTokensCss(scope), modes.has('base') && craftBaseCss(scope), modes.has('devices') && craftDevicesCss(scope)].filter(Boolean).map((css) => '\n' + css).join('')
 }
 
-// What the renderer needs for one route: safe bound tree, scoped CSS, font links. null when the candidate has no design.
-export function prepareDesign(view, route, { markProposals: mark = false } = {}) {
+export function prepareDesign(view, route, { markProposals: mark = false, locale = view.locale } = {}) {
   const source = view.design?.pages?.[route]
   if (typeof source !== 'string') return null
   const scope = view.candidateId
-  const { tree: bound } = bindDesignTree(designTree(view, source), designData(view))
+  const { tree: bound } = bindDesignTree(designTree(view, source), designData(view, { locale }))
   const contact = view.forms?.contactLink
   return { scope, concept: view.design.concept ?? '', css: baseDesignCss(scope) + craftLayers(scope) + '\n' + scopeDesignCss(view.design.css, scope).css,
-    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), view.locale && /^ko/i.test(view.locale) ? '제안' : 'proposal') : bound, view), assets: designAssets(view, route).used,
+    fonts: catalogFontLinks(view.design.fonts), tree: applyPieces(mark ? markProposals(bound, pendingSentences(view, route), locale && /^ko/i.test(locale) ? '제안' : 'proposal') : bound, view, [], { locale }), assets: designAssets(view, route).used,
     runtime: { mailto: contact?.type === 'mailto' ? contact.value.replace(/^mailto:/i, '') : null,
-      ...designFormTarget(view.forms?.submitForm), locale: view.locale, brandName: view.brand?.name ?? '' } }
+      ...designFormTarget(view.forms?.submitForm), locale, brandName: view.brand?.name ?? '' } }
 }
 
 const mediaPath = (src) => src.slice('/media/'.length).split('/').map(decodeURIComponent).join('/')
 const assetPath = (path) => path.replaceAll('\\', '/')
 
-// Assets a design page uses: <img src="/media/…"> must name a filled asset of this site.
 export function designAssets(view, route) {
   const source = view.design?.pages?.[route]
   const found = new Map(Object.values(view.assets ?? {}).filter(({ source: kind }) => kind !== 'empty')
@@ -108,16 +123,13 @@ const SYSTEM_FONTS = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fa
   'times new roman', 'segoe ui', 'courier new', 'arial black', 'arial narrow', 'impact', 'verdana', 'tahoma', 'trebuchet ms', 'palatino', 'palatino linotype', 'garamond', 'cambria', 'calibri',
   'consolas', 'menlo', 'monaco', 'helvetica neue', 'lucida grande', 'book antiqua', 'courier', 'optima', 'avenir', 'avenir next', 'gill sans', 'baskerville', 'didot', 'times', 'ui-rounded', 'sf pro', 'sf mono', 'cantarell', 'noto sans', 'noto serif', 'dejavu sans', 'liberation sans', 'sans'])
 
-// Words that tell a visitor how the site is built. They belong to the maker, not to the page.
 const TECH_TEXT = /\b(?:this|the) site (?:has|runs on|is) (?:no|without)\b[^.]{0,20}\b(?:server|backend|database)|\bno (?:form )?(?:server|backend)\b|\bwithout a (?:server|backend)\b|\bmailto\b|\blocalhost\b|서버가\s*없|백엔드|이 사이트는[^.。]{0,12}서버/i
 const knownImages = (view) => Object.entries(view.assets ?? {}).filter(([, asset]) => asset.source !== 'empty' && asset.path).map(([id, asset]) => ({ id, src: '/media/' + assetPath(asset.path) })).slice(0, 12)
 
-// A font the page names must be one sitebrew can load, and one the design lists. Otherwise it quietly falls back.
 export function fontProblems(design) {
   const known = new Set(catalogFamilies().map(({ family }) => family.toLowerCase()))
   const listed = new Set((design.fonts ?? []).map((name) => name.toLowerCase()))
   const css = String(design.css ?? '')
-  // The `font:` shorthand names a family too: after the size (and an optional /line-height) comes the family list.
   const shorthand = [...css.matchAll(/(?<![-\w])font\s*:\s*([^;}]+)/gi)].map(([, value]) => [null, shorthandFamilies(value).join(',')])
   const used = [...css.matchAll(/font-family\s*:\s*([^;}]+)/gi), ...shorthand]
     .flatMap(([, list]) => list.split(',').map((name) => name.trim().replace(/^(['"])(.*)\1$/, '$2')))
@@ -132,8 +144,6 @@ export function fontProblems(design) {
 const digits = (value) => String(value).replace(/\D/g, '')
 const squash = (value) => String(value).toLowerCase().replace(/[\s·,.\-–—()]/g, '')
 
-// How a visitor reaches the business: if the owner gave a phone, email, address or hours, the site must show each one
-// somewhere on the candidate (as text or a tel:/mailto: link). A site that hides them is not finished.
 export function factsNotShown(view, { routes } = {}) {
   const shown = []
   for (const [route, source] of Object.entries(view.design?.pages ?? {})) {
@@ -159,7 +169,6 @@ export function factsNotShown(view, { routes } = {}) {
   ]
 }
 
-// Sentences the designer wrote that the owner never said and has not settled yet, per route.
 export function addedTextOf(view) {
   if (!view.design) return []
   const accepted = new Set(reviewOf(view.design).accepted)
@@ -168,10 +177,8 @@ export function addedTextOf(view) {
     const found = addedSentences(tree, briefOf(view), { limit: 200, hours: view.verifiedFacts?.hours }).filter((sentence) => !accepted.has(sentence))
     const high = found.filter((sentence) => sentenceRisk(sentence) === 'high')
     const low = found.filter((sentence) => sentenceRisk(sentence) === 'low')
-    // `sentences` are the keys the owner's decision names; `shown` is the same sentence with the owner's values filled in.
     const displays = sentenceDisplays(tree, (text) => fillBindings(text, designData(view)))
     const shown = Object.fromEntries(found.map((sentence) => [sentence, displays.get(sentenceKey(sentence)) ?? sentence]))
-    // `why` says in one word what makes an important sentence wait: figure, rule, advice or promise.
     const why = Object.fromEntries(high.map((sentence) => [sentence, riskReason(sentence)]))
     return found.length ? [{ route, sentences: [...high, ...low], high, low, shown, why }] : []
   })
@@ -179,7 +186,6 @@ export function addedTextOf(view) {
 export const pendingSentences = (view, route) => addedTextOf(view).find((item) => item.route === route)?.sentences ?? []
 export const allPendingSentences = (view) => [...new Set(addedTextOf(view).flatMap(({ sentences }) => sentences))]
 
-// The home page on its own: a way to get in touch (the form itself if the site has one), and every fact the owner gave about reaching the business.
 export function homeIssues(view) {
   const source = view.design?.pages?.['/']
   if (typeof source !== 'string') return []
@@ -187,13 +193,11 @@ export function homeIssues(view) {
   const tree = bound(source)
   const others = Object.entries(view.design.pages).filter(([route]) => route !== '/').map(([, page]) => bound(page))
   const contactRoutes = view.pages.filter(({ legal }) => !legal).map(({ route }) => route)
-  // The email is covered by the contact-route check; the home page itself must show the phone, the hours and the place.
   const missing = factsNotShown(view, { routes: ['/'] }).filter((fact) => fact !== 'email')
   return [...contactRouteIssues(tree, { facts: view.verifiedFacts, forms: view.forms, contactRoutes }), ...homeFormIssues(tree, others),
     ...(missing.length ? [{ code: 'DESIGN_HOME_INCOMPLETE', missing, detail: 'The visitor should finish the main task on the home page. Show these here too (not only on another page).' }] : [])]
 }
 
-// What the owner said the business will not do must be said on a page; and a clinic page about urgent symptoms must say where an emergency goes.
 export function limitIssues(view) {
   const trees = Object.values(view.design?.pages ?? {}).map((page) => bindDesignTree(designTree(view, page), designData(view)).tree)
   const missing = limitsNotShown(briefOf(view), trees)
@@ -201,7 +205,6 @@ export function limitIssues(view) {
     detail: 'The owner set limits (what the business does not promise or offer). Show each on a page in the owner\'s words, as trust content; say it in the business\'s own voice ("We do not promise refunds"), close to the owner\'s words. A note to the designer is never bound as page text.' }] : []
 }
 
-// Text the same page says twice: usually a block pasted into two places.
 export function designWarnings(view) {
   if (!view.design) return []
   const craft = craftModes().has('check') ? craftWarnings(view.design) : []
@@ -219,7 +222,6 @@ const pageWarnings = (view) => {
   })
 }
 
-// Blockers for publishing: broken or unsafe markup, unknown bindings, and claims the brief never made.
 export function designBlockers(view) {
   if (!view.design) return []
   const blockers = []
@@ -260,7 +262,6 @@ export function designBlockers(view) {
 
 export { bindingsIn }
 
-// Pages a site like this one could have, read from the owner's own content. Lets an agent make a real site, not one long page.
 export function suggestPages(view) {
   const skip = new Set([view.globals?.headerSectionId, view.globals?.footerSectionId, 'hero', 'contact'])
   const listed = Object.entries(view.sections).filter(([id, { props }]) => !skip.has(id) &&

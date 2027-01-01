@@ -8,7 +8,6 @@ import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { renderPreviewHtml } from '../src/studio/shell.mjs'
 import { brief, pieceBrief, pieceHtml } from './design-fixtures.mjs'
 
-// Tests that start a real browser live here so a slow machine runs them next to, not inside, the other design tests.
 test('screenshots: compose pictures every designed candidate on desktop and phone, and a revise replaces only the candidate it redrew', async (t) => {
   const { callTool } = await import('../src/cli/facade.mjs')
   const { ProjectRegistry } = await import('../src/core/project.mjs')
@@ -217,7 +216,6 @@ test('dry run: a drawn page gets the browser verdict before anything is saved, a
     const skipped = await callTool('sitebrew_compose_candidates', { ...input, dryRun: true, runBrowserSmoke: false }, registry, { env })
     assert.equal(skipped.data.qaPreview, undefined)
     assert.doesNotThrow(() => registry.readProject(root, 0), 'a dry run saves nothing: the project is still at revision 0')
-    // What the dry run says is what the real compose then says: the agent never meets a new verdict after saving.
     const named = (reasons) => [...new Set(reasons.filter(({ gate }) => gate !== 'mobileOverflow').map(({ gate, code }) => gate + ':' + code))].sort()
     const real = await callTool('sitebrew_compose_candidates', input, registry, { env })
     assert.ok(real.ok, real.summary)
@@ -330,7 +328,6 @@ test('browser: text kept for screen readers only is not text at the edge, plain 
   assert.ok(!parked.reasons.includes('TEXT_AT_EDGE'), 'a skip link parked off the page is not text at the edge: ' + JSON.stringify(parked.design.edgeText))
   const shown = await run(page('body{background:#fff8ec;color:#2a1b10;font-size:1.1rem}main{padding:0}', '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>'))
   assert.ok(shown.reasons.includes('TEXT_AT_EDGE'))
-  // A wide window: a block pushed flush to the window side is reported, the same page with its margin is not.
   const wide = async (css) => (await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 768: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')], 375: [page(css, '<main><h1>하루 제과점</h1><p>매일 굽는 빵을 팝니다</p></main>')] } })).viewports[1440]
   assert.ok((await wide(base.replace('main{padding:0 20px}', 'main{padding:0}'))).reasons.includes('TEXT_AT_EDGE'), 'text flush to the window edge on desktop')
   assert.ok(!(await wide(base.replace('main{padding:0 20px}', 'main{padding:0 5vw}'))).reasons.includes('TEXT_AT_EDGE'), 'padded text on desktop is fine')
@@ -456,7 +453,6 @@ test('browser: a form whose fields are marked aria-required only is not sent emp
     const form = '<form data-sb-form="contact"><label for="n">Your name</label><input id="n" name="name" aria-required="true"><label for="e">Email</label><input id="e" name="email" type="email" required>' +
       '<textarea id="m" name="message" aria-label="Message" aria-required="true"></textarea><div role="radiogroup" aria-label="How" aria-required="true"><input type="radio" name="how" value="call"><input type="radio" name="how" value="mail"></div>' +
       '<input type="checkbox" name="svc" value="a" aria-required="true"><input type="checkbox" name="svc" value="b" aria-required="true"><input type="checkbox" id="ok" name="ok" aria-required="true"><button type="submit">Send</button></form>'
-    // Nothing leaves the page: fetch is replaced by a counter before the runtime loads.
     const stub = 'window.__sent=[];window.fetch=function(u,o){window.__sent.push(o.body);return Promise.resolve({ok:true})};'
     const run = `function set(n,v){var x=document.querySelector('[name='+n+']');x.value=v}
 function go(){var f=document.querySelector('form');f.requestSubmit();var s=f.querySelector('[data-sb-form-status]');return {sent:window.__sent.length,active:document.activeElement&&(document.activeElement.name||document.activeElement.id),status:s?s.textContent:'',invalid:[].map.call(f.querySelectorAll('[aria-invalid]'),function(x){return x.name||x.getAttribute('aria-label')})}}
@@ -484,4 +480,156 @@ document.getElementById('o').textContent=JSON.stringify(out)`
     assert.equal(result.valid.sent, 1, 'a valid form is sent once')
     assert.deepEqual(result.valid.invalid, [], 'nothing is marked once the form is complete')
   } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
+test('browser pool: shared pool runs prerender, smoke, shots, and compareAdoption in 1 Chrome launch, blocking external JS via CSP', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { createBrowserPool } = await import('../src/qa/browser-pool.mjs')
+  const { prerenderScripted } = await import('../src/design/prerender.mjs')
+  const { runBrowserSmoke } = await import('../src/qa/smoke.mjs')
+  const { takeShots } = await import('../src/qa/shots.mjs')
+  const { compareAdoption } = await import('../src/qa/compare-shots.mjs')
+  const { decodePng } = await import('../src/qa/png.mjs')
+  const { readFileSync } = await import('node:fs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+
+  const dir = mkdtempSync(join(tmpdir(), 'sb-pool-'))
+  mkdirSync(join(dir, 'a'))
+  mkdirSync(join(dir, 'shots'))
+  const pool = createBrowserPool(chrome)
+  try {
+    const htmlWithExternal = '<!doctype html><html><head><title>Pool</title></head><body>' +
+      '<header style="position:fixed;top:0;left:0;right:0;height:60px;background:#111;color:#fff">HDR</header>' +
+      '<main style="padding-top:80px"><h1>Bakery</h1><div id="drawn" style="height:900px;background:#fc0"></div><div style="height:900px;background:#0cf">slice2</div></main>' +
+      '<script>document.getElementById("drawn").textContent="INLINE_RAN"</script>' +
+      '<script src="https://cdn.jsdelivr.net/npm/evil/x.js"></script></body></html>'
+    writeFileSync(join(dir, 'a', 'index.html'), htmlWithExternal)
+
+    const read = { candidates: { a: { adopt: { pages: { '/': htmlWithExternal } } } }, notes: [] }
+    await prerenderScripted(read, { root: dir, chromePath: chrome, browserPool: pool })
+    assert.match(read.candidates.a.adopt.pages['/'], /INLINE_RAN/)
+    assert.doesNotMatch(read.candidates.a.adopt.pages['/'], /<script/)
+
+    const smoke = await runBrowserSmoke({
+      chromePath: chrome,
+      htmlByViewport: { 1440: [htmlWithExternal], 768: [htmlWithExternal], 375: [htmlWithExternal] },
+      browserPool: pool,
+    })
+    assert.ok(['pass', 'fail'].includes(smoke.status))
+
+    const shots = await takeShots({
+      chromePath: chrome,
+      pages: [{ candidate: 'a', route: '/', html: htmlWithExternal }],
+      outDir: join(dir, 'shots'),
+      browserPool: pool,
+    })
+    assert.equal(shots.status, 'taken')
+    const slice1 = shots.files.find((f) => f.view === 'desktop' && f.scrolledTo === 0)
+    const slice2 = shots.files.find((f) => f.view === 'desktop' && f.scrolledTo === 900)
+    assert.ok(slice1 && slice2)
+    const png1 = decodePng(readFileSync(slice1.path))
+    const png2 = decodePng(readFileSync(slice2.path))
+    const top1 = (20 * png1.width + 100) * 4
+    const top2 = (20 * png2.width + 100) * 4
+    const mid2 = (300 * png2.width + 100) * 4
+    assert.deepEqual([png1.data[top1], png1.data[top1 + 1], png1.data[top1 + 2]], [17, 17, 17], 'slice 1 top shows fixed header')
+    assert.ok(png2.data[top2] > 200 && png2.data[top2 + 2] < 50, 'slice 2 top shows #fc0 without fixed header distortion')
+    assert.ok(png2.data[mid2] < 50 && png2.data[mid2 + 2] > 200, 'slice 2 mid shows #0cf band')
+
+    const cmp = await compareAdoption({
+      chromePath: chrome,
+      pairs: [{ candidate: 'a', route: '/', originalFile: join(dir, 'a', 'index.html'), adoptedHtml: htmlWithExternal }],
+      browserPool: pool,
+    })
+    assert.equal(cmp[0].measured, true)
+    assert.equal(pool.launches, 1, 'entire pipeline used a single Chrome process')
+  } finally {
+    await pool.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('browser pool: repeated createBrowserPool -> throwing withTab -> normal withTab -> close leaves zero temp profile dirs', async (t) => {
+  const { existsSync } = await import('node:fs')
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { createBrowserPool } = await import('../src/qa/browser-pool.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+
+  for (let round = 0; round < 3; round++) {
+    const pool = createBrowserPool(chrome)
+    try {
+      await assert.rejects(
+        pool.withTab({ width: 800, height: 600 }, async () => {
+          throw new Error('intentional tab failure')
+        }),
+        /intentional tab failure/,
+      )
+      const title = await pool.withTab({ width: 800, height: 600 }, async ({ call }) => {
+        await call('Page.enable')
+        await call('Page.setDocumentContent', { frameId: (await call('Page.getFrameTree')).frameTree.frame.id, html: '<title>ok</title>' })
+        const { result } = await call('Runtime.evaluate', { expression: 'document.title', returnByValue: true })
+        return result.value
+      })
+      assert.equal(title, 'ok')
+      assert.ok(pool.profile && existsSync(pool.profile), 'profile exists while pool is open')
+    } finally {
+      await pool.close()
+    }
+    assert.equal(existsSync(pool.profile), false, `round ${round}: profile directory deleted immediately after pool.close()`)
+  }
+})
+
+test('compareAdoption preserves inline SVG gradients/clip-paths and MathML with pixel fidelity across adoptSite -> renderPreviewHtml', async (t) => {
+  const { runPreflight } = await import('../src/core/preflight.mjs')
+  const { adoptSite } = await import('../src/design/adopt.mjs')
+  const { compareAdoption } = await import('../src/qa/compare-shots.mjs')
+  const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
+  if (!chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)) return t.skip('No runnable headless browser')
+
+  const dir = mkdtempSync(join(tmpdir(), 'sb-svg-fidelity-'))
+  try {
+    const svgHtml = '<!doctype html><html><head><style>' +
+      'body{margin:0;background:#fff8ec;color:#1f1a14;font-family:sans-serif}' +
+      'main{padding:32px}.card > h2{margin:0 0 12px}.hero-rect{fill:url(#g)}' +
+      '</style></head><body><main><h1>Haru Studio</h1><div class="card"><h2>Crafted</h2>' +
+      '<svg width="240" height="120" viewBox="0 0 240 120" role="img" aria-label="Gradient emblem">' +
+      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#c33"/><stop offset="100%" stop-color="#2a7a4b"/></linearGradient>' +
+      '<clipPath id="c"><rect x="10" y="10" width="220" height="100" rx="16"/></clipPath></defs>' +
+      '<rect class="hero-rect" width="240" height="120" clip-path="url(#c)"/></svg>' +
+      '<p>Daily 09:00 – 17:00</p><p>020 5550 0100</p></div></main></body></html>'
+    const originalFile = join(dir, 'original.html')
+    writeFileSync(originalFile, svgHtml)
+    const { design } = adoptSite({ pages: { '/': svgHtml }, brandName: 'Haru Studio', facts: { hours: 'Daily 09:00 – 17:00', phone: '020 5550 0100' } })
+    const ir = composeSiteIRFromBrief({
+      ...brief('<main><h1>Haru Studio</h1></main>'),
+      contentCore: {
+        ...brief('<main><h1>Haru Studio</h1></main>').contentCore,
+        verifiedFacts: { hours: 'Daily 09:00 – 17:00', phone: '020 5550 0100' },
+        candidates: { a: { design } },
+      },
+    })
+    const adoptedHtml = renderPreviewHtml(ir, { candidateId: 'a', route: '/' })
+    const [cmp] = await compareAdoption({
+      chromePath: chrome,
+      pairs: [{ candidate: 'a', route: '/', originalFile, adoptedHtml }],
+    })
+    assert.equal(cmp.measured, true, cmp.error)
+    assert.ok(cmp.diff <= 0.12, `inline SVG gradient/clip-path pixel diff too high: ${cmp.diff}`)
+    assert.equal(cmp.worst, undefined)
+
+    const mathHtml = '<!doctype html><html><body style="margin:0;background:#fff;padding:24px;font-family:sans-serif"><math display="block"><mfrac><msup><mi>a</mi><mn>2</mn></msup><mi>b</mi></mfrac></math></body></html>'
+    const mathFile = join(dir, 'math.html')
+    writeFileSync(mathFile, mathHtml)
+    const [mathCmp] = await compareAdoption({
+      chromePath: chrome,
+      pairs: [{ candidate: 'a', route: '/', originalFile: mathFile, adoptedHtml: mathHtml }],
+    })
+    assert.equal(mathCmp.measured, true, mathCmp.error)
+    assert.ok(mathCmp.diff <= 0.12)
+    assert.equal(mathCmp.worst, undefined)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

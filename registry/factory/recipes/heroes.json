@@ -1,0 +1,74 @@
+{
+  "step-band-orbit": {
+    "label": "단계 띠 3칸 + 궤도 도면"
+  },
+  "baseline-split": {
+    "label": "바닥선을 공유하는 두 칸 + 치수선 면"
+  },
+  "cropped-title-list": {
+    "label": "오른쪽 끝에서 잘리는 제목 목록"
+  },
+  "inline-chip-title": {
+    "label": "문장 속 칩 + 대괄호 캡션 대칭"
+  },
+  "staggered-oval-frame": {
+    "label": "엇갈린 두 줄 + 가운데 타원 액자"
+  },
+  "twin-panels": {
+    "label": "나란한 큰 칸 두 장 + 칸 밑 캡션"
+  },
+  "stepped-crop-figure": {
+    "label": "계단식으로 물린 오른쪽 그림"
+  },
+  "centered-proof-panel": {
+    "label": "가운데 제목 + 접힘선을 넘는 증거 패널"
+  },
+  "banded-full-bleed": {
+    "label": "불투명 머리 띠 아래 전폭 사진 + 좌상단 한 줄"
+  },
+  "crosshair-quadrants": {
+    "label": "십자 기준선 4분면 + 교차점 표식"
+  },
+  "identity-strip-banner": {
+    "label": "식별 띠·메가메뉴 아래 둥근 짙은 배너 카드"
+  },
+  "leaking-app-panel": {
+    "label": "수치 칩 + 세리프 세 줄 + 오른쪽 아래로 새는 앱 패널"
+  },
+  "narrow-title-wide-window": {
+    "label": "4칸 두꺼운 제목 + 8칸 앱 창 + 창 위 공지 알약"
+  },
+  "grid-lines-baseline-word": {
+    "label": "보이는 12칸 세로선 + 바닥에 걸친 응축 한 낱말"
+  },
+  "vertical-title-slides": {
+    "label": "전폭 저녁 그림 + 세로쓰기 한 줄 + 슬라이드 눈금"
+  },
+  "framed-card-outline-title": {
+    "label": "여백 액자 속 둥근 카드 + 외곽선·채움 교대 대문자 + 도는 배지"
+  },
+  "layered-landscape-logotype": {
+    "label": "층층 평면 풍경 + 가운데 기운 낱자 로고타입"
+  },
+  "baseline-news-app-window": {
+    "label": "두 줄 제목 + 같은 기준선 새 소식 + 접힘선 아래 앱 창"
+  },
+  "crop-marks-typed-title": {
+    "label": "재단 표시 + 타자로 써지는 제목 + 딱딱한 그림자 버튼"
+  },
+  "map-first": {
+    "label": "전폭 큰 제목 + 정적 지도 위 지점 표지 + 지점 카드"
+  },
+  "illustration-scene": {
+    "label": "전폭 큰 제목 + 전폭 그림 한 장 + 그림 밖 바탕색 카드"
+  },
+  "punch-in-statement": {
+    "label": "바탕색 위 초대형 한 문장 + 착지하는 주색 키워드 + 확대 컷 틀"
+  },
+  "ken-burns-stills": {
+    "label": "첫 화면 전체 사진 무대 + 켄 번스 사진 몽타주 + 이름표 띠"
+  },
+  "video-montage": {
+    "label": "첫 화면 전체 하드 컷 영상 몽타주 + 그 위 막 + 큰 제목"
+  }
+}

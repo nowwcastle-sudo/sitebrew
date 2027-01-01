@@ -1,9 +1,3 @@
-// Craft layers under every agent-written stylesheet. Off by default; switch with SITEBREW_CRAFT=base,tokens,devices,check (comma list).
-//   base    a floor of finish: line height, text wrapping, form fonts, focus ring, no motion for visitors who ask for none
-//   tokens  a fluid type scale (--step-N) and spacing scale (--space-N) the agent can use instead of guessing sizes
-//   devices small look devices the agent opts into with data-sb-craft="stamp|marker|..." (never a whole page layout)
-//   check   advisory warnings from craft-check.mjs
-// Everything sits in :where, so any rule the agent writes wins, and nothing here is a page template.
 export const craftModes = (env = process.env) => new Set(String(env.SITEBREW_CRAFT ?? '').split(',').map((mode) => mode.trim()).filter(Boolean))
 
 const rootOf = (scope) => '[data-sbd="' + scope + '"]'
@@ -16,13 +10,11 @@ export const craftBaseCss = (scope) => {
     `${root} :where(p,li,dd,blockquote,figcaption){text-wrap:pretty}`,
     `${root} :where(img,video){max-inline-size:100%;height:auto}`,
     `${root} :where(table){border-collapse:collapse}`,
-    // Controls inherit the page's own type; otherwise a form is set in the system font and looks bolted on.
     `${root} :where(button,input,select,textarea){font:inherit;color:inherit}`,
     `${root} :where(button,summary,[role=button],label[for]){cursor:pointer}`,
     `${root} :where(input:not([type=checkbox]):not([type=radio]),select,textarea){max-inline-size:100%;box-sizing:border-box}`,
     `${root} :where(a,button,summary,input,select,textarea,[tabindex]):focus-visible{outline:2px solid currentColor;outline-offset:3px}`,
     `${root} :where([id]){scroll-margin-top:5rem}`,
-    // 16 px keeps a phone from zooming into a field.
     `@media (max-width:640px){${root} :where(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:max(16px,1em)}}`,
     `@media (prefers-reduced-motion:reduce){${root} *,${root} *::before,${root} *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}`,
   ].join('\n')
@@ -38,7 +30,6 @@ const STEPS = {
 }
 export const craftTokensCss = (scope) => `${rootOf(scope)}{${Object.entries(STEPS).map(([name, value]) => name + ':' + value).join(';')}}`
 
-// One line each, shown to the agent in the compose dry run so the devices need no skill text.
 export const DEVICES = {
   stamp: 'inline label with a rotated rubber-stamp border (a short word: "Free first call", "Since 1998")',
   marker: 'highlighter band behind a few words of a heading or sentence; colour from --craft-accent',

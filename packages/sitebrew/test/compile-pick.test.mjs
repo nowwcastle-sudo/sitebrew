@@ -16,6 +16,5 @@ test('compile asks for a pick instead of silently building candidate a, and buil
   const picked = await callTool('sitebrew_revise', { projectId, expectedRevision: 1, mode: 'L1', payload: { patch: { selectedCandidate: 'b' } } }, registry)
   assert.equal(picked.ok, true, JSON.stringify(picked))
   assert.equal((await compile(2)).ok, true)
-  // A later compile of the same project is not asked again.
   assert.equal((await compile(3)).ok, true)
 }))

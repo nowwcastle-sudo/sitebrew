@@ -1,5 +1,3 @@
-// The installed Codex MCP host does not expand plugin-root variables. Embed
-// this same reviewable function in both manifests. Never resolve from the project.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
@@ -37,7 +35,6 @@ async function start() {
       execFileSync(win ? join(process.env.SystemRoot, 'System32', 'cmd.exe') : 'npm', win ? ['/d', '/c', 'npm.cmd', ...args] : args,
         { cwd: temp, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] })
       entry(temp)
-      // Two hosts can install the same release at once. Only publish complete trees.
       try { fs.renameSync(temp, dest) } catch (error) { if (!fs.existsSync(dest)) throw error }
     } finally {
       fs.rmSync(temp, { recursive: true, force: true })

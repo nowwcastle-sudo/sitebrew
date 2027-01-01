@@ -44,7 +44,7 @@ export function validateLaunchAddonPreflight({
   return { ok: blockers.length === 0, blockers }
 }
 
-export function launchAddonManifest({ projectRoot, launchAddons, manifest, files }) {
+export function launchAddonManifest({ projectRoot, launchAddons, manifest, files, launchFactoryDir = null }) {
   const existing = []
   function findPages(relative) {
     const dir = resolveSafeWritePath(projectRoot, relative)
@@ -61,9 +61,9 @@ export function launchAddonManifest({ projectRoot, launchAddons, manifest, files
     ...existing, ...Object.keys(files).filter(isPage)])].sort()
   return {
     version: COMPILER_VERSION,
-    bundle: { path: 'launch-factory', ref: 'v' + COMPILER_VERSION },
+    bundle: { path: launchFactoryDir ?? null, ref: 'v' + COMPILER_VERSION },
     launchAddons: [...new Set(launchAddons)],
-    composeProduct: { entry: 'launch-factory/scripts/compose/compose-product.mjs', export: 'composeProduct',
+    composeProduct: { entry: composePath, export: 'composeProduct',
       merge: 'staged', requiresMigrationPlan: launchAddons.some((addon) => databaseAddon.test(addon)) },
     preservePaths,
   }
@@ -127,7 +127,6 @@ function jsonEntries(bytes) {
     const binary = Buffer.from(encoded, 'base64')
     const canonical = binary.toString('base64') === encoded
     if (content.startsWith('base64:') && !canonical) throw invalidBundle()
-    // Use utf8: for plain text that also happens to be canonical base64.
     return [path, canonical ? binary : Buffer.from(content.replace(/^utf8:/, ''))]
   })
 }
@@ -281,7 +280,6 @@ function stagedFiles(root) {
   return Object.fromEntries(paths.map((path) => [path, read(root, path)]))
 }
 
-// The repository composer also accepts a Web Factory input contract with a strict file inventory.
 function composeInput({ root, stage, lfDir, siteFiles, ir, handoff }) {
   const siteDir = ensureSafeDirectory(root, stage + '/site')
   for (const [path, bytes] of Object.entries(siteFiles)) atomicWriteFileSafe(siteDir, path, bytes, 'utf8')
@@ -304,7 +302,7 @@ function composeInput({ root, stage, lfDir, siteFiles, ir, handoff }) {
     'app/layout.tsx': "import { cn } from '@/lib/utils';\nexport default function Layout() {\n" +
       '  return <html lang={' + JSON.stringify(ir.locale) + '} className={cn("sb-body")} />\n}\n',
   }
-  const rootPage = Object.keys(siteFiles).find((path) => /^app\/page\.[jt]sx?$/.test(path))
+  const rootPage = Object.keys(siteFiles).find((path) => /^app\/(?:\([^/]+\)\/)?page\.[jt]sx?$/.test(path))
   if (rootPage) inputs['app/page.tsx'] = siteFiles[rootPage]
   for (const [path, bytes] of Object.entries(inputs)) atomicWriteFileSafe(bridge, path, bytes, 'utf8')
   return { siteDir: bridge, composeBridge: true,
@@ -408,7 +406,8 @@ export async function applyLaunchAddon({ projectRoot, projectId, expectedRevisio
     analyzeOwnershipConflicts({ projectRoot, manifest, files: filesToWrite, allowCustom: true })
     const ownerByPath = Object.fromEntries(preservedL2Files.filter((path) => Object.hasOwn(filesToWrite, path))
       .map((path) => [path, 'custom']))
-    const launchAddon = { ...launchAddonManifest({ projectRoot, launchAddons, manifest, files: siteFiles }),
+    const launchAddon = { ...launchAddonManifest({ projectRoot, launchAddons, manifest, files: siteFiles,
+      launchFactoryDir: sourceKind === 'local' ? lfDir : null }),
       applied: true, sourceKind, sha256, cached, outcomes, preservedPages, preservedL2Files, smokePassed: true }
     const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: ir, outputMode, filesToWrite,
       ownerByPath, compilation: { handoff: output.handoff, launchAddon }, summary: 'Apply Launch Add-on' })

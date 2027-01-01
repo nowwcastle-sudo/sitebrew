@@ -3,6 +3,7 @@ import { buildThemeCss, resolveDesignTokens, resolveFontLinks } from '../core/to
 import { buildRenderDocument } from '../compiler/render-model.mjs'
 import { buildRenderTree, designAttributes, mediaUrl } from '../compiler/render-tree.mjs'
 import { handleWidgetEvent } from '../compiler/widgets.mjs'
+import { escapeStyleText } from '../design/css.mjs'
 import { designHead } from '../design/head.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT, THEME_TOGGLE_RUNTIME_SCRIPT } from '../compiler/theme-script.mjs'
 
@@ -81,7 +82,7 @@ export function renderPreviewHtml(ir, { candidateId, route = '/', previewOrigin 
 ${(enablePinScript && controlOrigin) || document.design ? '' : '<script' + nonce + '>' + BEFORE_PAINT_THEME_SCRIPT + '</script>'}
 <title>${escapeHtml(document.page.title)}</title><meta name="description" content="${escapeHtml(document.page.description ?? '')}">
 ${fonts}
-${document.design ? '<style>' + designHead(document.design).css + (markProposals ? '.sbd-proposal{background:#fff3c4!important;color:#1f2937!important;outline:2px dashed #b45309;outline-offset:2px;border-radius:2px}.sbd-proposal::before{content:attr(data-sb-proposal) " · ";font:700 11px system-ui,sans-serif;color:#b45309}' : '') + '</style>' : '<style>' + buildThemeCss(tokens) + '</style>'}
+${document.design ? '<style>' + escapeStyleText(designHead(document.design).css) + (markProposals ? '.sbd-proposal{background:#fff3c4!important;color:#1f2937!important;outline:2px dashed #b45309;outline-offset:2px;border-radius:2px}.sbd-proposal::before{content:attr(data-sb-proposal) " · ";font:700 11px system-ui,sans-serif;color:#b45309}' : '') + '</style>' : '<style>' + escapeStyleText(buildThemeCss(tokens)) + '</style>'}
 <style>:root { --sb-grain-light: url(${escapeHtml(textureBase + 'glass-grain-light.webp')}); --sb-grain-dark: url(${escapeHtml(textureBase + 'glass-grain-dark.webp')}); }</style></head>
 <body${document.design ? '' : ' class="sb-body"'} data-sb-page="${escapeHtml(document.page.id)}"${design}>${tree.map(nodeHtml).join('\n')}
 ${document.design ? '<script' + nonce + '>' + designHead(document.design, { preview: Boolean(enablePinScript) }).script + '</script>' : '<script' + nonce + '>' + THEME_TOGGLE_RUNTIME_SCRIPT + '</script>'}

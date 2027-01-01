@@ -73,14 +73,12 @@ for (const path of filesUnder(join(factory, 'icons')).filter((path) => /\.tsx?$/
 for (const path of filesUnder(join(factory, 'styles')).filter((path) => path.endsWith('.css') || path === 'compat.json')) {
   assets.set('styles/' + path, read(join(factory, 'styles', path)))
 }
-// The source compatibility table lives under styles. Also expose it beside the bundled helpers.
 assets.set('lib/compat.json', assets.get('styles/compat.json'))
 
 const excludedRecipes = []
 const recipePaths = filesUnder(join(factory, 'recipes')).filter((path) => /^[^/]+\/DESIGN\.md$/.test(path))
 const recipes = []
 
-// Parse the recipe schema's YAML subset: scalars, flow collections and indented blocks.
 // shortcut: anchors, tags and folded/quoted multiline scalars are outside the recipe schema.
 function flowParts(value) {
   const parts = []
@@ -190,11 +188,7 @@ for (const path of recipePaths) {
   assets.set('recipes/' + id + '/metadata.json', json(metadata))
 }
 
-const recipeScript = read(join(repo, 'factory', 'scripts', 'recipe.mjs'))
-const catalog = /export const HEROES = \{\n([\s\S]*?)^\}/m.exec(recipeScript)?.[1]
-if (!catalog) throw new Error('Hero catalog not found.')
-const heroes = Object.fromEntries([...catalog.matchAll(/^\s*'([a-z0-9-]+)':\s*\{\s*label:\s*'([^']+)'\s*\},/gm)]
-  .map(([, id, label]) => [id, { label }]))
+const heroes = JSON.parse(read(join(factory, 'recipes', 'heroes.json')))
 for (const recipe of recipes) {
   for (const id of [recipe.hero, recipe.alternateHero].filter(Boolean)) {
     if (!Object.hasOwn(heroes, id)) throw new Error('Unknown hero in ' + recipe.id + ': ' + id)
@@ -213,10 +207,12 @@ const fileHashes = Object.fromEntries([...assets.keys()].sort().map((path) => [
   path, createHash('sha256').update(assets.get(path)).digest('hex'),
 ]))
 const binaryFiles = Object.keys(fileHashes).filter((path) => Buffer.isBuffer(assets.get(path)))
-const locked = JSON.parse(read(join(repo, 'package-lock.json'))).packages
+const pinnedVersions = JSON.parse(read(join(packageDir, 'scripts', 'external-versions.json')))
 const externalPackages = [...new Set([...externalImports].map((specifier) =>
   specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/')))].sort()
-const externalVersions = Object.fromEntries(externalPackages.map((name) => [name, locked['node_modules/' + name]?.version]))
+const missingVersions = externalPackages.filter((name) => typeof pinnedVersions[name] !== 'string' || !pinnedVersions[name])
+if (missingVersions.length) throw new Error('Missing externalVersions in scripts/external-versions.json: ' + missingVersions.join(', '))
+const externalVersions = Object.fromEntries(externalPackages.map((name) => [name, pinnedVersions[name]]))
 const manifest = {
   schemaVersion: '1.0.0',
   uiComponents: ui.map((path) => 'ui/' + path), recipes, excludedRecipes, files: fileHashes, binaryFiles,

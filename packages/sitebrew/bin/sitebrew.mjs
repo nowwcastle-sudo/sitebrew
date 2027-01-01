@@ -6,6 +6,7 @@ import { COMPILER_VERSION, ProjectRegistry, errorWithCode } from '../src/core/pr
 import { readLocalInputFile } from '../src/core/safe-path.mjs'
 import { DeploySession } from '../src/deploy/gate.mjs'
 import { runMcpServer } from '../src/mcp/server.mjs'
+import { closeAllBrowserPools } from '../src/qa/browser-pool.mjs'
 import { StudioManager } from '../src/studio/server.mjs'
 
 const HELP = [
@@ -136,20 +137,44 @@ if (command === '--version' && argv.length === 0) {
 } else if (!command || command === '--help' || argv.includes('--help')) {
   process.stdout.write(HELP + '\n')
 } else if (command === 'mcp' && argv.length === 0) {
+  const onMcpSignal = async (signal) => {
+    await closeAllBrowserPools()
+    process.exit(signal === 'SIGINT' ? 130 : 143)
+  }
+  const onSigInt = () => { void onMcpSignal('SIGINT') }
+  const onSigTerm = () => { void onMcpSignal('SIGTERM') }
+  process.once('SIGINT', onSigInt)
+  process.once('SIGTERM', onSigTerm)
   try {
     await runMcpServer()
   } catch (error) {
     if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(String(error.stack ?? error) + '\n')
     process.exitCode = 1
+  } finally {
+    process.off('SIGINT', onSigInt)
+    process.off('SIGTERM', onSigTerm)
+    await closeAllBrowserPools()
   }
 } else {
   const studioManager = new StudioManager()
   const deploySession = new DeploySession()
   let finish
   const interrupted = ['studio', 'deploy'].includes(command) ? new Promise((resolve) => { finish = resolve }) : undefined
-  if (finish) {
-    process.once('SIGINT', finish)
-    process.once('SIGTERM', finish)
+  let shuttingDown = false
+  const onSignal = async (signal) => {
+    if (shuttingDown) return
+    shuttingDown = true
+    if (finish) finish()
+    await Promise.allSettled([closeAllBrowserPools(), studioManager.closeAll(), deploySession.closeAll()])
+    if (['new', 'revise'].includes(command)) {
+      process.exit(signal === 'SIGINT' ? 130 : 143)
+    }
+  }
+  const onSigInt = () => { void onSignal('SIGINT') }
+  const onSigTerm = () => { void onSignal('SIGTERM') }
+  if (['studio', 'deploy', 'new', 'revise'].includes(command)) {
+    process.once('SIGINT', onSigInt)
+    process.once('SIGTERM', onSigTerm)
   }
   let result
   try {
@@ -178,10 +203,8 @@ if (command === '--version' && argv.length === 0) {
       await Promise.race([interrupted, deploySession.wait()])
     }
   } finally {
-    if (finish) {
-      process.off('SIGINT', finish)
-      process.off('SIGTERM', finish)
-    }
-    await Promise.all([studioManager.closeAll(), deploySession.closeAll()])
+    process.off('SIGINT', onSigInt)
+    process.off('SIGTERM', onSigTerm)
+    await Promise.allSettled([closeAllBrowserPools(), studioManager.closeAll(), deploySession.closeAll()])
   }
 }

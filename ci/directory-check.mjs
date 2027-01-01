@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-// Checks a commit of a repository against the automated rules of Anthropic's plugin directory (the developer portal's Validate step), before anyone
-// submits it. It reads the commit the way the portal does (git ls-tree / git archive), not the working folder, so node_modules and other untracked files
-// do not count. Source: https://claude.com/docs/plugins/pre-submission-checklist (2026-10-15) and the top-level bin/ rule in
-// https://claude.com/docs/plugins/org-sync. The portal applies more rules than these (and a security scan); passing here is necessary, not sufficient.
-//   node directory-check.mjs --repo <folder> [--ref HEAD] [--plugin plugins/sitebrew] [--json]
-// Exit: 0 = no finding that blocks or stops validation, 1 = at least one, 2 = usage or git error. Holds and warnings are printed and do not fail.
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -18,10 +12,8 @@ const IMAGE_FONT = /\.(png|jpe?g|gif|webp|svg|woff2?|ttf|otf|eot)$/i
 const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i
 const SYSTEM_FILES = new Set(['.ds_store', 'thumbs.db', 'desktop.ini'])
 const RESERVED_WHOLE = new Set(['claude', 'anthropic', 'official', 'plugin', 'mcp', 'test'])
-// launcher, then any flags (a flag takes a value only as --flag=value), then the package; `${...}` after the @ is a version filled in at run time
 const LAUNCHER = /\b(npx|bunx|pnpm dlx|yarn dlx|uvx|pipx run)\s+(?:-{1,2}[\w-]+(?:=\S+)?\s+)*([@\w./-]+(?:\$\{\w+\})?)/g
 
-/** Reads the tree of `ref`: [{ mode, type, size, path }] (blobs only). */
 export function readTree(repo, ref = 'HEAD') {
   const out = execFileSync('git', ['-C', repo, 'ls-tree', '-r', '-l', '-z', ref], { encoding: 'utf8', maxBuffer: 1 << 28 })
   return out.split('\0').filter(Boolean).map((line) => {
@@ -32,7 +24,6 @@ export function readTree(repo, ref = 'HEAD') {
 }
 
 const show = (git, repo, ref, p) => execFileSync('git', ['-C', repo, 'show', `${ref}:${p}`], { encoding: 'utf8', maxBuffer: 1 << 26 })
-/** Reads many blobs of `ref` with one `git cat-file --batch` (one `git show` per file took minutes on a whole repository). Returns Map path -> text. */
 export function readBlobs(repo, ref, paths) {
   const out = new Map()
   if (!paths.length) return out
@@ -43,22 +34,18 @@ export function readBlobs(repo, ref, paths) {
     const head = buf.subarray(at, nl).toString('utf8')
     at = nl + 1
     const m = /^\S+ \S+ (\d+)$/.exec(head)
-    if (!m) continue // "<ref>:<path> missing"
+    if (!m) continue
     const n = Number(m[1])
     out.set(p, buf.subarray(at, at + n).toString('utf8'))
     at += n + 1
   }
   return out
 }
-/** The attribute lines of a .gitattributes text: [{ line, pattern, attrs }], comments and macro definitions ([attr]) left out. */
 export function attributeLines(text) {
   return text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('[attr]'))
     .map((line) => { const [pattern, ...attrs] = line.split(/\s+/); return { line, pattern, attrs } })
 }
 
-// Attributes that make the checked-out file differ from the committed bytes: a filter (Git LFS included), $Id$ expansion, a re-encoding, and line-ending
-// conversion (text, eol, crlf). The directory counts these in any stated form, unset included: v0.1.1 had only `*.png binary` (= -diff -merge -text)
-// reaching the plugin icon and the portal still refused it (2026-10-15). Only `!name` (back to unspecified) and attributes outside the list are allowed.
 const REWRITING = ['filter', 'ident', 'working-tree-encoding', 'eol', 'text', 'crlf']
 export function rewritesContent(attr) {
   if (attr.startsWith('!')) return false
@@ -66,34 +53,25 @@ export function rewritesContent(attr) {
   return REWRITING.includes(attr.replace(/^-/, '').split('=')[0])
 }
 
-/**
- * Can `pattern`, written in the .gitattributes of folder `dir` ('' = the repository root), match a file of the plugin folder `pre` ('plugins/x/', or '' for a
- * plugin at the root)? A pattern without a slash matches at any depth below dir; an anchored one is compared segment by segment with the plugin path, and a
- * wildcard segment counts as a match. A pattern that names the plugin folder itself (no trailing part) matches a directory, and attributes never apply to one.
- */
 export function reachesPlugin(dir, pattern, pre) {
   const dirSlash = dir ? `${dir}/` : ''
-  if (!pre) return true // the plugin is the whole repository: every file is a plugin file
-  if (dirSlash.startsWith(pre)) return true // a .gitattributes inside the plugin folder
-  if (dirSlash && !pre.startsWith(dirSlash)) return false // a sibling folder's file governs nothing in the plugin
-  const below = pre.slice(dirSlash.length).split('/').filter(Boolean) // the plugin path relative to dir
+  if (!pre) return true
+  if (dirSlash.startsWith(pre)) return true
+  if (dirSlash && !pre.startsWith(dirSlash)) return false
+  const below = pre.slice(dirSlash.length).split('/').filter(Boolean)
   const p = pattern.replace(/\/$/, '')
-  if (!p.slice(0, -1).includes('/') && !p.startsWith('/')) return true // no slash: any depth
+  if (!p.slice(0, -1).includes('/') && !p.startsWith('/')) return true
   const segs = p.replace(/^\//, '').split('/')
   for (let i = 0; i < segs.length; i++) {
     if (segs[i] === '**' || /[*?[]/.test(segs[i])) return true
-    if (i >= below.length) return true // the pattern goes below the plugin folder: it names plugin files
+    if (i >= below.length) return true
     if (segs[i] !== below[i]) return false
   }
-  return false // the pattern stops at (or above) the plugin folder itself: a directory, not a file
+  return false
 }
 
 const words = (md) => md.replace(/```[\s\S]*?```/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length
 
-/**
- * Runs every check. Returns { findings: [{ level, rule, detail }], stats }.
- * level: 'blocks' | 'stops' (validation stops) | 'hold' (held for a reviewer) | 'warning'
- */
 export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
   const findings = []
   const add = (level, rule, detail) => findings.push({ level, rule, detail })
@@ -102,7 +80,6 @@ export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
   const inPlugin = tree.filter((e) => e.path.startsWith(pre))
   const rel = (p) => p.slice(pre.length)
 
-  // ── repository and folder layout ──
   const dirs = new Set()
   for (const e of tree) { const parts = e.path.split('/'); for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/')) }
   const entries = tree.length + dirs.size
@@ -127,8 +104,6 @@ export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
     const text = show('git', repo, ref, e.path)
     if (/\bexport-(ignore|subst)\b/.test(text)) add('stops', "Couldn't validate that repository", `${e.path} uses export-ignore or export-subst`)
     const dir = e.path.replace(/\/?\.gitattributes$/, '')
-    // The checklist names the files, not the reach of their lines: "at the repository root, above the plugin folder, and inside it". The portal refused
-    // a root file whose rewriting lines were all scoped away from the plugin (2026-10-15 17:37), so in those files every such line counts.
     const dirSlash = dir ? `${dir}/` : ''
     const governing = pre.startsWith(dirSlash) || dirSlash.startsWith(pre)
     for (const { line, pattern, attrs } of attributeLines(text)) {
@@ -143,12 +118,10 @@ export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
     const base = path.posix.basename(e.path).toLowerCase()
     if (SYSTEM_FILES.has(base) || e.path.split('/').includes('__MACOSX')) add('blocks', 'This is a macOS or Windows system file', e.path)
   }
-  // claude.ai and Cowork do not install a plugin with a top-level bin/ ("Plugin contains a top-level bin/ directory")
   if (inPlugin.some((e) => rel(e.path).startsWith('bin/'))) add('blocks', 'Plugin contains a top-level bin/ directory', `${pre}bin/ - move executables to scripts/ and call them as \${CLAUDE_PLUGIN_ROOT}/scripts/<name>`)
 
-  // ── manifest and name ──
   let manifest = null
-  try { manifest = JSON.parse(show('git', repo, ref, `${pre}.claude-plugin/plugin.json`)) } catch { /* reported above or below */ }
+  try { manifest = JSON.parse(show('git', repo, ref, `${pre}.claude-plugin/plugin.json`)) } catch {   }
   if (manifest) {
     const n = String(manifest.name ?? '')
     if (/[^\x00-\x7f]/.test(n)) add('blocks', 'Non-ASCII identifier', `name "${n}"`)
@@ -158,20 +131,17 @@ export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
     for (const [k, v] of Object.entries(manifest)) if (typeof v === 'string' && v.startsWith('./') && !tree.some((e) => e.path === pre + v.slice(2) || e.path.startsWith(`${pre + v.slice(2).replace(/\/$/, '')}/`))) add('blocks', 'Manifest path not in the plugin folder', `${k}: ${v}`)
   }
 
-  // ── README and license ──
   const readme = inPlugin.find((e) => /^readme(\.md)?$/i.test(rel(e.path)))
   if (!readme) add('blocks', 'README missing', `${pre}README.md`)
   else { const w = words(show('git', repo, ref, readme.path)); if (w < LIMITS.readmeWords) add('blocks', 'README too short', `${w} words outside code blocks (at least ${LIMITS.readmeWords})`) }
   if (!inPlugin.some((e) => /^licen[cs]e(\.\w+)?$/i.test(rel(e.path))) && !manifest?.license) add('blocks', 'License missing', 'no LICENSE file and no license in plugin.json')
 
-  // ── files in the plugin folder ──
   if (inPlugin.length > LIMITS.pluginFiles) add('hold', "Files or downloads the validator couldn't inspect", `${inPlugin.length} files (more than ${LIMITS.pluginFiles})`)
   for (const e of inPlugin) {
     if (!IMAGE_FONT.test(e.path) && e.size > LIMITS.pluginFileBytes) add('hold', "Files or downloads the validator couldn't inspect", `${e.path} is ${Math.round(e.size / KiB)} KiB (over 256 KiB)`)
     if (/\.(ico|pdf|zip|tgz|gz|exe|dll|so|dylib|wasm|node|jar|bin)$/i.test(e.path)) add('hold', "Files or downloads the validator couldn't inspect", `${e.path} is a binary file`)
   }
 
-  // ── what the plugin runs ──
   const text = inPlugin.filter((e) => !IMAGE_FONT.test(e.path) && e.size < LIMITS.repoFileBytes)
   let usesLauncher = false
   const blobs = readBlobs(repo, ref, text.map((e) => e.path))
@@ -187,7 +157,6 @@ export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
   for (const e of inPlugin) if (/(^|\/)(\.npmrc|bunfig\.toml|uv\.toml|pip\.conf)$/.test(e.path) && usesLauncher) add('blocks', 'Install may use a custom registry or package source', e.path)
   if (inPlugin.some((e) => rel(e.path) === 'package.json') && inPlugin.some((e) => /^(package-lock\.json|npm-shrinkwrap\.json|bun\.lockb?)$/.test(rel(e.path)))) add('hold', 'Dependencies install from a lockfile', `${pre}package.json + lockfile`)
 
-  // ── hooks ──
   const hookFiles = new Set(inPlugin.filter((e) => rel(e.path) === 'hooks/hooks.json').map((e) => e.path))
   if (manifest && typeof manifest.hooks === 'string') hookFiles.add(pre + manifest.hooks.replace(/^\.\//, ''))
   for (const f of hookFiles) {
@@ -202,7 +171,6 @@ export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
     }
   }
 
-  // ── skills: front matter with a text description ──
   for (const e of inPlugin.filter((x) => /(^|\/)SKILL\.md$/.test(x.path))) {
     const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(show('git', repo, ref, e.path))?.[1]
     if (!fm) { add('warning', 'No front matter', e.path); continue }
@@ -214,7 +182,6 @@ export function check({ repo, ref = 'HEAD', plugin = '', archiveBytes }) {
   return { findings, stats: { entries, unpackedMiB: +(unpacked / MiB).toFixed(1), archiveMiB: archiveBytes === undefined ? null : +(archiveBytes / MiB).toFixed(1), pluginFiles: inPlugin.length } }
 }
 
-/** Size of `git archive --format=tar.gz` of the ref (what GitHub serves as the repository archive). */
 export function archiveSize(repo, ref = 'HEAD') {
   const tmp = path.join(os.tmpdir(), `dircheck-${process.pid}.tar.gz`)
   const r = spawnSync('git', ['-C', repo, 'archive', '--format=tar.gz', '-o', tmp, ref])

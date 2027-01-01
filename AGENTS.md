@@ -1,11 +1,7 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# Sitebrew — Agent Entrance
 
-## This is NOT the Next.js you know
-
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
-
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
-
-짧은 입구는 CLAUDE.md, 작업별 스킬·읽는 순서(규칙 전문)는 docs/agents/agent-guide.md
+짧은 입구는 [`CLAUDE.md`](CLAUDE.md)에 있습니다.
+- 런타임·컴파일러: `packages/sitebrew/` (`npm test`)
+- 번들 자산 원천 동기화: `npm run sync:assets` / `npm run check:assets`
+- 플러그인 계약 및 스킬: `plugins/sitebrew/` (`npm run plugin:test`, `SKILL.md` 합계 <= 9216 bytes)
+- CI 및 릴리스 검증: `ci/` (`npm run version:check`, `node --test ci/*.test.mjs`)

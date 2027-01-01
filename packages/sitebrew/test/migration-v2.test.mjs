@@ -24,8 +24,9 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
     writeFileSync(target, typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\n')
   }
   const projectId = 'sb-v1-anonymous'
-  const asset = { id: 'cc0-display', source: 'cc0', slotType: 'decorative',
-    path: 'sitebrew-media/display.svg', alt: 'Studio display', previewOnly: false }
+  const displayPath = 'sitebrew-media/display.svg'
+  const asset = { id: 'display-art', source: 'empty', slotType: 'decorative',
+    path: null, alt: 'Studio display', previewOnly: false }
   const empty = { id: 'empty-art', source: 'empty', slotType: 'decorative', alt: '', previewOnly: false }
   const core = {
     locale: 'en', archetypePreset: 'store', brand: { name: 'Lumen Studio', mode: 'light' },
@@ -46,7 +47,6 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
   const ir = { ...composeSiteIRFromBrief({ projectId, contentCore: core, deltas: {
     b: { copyDelta: { headline: 'Sized for the workbench' } },
   } }), schemaVersion: '1.0.0', revision: 2 }
-  // Version 1 stored compact copy, recipe and axis deltas in the snapshots.
   delete ir.candidates.b.axes
   const oldFiles = {
     'app/globals.css': '.v1 { color: black; }\n',
@@ -56,7 +56,7 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
   const customPath = 'components/custom/manual.tsx'
   const manual = 'export default function Manual() { return null }\n'
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
-  for (const [path, data] of Object.entries({ ...oldFiles, [customPath]: manual, [asset.path]: svg })) write(path, data)
+  for (const [path, data] of Object.entries({ ...oldFiles, [customPath]: manual, [displayPath]: svg })) write(path, data)
   const files = Object.keys(oldFiles)
   const lastDeploy = { deployId: 'local-v1-receipt', revision: 2, url: 'https://lumen.invalid' }
   const manifest = {
@@ -66,7 +66,7 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
     fileOwnership: {
       ...Object.fromEntries(files.map((path) => [path, { owner: 'generated', sha256: sha(oldFiles[path]) }])),
       [customPath]: { owner: 'custom', sha256: sha(manual) },
-      [asset.path]: { owner: 'user', sha256: sha(svg) },
+      [displayPath]: { owner: 'user', sha256: sha(svg) },
     },
   }
   const pin = { pinId: 'local-pin', pageId: 'home', sectionId: 'hero', elementId: 'headline', candidateId: 'a',
@@ -93,7 +93,7 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
   assert.deepEqual(state.ir.candidates.b.axes, {})
   assert.deepEqual(state.ir.pages, ir.pages)
   assert.deepEqual(state.ir.sections, ir.sections)
-  assert.deepEqual(state.ir.assets, { [asset.id]: { ...asset, source: 'empty', path: null, mimeType: null }, [empty.id]: empty })
+  assert.deepEqual(state.ir.assets, { [asset.id]: asset, [empty.id]: empty })
   assert.deepEqual(Object.keys(v1Paths).map(read), original)
 
   const revised = await callTool('sitebrew_revise', { projectId, expectedRevision: 2, mode: 'L1',
@@ -114,8 +114,8 @@ test('a v1 landing and its snapshots migrate through register, revise, recompile
   assert.equal(existsSync(join(root, obsolete)), false)
   assert.equal(Object.hasOwn(registry.readProject(projectRoot).manifest.fileOwnership, obsolete), false)
   assert.equal(read(customPath), manual)
-  assert.equal(read(asset.path), svg)
-  assert.equal(existsSync(join(root, 'public/media', asset.path)), false)
+  assert.equal(read(displayPath), svg)
+  assert.equal(existsSync(join(root, 'public/media', displayPath)), false)
   assert.match(read('lib/site-model.json'), /Workshop details/)
   assert.match(read('lib/site-model.json'), /features\/spec-ledger/)
 

@@ -2,10 +2,48 @@ import { errorWithCode } from '../core/project.mjs'
 import { isHeroRegion } from './topologies/index.mjs'
 
 const xmlEntities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }
-const xml = (value) => String(value).replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '')
+export const xml = (value) => String(value).replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '')
   .replace(/[&<>"']/g, (char) => xmlEntities[char])
 const cardText = (value, length) => xml([...String(value).replace(/(?:(?:[a-z][a-z0-9+.-]*:)?\/\/|www\.)\S+/gi, '').trim()]
   .slice(0, length).join(''))
+
+const OG_LOCALE_BY_LANG = { ko: 'ko_KR', en: 'en_US', ja: 'ja_JP', zh: 'zh_CN', de: 'de_DE', fr: 'fr_FR', es: 'es_ES' }
+
+export function ogLocale(locale = 'ko') {
+  const parts = String(locale || 'ko').trim().split(/[-_]/)
+  const lang = (parts[0] || 'ko').toLowerCase()
+  if (parts[1]) return lang + '_' + parts[1].toUpperCase()
+  return OG_LOCALE_BY_LANG[lang] ?? (lang + '_' + lang.toUpperCase())
+}
+
+const normText = (value) => String(value ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+
+export function pageDescription(view, page, locale = view?.locale) {
+  const raw = typeof page?.description === 'string' ? page.description.trim() : ''
+  const title = typeof page?.title === 'string' ? page.title.trim() : ''
+  if (raw && normText(raw) !== normText(title)) return raw
+  const brand = typeof view?.brand?.name === 'string' ? view.brand.name.trim() : ''
+  const facts = view?.verifiedFacts ?? {}
+  const factParts = [facts.address, facts.hours, facts.phone]
+    .filter((value) => typeof value === 'string' && value.trim())
+    .map((value) => value.trim())
+  const lead = brand && title && normText(brand) !== normText(title) ? `${brand} · ${title}` : (brand || title)
+  let summary = factParts.length ? (lead ? `${lead} — ${factParts.join(' · ')}` : factParts.join(' · ')) : lead
+  if (!summary || normText(summary) === normText(title)) {
+    const suffix = /^ko/i.test(locale ?? '') ? '안내 페이지' : 'Official information'
+    summary = summary ? `${summary} · ${suffix}` : suffix
+  }
+  return summary
+}
+
+export function staticSitemapXml({ documents, siteUrl }) {
+  const urls = documents.map(({ page }) => `  <url><loc>${xml(routeHref(page.route, siteUrl))}</loc></url>`).join('\n')
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+}
+
+export function staticRobotsTxt({ siteUrl }) {
+  return `User-agent: *\nAllow: /\nSitemap: ${routeHref('/sitemap.xml', siteUrl)}\n`
+}
 
 export function canonicalSiteUrl(value) {
   if (value === undefined) return undefined
@@ -62,10 +100,10 @@ export default function robots(): MetadataRoute.Robots {
   }
 }
 
-export function optbrewHandoff({ projectRoot, view, documents, siteUrl, truthGate, archetypePreset }) {
+export function optbrewHandoff({ view, documents, siteUrl, truthGate, archetypePreset }) {
   const truthGatePassed = truthGate.allowExternalPublish
   return {
-    siteDir: projectRoot, ...(siteUrl ? { siteUrl } : {}), locale: view.locale, locales: view.locales ?? [view.locale],
+    siteDir: '.', ...(siteUrl ? { siteUrl } : {}), locale: view.locale, locales: view.locales ?? [view.locale],
     routes: documents.map(({ page }) => page.route),
     brandEntity: { name: view.brand.name, archetypePreset },
     verifiedFacts: view.verifiedFacts, readyForAudit: truthGatePassed, truthGatePassed,

@@ -45,7 +45,6 @@ const styles = {
 }
 
 export function describeCandidateDesign(view, baseSections = view.sections) {
-  // An agent-written page has its own look: no recipe name, no palette dials; the owner sees its concept and the text it added.
   if (view.design) {
     return { designed: true, recipeName: view.design.concept || '', mood: '', mode: 'light', axes: {}, layoutSkeleton: '', light: {}, dark: {},
       fonts: {}, sectionFamilies: {}, addedText: addedTextOf(view).flatMap(({ route, high, low, shown, why }) => [...high.map((text) => ({ route, text, shown: shown[text], risk: 'high', why: why?.[text] })), ...low.map((text) => ({ route, text, shown: shown[text], risk: 'low' }))]) }

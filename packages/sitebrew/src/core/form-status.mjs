@@ -1,4 +1,3 @@
-// What a visitor can actually do on the finished site, said plainly. Used by compose and compile results.
 export const FORM_PROVIDERS = ['formspree', 'web3forms', 'cf-worker', 'launch-addon']
 export const HOW_TO_CONNECT_FORM =
   'Create a form endpoint (Formspree https://formspree.io, Web3Forms https://web3forms.com, or your own Cloudflare Worker), ' +
@@ -16,8 +15,6 @@ export function formStatus(forms = {}) {
   return { mode: 'none', connected: false, message: 'The site has no form and no contact link. Add a contact fact (email or phone) or connect a form. ' + HOW_TO_CONNECT_FORM }
 }
 
-// A form endpoint that is the wrong kind of address saves fine and then loses every visitor's message without a sound.
-// Only the two services whose address shape is fixed are checked; a Cloudflare Worker or the Launch Add-on can be any https route.
 export function formEndpointProblem(submit) {
   if (!submit || typeof submit !== 'object' || submit.enabled !== true || typeof submit.endpoint !== 'string') return undefined
   let url
@@ -33,8 +30,6 @@ export function formEndpointProblem(submit) {
   return undefined
 }
 
-// What a drawn page's own script posts to. Only a connected form posts (a switched-off form with an endpoint still saved must not),
-// and Web3Forms needs its public access key in the body and, with no endpoint saved, posts to its one address.
 export const WEB3FORMS_ENDPOINT = 'https://api.web3forms.com/submit'
 export function designFormTarget(submit) {
   if (!submit || submit.enabled !== true) return { endpoint: null, accessKey: null }

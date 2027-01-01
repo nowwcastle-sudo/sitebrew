@@ -45,7 +45,6 @@ const heroFamilies = new Map(Object.entries({
   band: 'band', editorial: 'editorial', framed: 'centered', centered: 'centered', split: 'split',
   bento: 'architectural', architectural: 'architectural', scene: 'scene',
 }))
-// Agent-written candidates are judged on their own page, not on recipe topologies, theme tokens or dark mode.
 const isDesigned = (ir, id) => Boolean(ir.candidates?.[id]?.design)
 const axisGroups = ['button', 'display', 'header', 'input', 'radius', 'shadow', 'surface', 'table', 'texture']
 const recipeAxes = new Map()
@@ -125,7 +124,6 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
       const { numberedCardGrids, contentSections } = designed ? { numberedCardGrids: 0, contentSections: 0 } : slop
       const violations = designed ? slop.violations.filter(({ code }) => !['DUAL_MODE_CSS', 'NUMBERED_CARD_GRIDS'].includes(code)) : slop.violations
       if (designed) a11yIssues.push(...designFormIssues(body).map((code) => issue(code, info)))
-      // The grid limit applies to the candidate across all of its pages.
       slopIssues.push(...violations.filter(({ code }) => code !== 'NUMBERED_CARD_GRIDS').map((item) => ({ ...item, ...info })))
       themeIssues.push(...violations.filter(({ code }) => code === 'DUAL_MODE_CSS').map((item) => ({ ...item, ...info })))
       cardGrids += numberedCardGrids
@@ -206,7 +204,6 @@ export function evaluateHardGates({ ir, renderedByCandidate = {}, browserResult,
   const allowPreview = Object.values(truth).every((value) => value.allowPreview)
   const allowExternalPublish = Object.values(truth).every((value) => value.allowExternalPublish)
   return {
-    // Text waiting for the owner is not a failure of the draft: the gate passes and says what the owner has to settle.
     truthGate: { status: status(allowExternalPublish || Object.values(truth).every((value) => value.allowExternalPublish || (value.allowPreview && !splitOwnerPending(value.blockers).blocking.length))),
       allowPreview, allowExternalPublish, byCandidate: truth,
       awaitingOwner: Object.entries(truth).flatMap(([candidateId, value]) => splitOwnerPending(value.blockers).awaiting.map((item) => ({ candidateId, ...item }))) },

@@ -9,14 +9,18 @@ import { runTruthGate } from '../core/truth.mjs'
 import { analyzeOwnershipConflicts } from './ownership.mjs'
 import { buildRenderDocument } from './render-model.mjs'
 import { designAttributes } from './render-tree.mjs'
+import { escapeStyleText } from '../design/css.mjs'
 import { DESIGN_RESET_CSS, designHead } from '../design/head.mjs'
-import { canonicalSiteUrl, ogAndCrawlFiles, optbrewHandoff, routeHref } from './og-i18n.mjs'
+import { canonicalSiteUrl, localizedRoute, ogAndCrawlFiles, ogLocale, optbrewHandoff, pageDescription, routeHref } from './og-i18n.mjs'
 import { formStatus } from '../core/form-status.mjs'
 import { formFiles } from './forms.mjs'
 import { launchAddonManifest, validateLaunchAddonPreflight } from './launch-addon.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT } from './theme-script.mjs'
 import { jsonLdText, searchReadiness } from './search-ready.mjs'
 import { FONT_CSS, usedWeights } from './font-host.mjs'
+import { buildStaticPreviewFiles, clearStaticPreview, writeStaticPreview } from './static-export.mjs'
+
+export const TARGET_NEXT_VERSION = '16.5.3'
 
 const json = (value) => JSON.stringify(value, null, 2) + '\n'
 
@@ -89,37 +93,98 @@ export default function SiteRenderer({ document, basePath }: { document: Documen
 }
 `
 
-function pageFile(route) {
+function pageFile(route, prefixSegments = []) {
   const segments = route === '/' ? [] : route.slice(1).split('/')
   if (segments.some((part) => !/^[\p{L}\p{N}-][\p{L}\p{N}._~-]*$/u.test(part) || !isSafeRelativePath(part))) {
     throw errorWithCode('INVALID_ROUTE', 'Next.js output requires literal route segments.', { route })
   }
-  return ['app', ...segments, 'page.tsx'].join('/')
+  return ['app', ...prefixSegments, ...segments, 'page.tsx'].join('/')
 }
 
-// Next's metadata field for the search-console ownership tags (they must sit in <head>, which this field guarantees).
 const verificationMetadata = ({ google, naver } = {}) => google || naver
   ? { verification: { ...(google ? { google } : {}), ...(naver ? { other: { 'naver-site-verification': naver } } : {}) } } : {}
 
 function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, search, hostedFonts) {
   const isStatic = outputMode === 'static'
   const basePath = siteUrl ? new URL(siteUrl).pathname.replace(/\/$/, '') : ''
-  const main = documents.find(({ page }) => page.route === '/')?.page ?? documents[0].page
-  const design = documents.every(({ design: item }) => item) ? designHead(documents[0].design) : null
-  const allFonts = design ? design.fonts : resolveFontLinks(tokens)
-  // Hosted families are served from the site itself; a family that could not be fetched keeps its CDN link.
+  const locales = [...new Set(documents.map(({ locale }) => locale))]
+  const multiLocale = locales.length > 1
+  const primary = view.locale
   const gone = new Set([...(hostedFonts?.hostedLinks ?? []), ...(hostedFonts?.droppedLinks ?? [])])
-  const fonts = hostedFonts?.css ? [basePath + '/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))] : allFonts
   const textures = ['light', 'dark'].map((mode) => 'glass-grain-' + mode + '.webp')
   const grainCss = ':root {' + ['light', 'dark'].map((mode, index) =>
     '--sb-grain-' + mode + ': url(' + JSON.stringify(basePath + '/textures/' + textures[index]) + ');').join(' ') + '}'
   const topologies = new URL('./topologies/', import.meta.url)
+  const fontsFor = (designObj) => {
+    const allFonts = designObj ? designObj.fonts : resolveFontLinks(tokens)
+    return hostedFonts?.css ? [basePath + '/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))] : allFonts
+  }
+  const renderLayout = ({ locale, mainDoc, designObj, fontLinksList, cssPrefix }) => {
+    const main = mainDoc.page
+    const mainDescription = pageDescription(view, main, locale)
+    const meta = JSON.stringify({ title: main.title, description: mainDescription, ...verificationMetadata(search.verification) })
+    const fontsJson = JSON.stringify(fontLinksList)
+    const langJson = JSON.stringify(locale)
+    return designObj ? `import type { ReactNode } from 'react'
+import '${cssPrefix}utilities.css'
+import '${cssPrefix}globals.css'
+
+export const metadata = ${meta}
+const fontLinks: string[] = ${fontsJson}
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang={${langJson}}>
+    <head>
+      {fontLinks.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+      <style>{${JSON.stringify(escapeStyleText(designObj.css))}}</style>
+    </head>
+    <body>{children}<script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(designObj.script)} }} /></body>
+  </html>
+}
+` : `import type { ReactNode } from 'react'
+import '${cssPrefix}utilities.css'
+import '${cssPrefix}globals.css'
+
+export const metadata = ${meta}
+const initialThemeAttr = ${JSON.stringify(tokens.mode === 'system' ? {} : { 'data-sb-theme': tokens.mode })}
+const fontLinks: string[] = ${fontsJson}
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return <html lang={${langJson}} {...initialThemeAttr} suppressHydrationWarning>
+    <head>
+      <script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(BEFORE_PAINT_THEME_SCRIPT)} }} />
+      {fontLinks.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+      <style>{${JSON.stringify(escapeStyleText(grainCss))}}</style>
+    </head>
+    <body className="sb-body" {...${JSON.stringify(designAttributes(mainDoc))}}>{children}</body>
+  </html>
+}
+`
+  }
+  const layoutFiles = {}
+  if (multiLocale) {
+    for (const loc of locales) {
+      const locDocs = documents.filter((doc) => doc.locale === loc)
+      const locMainDoc = locDocs.find(({ page }) => page.route === localizedRoute('/', loc, primary)) ?? locDocs[0]
+      const locDesign = locDocs.every(({ design: item }) => item) ? designHead(locMainDoc.design) : null
+      const layoutPath = loc === primary ? `app/(${primary})/layout.tsx` : `app/${loc}/layout.tsx`
+      layoutFiles[layoutPath] = renderLayout({
+        locale: loc, mainDoc: locMainDoc, designObj: locDesign, fontLinksList: fontsFor(locDesign), cssPrefix: '../',
+      })
+    }
+  } else {
+    const mainDoc = documents.find(({ page }) => page.route === '/') ?? documents[0]
+    const design = documents.every(({ design: item }) => item) ? designHead(documents[0].design) : null
+    layoutFiles['app/layout.tsx'] = renderLayout({
+      locale: view.locale, mainDoc, designObj: design, fontLinksList: fontsFor(design), cssPrefix: './',
+    })
+  }
   const files = {
     'package.json': json({
       name: 'sitebrew-site', version: '1.0.0', private: true,
       engines: { node: isStatic ? '>=22.12.0' : '>=24.13.0' },
       scripts: { dev: 'next dev', build: 'next build', start: 'next start' },
-      dependencies: { next: '16.4.6', react: '19.3.1', 'react-dom': '19.3.1', ...custom.dependencies },
+      dependencies: { next: TARGET_NEXT_VERSION, react: '19.3.1', 'react-dom': '19.3.1', ...custom.dependencies },
       devDependencies: { typescript: '^5', '@types/node': '^22', '@types/react': '^19', '@types/react-dom': '^19',
         tailwindcss: '^4', '@tailwindcss/postcss': '^4', postcss: '^8' },
     }),
@@ -138,41 +203,7 @@ function sourceFiles(view, documents, css, outputMode, siteUrl, custom, tokens, 
       exclude: ['node_modules'],
     }),
     'app/globals.css': css,
-    'app/layout.tsx': design ? `import type { ReactNode } from 'react'
-import './utilities.css'
-import './globals.css'
-
-export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
-const fontLinks: string[] = ${JSON.stringify(fonts)}
-
-export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang={${JSON.stringify(view.locale)}}>
-    <head>
-      {fontLinks.map((href) => <link key={href} rel="stylesheet" href={href} />)}
-      <style>{${JSON.stringify(design.css)}}</style>
-    </head>
-    <body>{children}<script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(design.script)} }} /></body>
-  </html>
-}
-` : `import type { ReactNode } from 'react'
-import './utilities.css'
-import './globals.css'
-
-export const metadata = ${JSON.stringify({ title: main.title, description: main.description ?? '', ...verificationMetadata(search.verification) })}
-const initialThemeAttr = ${JSON.stringify(tokens.mode === 'system' ? {} : { 'data-sb-theme': tokens.mode })}
-const fontLinks: string[] = ${JSON.stringify(fonts)}
-
-export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang={${JSON.stringify(view.locale)}} {...initialThemeAttr} suppressHydrationWarning>
-    <head>
-      <script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(BEFORE_PAINT_THEME_SCRIPT)} }} />
-      {fontLinks.map((href) => <link key={href} rel="stylesheet" href={href} />)}
-      <style>{${JSON.stringify(grainCss)}}</style>
-    </head>
-    <body className="sb-body" {...${JSON.stringify(designAttributes(documents[0]))}}>{children}</body>
-  </html>
-}
-`,
+    ...layoutFiles,
     'lib/site-model.json': json(documents),
     'components/sitebrew/SiteRenderer.tsx': renderer(documents.some(({ submitForm }) => submitForm), Boolean(custom.registry)),
     'components/sitebrew/ThemeToggle.tsx': themeToggle,
@@ -190,20 +221,28 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   }
   const routes = new Set()
   documents.forEach(({ page, locale, alternates }, index) => {
-    const path = pageFile(page.route)
-    const key = path.normalize('NFC').toLowerCase()
+    const path = pageFile(page.route, multiLocale && locale === primary ? ['(' + primary + ')'] : [])
+    const key = pageFile(page.route).normalize('NFC').toLowerCase()
     if (routes.has(key)) throw errorWithCode('INVALID_ROUTE', 'Localized route overlaps another page.', { route: page.route })
     routes.add(key)
     const canonical = routeHref(page.route, siteUrl)
+    const description = pageDescription(view, page, locale)
+    const ogImage = siteUrl ? routeHref('/og-card.svg', siteUrl) : '/og-card.svg'
+    const ogLoc = ogLocale(locale)
     const languages = alternates && Object.fromEntries(Object.entries(alternates)
       .map(([language, route]) => [language, routeHref(route, siteUrl)]))
-    const metadata = { title: page.title, description: page.description ?? '', ...(siteUrl ? {
+    const metadata = { title: page.title, description, ...(siteUrl ? {
       alternates: { canonical, ...(languages ? { languages } : {}) },
-      openGraph: { title: page.title, description: page.description ?? '', url: canonical, images: [routeHref('/og-card.svg', siteUrl)] },
+      openGraph: { title: page.title, description, url: canonical, type: 'website', locale: ogLoc, images: [ogImage] },
     } : {}) }
     const contents = '<SiteRenderer document={documents[' + index + ']} basePath={' + JSON.stringify(basePath) + '} />'
     const relativeMetadata = siteUrl ? '' :
       '\n    <link rel="canonical" href={' + JSON.stringify(canonical) + '} />' +
+      '\n    <meta property="og:title" content={' + JSON.stringify(page.title) + '} />' +
+      '\n    <meta property="og:description" content={' + JSON.stringify(description) + '} />' +
+      '\n    <meta property="og:type" content="website" />' +
+      '\n    <meta property="og:locale" content={' + JSON.stringify(ogLoc) + '} />' +
+      '\n    <meta property="og:url" content={' + JSON.stringify(canonical) + '} />' +
       '\n    <meta property="og:image" content="/og-card.svg" />' +
       Object.entries(languages ?? {}).map(([language, href]) => '\n    <link rel="alternate" hrefLang={' +
         JSON.stringify(language) + '} href={' + JSON.stringify(href) + '} />').join('')
@@ -214,7 +253,7 @@ export const metadata = ${JSON.stringify(metadata)}
 
 export default function Page() {
   return <>${relativeMetadata}${page.route === '/' && locale === view.locale && search.jsonLd ? '\n    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ' + JSON.stringify(jsonLdText(search.jsonLd)) + ' }} />' : ''}
-    ${locale === view.locale ? contents : '<div lang={' + JSON.stringify(locale) + '}>' + contents + '</div>'}
+    ${contents}
   </>
 }
 `
@@ -262,13 +301,15 @@ export function compileSiteToNextjs({ projectRoot, projectId, expectedRevision, 
     throw errorWithCode('INVALID_INPUT', 'Provide the expected project revision.')
   }
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
-  const { files, documents, css, truthGate, handoff, searchReady } = buildNextjsOutput({
+  const { files, documents, css, truthGate, handoff, searchReady, staticPreviewFiles } = buildNextjsOutput({
     projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env, hostedFonts,
   })
   analyzeOwnershipConflicts({ projectRoot, manifest, files })
   const launchAddon = outputMode === 'server' ? launchAddonManifest({ projectRoot, launchAddons, manifest, files }) : undefined
   const state = registry.commitRevision({ projectRoot, expectedRevision, nextIR: ir,
     outputMode, filesToWrite: files, compilation: { handoff, launchAddon }, summary: 'Compile Next.js source' })
+  if (outputMode === 'static' && staticPreviewFiles) writeStaticPreview({ projectRoot, files: staticPreviewFiles })
+  else clearStaticPreview(projectRoot)
   return {
     ok: true, summary: 'Next.js source written.' + (hostedFonts?.fellBack.length
       ? ' ' + hostedFonts.fellBack.length + ' font(s) still load from a font server: see data.fonts.notice.' : ''), nextAction: truthGate.ok ? 'review_output' : 'resolve_blockers',
@@ -307,17 +348,16 @@ export function buildNextjsOutput({ projectRoot, projectId, ir, manifest, output
   }
   const truthGate = runTruthGate(ir, [documents, crawlFiles], { env })
   const handoff = optbrewHandoff({ projectRoot, view, documents, siteUrl, truthGate, archetypePreset: ir.archetypePreset })
-  return { files, documents, css, truthGate, handoff, searchReady: search.report, fontNeeds: fontNeedsOf(documents, tokens, files) }
+  const staticPreviewFiles = outputMode === 'static'
+    ? buildStaticPreviewFiles({ view, documents, css, siteUrl, search, tokens, hostedFonts, publicFiles: files })
+    : null
+  return { files, documents, css, truthGate, handoff, searchReady: search.report, fontNeeds: fontNeedsOf(documents, tokens, files), staticPreviewFiles }
 }
 
-// What the font hosting step needs to know about a built site: the catalog links it loads, every string that ships (so only the
-// slices holding a used letter are kept), and, for an agent-designed site whose stylesheet is complete, the weights it uses.
 function fontNeedsOf(documents, tokens, files) {
   const designed = documents.every(({ design }) => design)
   const text = Object.values(files).filter((value) => typeof value === 'string').join('\n')
   if (designed) return { links: designHead(documents[0].design).fonts, unused: [], text, weights: usedWeights(text) }
-  // A font stack lists fallbacks ("Pretendard Variable", "Pretendard", "SUIT Variable", "Noto Sans KR"). A browser only reaches for one when
-  // the family before it lacks a letter, so what follows the first family that holds Korean is never used and is not copied.
   const korean = new Set(catalogFamilies().filter(({ korean: ko }) => ko).map(({ family }) => family))
   const cut = Object.fromEntries(Object.entries(tokens.fonts).map(([role, stack]) => {
     const names = stack.split(',').map((name) => name.trim())
@@ -328,7 +368,6 @@ function fontNeedsOf(documents, tokens, files) {
   return { links, unused: resolveFontLinks(tokens).filter((link) => !links.includes(link)), text, weights: null }
 }
 
-// Dry build used before compiling, to learn what the font hosting step has to fetch.
 export function fontNeeds({ projectRoot, projectId, expectedRevision, outputMode, siteUrl, registry = projectRegistry, env = process.env }) {
   const { ir, manifest } = registry.readProject(projectRoot, expectedRevision)
   return buildNextjsOutput({ projectRoot, projectId, ir, manifest, outputMode, siteUrl, registry, env }).fontNeeds

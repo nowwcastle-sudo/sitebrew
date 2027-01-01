@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// 새 사용자가 거치는 v2 경로를 스크립트로 한 번에 돈다: 프로젝트 등록 → 후보 만들기 → 미리보기 열기
-// → 컴파일 → (선택) 만든 사이트 npm install · npm run build. 단계마다 걸린 시간(ms)을 JSON 한 줄로 낸다.
-// 에이전트가 쓰는 시간·사용자에게 묻는 질문은 이 스크립트가 재지 못한다. 도구가 멈추거나 실패하는 곳을 잰다.
-// 사용: node ci/v2-journey.mjs [--build] [--brief minimal,multipage,english,mediaGap] [--npm-args "<npm install 인자>"] [--out <json>]
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

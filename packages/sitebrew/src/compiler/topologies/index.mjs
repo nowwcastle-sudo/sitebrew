@@ -75,12 +75,29 @@ export function designAttributes({ layoutSkeleton, axes, trade, scriptDisplay, h
 const hasHeading = (item) => typeof item !== 'string' && (item.tag === 'h1' || item.children.some(hasHeading))
 const h = (tag, attributes, ...children) => ({ tag, attributes, children: children.flat(Infinity).filter((child) => child != null) })
 
-// Both surfaces consume the same text nodes, elements and Sitebrew identities.
 export function buildRenderTree(document, { routeUrl = (route) => route, assetUrl = mediaUrl } = {}) {
-  // An agent-written page replaces the recipe layout; the tree was checked and bound before it got here.
   if (document.design) {
-    const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img' && /^\/media\//.test(node.attributes.src ?? '')
-      ? { ...node, attributes: { ...node.attributes, src: assetUrl(node.attributes.src.slice(7).split('/').map(decodeURIComponent).join('/')) } }
+    const rewriteMedia = (url) => /^\/media\//.test(url ?? '')
+      ? assetUrl(url.slice(7).split('/').map(decodeURIComponent).join('/'))
+      : url
+    const rewriteSrcSet = (srcSet) => typeof srcSet !== 'string' ? srcSet
+      : srcSet.split(',').map((part) => {
+        const trimmed = part.trim()
+        if (!trimmed) return trimmed
+        const space = trimmed.search(/\s/)
+        if (space === -1) return rewriteMedia(trimmed)
+        return rewriteMedia(trimmed.slice(0, space)) + trimmed.slice(space)
+      }).join(', ')
+    const mapImages = (node) => typeof node === 'string' ? node : node.tag === 'img' || node.tag === 'source'
+      ? {
+        ...node,
+        attributes: {
+          ...node.attributes,
+          ...(node.tag === 'img' ? { alt: node.attributes.alt ?? '' } : {}),
+          ...(/^\/media\//.test(node.attributes.src ?? '') ? { src: rewriteMedia(node.attributes.src) } : {}),
+          ...(typeof node.attributes.srcSet === 'string' ? { srcSet: rewriteSrcSet(node.attributes.srcSet) } : {}),
+        },
+      }
       : { ...node, children: node.children.map(mapImages) }
     return [{ tag: 'div', attributes: { className: 'sbd-root', 'data-sbd': document.design.scope, 'data-sb-page': document.page.id,
       'data-sb-brand': document.brandName ?? '', 'data-sb-route': document.page.route, 'data-sb-pages': String(document.navLinks?.length ?? 1) },
@@ -98,8 +115,6 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
     const suffix = href.search(/[?#]/)
     return suffix === -1 ? routeUrl(href) : routeUrl(href.slice(0, suffix)) + href.slice(suffix)
   }
-  // One entry only repeats the brand link, so a one-page site gets no nav.
-  // A one-page site gets jump links to its own sections instead of a lone link to itself.
   const anchors = navLinks.length < 2 ? sections.filter((region, index) => index > 0 && !isHeroRegion(region) &&
     resolveSectionTopology(region) !== 'contact/split-form' && resolveSectionTopology(region) !== 'contact/centered-band' &&
     typeof region.props?.headline === 'string' && [...region.props.headline].length <= 14).slice(0, 4) : []
@@ -153,7 +168,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
           'data-sb-open-media-guide': asset.id }, button))
       }
       return n('figure', id + '-figure', { className: 'sb-media-frame sb-surface', 'data-sb-asset': asset.id },
-        n('img', id, { src: assetUrl(asset.path), alt: asset.alt, decoding: 'async' }),
+        n('img', id, { src: assetUrl(asset.path), alt: asset.alt ?? '', decoding: 'async' }),
         asset.previewOnly && asset.slotType === 'real-required'
           ? n('figcaption', id + '-badge', { className: 'sb-preview-badge' }, 'PREVIEW ONLY') : null)
     })
@@ -161,7 +176,7 @@ export function buildRenderTree(document, { routeUrl = (route) => route, assetUr
       ? heroArt(n, document.heroMotif) : null
     const factItems = facts(region, n)
     const factsStrip = factItems.length ? n('div', 'facts', { className: 'sb-facts-strip' }, factItems) : null
-    const groups = index < 0 ? {} : richGroups(region, n, linkHref, topologyId)
+    const groups = index < 0 ? {} : richGroups(region, n, linkHref, topologyId, index > 0 && heading ? 'h3' : 'h2')
     const rich = Object.values(groups).some(Boolean) ? n('div', 'rich', { className: 'sb-rich' }, Object.values(groups)) : null
     return { lead: copy, actions, facts: factsStrip, groups, rich, widget, custom, media: art ? [art, ...media] : media,
       head: n('div', 'section-head', { className: 'sb-section-head' }, copy, actions) }

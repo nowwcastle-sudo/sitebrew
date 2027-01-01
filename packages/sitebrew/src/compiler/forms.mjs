@@ -1,5 +1,4 @@
-// These browser-safe functions also run in the generated project.
-function formPayload(payload) {
+export function formPayload(payload) {
   const email = typeof payload?.email === 'string' ? payload.email.trim() : ''
   const message = typeof payload?.message === 'string' ? payload.message.trim() : ''
   const website = typeof payload?.website === 'string' ? payload.website.trim() : ''

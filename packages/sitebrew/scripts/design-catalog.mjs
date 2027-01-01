@@ -86,7 +86,6 @@ const koreanFallbacks = {
 
 function fontsIndex(fonts, used) {
   const range = (start, end) => Array.from({ length: (end - start) / 100 + 1 }, (_, index) => start + index * 100)
-  // Recipe families missing from the reference index. Google axis ranges come from the factory font kits.
   const googleFamilies = [
     ['Archivo', false, range(100, 900)], ['IBM Plex Sans', false, range(100, 700)], ['Jost', false, range(100, 900)],
     ['Sora', false, range(100, 800)], ['Black Han Sans', true, [400]], ['Gasoek One', true, [400]],
@@ -94,8 +93,6 @@ function fontsIndex(fonts, used) {
     ['Nanum Gothic', true, [400, 700, 800]], ['Nanum Myeongjo', true, [400, 700, 800]],
     ['Noto Sans KR', true, range(100, 900)], ['Noto Serif KR', true, range(200, 900)],
   ]
-  // Latin families an agent-written design may load beyond the recipe fonts: serif and display faces, grotesques,
-  // typewriter and handwriting (paperwork and craft concepts). All OFL, delivered by the Google Fonts CSS API.
   const agentFamilies = [
     ['Fraunces', 'Fraunces:wght@100..900', range(100, 900)],
     ['Playfair Display', 'Playfair+Display:wght@400..900', range(400, 900)],
@@ -173,7 +170,6 @@ function fontsIndex(fonts, used) {
   return Object.fromEntries([...used.keys()].sort(compareText).map((family) => {
     const entry = sources.get(family)
     const google = entry?.delivery?.google
-    // Families with a width axis ask for it, so `font-variation-settings: "wdth" 82` works as the designer wrote it.
     const widthAxis = { 'Bricolage Grotesque': 'Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800', Anybody: 'Anybody:wdth,wght@50..150,100..900', Archivo: 'Archivo:wdth,wght@62..125,100..900' }[family]
     const url = koreanFontCdn[family] ?? (entry?.license?.webEmbedding && (widthAxis ?? google)
       ? 'https://fonts.googleapis.com/css2?family=' + (widthAxis ?? google) + '&display=swap' : null)

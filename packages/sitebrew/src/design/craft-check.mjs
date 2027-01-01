@@ -1,4 +1,3 @@
-// Craft warnings on the agent's stylesheet (switch: SITEBREW_CRAFT=check). Deterministic, advisory only: they never block a publish.
 const sizesOf = (css) => [...css.matchAll(/font-size\s*:\s*([^;}]+)/gi)].map((match) => match[1].trim().toLowerCase())
 const pxOf = (value) => /^(\d+(?:\.\d+)?)px$/.exec(value)?.[1]
 
@@ -19,7 +18,6 @@ export function craftWarnings(design) {
   if (!/line-height\s*:/i.test(css)) out.push({ code: 'DESIGN_CRAFT_NO_LINE_HEIGHT', detail: 'No line-height set: browser default is tight for reading text. Use about 1.5 to 1.7 for body copy.' })
   if (!/:\s*focus|focus-visible/i.test(css)) out.push({ code: 'DESIGN_CRAFT_NO_FOCUS_STYLE', detail: 'No focus style: a keyboard visitor cannot see where they are.' })
   const pages = Object.entries(design.pages ?? {}).filter(([, html]) => typeof html === 'string')
-  // The sites people remember carry one idea through every page and the form, not only the first screen.
   if (pages.some(([, html]) => /<form[\s>]/i.test(html)) && !/(?:^|[}\s,])(?:form|input|textarea|select|button|label)\b|\.[\w-]*(?:form|field|input|button|btn)[\w-]*/i.test(css)) {
     out.push({ code: 'DESIGN_CRAFT_FORM_UNSTYLED', detail: 'A form is on the site but the stylesheet never styles form controls: it will look like the browser default next to the rest of the page. Carry the concept into the form.' })
   }

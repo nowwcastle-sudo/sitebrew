@@ -1,4 +1,3 @@
-// SIL Open Font License 1.1, copied with the font files: the licence asks for the copyright notice and this text to travel with them.
 export const OFL_1_1 = `SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
 
 PREAMBLE

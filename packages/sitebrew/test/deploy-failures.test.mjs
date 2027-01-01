@@ -86,7 +86,6 @@ test('a deploy that hangs after the upload began says it may be live, names the 
   assert.match(next, new RegExp('deploy id ' + deployId))
   assert.match(next, /retryUnresolved true/)
   assert.equal(options.registry.readProject(root).manifest.lastDeploy.status, 'pending')
-  // The provider shows nothing: a plain retry is refused with the recovery steps, the checked one goes through.
   const nothing = async (file, args) => args[0] === 'whoami' ? { stdout: 'owner', stderr: '' } : args[0] === 'deploy' ? { stdout: 'https://kiln.vercel.app', stderr: '' } : { stdout: 'no deployments', stderr: '' }
   const plain = await executeDeploy({ ...options, ...receipt(prepareDeploy({ ...options, target: 'vercel' })), runner: nothing })
   assert.equal(first(plain).code, 'DEPLOY_RECOVERY_REQUIRED')

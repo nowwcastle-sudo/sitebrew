@@ -1,10 +1,11 @@
+import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer, get } from 'node:http'
 import { CANDIDATE_IDS, isRecord, isRevision } from './ir.mjs'
 import { parseL2Markup } from './l2-markup.mjs'
-import { checkL2Source, resolveL2Assets } from './l2-source.mjs'
+import { checkL2ModuleExports, checkL2Source, resolveL2Assets } from './l2-source.mjs'
 import { errorWithCode, projectRegistry } from './project.mjs'
 import { atomicWriteFileSafe, ensureSafeDirectory, isSafeRelativePath, lstatIfPresent, readLocalInputFile,
   resolveSafeWritePath } from './safe-path.mjs'
@@ -166,15 +167,12 @@ async function checkPreview(ir, entryId, pages, origin, child = false) {
     ;(renderedByCandidate[id] ??= []).push({ route, html })
   }
   if (!found) throw unsafeCode()
-  // L2 promotes a module against each preview, including modules that replace a generated hero.
   const reports = Object.keys(renderedByCandidate).map((id) =>
     evaluateHardGates({ ir, renderedByCandidate, candidateIds: [id], env: {}, requireBrowser: false }))
   if (reports.some(({ truthGate }) => Object.values(truthGate.byCandidate).some((gate) =>
     gate.blockers.some(({ code }) => code === 'TRUTH_PLACEHOLDER_TEXT')))) {
     throw errorWithCode('TRUTH_PLACEHOLDER_TEXT', 'Remove placeholder text before promotion.')
   }
-  // Empty real-photo slots and the publish-only legal rules are normal while someone is still building: they stop
-  // publishing (deploy_prepare), not this isolated preview. Only blockers that make a preview unsafe fail here.
   const failed = reports.find((gates) => Object.entries(gates).some(([name, gate]) => name === 'realRequiredMedia' ? false
     : name === 'truthGate' ? gate.allowPreview === false : gate.status === 'fail'))
   if (failed) {
@@ -283,6 +281,7 @@ export async function verifyL2Revision({ projectRoot, projectId, expectedRevisio
       if (file === path) tree = markup
     }
   }
+  if (mode === 'react-client') checkL2ModuleExports(filesToWrite, path)
   const componentId = 'l2-' + id
   const nextIR = structuredClone(ir)
   delete nextIR.restoredFromRevision
@@ -305,4 +304,3 @@ export async function verifyL2Revision({ projectRoot, projectId, expectedRevisio
   rmSync(resolveSafeWritePath(projectRoot, directory), { recursive: true, force: true, maxRetries: 3 })
   return { ok: true, revision: state.ir.revision, promotedFiles, mode, ...verified, undoAvailable: true }
 }
-import { spawn } from 'node:child_process'

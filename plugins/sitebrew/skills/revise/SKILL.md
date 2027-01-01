@@ -1,29 +1,29 @@
 ---
 name: revise
-description: Use when someone wants to change a site Sitebrew already built, such as text, colours, fonts or photos, acting on Studio pins ("이 문구 바꿔줘"), custom code, hiding or reordering sections, or undo ("되돌려줘"). Not for a new site (new) or going live (deliver).
+description: Use when a user wants to modify an existing Sitebrew site, apply Studio pins ("이 문구 바꿔줘"), update copy/colors/fonts/facts, import photos, stage custom L2 sections, or undo a revision ("되돌려줘"). Not for creating a brand-new site (new) or deploying/exporting (deliver).
 ---
 
-Use plain words in chat. Never mention IR, VDOM, recipe codes, token names, hex codes or CSS.
+Speak plain user language in chat; never expose IR, VDOM, recipe IDs, token names, hex codes, or CSS selectors.
 
-1. Read the state. `sitebrew_pins_list` with `status: "open"` lists pins (`pageId`, `sectionId`, `candidateId`, `note`, `locked`). Take `projectId` from earlier in the chat, or ask for the project folder and run `sitebrew_preflight`. Open `<project>/.sitebrew/site.ir.json` read-only. `revision` is the latest revision; it holds current text, `selectedCandidate` and page order. Never guess prop names.
-2. Before you change anything, settle three things.
-   - Scope: a candidate with a `design` in the file is changed only through `design` patches (colours, fonts and layout live in its `css`, `fonts`, `pages`; `brand` patches do nothing to it). Other shared edits reach every candidate without its own override. A pin names its `candidateId`; for a plain request ask only if it matters.
-   - Reach: a new section is `addSections` in L1. What no tool can do, say so and offer what is possible.
-   - Reversibility: prefer hiding a section to removing it, and ask before anything that deletes content.
-   Vague wishes ("warmer"): L1 file, "Vague requests".
-3. One change per `sitebrew_revise` call, `expectedRevision` = `data.revision` of the previous call. Load only the file for the mode in use, before the first call (errors, `PIN_CONFLICT` too: the errors file alone):
-   - `L1` (text, colour, font, facts, designed pages, add, hide or reorder sections): `references/l1-patches.md`
-   - `media_import` (photo), or `L2_prepare` then `L2_verify` (custom code): `references/media-and-l2.md`
-   - `undo`: `references/undo-and-errors.md`
-4. `sitebrew_studio_open`, `mode: "revise"`. Share the link and check that the change shows on the picked candidate in the preview, not only in the file (if not, L1 file, "Read first").
-5. `sitebrew_pins_ack` with only the pin IDs this revision solved and `appliedRevision`. A locked pin acknowledged inside the L1 call needs no second ack.
+## Reference Routing
 
-Errors: `references/undo-and-errors.md`, and `media-and-l2.md` for photos and code. One failing pin does not stop the rest.
+| Mode / Situation | Load On-Demand | Scope |
+|---|---|---|
+| `mode: "L1"` | `references/l1-patches.md` | Merge/replace keys, `design` patches, owner proposal `review`, `addPages`/`addSections` |
+| `mode: "media_import"` or `L2_*` | `references/media-and-l2.md` | Slot photo imports and isolated `components/custom/*.tsx` workflow |
+| `mode: "undo"` or blocker error | `references/undo-and-errors.md` | Snapshot diffing, rollback confirmation, `PIN_CONFLICT` / `REVISION_CONFLICT` |
 
-NEVER:
-- Send part of a replace key (`pages`, `candidates`, `verifiedFacts`, a design's `css` or `fonts`, ...). It deletes the rest.
-- Ack a pin before its revision succeeded. The user would think it was done.
-- Retry with a higher `expectedRevision` without re-reading the file. A Studio edit may be lost.
-- Put a generated picture in a `real-required` slot or label it `user-file`. The site would show invented photos as real.
-- Change facts (prices, hours, addresses) without the user's value. A wrong fact misleads customers.
-- Send a colour that is not hex, `rgb()`, `hsl()`, `oklch()` or a CSS colour name. L1 refuses it.
+## Execution Loop
+
+1. Locate `projectId` (or run `sitebrew_preflight` on the project folder). Call `sitebrew_pins_list` (`status: "open"`) and read `<project>/.sitebrew/site.ir.json` read-only for `revision`, `selectedCandidate`, `pages`, `sections`, and `candidates.<id>.design`.
+2. Settle scope before patching: candidates with `design` change via `design` patches (`css`, `fonts`, `pages`, `design.all.vars`), whereas `brand`/`sectionOverrides` affect recipe candidates. Prefer `hidden: true` over deleting sections; ask before destructive edits.
+3. Load only the active mode reference and execute one logical change per `sitebrew_revise` call with `expectedRevision` equal to the latest `revision`. If `qaReport.fixFirst` reports new defects on a designed candidate, resolve them before stopping.
+4. Open `sitebrew_studio_open` (`mode: "revise"`), share the link, and verify the change appears on the active candidate.
+5. Call `sitebrew_pins_ack` (`pinIds`, `appliedRevision`) only after the revision succeeds and hard QA blockers are clear (pins passed via `ackPinIds` inside L1 are already acknowledged).
+
+## Hard Boundaries (NEVER)
+
+- NEVER send partial values for replace keys (`pages`, `candidates`, `verifiedFacts`, `forms`, `design.<id>.css`, `design.<id>.fonts`).
+- NEVER call `sitebrew_pins_ack` before its revision succeeds or while hard QA blockers remain (`QA_BLOCKERS_UNRESOLVED`).
+- NEVER bump `expectedRevision` blindly on `REVISION_CONFLICT` without re-reading `.sitebrew/site.ir.json`.
+- NEVER import `agent-gen` or stock media as `user-file` or into a `real-required` slot, invent owner facts, or settle `review.ownerQuote` without the owner's actual words.

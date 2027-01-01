@@ -18,7 +18,6 @@ function npmCommand() {
       encoding: 'utf8', timeout: 1200, windowsHide: true,
     }).trim().split(/\r?\n/).map(dirname))
   } catch {
-    // The runtime distribution may include npm even when the shim is absent from PATH.
   }
   for (const directory of locations) {
     const cli = join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js')

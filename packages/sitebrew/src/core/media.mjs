@@ -12,6 +12,5 @@ export function mediaType(path) {
 
 export function readMediaAsset(asset, projectRoot, mediaRoot) {
   const root = asset.source === 'custom-media' && !asset.projectCopy ? mediaRoot ?? projectRoot : projectRoot
-  // Every published or previewed picture passes here, so location and camera data never leave the project.
   return stripImageMetadata(readLocalInputFile(asset.path, { root }))
 }

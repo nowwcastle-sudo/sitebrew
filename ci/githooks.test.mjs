@@ -1,15 +1,30 @@
-// .githooks/pre-commit · pre-push 시험(P3-8 추가) — 가짜 실행 파일(받은 인자를 적고 정해 둔 종료 코드로 끝난다)로 시험한다. 진짜 gitleaks 양성 대조는 docs/qa/vr-phase3.md §10.
-// 양성 대조: 가짜 gitleaks 가 1(유출 발견)로 끝나면 훅이 실패한다 · 도구가 없으면 설치 방법을 알리고 통과한다 · 인자가 gitleaks 8.30.1 의 실제 플래그다(git --staged · --log-opts).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { findSh } from './lib/posix-sh.mjs'
-import { ROOT } from './lib/split.mjs'
 
-// Windows PowerShell 에는 PATH 에 sh 가 없다 — Git for Windows 의 sh.exe 를 찾아 쓰고, 정말 없을 때만 이유를 적고 건너뛴다(LFGATE 와 같은 고침)
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const works = (sh) => spawnSync(sh, ['-c', 'exit 0'], { stdio: 'ignore' }).status === 0
+function findSh() {
+  if (works('sh')) return 'sh'
+  if (process.platform !== 'win32') return null
+  const roots = []
+  const ep = spawnSync('git', ['--exec-path'], { encoding: 'utf8' })
+  if (ep.status === 0 && ep.stdout.trim()) roots.push(resolve(ep.stdout.trim(), '..', '..', '..'))
+  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
+    if (!dir || !existsSync(join(dir, 'git.exe'))) continue
+    roots.push(resolve(dir, '..'), resolve(dir, '..', '..'))
+  }
+  for (const base of [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Programs')]) {
+    if (base) roots.push(join(base, 'Git'))
+  }
+  for (const root of roots) for (const sh of [join(root, 'bin', 'sh.exe'), join(root, 'usr', 'bin', 'sh.exe')]) if (existsSync(sh) && works(sh)) return sh
+  return null
+}
+
 const SH = findSh()
 const noSh = SH ? false : 'POSIX 셸(sh)을 못 찾았다 — PATH 에 sh 가 없고 Git for Windows 의 bin\sh.exe·usr\bin\sh.exe 도 없다(git --exec-path 기준). Git for Windows 를 설치하거나 PATH 에 sh 를 둔다'
 
@@ -21,7 +36,6 @@ function setup() {
   const stub = join(tmp, 'gitleaks-stub')
   writeFileSync(stub, `#!/bin/sh\necho "$@" >> "${toSh(log)}"\nexit "\${STUB_EXIT:-0}"\n`)
   chmodSync(stub, 0o755)
-  // 훅이 git rev-parse 를 부르므로 임시 저장소를 만든다
   const git = spawnSync('git', ['init', '-q', tmp], { encoding: 'utf8' })
   assert.equal(git.status, 0, git.stderr)
   writeFileSync(join(tmp, '.gitleaks.toml'), "title = 't'\n")

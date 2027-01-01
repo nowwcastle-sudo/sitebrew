@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-// One release number for the whole repository: a tag vX.Y.Z covers web-factory (the root), launch-factory/, plugins/sitebrew, packages/create-sitebrew and the
-// marketplace files. This check fails when one of those places names another number, or when the Node/npm requirement differs between the parts.
-//   node ci/check-single-version.mjs [--root <repository folder>] [--tag vX.Y.Z]     exit 0 = one number everywhere, 1 = a place differs, 2 = usage / unreadable file
-// The number is the root package.json "version". --tag (a release run) must equal it. ci/bump-version.mjs writes the same places this file reads (SITES).
-// No dependencies: Node built-ins only, so it can run before `npm ci`.
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,14 +9,12 @@ const replaceFirst = (text, re, v) => {
 }
 const FIELD = /("version":\s*")[^"]*(")/
 
-/** A package.json / plugin.json: top-level "version". */
 const jsonVersion = (file, label) => ({
   file,
   label,
   actual: (t) => JSON.parse(t).version,
   write: (t, v) => replaceFirst(t, FIELD, v),
 })
-/** A package-lock.json: the top "version" and packages[""].version (the first two "version" lines). */
 const lockVersion = (file, label) => ({
   file,
   label,
@@ -39,7 +32,6 @@ const lockVersion = (file, label) => ({
     return lines.join('\n')
   },
 })
-/** A marketplace file: the version of the sitebrew entry (the Codex file may carry none). */
 const marketVersion = (file, label, optional) => ({
   file,
   label,
@@ -67,7 +59,6 @@ const mcpPin = (file) => ({
   write: (t, v) => t.replace(pinPattern, 'sitebrew@' + v),
 })
 
-// AGENT_INSTALL.md is the guide an AI agent follows to install a release, so every release number in it must move with the release.
 const guidePin = /(sitebrew@|#v|--ref v|version: `v)(\d+\.\d+\.\d+)/g
 const agentGuidePin = (file) => ({
   file,
@@ -77,12 +68,10 @@ const agentGuidePin = (file) => ({
 })
 
 export const SITES = [
-  jsonVersion('package.json', 'web-factory (repository root)'),
-  lockVersion('package-lock.json', 'web-factory lock file'),
-  jsonVersion('launch-factory/package.json', 'launch-factory'),
-  lockVersion('launch-factory/package-lock.json', 'launch-factory lock file'),
+  jsonVersion('package.json', 'sitebrew (repository root)'),
+  lockVersion('package-lock.json', 'sitebrew lock file'),
+  jsonVersion('plugins/sitebrew/plugin.json', 'plugin (Antigravity)'),
   jsonVersion('plugins/sitebrew/.claude-plugin/plugin.json', 'plugin (Claude Code)'),
-  jsonVersion('plugins/sitebrew-directory/.claude-plugin/plugin.json', 'plugin (Claude Directory)'),
   jsonVersion('plugins/sitebrew/.codex-plugin/plugin.json', 'plugin (Codex)'),
   jsonVersion('packages/sitebrew/package.json', 'runtime package'),
   mcpPin('plugins/sitebrew/.claude-plugin/plugin.json'),
@@ -100,7 +89,6 @@ export const COMPAT = 'plugins/sitebrew/compat.json'
 
 const read = (root, file) => fs.readFileSync(path.join(root, file), 'utf8')
 
-/** The kit versions one release works with: the same 0.x minor (0.2.2 -> ">=0.2.0 <0.3.0"), or the same major from 1.0 on. The plugin's doctor reads this range. */
 export function kitRangeOf(version) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(version)
   if (!m) throw new Error(`not a release number: ${version}`)
@@ -108,7 +96,6 @@ export function kitRangeOf(version) {
   return major === 0 ? `>=0.${minor}.0 <0.${minor + 1}.0` : `>=${major}.0.0 <${major + 1}.0.0`
 }
 
-/** The compat table names this release: guides["X.Y.Z"] exists, its kit tag is vX.Y.Z and its range is the one kitRangeOf gives (the doctor fails without a range). */
 export function compatProblems(text, version) {
   const g = JSON.parse(text).guides?.[version]
   if (!g) return [`${COMPAT}: guides has no entry "${version}"`]
@@ -119,23 +106,14 @@ export function compatProblems(text, version) {
   return out
 }
 
-/**
- * Node and npm requirements: the full kit (root, launch-factory, .nvmrc, compat table) shares one floor.
- * The npx installer and the plugin runtime (packages/sitebrew) share a lower one, so a Node 22 user gets past the installer;
- * its requirement table (requirements.json) must say the same minimum and name the kit's floor as the recommended version.
- */
 export function engineProblems(root) {
   const out = []
   const rootPkg = JSON.parse(read(root, 'package.json'))
   const want = rootPkg.engines ?? {}
   const min = (range) => /(\d+\.\d+\.\d+)/.exec(range ?? '')?.[1]
   const same = (label, got, expected) => { if (got !== expected) out.push(`${label}: ${got ?? 'missing'} (root says ${expected ?? 'missing'})`) }
-  const lfPkg = JSON.parse(read(root, 'launch-factory/package.json'))
-  same('launch-factory/package.json engines.node', lfPkg.engines?.node, want.node)
-  same('launch-factory/package.json engines.npm', lfPkg.engines?.npm, want.npm)
   const nvm = (f) => read(root, f).trim().replace(/^v/, '')
   same('.nvmrc', nvm('.nvmrc'), min(want.node))
-  same('launch-factory/.nvmrc', nvm('launch-factory/.nvmrc'), min(want.node))
   const compat = JSON.parse(read(root, COMPAT))
   same(`${COMPAT} engines.node`, compat.engines?.node, want.node)
   same(`${COMPAT} engines.npm`, compat.engines?.npm, want.npm)

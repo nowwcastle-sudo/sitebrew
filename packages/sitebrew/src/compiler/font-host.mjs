@@ -1,19 +1,17 @@
-// Fonts a site names are fetched once, on the owner's computer at compile time, and written into the site folder, so a visitor's
-// browser never contacts Google Fonts or a CDN. Only what the pages need is kept: the slices (unicode-range) that hold a letter
-// the site uses, and the weights the stylesheet asks for. A family that cannot be fetched keeps its CDN link and is reported;
-// nothing is dropped silently.
 import { createHash } from 'node:crypto'
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { isIP } from 'node:net'
 import { join } from 'node:path'
 import { brotliDecompressSync } from 'node:zlib'
+import { isBlockedIp } from '../core/reference.mjs'
 import { OFL_1_1 } from './ofl.mjs'
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
-const SHEET_HOSTS = new Set(['fonts.googleapis.com', 'cdn.jsdelivr.net'])
-const FILE_HOSTS = new Set(['fonts.gstatic.com', 'cdn.jsdelivr.net'])
+export const SHEET_HOSTS = new Set(['fonts.googleapis.com', 'cdn.jsdelivr.net'])
+export const FILE_HOSTS = new Set(['fonts.gstatic.com', 'cdn.jsdelivr.net'])
 export const FONT_LIMITS = Object.freeze({
   sheet: 2_000_000, file: 700_000,
-  // A font that is one file with no slices cannot be cut down to the page's letters without a font tool.
   whole: 250_000,
   site: 6_000_000, timeoutMs: 15_000,
 })
@@ -24,7 +22,44 @@ const slug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 
 function hostOk(url, hosts) {
-  try { const parsed = new URL(url); return parsed.protocol === 'https:' && hosts.has(parsed.hostname) } catch { return false }
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return false
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, '')
+    if (!hosts.has(parsed.hostname) && !hosts.has(hostname)) return false
+    if (isIP(hostname) !== 0 && isBlockedIp(hostname)) return false
+    return true
+  } catch { return false }
+}
+
+async function assertAllowedFontUrl(rawUrl, allowedHosts, fetchImpl) {
+  let parsed
+  try { parsed = new URL(rawUrl) } catch {
+    throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+  }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+  }
+  const hostname = parsed.hostname.replace(/^\[|\]$/g, '')
+  if (!allowedHosts.has(parsed.hostname) && !allowedHosts.has(hostname)) {
+    throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+  }
+  if (isIP(hostname) !== 0) {
+    if (isBlockedIp(hostname)) throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+    return parsed.href
+  }
+  if (fetchImpl === globalThis.fetch) {
+    let addresses
+    try {
+      addresses = await dnsLookup(hostname, { all: true })
+    } catch {
+      throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+    }
+    if (!Array.isArray(addresses) || !addresses.length || addresses.some((addr) => isBlockedIp(addr?.address))) {
+      throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+    }
+  }
+  return parsed.href
 }
 
 function rangesOf(text) {
@@ -41,15 +76,20 @@ export function parseFontFaces(css, sheetUrl) {
       const at = part.indexOf(':')
       return at < 1 ? null : [part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim()]
     }).filter(Boolean))
-    const source = /url\(\s*["']?([^"')]+)["']?\s*\)/i.exec(declarations.src ?? '')
-    if (!source || !declarations['font-family']) return null
+    const srcText = declarations.src ?? ''
+    const candidates = [...srcText.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)(?:(?:\s|\/\*[\s\S]*?\*\/)*format\(\s*["']?([\w-]+)["']?\s*\))?/gi)]
+      .map(([, rawUrl, format]) => ({ rawUrl, format: format ?? null }))
+    if (!candidates.length || !declarations['font-family']) return null
+    const preferred = candidates.find(({ rawUrl, format }) =>
+      (format && /^woff2(?:-|$)/i.test(format)) || /\.woff2(?:[?#]|$)/i.test(rawUrl)
+    ) ?? candidates[0]
     let url
-    try { url = new URL(source[1], sheetUrl).href } catch { return null }
+    try { url = new URL(preferred.rawUrl, sheetUrl).href } catch { return null }
     const weight = (declarations['font-weight'] ?? '400').split(/\s+/).map(Number)
     return {
       family: declarations['font-family'].replace(/^["']|["']$/g, ''), style: declarations['font-style'] ?? 'normal',
       weights: weight.every(Number.isFinite) ? weight : [400], variable: weight.length > 1, url,
-      format: /format\(\s*["']?([\w-]+)/i.exec(declarations.src)?.[1] ?? 'woff2',
+      format: preferred.format ?? 'woff2',
       range: declarations['unicode-range'] ? rangesOf(declarations['unicode-range']) : null,
     }
   }).filter(Boolean)
@@ -57,7 +97,6 @@ export function parseFontFaces(css, sheetUrl) {
 
 const hits = (ranges, points) => points.some((point) => ranges.some(([from, to]) => point >= from && point <= to))
 
-// Which static weight the browser would use for a requested weight, given the weights that are there (CSS font matching).
 function matchWeight(wanted, available) {
   if (available.includes(wanted)) return wanted
   const lighter = available.filter((weight) => weight < wanted).sort((a, b) => b - a)
@@ -68,7 +107,6 @@ function matchWeight(wanted, available) {
 }
 
 const NAMED = { thin: 100, extralight: 200, light: 300, normal: 400, medium: 500, semibold: 600, bold: 700, extrabold: 800, black: 900 }
-// The weights a stylesheet (and inline styles) ask for, or null when it cannot be told (a variable, bolder, lighter): then all stay.
 export function usedWeights(text) {
   const weights = new Set([400, 700])
   for (const [, value] of text.matchAll(/font-weight\s*:\s*([^;}"']+)/gi)) {
@@ -88,12 +126,63 @@ export function usedWeights(text) {
   return weights
 }
 
-async function fetchBytes(fetchImpl, url, limit) {
-  const response = await fetchImpl(url, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'follow', signal: AbortSignal.timeout(FONT_LIMITS.timeoutMs) })
-  if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { why: 'http-' + response.status })
-  const bytes = Buffer.from(await response.arrayBuffer())
-  if (bytes.length > limit) throw Object.assign(new Error('too large'), { why: 'too-large' })
-  return bytes
+async function fetchBytes(fetchImpl, url, limit, allowedHosts, maxRedirects = 5) {
+  const signal = AbortSignal.timeout(FONT_LIMITS.timeoutMs)
+  let currentUrl = await assertAllowedFontUrl(url, allowedHosts, fetchImpl)
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const response = await fetchImpl(currentUrl, { headers: { 'user-agent': UA, accept: '*/*' }, redirect: 'manual', signal })
+    if (response.status >= 300 && response.status < 400) {
+      if (response.body?.cancel) await response.body.cancel().catch((err) => {
+        if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(`[sitebrew] font-host redirect body cancel: ${err?.message ?? err}\n`)
+      })
+      const location = response.headers?.get('location')
+      if (!location) throw Object.assign(new Error('HTTP ' + response.status), { why: 'http-' + response.status })
+      let nextUrl
+      try { nextUrl = new URL(location, currentUrl).href } catch {
+        throw Object.assign(new Error('not allowed'), { why: 'not-allowed' })
+      }
+      currentUrl = await assertAllowedFontUrl(nextUrl, allowedHosts, fetchImpl)
+      if (hop === maxRedirects) throw Object.assign(new Error('too many redirects'), { why: 'too-many-redirects' })
+      continue
+    }
+    if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { why: 'http-' + response.status })
+    if (response.url) await assertAllowedFontUrl(response.url, allowedHosts, fetchImpl)
+    const rawLen = response.headers?.get('content-length')
+    const contentLength = rawLen !== null && rawLen !== undefined && rawLen !== '' ? Number(rawLen) : NaN
+    if (Number.isFinite(contentLength) && contentLength > limit) {
+      if (response.body?.cancel) await response.body.cancel().catch((err) => {
+        if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(`[sitebrew] font-host content-length cancel: ${err?.message ?? err}\n`)
+      })
+      throw Object.assign(new Error('too large'), { why: 'too-large' })
+    }
+    const reader = response.body?.getReader?.()
+    if (reader) {
+      const chunks = []
+      let totalBytes = 0
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          const chunk = Buffer.from(value)
+          totalBytes += chunk.length
+          if (totalBytes > limit) {
+            await reader.cancel().catch((err) => {
+              if (process.env.SITEBREW_DEBUG === '1') process.stderr.write(`[sitebrew] font-host reader cancel: ${err?.message ?? err}\n`)
+            })
+            throw Object.assign(new Error('too large'), { why: 'too-large' })
+          }
+          chunks.push(chunk)
+        }
+      } finally {
+        reader.releaseLock?.()
+      }
+      return Buffer.concat(chunks, totalBytes)
+    }
+    const bytes = Buffer.from(await response.arrayBuffer())
+    if (bytes.length > limit) throw Object.assign(new Error('too large'), { why: 'too-large' })
+    return bytes
+  }
+  throw Object.assign(new Error('too many redirects'), { why: 'too-many-redirects' })
 }
 
 const whyOf = (error) => error?.why ?? (error?.name === 'TimeoutError' ? 'timeout' : error?.name === 'AbortError' ? 'timeout' : 'network')
@@ -104,24 +193,22 @@ function cached(cacheDir, key) {
 }
 function keep(cacheDir, key, bytes) {
   if (!cacheDir) return
-  try { mkdirSync(cacheDir, { recursive: true }); writeFileSync(join(cacheDir, hash(key)), bytes) } catch { /* a cache that cannot be written only costs a download */ }
+  try { mkdirSync(cacheDir, { recursive: true }); writeFileSync(join(cacheDir, hash(key)), bytes) } catch {   }
 }
 
-async function load(fetchImpl, cacheDir, url, limit) {
+async function load(fetchImpl, cacheDir, url, limit, allowedHosts) {
   try {
-    const bytes = await fetchBytes(fetchImpl, url, limit)
+    const bytes = await fetchBytes(fetchImpl, url, limit, allowedHosts)
     keep(cacheDir, url, bytes)
     return bytes
   } catch (error) {
+    if (error?.why === 'not-allowed') throw error
     const old = cached(cacheDir, url)
     if (old) return old
     throw error
   }
 }
 
-// The copyright notice and licence text sit in the font's own name table (name ids 0, 13, 14). The WOFF2 container keeps that table
-// untransformed inside one Brotli stream, so it can be read without a font library. Returns null when the file is not what it
-// should be; the caller then says so instead of guessing a notice.
 const KNOWN_TAGS = ['cmap', 'head', 'hhea', 'hmtx', 'maxp', 'name', 'OS/2', 'post', 'cvt ', 'fpgm', 'glyf', 'loca', 'prep', 'CFF ', 'VORG', 'EBDT', 'EBLC',
   'gasp', 'hdmx', 'kern', 'LTSH', 'PCLT', 'VDMX', 'vhea', 'vmtx', 'BASE', 'GDEF', 'GPOS', 'GSUB', 'EBSC', 'JSTF', 'MATH', 'CBDT', 'CBLC', 'COLR', 'CPAL',
   'SVG ', 'sbix', 'acnt', 'avar', 'bdat', 'bloc', 'bsln', 'cvar', 'fdsc', 'feat', 'fmtx', 'fvar', 'gvar', 'hsty', 'just', 'lcar', 'mort', 'morx', 'opbd',
@@ -146,7 +233,7 @@ export function readFontNotices(woff) {
       if (tag === 'name') return nameStrings(data.subarray(offset, offset + size))
       offset += size
     }
-  } catch { /* fall through */ }
+  } catch {   }
   return null
 }
 function nameStrings(table) {
@@ -183,11 +270,10 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
     if (!hostOk(link, SHEET_HOSTS)) { fail(link, 'not-allowed'); continue }
     let faces
     try {
-      faces = parseFontFaces((await load(fetchImpl, cacheDir, link, FONT_LIMITS.sheet)).toString('utf8'), link)
+      faces = parseFontFaces((await load(fetchImpl, cacheDir, link, FONT_LIMITS.sheet, SHEET_HOSTS)).toString('utf8'), link)
     } catch (error) { fail(link, whyOf(error)); continue }
     if (!faces.length) { fail(link, 'no-font-faces'); continue }
     const family = faces[0].family
-    // The slices that hold a letter of the site, then the weights the browser would pick for the weights used.
     let chosen = faces.filter(({ range }) => !range || hits(range, points))
     if (weights) {
       const statics = [...new Set(faces.filter(({ variable }) => !variable).flatMap(({ weights: list }) => list))]
@@ -200,7 +286,7 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
     for (const face of chosen) {
       if (!hostOk(face.url, FILE_HOSTS)) { failure = 'not-allowed'; break }
       try {
-        const data = await load(fetchImpl, cacheDir, face.url, FONT_LIMITS.file)
+        const data = await load(fetchImpl, cacheDir, face.url, FONT_LIMITS.file, FILE_HOSTS)
         if (data.subarray(0, 4).toString('latin1') !== 'wOF2') { failure = 'not-woff2'; break }
         if (!face.range && data.length > FONT_LIMITS.whole) { failure = 'one-file-too-large'; break }
         downloaded.push({ face, data })
@@ -229,7 +315,6 @@ export async function hostFonts({ links, text, weights = null, cacheDir, fetchIm
   return { files, css, hostedLinks, hosted, fellBack, bytes, notice: fontNotice({ hosted, fellBack, bytes }) }
 }
 
-// Travels with the font files: who owns each family, under which licence, and the licence text itself (OFL 1.1 asks for both).
 function fontsTxt({ hosted, hostedLinks, notices }) {
   const families = hosted.filter(({ files }) => files).map(({ family }) => family)
   return ['Fonts in this folder', '====================', '',
@@ -246,7 +331,7 @@ function fontsTxt({ hosted, hostedLinks, notices }) {
 
 const WHY = {
   timeout: 'the font server did not answer in time', network: 'there was no connection to the font server', 'too-large': 'a file was larger than allowed',
-  'not-allowed': 'the address is not one Sitebrew fetches from', 'not-woff2': 'the server sent something that is not a font file',
+  'not-allowed': 'the address is not one Sitebrew fetches from', 'too-many-redirects': 'the font server redirected too many times', 'not-woff2': 'the server sent something that is not a font file',
   'no-font-faces': 'the stylesheet listed no font', 'one-file-too-large': 'the font is one large file that cannot be cut down to this site\'s letters',
   'site-budget': 'the site already holds the most font data it may hold',
 }

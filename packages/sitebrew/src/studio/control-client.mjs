@@ -137,7 +137,6 @@ export function studioApp(config, normalizeCtaHref) {
       details.append(summary, inner, all)
       lowBox.append(details)
     }
-    // Important sentences are settled by kind, so the owner makes a handful of decisions, not one per sentence.
     const kinds = [...new Set(high.map((item) => item.why ?? 'rule'))]
     const groupBox = (kind) => {
       const members = high.filter((item) => (item.why ?? 'rule') === kind)

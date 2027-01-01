@@ -7,5 +7,5 @@ Use **new** to compare candidates in Studio, **revise** to apply pins or restore
 The plugin prepares each release once with npm and then runs it directly with Node. Each host owns its process. Disabling the plugin stops future launches. To start MCP manually, use the command below.
 
 ```sh
-npx -y sitebrew@2.1.0 mcp
+npx -y sitebrew@2.2.0 mcp
 ```

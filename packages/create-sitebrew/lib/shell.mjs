@@ -1,13 +1,9 @@
-// Running other programs without ever building a command string from user input.
-// Test hook (tests only): env SITEBREW_REGISTRY_PATH replaces the Machine+User PATH read from the Windows registry
-// after an install, so a test never sees the real PC's tools.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 
 const IS_WIN = process.platform === 'win32'
 
-/** Full path of a program found on PATH, or null. On Windows the order is .exe, .com, .cmd, .bat. */
 export function resolveCommand(name) {
   if (!IS_WIN || path.isAbsolute(name)) return name
   for (const dir of (process.env.PATH ?? '').split(';').filter(Boolean)) {
@@ -19,11 +15,8 @@ export function resolveCommand(name) {
   return null
 }
 
-// Node (since the 2024 security fix) refuses to start .cmd/.bat files directly, so they go through cmd.exe.
-// Inside double quotes cmd only needs " and % kept out; & | < > ^ are refused too to stay on the safe side.
 const CMD_UNSAFE = /["%&|<>^\r\n]/
 
-/** spawnSync with an argument array. Returns { status, stdout, stderr } (status null when the program could not start). */
 export function run(command, args, { inherit = false } = {}) {
   const file = resolveCommand(command)
   if (!file) return { status: null, stdout: '', stderr: '', missing: true }
@@ -42,7 +35,6 @@ export function run(command, args, { inherit = false } = {}) {
 
 export const has = (command, args = ['--version']) => run(command, args).status === 0
 
-/** Compare dotted versions like 24.13.0 (a leading v is allowed). Negative when a < b. */
 export function compareVersions(a, b) {
   const parts = (v) => String(v).replace(/^v/, '').split('.').map((x) => Number.parseInt(x, 10) || 0)
   const [pa, pb] = [parts(a), parts(b)]
@@ -59,22 +51,16 @@ const under = (p, root) => {
   return a === b || a.startsWith(b.endsWith(path.sep) ? b : b + path.sep)
 }
 
-/** Windows itself and Program Files are not a place for a project folder. */
 export function isProtectedFolder(p, env = process.env) {
   if (!IS_WIN) return false
   return [env.windir ?? env.SystemRoot, env.ProgramFiles, env['ProgramFiles(x86)'], env.ProgramW6432].filter(Boolean).some((root) => under(p, root))
 }
 
-/** A folder that OneDrive syncs: thousands of small files (node_modules) make it slow, and a sync lock can break the build. */
 export function isOneDrivePath(p, env = process.env) {
   if (!IS_WIN) return false
   return /\\OneDrive/i.test(path.resolve(p)) || [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].filter(Boolean).some((root) => under(p, root))
 }
 
-/**
- * Keep one user environment variable for later windows. On Windows this is `setx NAME value` (it writes the user's registry, not the machine's).
- * Test hook (tests only): env SITEBREW_TEST_USERENV names a file that receives NAME=value lines instead. Returns whether it was saved.
- */
 export function saveUserEnv(name, value) {
   if (process.env.SITEBREW_TEST_USERENV) {
     fs.appendFileSync(process.env.SITEBREW_TEST_USERENV, `${name}=${value}\n`)
@@ -91,7 +77,6 @@ function registryPath() {
   return [read('Machine'), read('User')].filter(Boolean).join(';')
 }
 
-/** After an install: put the registry PATH (Machine, User) in front of this process's PATH so new programs are found. */
 export function refreshPath() {
   if (!IS_WIN) return
   const fresh = registryPath().split(';').filter(Boolean)

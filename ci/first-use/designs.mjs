@@ -1,5 +1,3 @@
-// Three deliberately different bakery concepts written as ordinary site files, the way an agent hands them over.
-// Facts are typed as bindings only; no hour, price or promise is typed here.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 

@@ -15,15 +15,11 @@ test('an agent gets the verdicts and what to do next, not the saved model; the u
   const full = await callTool('sitebrew_compose_candidates', { projectId, brief: {}, contentCore: { ...brief('x').contentCore, candidates: { a: page } } }, registry, { env })
   const slim = agentView(full, { SITEBREW_FULL_RESULT: '' })
   for (const key of ['ir', 'candidates', 'truthByCandidate', 'tokenDeltaMetrics']) assert.equal(slim.data[key], undefined, key)
-  // The gate tables shrink to one verdict word per gate, the owner list to a pointer at data.awaitingOwner.
   assert.deepEqual(slim.data.qaReport.hardGates, Object.fromEntries(Object.entries(full.data.qaReport.hardGates).map(([gate, result]) => [gate, result.status])))
   assert.deepEqual(slim.data.qaReport.awaitingOwner ?? { sameAs: 'data.awaitingOwner' }, { ...(full.data.qaReport.awaitingOwner ? { count: full.data.qaReport.awaitingOwner.length } : {}), sameAs: 'data.awaitingOwner' })
-  // What the skills tell the agent to read stays whole.
   for (const key of ['revision', 'ownerDecisions', 'inputReport', 'missingMediaSlots', 'truthGate']) assert.deepEqual(slim.data[key], full.data[key], key)
-  // The owner list loses only what repeats; the pictures keep candidate, page, size and path.
   assert.deepEqual(slim.data.awaitingOwner?.map(({ candidateId, route, high, low }) => ({ candidateId, route, high, low })),
     full.data.awaitingOwner?.map(({ candidateId, route, high, low }) => ({ candidateId, route, high, low })))
-  // The verdict leads and the long lists come last, so a cut answer loses the least useful part.
   const keys = Object.keys(slim.data)
   assert.equal(keys[0], 'verdict')
   assert.deepEqual(keys.slice(-2).filter((key) => ['awaitingOwner', 'screenshots'].includes(key)), keys.slice(-2).filter((key) => ['awaitingOwner', 'screenshots'].includes(key)))
@@ -35,7 +31,6 @@ test('an agent gets the verdicts and what to do next, not the saved model; the u
   assert.deepEqual(slim.data.project.designed, { a: { concept: 'Warm paper', pages: ['/'] } })
   assert.ok(JSON.stringify(slim).length < JSON.stringify(full).length / 3, 'the trimmed answer is a fraction of the full one')
   assert.equal(agentView(full, { SITEBREW_FULL_RESULT: '1' }), full)
-  // An answer without a project model (preflight, deploy, studio) passes through untouched.
   const other = { ok: true, summary: 's', nextAction: 'n', data: { revision: 1 }, blockers: [] }
   assert.equal(agentView(other, {}), other)
 }))

@@ -1,27 +1,19 @@
 #!/usr/bin/env node
-// After the release tag is pushed: bind every public installer to the tag's immutable commit.
-//   node ci/fill-install-commit.mjs vX.Y.Z [--commit <40-hex SHA>] [--root <repository folder>]
-// A tag can be moved by anyone with write access; a commit address cannot. The PowerShell line supplies SITEBREW_COMMIT, while the exact-version
-// npm package records the same commit in constants.mjs. Both installers refuse content with another identity (docs/RELEASING.md step 7b).
-// The SHA cannot be written inside the tagged commit itself (a commit cannot contain its own hash), so this runs on main after the tag.
-// Exit: 0 = written (or already pinned to this commit) · 1 = no install line for this tag found · 2 = usage, bad SHA or tag not found.
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { digestFactory, digestManifest } from '../plugins/sitebrew/scripts/lib/kit.mjs'
+import { digestTree, digestManifest } from '../plugins/sitebrew/scripts/lib/kit.mjs'
 
 export const FILES = ['README.md', 'README.ko.md', 'README.zh-CN.md', 'README.es.md', 'README.ja.md', 'AGENT_INSTALL.md']
 export const CONSTANTS = 'packages/create-sitebrew/lib/constants.mjs'
 export const COMPAT = 'plugins/sitebrew/compat.json'
 const SHA = /^[0-9a-f]{40}$/
 
-/** The tag form `irm …/sitebrew/vX.Y.Z/get.ps1 | iex` → the commit-pinned form; the variable is removed again after the run. */
 export function pinLine(owner, sha) {
   return `$env:SITEBREW_COMMIT = '${sha}'; irm https://raw.githubusercontent.com/${owner}/sitebrew/${sha}/get.ps1 | iex; Remove-Item Env:SITEBREW_COMMIT`
 }
 
-/** Rewrites one file's text. Returns { text, changed, pinned } — pinned counts lines already in the commit-pinned form for this SHA. */
 export function fillText(text, tag, sha) {
   const tagLine = new RegExp(`^irm https://raw\\.githubusercontent\\.com/([A-Za-z0-9-]+)/sitebrew/${tag.replace(/\./g, '\\.')}/get\\.ps1 \\| iex$`)
   const pinnedLine = /^\$env:SITEBREW_COMMIT = '([0-9a-f]{40})'; irm https:\/\/raw\.githubusercontent\.com\/([A-Za-z0-9-]+)\/sitebrew\/([0-9a-f]{40})\/get\.ps1 \| iex; Remove-Item Env:SITEBREW_COMMIT$/
@@ -41,7 +33,6 @@ export function fillText(text, tag, sha) {
   return { text: lines.join('\n'), changed, pinned }
 }
 
-/** Replaces the immutable commit bundled in the exact-version npm installer. */
 export function fillReleaseCommit(text, sha) {
   const re = /export const COMMIT = '([0-9a-f]{40})'/
   const m = re.exec(text)
@@ -50,7 +41,6 @@ export function fillReleaseCommit(text, sha) {
   return { text: text.replace(re, `export const COMMIT = '${sha}'`), changed: 1, pinned: 0 }
 }
 
-/** Adds or replaces the current plugin guide's immutable release mapping. */
 export function fillCompatCommit(text, tag, sha) {
   const escaped = tag.replace(/\./g, '\\.')
   const re = new RegExp(`("tag": "${escaped}")(?:, "commit": "([0-9a-f]{40})")?`)
@@ -60,33 +50,32 @@ export function fillCompatCommit(text, tag, sha) {
   return { text: text.replace(re, `$1, "commit": "${sha}"`), changed: 1, pinned: 0 }
 }
 
-/** Hash committed inputs even when the release operator's working tree has other changes. */
 export function releaseIntegrity(root, sha) {
   const git = (args, options = {}) => execFileSync('git', ['-C', root, ...args], { maxBuffer: 128 * 1024 * 1024, ...options })
-  const records = git(['ls-tree', '-r', '-z', sha, '--', 'factory', 'package.json', 'package-lock.json'], { encoding: 'utf8' })
+  const records = git(['ls-tree', '-r', '-z', sha, '--', 'packages', 'package.json', 'package-lock.json'], { encoding: 'utf8' })
     .split('\0').filter(Boolean).map((line) => {
       const tab = line.indexOf('\t')
       const [mode, type, oid] = line.slice(0, tab).split(' ')
       if (type !== 'blob') throw new Error('release integrity requires regular blobs or symlinks')
       return { path: line.slice(tab + 1), mode: mode === '120000' ? mode : '100644', oid }
     })
-  const factory = records.filter((record) => record.path.startsWith('factory/'))
+  const packages = records.filter((record) => record.path.startsWith('packages/sitebrew/') || record.path.startsWith('packages/create-sitebrew/'))
   const read = (file) => digestManifest(git(['show', sha + ':' + file]), file)
-  if (!factory.length) throw new Error('release integrity requires a committed factory tree')
-  factory.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
-  const blobs = git(['cat-file', '--batch'], { input: factory.map((entry) => entry.oid).join('\n') + '\n' })
+  if (!packages.length) throw new Error('release integrity requires a committed packages tree')
+  packages.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+  const blobs = git(['cat-file', '--batch'], { input: packages.map((entry) => entry.oid).join('\n') + '\n' })
   let offset = 0
-  const entries = factory.map(({ path, mode, oid }) => {
+  const entries = packages.map(({ path, mode, oid }) => {
     const end = blobs.indexOf(10, offset)
     const [actual, type, size] = blobs.toString('ascii', offset, end).split(' ')
     const length = Number(size)
     if (actual !== oid || type !== 'blob' || !Number.isSafeInteger(length) || blobs[end + 1 + length] !== 10) {
-      throw new Error('could not read committed factory blob: ' + path)
+      throw new Error('could not read committed packages blob: ' + path)
     }
     offset = end + length + 2
-    return { path: path.slice('factory/'.length), mode, bytes: blobs.subarray(end + 1, offset - 1) }
+    return { path: path.slice('packages/'.length), mode, bytes: blobs.subarray(end + 1, offset - 1) }
   })
-  return { algorithm: 'sha256-tree-v1', factory: digestFactory(entries), packageJson: read('package.json'), packageLock: read('package-lock.json') }
+  return { algorithm: 'sha256-tree-v1', packages: digestTree(entries), packageJson: read('package.json'), packageLock: read('package-lock.json') }
 }
 
 export function fill(root, tag, sha) {
@@ -134,6 +123,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     }
     const report = fill(root, tag, sha?.toLowerCase())
     for (const r of report) console.log(`${r.file}: ${r.changed} line(s) pinned${r.pinned ? `, ${r.pinned} already pinned` : ''}`)
-    console.log(`PowerShell and npm installers pinned to ${sha}. Next: npm run readme:check, then commit on main (docs/RELEASING.md step 7b).`)
+    console.log(`PowerShell and npm installers pinned to ${sha}. Next: npm test && node --test ci/*.test.mjs && npm run version:check, then commit on main (docs/RELEASING.md step 7b).`)
   } catch (e) { console.error(e.message); process.exit(e.code ?? 1) }
 }

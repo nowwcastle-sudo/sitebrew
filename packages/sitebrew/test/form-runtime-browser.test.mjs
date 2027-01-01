@@ -9,8 +9,6 @@ import test from 'node:test'
 import { designRuntime } from '../src/design/runtime.mjs'
 import { runPreflight } from '../src/core/preflight.mjs'
 
-// A connected contact form on a real page, against a local endpoint that fails or succeeds. (The 15 s limit for a server that never
-// answers cannot be run here: Chrome's virtual time stands still while a request is open. It was checked in real time.)
 const chrome = process.env.SITEBREW_TEST_CHROME ?? runPreflight().data.browser.path
 const skip = !chrome || (process.platform === 'linux' && process.getuid() === 0 && !process.env.SITEBREW_TEST_CHROME)
 
@@ -40,7 +38,6 @@ async function visit(mode, { mailto = 'hello@shop.test', accessKey } = {}) {
       '<script>' + script + '</script><script>' + probe + '</script></body></html>'
     const file = join(dir, 'page.html')
     writeFileSync(file, html)
-    // Asynchronous on purpose: the endpoint lives in this process and has to answer while the page waits.
     const stdout = await new Promise((resolve) => {
       const child = spawn(chrome, ['--headless=new', '--disable-gpu', '--no-sandbox', '--user-data-dir=' + join(dir, 'u'), '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(file).href], { stdio: ['ignore', 'pipe', 'ignore'] })
       let text = ''

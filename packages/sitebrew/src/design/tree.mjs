@@ -1,6 +1,4 @@
-// Small readers over the bound page tree ({tag, attributes, children}) shared by the checks that look at what a visitor sees.
 
-// Visible literal text in reading order, with the tags it sits in. Hidden drawings are skipped.
 export function textsOf(tree) {
   const out = []
   const walk = (node, tags) => {

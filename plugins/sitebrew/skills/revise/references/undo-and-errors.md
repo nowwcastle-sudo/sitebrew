@@ -1,23 +1,21 @@
-# Undo and errors
+# Snapshot Undo & Revision Error Recovery
 
-## Undo
+## Snapshot Undo (`mode: "undo"`)
 
-`sitebrew_revise`, `mode: "undo"`, `expectedRevision` = the latest, `targetRevision` = the revision to go back to. It must be lower than `expectedRevision`. If you leave it out, it goes back one.
+1. Inspect `<project>/.sitebrew/snapshots/<N>/ir.json` against `.sitebrew/site.ir.json` (`N < expectedRevision`; `meta.json` holds only generic summaries).
+2. Explain in plain words which later edits will be lost and obtain an explicit yes from the owner.
+3. Call `sitebrew_revise` (`mode: "undo"`, `expectedRevision`: latest, `targetRevision`: `N` or omit for `expectedRevision - 1`).
+4. Result commits a new monotonic revision (`expectedRevision + 1`) restoring snapshot `N`'s IR, owned files, and pin states (older snapshots remain undoable).
 
-1. Find the target. `<project>/.sitebrew/snapshots/N/ir.json` is the site as it was at revision `N`. A snapshot is saved when its revision is replaced, so the latest revision exists only in `.sitebrew/site.ir.json`. `meta.json` holds only a generic summary ("Apply L1 patch"); it does not say what changed. Compare `ir.json` of the target with `.sitebrew/site.ir.json` to see, in plain words, what the user would lose.
-2. Say which later edits are lost and get a clear yes.
-3. Undo saves a new revision (latest + 1) with the target's content and the target's pins. Older snapshots stay, so the undo itself can be undone. Pins you acked after the target open again.
-4. `SNAPSHOT_NOT_FOUND`: that revision does not exist, or it is not earlier than the latest. List `.sitebrew/snapshots` and choose again.
+## Revision & Pin Blocker Table
 
-## Errors
-
-The code is `blockers[0].code` of the result. Details sit in `data` (`data.currentRevision`, `data.errors`).
-
-| Code | Do |
-|---|---|
-| `REVISION_CONFLICT` | something else changed the project. `data.currentRevision` is the latest. Re-read `.sitebrew/site.ir.json`, check the request still applies, retry once. If it conflicts again, tell the user someone is editing in Studio, and ask them to finish or close it. |
-| `PIN_CONFLICT` | a locked pin guards that section (`data.pinIds`). Show the pin to the user and get a yes, because acknowledging marks it done. L1: resend with `"ackPinIds": [<those ids>]` in the same payload. Photo import or custom code cannot carry `ackPinIds`: tell the user a locked pin guards the section and ask them to acknowledge or unlock it in Studio, then retry. |
-| `INVALID_INPUT` | the patch key, section ID or value is wrong, or (for a photo) the slot, file type or path. Fix it from `l1-patches.md`, `media-and-l2.md` or the file; never guess a new key. |
-| `INVALID_SITE_IR` | the patch made the site invalid (for example a page lists a section that does not exist). `data.errors` lists the bad paths such as `ir.pages.0.sectionIds`. Fix the patch. |
-| `PROJECT_BUSY` | another change is saving. Wait a moment and retry once. If it stays busy, ask the user to close other Sitebrew windows. |
-| `TRUTH_*` | placeholder or sample text, or unlinked facts. Ask the user for real input. |
+| Blocker Code | Meaning | Deterministic Recovery |
+|---|---|---|
+| `REVISION_CONFLICT` | Project changed (`data.currentRevision`) | Re-read `.sitebrew/site.ir.json`, verify edit still applies, retry once; if repeated, ask user to finish Studio edits |
+| `PIN_CONFLICT` | Locked open pin guards modified section (`data.pinIds`) | Show locked pin to user; after explicit yes, pass `ackPinIds: data.pinIds` in L1 payload (for `media_import`/L2, user unlocks in Studio) |
+| `QA_BLOCKERS_UNRESOLVED` | `sitebrew_pins_ack` called while revision fails hard QA | Resolve `data.hardBlockers` via `sitebrew_revise` first, then call `sitebrew_pins_ack` on the clean revision |
+| `SNAPSHOT_NOT_FOUND` | Missing or non-earlier `targetRevision` | List `.sitebrew/snapshots/` directories and pick `1 <= targetRevision < expectedRevision` |
+| `INVALID_INPUT` | Unknown patch key, missing section/page ID, or bad media arg | Check exact schema in `l1-patches.md` or `media-and-l2.md` against `.sitebrew/site.ir.json` |
+| `INVALID_SITE_IR` | Patch broke IR integrity (`data.errors` paths) | Ensure every `pages[].sectionIds` entry exists in `sections` and required fields are intact |
+| `PROJECT_BUSY` | Concurrent writer holds `.sitebrew/write.lock` | Wait briefly and retry once; if persistent, ask user to close competing Sitebrew processes |
+| `TRUTH_*` | Placeholder copy or unverified media/fact ref | Ask owner for real value or remove unverified reference via `sitebrew_revise` |

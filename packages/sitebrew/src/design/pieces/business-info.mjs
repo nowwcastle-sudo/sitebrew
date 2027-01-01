@@ -1,6 +1,3 @@
-// <div|footer data-sb-piece="business-info">: the business information a Korean shop footer shows (상호, 대표자, 주소, 전화, 이메일,
-// 사업자등록번호, 통신판매업 신고번호, 호스팅 제공자). Only what the owner gave is drawn; nothing is guessed or filled with a placeholder.
-// The FTC business check link is added only beside a mail-order notification number, because a business that never notified is not listed there.
 import { businessPlan } from '../../core/channels.mjs'
 
 const LABEL = {

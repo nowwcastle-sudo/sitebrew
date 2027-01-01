@@ -6,7 +6,7 @@
 
 Sitebrew es un plugin para Claude Code y Codex. Describes tu sitio con palabras sencillas. Construye tres candidatos distintos, eliges uno, lo ajustas en la conversación y te llevas el código a tu propia carpeta. No necesitas escribir código ni una clave de API para empezar. Sí necesitas Claude Code o Codex y Node.js, porque Sitebrew funciona dentro de ellos. Abre Sitebrew Studio para comparar los tres diseños en el navegador. Elige entre siete destinos de despliegue y pasa el sitio a `optbrew` para auditar su visibilidad en buscadores y sistemas de IA.
 
-Versión actual `v2.1.0` · licencia MIT · Windows, macOS y Linux
+Versión actual `v2.2.0` · licencia MIT · Windows, macOS y Linux
 
 ## Galería de recetas
 
@@ -24,7 +24,7 @@ Los tres ejemplos de arriba usan contenido ficticio en coreano. Sitebrew crea si
 - **Funciona sin claves.** Sin claves, el sitio se crea en modo de vista previa. Las claves opcionales añaden fotos reales, páginas legales revisadas y enlaces de vista previa.
 - **10 tipos de sitios.** Marca, negocio local, tienda en línea, detalle de producto, página de evento o lista de espera, portafolio, oficina pública, SaaS, app móvil (PWA) y panel de administración, en coreano o inglés.
 - **Movimiento y 3D.** Las cabeceras pueden moverse, y la cabecera con objeto 3D parte de una sola imagen (imagen → modelo 3D). Sin las herramientas, pasa a una imagen 2.5D y después a un póster.
-- **Un back end cuando lo necesites.** El kit launch-factory del mismo repositorio añade registro, pagos, correo y analítica.
+- **Un back end cuando lo necesites.** Si necesitas registro, pagos, correo o analítica, `compile` puede conectar el Launch Add-on en Node.js `>=24.13.0`.
 
 ## Cómo funciona
 
@@ -48,7 +48,7 @@ El camino más corto es el plugin (la forma 1 de abajo). Necesita Claude Code o 
 | Git | Última | Sí | `winget install Git.Git` |
 | Chrome | Última | No | `winget install Google.Chrome` |
 
-El plugin inicia el entorno de ejecución MCP `sitebrew@2.1.0` sin clonar el repositorio. Para el kit completo se recomienda Node >=24.13.0, y es obligatorio para la salida de servidor y el Launch Add-on. Ejecuta el instalador de PowerShell como usuario normal.
+El plugin inicia el entorno de ejecución MCP `sitebrew@2.2.0` sin clonar el repositorio. Para el kit completo se recomienda Node >=24.13.0, y es obligatorio para la salida de servidor y el Launch Add-on. Ejecuta el instalador de PowerShell como usuario normal.
 
 ### Elige una de cinco formas
 
@@ -67,14 +67,14 @@ La opción del plugin inicia el entorno desde npm. Los instaladores de npm, npx 
 En Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.2.0
 /plugin install sitebrew@sitebrew
 ```
 
 En Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.2.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -91,13 +91,13 @@ Si una instalación se detiene, su código de salida y lo que debes hacer están
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.1.0 sitebrew
+npm create sitebrew@2.2.0 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.1.0 sitebrew
+npx create-sitebrew@2.2.0 sitebrew
 ```
 
 Las dos aceptan las mismas opciones: `--dry-run` muestra el plan sin cambiar nada, `--yes` responde que sí a todas las preguntas y `--tool` elige `claude`, `codex` o `both`.
@@ -128,23 +128,24 @@ Abre Claude Code en una carpeta vacía y ejecuta:
 
 ## Para desarrolladores
 
-El repositorio tiene tres partes: la fábrica de sitios (web-factory) en la raíz, el kit de back end en `launch-factory/` y el plugin en `plugins/sitebrew/`.
+El repositorio tiene tres áreas activas: el entorno de ejecución MCP y compilador en `packages/sitebrew/`, el instalador en `packages/create-sitebrew/` y el plugin de Claude Code y Codex en `plugins/sitebrew/`. Las fuentes de diseño y recetas viven en `registry/factory/` y `references/` y se empaquetan en `packages/sitebrew/assets/` mediante `npm run sync:assets`.
 
 ```bash
 git clone https://github.com/nowwcastle-sudo/sitebrew.git
 cd sitebrew
-npm run setup
-npm run dev
+npm test
 ```
 
-La comprobación antes de una fusión es `npm run ci:verify`. La guía para agentes es [docs/agents/agent-guide.md](docs/agents/agent-guide.md), y el kit de lanzamiento se describe en [launch-factory/README.md](launch-factory/README.md).
-
-También puedes añadir las piezas a otro proyecto de Next.js. Fija siempre la etiqueta:
+Ejecuta las comprobaciones del repositorio antes de abrir un pull request:
 
 ```bash
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-default#v2.1.0 -y -o
-npx shadcn@4.22.1 add nowwcastle-sudo/sitebrew/factory-base#v2.1.0 -y -o
+npm run check:assets
+npm run plugin:test
+npm run version:check
+node --test ci/*.test.mjs
 ```
+
+Consulta [CLAUDE.md](CLAUDE.md) para el mapa del repositorio y [CONTRIBUTING.md](CONTRIBUTING.md) para la guía de contribución.
 
 ## Contribuir
 
@@ -158,6 +159,7 @@ MIT. Consulta [LICENSE](LICENSE) y [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.
 
 | Etiqueta | Fecha | Cambios | Registro |
 |---|---|---|---|
+| `v2.2.0` | 2027-01-01 | Exportación estática ultrarrápida en menos de 100 ms (`out/`), destino Cloudflare Workers Static Assets (`wrangler.jsonc`), autorreparación de candidatos de diseño en `<100ms` con aprendizaje en bucle cerrado (`.sitebrew/qa-lessons.jsonl`) y `craft_remediation` de dos líneas, hooks para tres hosts (Antigravity, Claude Code, Codex Windows PowerShell) y guías de referencia nativas para IA de alta densidad. | — |
 | `v2.1.0` | 2026-12-28 | Los agentes ahora diseñan páginas completas como archivos normales, o entregan un sitio web normal para que Sitebrew lo adopte. Sitebrew vincula los datos que usted dio, revisa las páginas en un navegador real y espera a que usted resuelva las frases que añadió el diseñador. Nuevas comprobaciones al publicar: la portada lleva sus datos de contacto y horario; los formularios de cuidados y servicios profesionales necesitan casilla de consentimiento y un aviso de que no es una reserva; los formularios conectados necesitan página de privacidad. `compile` ahora pregunta qué candidato eligió. También: botones de KakaoTalk y Naver, enlaces de mapa e información del negocio; datos LocalBusiness y etiquetas de propiedad a partir de sus datos; sin datos de ubicación en las fotos; fuentes servidas desde su propio sitio. El instalador, el plugin y los sitios estáticos funcionan con Node.js 22.12 (la salida de servidor y el Launch Add-on necesitan 24.13). En una comparación a ciegas de 72 pares juzgada por IA frente a Claude con su habilidad frontend-design, hubo 7 afirmaciones inventadas arriesgadas frente a 120 (versión anterior a las últimas correcciones); el aspecto no la superó con claridad. | — |
 | `v2.0.1` | 2026-12-27 | Tras una instalación con npm por versión, Node inicia MCP directamente. Cada aplicación gestiona su propia sesión. | — |
 | `v2.0.0` | 2026-12-09 | 22 diseños en AST puro repartidos en seis familias de portadas. Cada receta tiene paletas clara y oscura que cumplen WCAG AA, con cambio instantáneo. Studio reúne cinco controles y paneles de edición anclados al elemento seleccionado. Los espacios sin imagen quedan señalados y el diálogo de configuración mantiene las claves fuera del chat. Se amplían las pruebas del DOM en un navegador real y de tipografía coreana. Se actualizan las habilidades compactas y se admiten claves de Gemini, OpenAI y xAI. | — |

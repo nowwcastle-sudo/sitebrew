@@ -1,12 +1,6 @@
-// A designer's page that opens and closes things with a script (a folding answer, a row of tabs) loses the script when it is
-// taken in, and the closed part stays closed for good. This module reads the markup for the two patterns it can recognise with
-// confidence and gives each the built-in browser behaviour instead: a button that shows a hidden panel next to it becomes
-// <details>/<summary>, and tabs become their panels shown one after another, each under the tab's own label. It looks at
-// markup only, never runs or rewrites a script. Anything it does not recognise is left alone and named by behavioursIn().
 const TAG = /<(\/?)([a-z][\w-]*)\b[^>]*?(\/?)>/gi
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'])
 
-// Index just after the close tag that matches the element opened at `start` (the position of its "<"), or -1.
 function endOf(html, start) {
   const open = /^<([a-z][\w-]*)\b/i.exec(html.slice(start, start + 40))
   if (!open) return -1
@@ -29,7 +23,6 @@ const openTagAt = (html, at) => /^<[^>]*>/.exec(html.slice(at))[0]
 const plain = (inner) => inner.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
 const idRule = (id) => new RegExp('<([a-z][\\w-]*)\\b[^>]*\\sid\\s*=\\s*["\']' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\'][^>]*>', 'i')
 
-// Tab rows: the buttons go, every panel is shown, and a panel that does not begin with a heading gets one from its tab.
 function flattenTabs(html, report) {
   let count = 0
   for (let from = 0; ;) {
@@ -60,7 +53,6 @@ function flattenTabs(html, report) {
   return html
 }
 
-// Elements with their positions, for splicing the page text. null when the tags do not nest (the page is left alone).
 function elementsOf(html) {
   const root = { children: [], parent: null }
   let at = root
@@ -85,10 +77,6 @@ function elementsOf(html) {
 const within = (node, inner) => inner.start >= node.start && inner.end <= node.end
 const flat = (node, out = []) => { out.push(node); node.children.forEach((child) => flat(child, out)); return out }
 
-// A button that shows or hides a panel, where the panel follows the button (or the box holding the button) directly, becomes a
-// native disclosure: the box holding the button turns into the <summary> (its class and style kept, the button becoming a span of
-// the same class), the panel stays as written. The state the page had when it was first shown is kept (aria-expanded="true" opens it).
-// A panel that cannot be joined to its button is shown open, so nothing is left permanently hidden.
 function nativeDisclosures(html, report) {
   let folded = 0, opened = 0
   for (let guard = 0; guard < 60; guard++) {
@@ -129,7 +117,6 @@ function nativeDisclosures(html, report) {
     }
     if (!did) break
   }
-  // Panels still hidden for a button that could not be joined to them.
   html = html.replace(/<([a-z][\w-]*)\b[^>]*\sid\s*=\s*["']([^"']+)["'][^>]*>/gi, (tag, _name, id) => {
     if (!hasHidden(tag) || !new RegExp('aria-controls\\s*=\\s*["\']' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["\']', 'i').test(html)) return tag
     opened += 1
@@ -140,10 +127,6 @@ function nativeDisclosures(html, report) {
   return html
 }
 
-// A button that only a script gave a job (a "turn the dial" or "add this word" button) does nothing once the script is gone, yet it is
-// still announced and focused as a pressable button. Outside a form, a summary and a built-in piece it is marked disabled: it keeps its
-// look and every selector written for buttons, drops out of the tab order, and is announced as unavailable instead of silently doing
-// nothing. The copy that tells visitors to press it is the designer's to remove.
 function deadButtons(html, report, notes) {
   const root = elementsOf(html)
   if (!root) return html
@@ -151,7 +134,6 @@ function deadButtons(html, report, notes) {
     if (hasDisabled(html.slice(button.start, button.openEnd))) return false
     for (let at = button.parent; at && at.name; at = at.parent) {
       if (at.name === 'summary') return false
-      // A button inside a form submits it, unless it is type="button": that kind only ever did what the designer's script told it.
       if (at.name === 'form' && !/\stype\s*=\s*["']?button\b/i.test(html.slice(button.start, button.openEnd))) return false
       if (/\sdata-sb-(?:piece|form)\b/.test(html.slice(at.start, at.openEnd))) return false
     }
@@ -166,7 +148,6 @@ function deadButtons(html, report, notes) {
     out = out.slice(0, button.start) + tag + out.slice(button.openEnd)
   }
   report.push({ kind: 'dead-button', count: dead.length, as: 'disabled (same look): these buttons only worked with the designer\'s script; remove any copy that tells visitors to press them' })
-  // The button and the sentence that tells visitors to use it, side by side, so both can be removed or rewritten together.
   const labels = [...dead].sort((a, b) => a.start - b.start).map((button) => plain(html.slice(button.openEnd, button.closeStart))).filter(Boolean)
   const visible = out.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<button\b[\s\S]*?<\/button>/gi, '¶').replace(/<\/?(?:h[1-6]|p|li|ul|ol|div|section|header|footer|tr|figcaption|legend|form|br)\b[^>]*>/gi, '¶').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
   const asks = instructionSentences(visible)
@@ -174,16 +155,12 @@ function deadButtons(html, report, notes) {
   for (const sentence of asks) notes.push({ item: sentence, why: 'this sentence tells visitors to use a button that does nothing now: remove or rewrite it with the button' })
   return out
 }
-// Sentences that tell a visitor to use something a script made work ("Tap a word to add it"), or promise what it did ("checked items are collected").
 export const instructionSentences = (visible, extended = false) => [...new Set((String(visible).replace(/&#0*39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').match(/[^.!?。¶]*[.!?。¶]?/g) ?? []).map((sentence) => sentence.replace(/¶$/, '').trim())
   .filter((sentence) => sentence.length >= 8 && sentence.length <= 160 && /(?:[.!?。]|[다요])$/.test(sentence) && (/\b(?:tap|press|click|choose|pick|select|toggle|turn|drag|slide|swipe|replay|flip|move)\b/i.test(sentence) ||
     (extended && (/\b(?:tick(?:ed)?|check(?:ed)?|collected|gathered|added to|adds? up|moved (?:to|into)|copied (?:to|into)|your (?:list|picks?|choices?|selection))\b/i.test(sentence) ||
       /체크하면|선택하면|고르면|담기|담깁|담김|옮겨|옮기/.test(sentence))))))].slice(0, 4)
 const hasDisabled = (tag) => /\sdisabled(?:\s*=|\s|>|\/)/i.test(tag)
 
-// A button that only ticked a checkbox of the same page ("Hair colour" ticks the "Hair colour" box of the booking form) works without a
-// script when it is a label for that checkbox: pressing a label ticks its box. Only a button whose text names exactly one checkbox (by its
-// label or its value) is converted; anything else stays a dead button and is reported as one.
 function buttonsToLabels(html, report) {
   const root = elementsOf(html)
   if (!root) return html
@@ -204,7 +181,6 @@ function buttonsToLabels(html, report) {
     const tag = html.slice(button.start, button.openEnd)
     if (hasDisabled(tag) || /\stype\s*=\s*["']?submit/i.test(tag) || (!/\stype\s*=\s*["']?button/i.test(tag) && nodes.some((node) => node.name === 'form' && within(node, button)))) continue
     const text = norm(plain(html.slice(button.openEnd, button.closeStart)))
-    // The strongest key that names exactly one checkbox: a data-* value ("data-svc"), the whole text, then its first word ("커트 문의에 담기" ticks "커트").
     const keys = [...[...tag.matchAll(/\sdata-[\w-]+\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].map((found) => norm(found[1] ?? found[2])), text, text.split(' ')[0]].filter((key) => key.length >= 1)
     let hits = []
     for (const key of keys) {
@@ -236,7 +212,6 @@ export function mapInteractions(html) {
   return { html: deadButtons(mapped, carried, notes), carried, notes }
 }
 
-// What a page script does that no built-in piece or CSS replaces, named so the owner's designer knows what is not carried.
 const BEHAVIOURS = [
   [/setInterval|requestAnimationFrame|setTimeout/, 'timers and animation frames (anything that moves or follows the clock stays in its first-visit state)'],
   [/addEventListener\(\s*['"](?:input|change|keyup|keydown)['"]/, 'live updates while the visitor types or chooses'],
@@ -247,10 +222,6 @@ const BEHAVIOURS = [
 ]
 export const behavioursIn = (scriptText) => BEHAVIOURS.filter(([pattern]) => pattern.test(scriptText)).map(([, name]) => name)
 
-// Controls that did something only through the designer's script: a disabled (dead) button, a checkbox or radio outside every form that
-// the script copied into the form, and a form the built-in contact form replaced (its own submit handler is gone). The sentences around
-// them that promise what they did ("체크하면 아래 예약 문의 장에 담깁니다", "적은 내용은 예약 문의 폼으로 옮겨집니다") are named so they are removed or rewritten.
-// A sentence next to controls that still work (real checkboxes inside the form) is true and is left alone.
 export function sentencesAroundDeadControls(html, { formReplaced = false } = {}) {
   const root = elementsOf(html)
   if (!root) return []
@@ -260,14 +231,11 @@ export function sentencesAroundDeadControls(html, { formReplaced = false } = {})
   for (const button of nodes.filter((node) => node.name === 'button' && hasDisabled(html.slice(node.start, node.openEnd)))) spots.push(button)
   for (const match of html.matchAll(/<input\b[^>]*>/gi)) {
     if (!/\stype\s*=\s*["']?(?:checkbox|radio)\b/i.test(match[0]) || /\sform\s*=/i.test(match[0])) continue
-    // A box that ticks by itself stays true to "Tick the box when it is done"; only a promise about where the tick goes ("are collected below") is stale.
     if (!forms.some((form) => match.index >= form.start && match.index < form.end)) spots.push({ start: match.index, end: match.index + match[0].length, moved: true })
   }
-  // A form the built-in contact form replaced keeps its fields but not what its own script did with them ("moved into the booking form"); one with real checkboxes is not described that way.
   if (formReplaced) for (const form of forms) if (/data-sb-form/.test(html.slice(form.start, form.openEnd)) && !/<input\b[^>]*type\s*=\s*["']?(?:checkbox|radio)/i.test(html.slice(form.start, form.end))) spots.push({ ...form, moved: true })
   const found = []
   for (const spot of spots) {
-    // The surrounding blocks, up to five levels, that hold a sentence promising something the controls no longer do.
     let level = 0
     for (let at = nodes.filter((node) => node.start <= spot.start && node.end >= spot.end && node !== spot).sort((a, b) => (b.start - a.start) || (a.end - b.end)); level < 5 && at.length; level += 1) {
       const block = at[level]

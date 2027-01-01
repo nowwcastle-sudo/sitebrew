@@ -1,25 +1,31 @@
-# Photos and custom code
+# Media Import & Isolated L2 Custom Code
 
-## Importing a photo
+## Media Slot Import (`mode: "media_import"`)
 
-`sitebrew_revise`, `mode: "media_import"`, `expectedRevision` = latest, `payload: { "slotId": "<asset id>", "filePath": "<path inside the project folder>", "source": "user-file" or "agent-gen", "alt": "<optional>" }`.
+- Call `sitebrew_revise` with `mode: "media_import"`, `expectedRevision`, `payload: { slotId, filePath, source, alt? }`.
+- `slotId` MUST exist in `.sitebrew/site.ir.json` `assets` or `data.missingMediaSlots` (one file per call; chain `data.revision`).
+- `filePath` MUST be inside the project directory (PNG, JPEG, WebP, or script-free SVG; copy external files in first to avoid `UNSAFE_PATH`).
 
-- `slotId` must be an existing slot: a key of `assets` in `.sitebrew/site.ir.json`, or an entry of `data.missingMediaSlots` after compose. Do not invent IDs. Importing again into a slot that already has a picture replaces it.
-- `filePath` is relative to the project folder. Copy a file from elsewhere into the project first. Accepted: PNG, JPEG, WebP, and plain SVG without scripts.
-- `user-file`: a photo the user supplied. `agent-gen`: a picture you generated. Only `decorative` slots may take `agent-gen`. A `real-required` slot (real product, premises, people) takes only the user's own photo.
-- The user's photo replaces a stand-in. After import, mention that the section is no longer a preview.
-- Errors: `INVALID_INPUT` (wrong slot, file type or path), `UNSAFE_PATH` (outside the project).
+| `slotType` | Allowed `source` | Publish Rule |
+|---|---|---|
+| `real-required` | `"user-file"` only | Real owner photos only; empty slots omit cleanly at compile, fake/stock triggers `TRUTH_UNVERIFIED_REAL_MEDIA` |
+| `decorative` | `"agent-gen"`, `"stock-free"`, `"user-file"` | Mood/illustration only; `"stock-free"` requires stock caption + photographer credit |
 
-## Custom code (L2)
+## Isolated L2 Custom Section (`mode: "L2_prepare"` -> `"L2_verify"`)
 
-Use only when L1 cannot do it. It replaces how one existing section looks and behaves. Code lives in `components/custom/**` as `.tsx` or `.jsx` files, at most 20 files and 256 KiB each.
+Use L2 only when L1 cannot express the section. Max 20 `.tsx`/`.jsx` files under `components/custom/**`, `<= 256 KiB` each.
 
-1. `sitebrew_revise`, `mode: "L2_prepare"`, `expectedRevision` = latest, `payload: { "targetSectionId": "<existing section>", "files": ["components/custom/<name>.tsx"] }` (`files` is optional). Keep `l2SessionId`, `workspaceRelDir` and `allowedPaths` from the result.
-2. Write the code only inside `workspaceRelDir`, only the allowed paths. The first allowed path is the main module and must exist. It must `export default` a component.
-   - Static section (text, lists, layout): no imports, no hooks, no `'use client'`. Example: `export default function Menu() { return (<section><h2>Today</h2><p>Salt bread</p></section>) }`
-   - Interactive section (state, events): start with `'use client'`. Import only from `react` and from other files you stage next to it (`./helper`). No network calls, `eval`, or `use server`.
-   - Use real text from the user. Placeholder wording fails with `TRUTH_PLACEHOLDER_TEXT`.
-3. `sitebrew_revise`, `mode: "L2_verify"`, the same `expectedRevision` as the prepare (prepare saves no revision), `payload: { "l2SessionId": "<id>" }` (add `"stagedFiles": { "<path>": "<file text>" }` if you did not write the files to disk). It runs the code in an isolated preview with safety checks.
-4. On success a new revision is saved and the section's `kind` becomes `l2-custom`. On `L2_VERIFICATION_FAILED` read `data.hardGates`: each gate has a `status`; fix the ones that are `fail`. Stop after three failed rounds and tell the user plainly what does not work.
+1. Prepare: `sitebrew_revise` (`mode: "L2_prepare"`, `expectedRevision`, `payload: { targetSectionId, files?: ["components/custom/<name>.tsx"] }`). Retain `l2SessionId`, `workspaceRelDir`, `allowedPaths` (no revision increment yet).
+2. Stage: write valid TSX/JSX into `workspaceRelDir/<allowedPath>` (entry `allowedPaths[0]` MUST have exactly one component `export default`).
+3. Verify & promote: call `sitebrew_revise` (`mode: "L2_verify"`, same `expectedRevision`, `payload: { l2SessionId, stagedFiles? }`); stop and report plainly after 3 failed rounds.
 
-Errors: `FILE_OWNERSHIP_CONFLICT` (that file belongs to another section; choose another name), `L2_UNSAFE_CODE` (remove network calls, eval, or imports outside the list above), `INVALID_INPUT` about the session or the primary module (wrong session ID, or the first allowed file is missing: write or stage it), `REVISION_CONFLICT` (the project changed since prepare: prepare again), `TRUTH_PLACEHOLDER_TEXT` (replace placeholder wording with real text).
+## L2 Mode & Security Bounds (`❌ -> ✅`)
+
+| L2 Mode | Allowed Imports & Syntax | Blocked (`L2_UNSAFE_CODE` / `TRUTH_PLACEHOLDER_TEXT`) |
+|---|---|---|
+| `static-jsx` | Zero imports, zero hooks, zero `'use client'`, semantic tags + static inline SVG | Event handlers, `<script>`, `<style>`, `style` object, `mailto:` forms |
+| `react-client` | `'use client'`, `react`, `@/components/ui/*`, `@/lib/*`, `@/icons/*`, staged `./helper` exports | `fetch`, `window`, `document`, `process`, `eval`, `dangerouslySetInnerHTML`, `'use server'`, duplicate JSX props, broken TS/JS syntax |
+
+- ❌ Importing unexported symbol from `./helper` or `export default 123` -> ✅ Match named exports across staged files and export a default function component.
+- ❌ Leaving `TODO`, `TBD`, or `lorem ipsum` in JSX -> ✅ Use verified owner copy only (`TRUTH_PLACEHOLDER_TEXT`).
+- ❌ Reusing another section's custom file path -> ✅ Pick a unique `components/custom/<section>.tsx` path (`FILE_OWNERSHIP_CONFLICT`).
