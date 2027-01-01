@@ -22,7 +22,7 @@ import { executeDeploy, prepareDeploy } from '../deploy/gate.mjs'
 import { DEPLOY_TARGETS } from '../deploy/types.mjs'
 import { importMediaSlot, routeMediaSlots } from '../media/router.mjs'
 import { evaluateHardGates } from '../qa/gates.mjs'
-import { craftRemediationFor, formatQaLessonsWarning, recordQaLessons, renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
+import { craftRemediationFor, formatQaLessonsWarning, needsCraftRemediation, recordQaLessons, renderCandidates, runSelfHeal, scoreDraft } from '../qa/self-heal.mjs'
 import { runBrowserSmoke } from '../qa/smoke.mjs'
 import { previewDesignQa } from '../qa/dry-run-qa.mjs'
 import { standInsOnly } from '../qa/stand-ins.mjs'
@@ -84,9 +84,19 @@ export const TOOLS = [
 const toolByName = new Map(TOOLS.map((tool) => [tool.name, tool]))
 
 export const success = (summary, nextAction, data) => ({ ok: true, summary, nextAction, data, blockers: [] })
-export const failure = (code, summary, data = null) => ({
-  ok: false, summary, nextAction: 'resolve_blockers', data, blockers: [{ code }],
-})
+export const failure = (code, summary, data = null) => {
+  const craft_remediation = needsCraftRemediation(code) ? craftRemediationFor(code) : undefined
+  const nextData = craft_remediation && isRecord(data) && !data.craft_remediation
+    ? { ...data, craft_remediation }
+    : data
+  return {
+    ok: false,
+    summary,
+    nextAction: 'resolve_blockers',
+    data: nextData,
+    blockers: [{ code, ...(craft_remediation ? { craft_remediation } : {}) }],
+  }
+}
 
 function matches(value, rule) {
   switch (rule.type) {
@@ -123,7 +133,10 @@ function draftResult(state, summary, includeCandidates, measuredTruth) {
   const relevant = truthByCandidate ? Object.values(truthByCandidate) : [truthGate]
   const all = splitOwnerPending([...new Map(relevant.flatMap((gate) => gate.blockers)
     .map((blocker) => [JSON.stringify(blocker), blocker])).values()])
-  const blockers = all.blocking
+  const blockers = all.blocking.map((item) =>
+    needsCraftRemediation(item.code) && !item.craft_remediation
+      ? { ...item, craft_remediation: craftRemediationFor(item.code) }
+      : item)
   const ok = relevant.every((gate) => gate.allowPreview)
   const awaitingGates = truthByCandidate ?? measuredTruth ?? Object.fromEntries((ir.candidates ? CANDIDATE_IDS : [ir.selectedCandidate ?? 'a'])
     .map((id) => [id, runTruthGate(ir, [], { candidateId: id })]))

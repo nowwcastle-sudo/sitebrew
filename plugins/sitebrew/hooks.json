@@ -3,7 +3,19 @@
     "enabled": true,
     "PreToolUse": [
       {
-        "matcher": "^(run_command|Bash|PowerShell|shell|exec_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|Write|Edit|MultiEdit|apply_patch|call_mcp_tool|sitebrew_deploy_execute|mcp__sitebrew__sitebrew_deploy_execute)$",
+        "matcher": "^(?:run_command|Bash|PowerShell|shell|exec_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content|Write|Edit|MultiEdit|apply_patch|call_mcp_tool|(?:mcp__(?:plugin_[^_]+_)?sitebrew__)?sitebrew_deploy_execute)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hook-guard.mjs",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(?:(?:mcp__(?:plugin_[^_]+_)?sitebrew__)?sitebrew_(?:compose_candidates|revise|compile|deploy_prepare|deploy_execute|pins_ack)|call_mcp_tool)$",
         "hooks": [
           {
             "type": "command",

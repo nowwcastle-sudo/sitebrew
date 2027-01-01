@@ -2,12 +2,13 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtempSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { isRevision } from '../core/ir.mjs'
+import { isRecord, isRevision } from '../core/ir.mjs'
 import { errorWithCode, projectRegistry } from '../core/project.mjs'
 import { atomicWriteFileSafe, lstatIfPresent, readLocalInputFile, resolveSafeWritePath } from '../core/safe-path.mjs'
 import { runTruthGate } from '../core/truth.mjs'
 import { validateLaunchAddonPreflight } from '../compiler/launch-addon.mjs'
 import { canonicalSiteUrl } from '../compiler/og-i18n.mjs'
+import { craftRemediationFor } from '../qa/self-heal.mjs'
 import { aws, docker } from './aws-docker.mjs'
 import { cloudflare, cloudflareWorkers } from './cloudflare.mjs'
 import { githubPages, netlify } from './git-pages.mjs'
@@ -24,7 +25,17 @@ const now = () => new Date().toISOString()
 const approvalCode = /^[a-f0-9]{64}$/
 const completedStatuses = ['deployed', 'temporary', 'exported']
 const success = (summary, nextAction, data) => ({ ok: true, summary, nextAction, data, blockers: [] })
-const blocked = (summary, blockers, data = null) => ({ ok: false, summary, nextAction: 'resolve_blockers', data, blockers })
+const withRemediation = (item) => isRecord(item) && typeof item.code === 'string' && !item.craft_remediation
+  ? { ...item, craft_remediation: craftRemediationFor(item.code) }
+  : item
+const blocked = (summary, blockers, data = null) => {
+  const mapped = Array.isArray(blockers) ? blockers.map(withRemediation) : []
+  const firstRemediation = mapped.find((item) => item?.craft_remediation)?.craft_remediation
+  const nextData = firstRemediation && isRecord(data) && !data.craft_remediation
+    ? { ...data, craft_remediation: firstRemediation }
+    : data
+  return { ok: false, summary, nextAction: 'resolve_blockers', data: nextData, blockers: mapped }
+}
 const errorResult = (error, extra) => blocked(error.code ? error.message : 'Deployment failed.',
   [{ code: error.code ?? 'DEPLOY_FAILED', ...error.details, ...extra }])
 

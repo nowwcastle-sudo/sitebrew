@@ -21,15 +21,44 @@ const REMEDIATIONS = {
   TEXT_AT_EDGE: 'Add padding-inline: 20px on main and header containers at 375px.\nKeep visible text at least 6px away from viewport edges.',
   TEXT_CRUSHED: 'Give text columns at least 8ch width at 375px by stacking side-by-side rows.\nWrap long labels instead of squeezing prose next to fixed-width blocks.',
   TAP_TARGET_TOO_SMALL: 'Ensure interactive controls and links measure >= 24x24px (>= 44px preferred).\nAdd padding-block or min-height: 24px on inline action links.',
+  QA_BLOCKERS_UNRESOLVED: 'Inspect hardBlockers and fix failing QA, Truth, or Design checks with sitebrew_revise.\nCall sitebrew_pins_ack only after the applied revision has zero hard blockers.',
+  APPROVAL_NOT_FOUND: 'Call sitebrew_deploy_prepare to mint a 64-hex approvalId for this project.\nAsk the owner to confirm target, visibility, and artifactHash before deploying.',
+  APPROVAL_ALREADY_USED: 'Each deployment approval is single-use and was already consumed.\nCall sitebrew_deploy_prepare for a fresh approvalId and confirm with the owner.',
+  APPROVAL_EXPIRED: 'This deployment approval expired after 24 hours.\nCall sitebrew_deploy_prepare for a fresh approvalId and re-confirm before deploying.',
+  APPROVAL_HASH_MISMATCH: 'Compiled output changed or drifted after approval was prepared.\nRe-run sitebrew_compile if needed, then call sitebrew_deploy_prepare for a new approval.',
+  APPROVAL_CONFIRMATION_REQUIRED: 'Pass target, visibility, and artifactHash matching the prepared approval (or confirm in Studio).\nVerify explicit owner approval for external shared-preview or production targets.',
+  APPROVAL_CONFIRMATION_MISMATCH: 'Ensure target, visibility, and artifactHash exactly match the prepared approval.\nIf the owner changed target or visibility, call sitebrew_deploy_prepare again.',
+  COMPILED_OUTPUT_REQUIRED: 'Compile the current revision with sitebrew_compile before preparing deployment.\nVerify expectedRevision matches manifest.revision.',
+  COMPILED_OUTPUT_MISSING: 'One or more compiled files are missing from the project directory.\nRe-run sitebrew_compile at the current revision to restore owned files.',
+  FILE_OWNERSHIP_CONFLICT: 'Do not hand-edit Sitebrew-owned compiled files or conflicting deploy config files.\nRe-run sitebrew_compile or move custom code into an isolated L2 module.',
+  TARGET_UNSUPPORTED_FOR_SERVER: 'Static targets cannot host outputMode "server" builds.\nRe-compile with outputMode "static" or deploy to vercel, aws, or docker.',
+  INVALID_DEPLOY_TARGET: 'Select a supported target from DEPLOY_TARGETS (e.g. cloudflare-workers, vercel, docker).\nMatch target capabilities to the compiled outputMode.',
+  INVALID_VISIBILITY: 'Choose a visibility supported by the selected deployment target (local, shared-preview, production).\nCheck target capabilities in deliver/references/targets.md.',
+  PROJECT_STATE_INVALID: 'Compiled output references an unmanaged file outside Sitebrew ownership.\nRe-run sitebrew_compile cleanly before calling sitebrew_deploy_prepare.',
+  PROJECT_BUSY: 'Another deployment modified .sitebrew/project.json concurrently during execution.\nInspect manifest.lastDeploy and prepare a fresh approval if needed.',
+}
+
+const REMEDIATION_CODE_RE = /^(?:TRUTH_|DESIGN_|QA_|APPROVAL_|DEPLOY_|COMPILED_OUTPUT_|FILE_OWNERSHIP_|TARGET_UNSUPPORTED_|INVALID_DEPLOY_TARGET$|INVALID_VISIBILITY$|CLOUDFLARE_|VERCEL_|NETLIFY_|INSTANT_SHARE_|AWS_|DOCKER_|GITHUB_PAGES_|LAUNCH_)/
+
+export function needsCraftRemediation(code) {
+  if (typeof code !== 'string') return false
+  return Object.hasOwn(REMEDIATIONS, code) || REMEDIATION_CODE_RE.test(code)
 }
 
 export function craftRemediationFor(code) {
-  if (REMEDIATIONS[code]) return REMEDIATIONS[code]
-  if (String(code).startsWith('TRUTH_')) {
+  if (Object.hasOwn(REMEDIATIONS, code)) return REMEDIATIONS[code]
+  const text = String(code ?? '')
+  if (text.startsWith('TRUTH_')) {
     return 'Replace unverified claims or placeholders with owner-provided verifiedFacts.\nLeave missing real-required photos empty until the owner supplies user-file media.'
   }
-  if (String(code).startsWith('DESIGN_')) {
+  if (text.startsWith('DESIGN_')) {
     return 'Align design HTML/CSS with bindable facts, allowed catalog fonts, and route parity.\nRun sitebrew_compose_candidates with dryRun: true to verify zero designBlockers.'
+  }
+  if (text.startsWith('APPROVAL_')) {
+    return 'Call sitebrew_deploy_prepare to mint a fresh 64-hex approvalId for the current build.\nConfirm matching target, visibility, and artifactHash with the owner before executing.'
+  }
+  if (/^(?:DEPLOY_|CLOUDFLARE_|VERCEL_|NETLIFY_|INSTANT_SHARE_|AWS_|DOCKER_|GITHUB_PAGES_|LAUNCH_)/.test(text)) {
+    return 'Check provider CLI authentication, required environment variables, and compiled output.\nAfter resolving the blocker, run sitebrew_deploy_prepare for a fresh approval.'
   }
   return 'Inspect qaReport.fixFirst and resolve the failing gate with a minimal L1/design patch.\nRe-verify at 1440px, 768px, and 375px before acknowledging pins or compiling.'
 }
@@ -63,7 +92,7 @@ function normalizeHeadings(ir) {
 
 export function normalizeDesignHtmlHeadings(source) {
   const text = String(source ?? '')
-  const pattern = /<!--[\s\S]*?-->|<\/h1(\s*)>|<h1(?=[\s>/])([^>]*)>/gi
+  const pattern = /<!--[\s\S]*?-->|<(?:script|style|svg)\b[^>]*\/\s*>|<(script|style|svg)\b[^>]*>[\s\S]*?<\/\1\s*>|<\/h1(\s*)>|<h1(?=[\s>/])([^>]*)>/gi
   let seenFirst = false
   let changed = false
   const stack = []
@@ -73,8 +102,8 @@ export function normalizeDesignHtmlHeadings(source) {
   while ((match = pattern.exec(text))) {
     out += text.slice(cursor, match.index)
     cursor = pattern.lastIndex
-    const [whole, closeSpace, openRest] = match
-    if (whole.startsWith('<!--')) {
+    const [whole, skippedTag, closeSpace, openRest] = match
+    if (whole.startsWith('<!--') || skippedTag !== undefined || /^<(?:script|style|svg)\b/i.test(whole)) {
       out += whole
       continue
     }
@@ -131,11 +160,14 @@ function healDesignCandidate(ir, id, hardGates, renderedPages = []) {
 
   if (isKo) {
     const current = cleanCss()
-    const hasBadBreak = /\bword-break\s*:\s*(?:normal|break-all)\b/i.test(current)
+    const rootBadBreakRe = /((?:^|[}\s])(?:html|body|:root|\*)(?:\s*,\s*(?:html|body|:root|\*))*\s*\{[^}]*?)\bword-break\s*:\s*(?:normal|break-all)\b/gi
+    const hasRootBadBreak = rootBadBreakRe.test(current)
     const hasKeepAll = /\bword-break\s*:\s*keep-all\b/i.test(current)
     const gateFailed = hardGates.antiSlop.issues.some((item) => item.code === 'KOREAN_KEEP_ALL' && item.candidateId === id)
-    if (hasBadBreak || !hasKeepAll || gateFailed) {
-      if (hasBadBreak) css = css.replace(/\bword-break\s*:\s*(?:normal|break-all)\b/gi, 'word-break:keep-all')
+    if (hasRootBadBreak || !hasKeepAll || gateFailed) {
+      if (hasRootBadBreak) {
+        css = css.replace(/((?:^|[}\s])(?:html|body|:root|\*)(?:\s*,\s*(?:html|body|:root|\*))*\s*\{[^}]*?)\bword-break\s*:\s*(?:normal|break-all)\b/gi, '$1word-break:keep-all')
+      }
       if (!/\bword-break\s*:\s*keep-all\b/i.test(cleanCss())) {
         appendRule('body{word-break:keep-all;overflow-wrap:break-word}')
       }

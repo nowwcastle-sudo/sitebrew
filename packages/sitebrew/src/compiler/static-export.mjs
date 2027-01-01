@@ -53,17 +53,47 @@ function staticFormRuntimeScript(config) {
     '}\n})();\n</script>'
 }
 
+function resolveBasePath(siteUrl) {
+  if (!siteUrl) return ''
+  try {
+    return new URL(siteUrl).pathname.replace(/\/$/, '')
+  } catch {
+    return ''
+  }
+}
+
+function prefixBasePath(href, basePath) {
+  if (!basePath || typeof href !== 'string' || !href.startsWith('/') || href.startsWith('//')) return href
+  if (href === basePath || href.startsWith(basePath + '/')) return href
+  return basePath + href
+}
+
+function rewriteTreeBasePath(nodes, basePath) {
+  if (!basePath) return nodes
+  const walk = (node) => {
+    if (!node || typeof node === 'string') return node
+    const attrs = node.attributes ?? {}
+    const nextAttrs = typeof attrs.href === 'string' && attrs.href.startsWith('/') && !attrs.href.startsWith('//')
+      ? { ...attrs, href: prefixBasePath(attrs.href, basePath) }
+      : attrs
+    return { ...node, attributes: nextAttrs, children: Array.isArray(node.children) ? node.children.map(walk) : [] }
+  }
+  return nodes.map(walk)
+}
+
 export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search, tokens, hostedFonts, publicFiles = {}, fontLinksOverride }) {
+  const basePath = resolveBasePath(siteUrl)
   const designed = documents.every(({ design }) => design)
   const design = designed ? designHead(documents[0].design) : null
   const allFonts = design ? design.fonts : resolveFontLinks(tokens)
   const gone = new Set([...(hostedFonts?.hostedLinks ?? []), ...(hostedFonts?.droppedLinks ?? [])])
-  const fonts = Array.isArray(fontLinksOverride) ? fontLinksOverride
-    : hostedFonts?.css ? ['/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))]
+  const rawFonts = Array.isArray(fontLinksOverride) ? fontLinksOverride
+    : hostedFonts?.css ? [basePath + '/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))]
     : allFonts
+  const fonts = rawFonts.map((href) => prefixBasePath(href, basePath))
   const textures = ['light', 'dark'].map((mode) => 'glass-grain-' + mode + '.webp')
   const grainCss = ':root {' + ['light', 'dark'].map((mode, index) =>
-    '--sb-grain-' + mode + ': url(' + JSON.stringify('/textures/' + textures[index]) + ');').join(' ') + '}'
+    '--sb-grain-' + mode + ': url(' + JSON.stringify(basePath + '/textures/' + textures[index]) + ');').join(' ') + '}'
   const stylesCss = escapeStyleText(design ? design.css : css + '\n' + grainCss) + '\n'
 
   const files = {
@@ -73,10 +103,9 @@ export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search,
   }
 
   for (const [path, content] of Object.entries(publicFiles)) {
-    if (path === 'public/og-card.svg') files['og-card.svg'] = content
-    else if (path.startsWith('public/textures/')) files[path.slice('public/'.length)] = content
-    else if (path.startsWith('public/media/')) files[path.slice('public/'.length)] = content
-    else if (path.startsWith('public/fonts/')) files[path.slice('public/'.length)] = content
+    if (path.startsWith('public/') && path.length > 'public/'.length) {
+      files[path.slice('public/'.length)] = content
+    }
   }
 
   const verificationTags = [
@@ -89,7 +118,7 @@ export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search,
   ].filter(Boolean).join('\n')
 
   const fontTags = fonts.map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`).join('\n')
-  const ogImage = siteUrl ? routeHref('/og-card.svg', siteUrl) : '/og-card.svg'
+  const ogImage = siteUrl ? routeHref('/og-card.svg', siteUrl) : basePath + '/og-card.svg'
 
   for (const doc of documents) {
     const { page, locale, alternates } = doc
@@ -105,10 +134,10 @@ export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search,
     const bodyAttrs = designed
       ? ''
       : Object.entries(designAttributes(doc)).map(([key, value]) => ` ${key}="${escapeHtml(value)}"`).join('')
-    const tree = buildRenderTree(doc, {
-      routeUrl: (route) => routePath(route),
-      assetUrl: (path) => mediaUrl(path),
-    })
+    const tree = rewriteTreeBasePath(buildRenderTree(doc, {
+      routeUrl: (route) => basePath + routePath(route),
+      assetUrl: (path) => basePath + mediaUrl(path),
+    }), designed ? basePath : '')
     const hasWidget = !designed && [doc.header, ...doc.sections, doc.footer].some(({ widget, hidden }) => widget && !hidden)
     const hasStaticForm = !designed && Boolean(doc.submitForm?.endpoint)
     const docDesign = designed ? designHead(doc.design) : null
@@ -132,7 +161,7 @@ export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search,
 <meta property="og:locale" content="${escapeHtml(ogLocale(locale))}">
 <meta property="og:url" content="${escapeHtml(canonical)}">
 <meta property="og:image" content="${escapeHtml(ogImage)}">
-${verificationTags ? verificationTags + '\n' : ''}${alternateTags ? alternateTags + '\n' : ''}${fontTags ? fontTags + '\n' : ''}<link rel="stylesheet" href="/styles.css">
+${verificationTags ? verificationTags + '\n' : ''}${alternateTags ? alternateTags + '\n' : ''}${fontTags ? fontTags + '\n' : ''}<link rel="stylesheet" href="${escapeHtml(basePath + '/styles.css')}">
 ${designed ? '' : `<script>${BEFORE_PAINT_THEME_SCRIPT}</script>\n`}${jsonLdTag ? jsonLdTag + '\n' : ''}</head>
 <body${designed ? '' : ' class="sb-body"'} data-sb-page="${escapeHtml(page.id)}"${bodyAttrs}>
 ${tree.map(nodeHtml).join('\n')}
@@ -215,10 +244,14 @@ export function writeStaticExport({ cwd, projectRoot, ir, files, siteUrl, outDir
     buildRenderDocument(view, route, { locale, includeAlternates: locales.length > 1, includeEmptyMedia: false })))
   const css = documents.every(({ design }) => design) ? DESIGN_RESET_CSS : buildThemeCss(tokens)
   const search = searchReadiness(view, { siteUrl: resolvedSiteUrl })
+  const diskRoot = projectRoot ?? cwd
   const publicFiles = files instanceof Map
     ? Object.fromEntries([...files.entries()].filter(([path]) => path.startsWith('public/')))
-    : collectPublicDiskFiles(cwd)
-  const fontLinksOverride = extractLayoutFontLinks(cwd, files)
+    : (lstatIfPresent(resolveSafeWritePath(diskRoot, 'public'))?.isDirectory()
+        ? collectPublicDiskFiles(diskRoot)
+        : collectPublicDiskFiles(cwd))
+  const fontLinksOverride = extractLayoutFontLinks(diskRoot, files) ??
+    (diskRoot !== cwd ? extractLayoutFontLinks(cwd, files) : undefined)
   const exported = buildStaticPreviewFiles({
     view, documents, css, siteUrl: resolvedSiteUrl, search, tokens, publicFiles, fontLinksOverride,
   })

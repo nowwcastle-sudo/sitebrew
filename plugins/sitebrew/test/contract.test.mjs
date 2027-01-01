@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -18,6 +18,7 @@ const SKILL_BYTES_MAX = 18432
 const SKILL_LINES_MAX = 180
 const SKILL_DESC_MAX = 450
 const REF_BYTES_MAX = 58 * 1024
+const MAX_CELL_WORDS = 25
 
 function measureMarkdownDensity(raw) {
   const text = raw.replaceAll('\r\n', '\n').replace(/^---\n[\s\S]*?\n---\n/, '')
@@ -43,7 +44,7 @@ function measureMarkdownDensity(raw) {
       const cells = line.trim().slice(1, -1).split('|').map((cell) => cell.trim())
       const rowMax = Math.max(...cells.map((cell) => cell ? cell.split(/\s+/).length : 0))
       maxCellWords = Math.max(maxCellWords, rowMax)
-      if (cells.length >= 2 && rowMax <= 28) machine++
+      if (cells.length >= 2 && rowMax <= MAX_CELL_WORDS) machine++
       continue
     }
     if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) {
@@ -221,7 +222,7 @@ test('references/*.md enforce >= 0.60 aggregate and >= 0.55 per-file machine_den
       totalMachine += metrics.machine
       totalContent += metrics.content
       assert.ok(metrics.ratio >= 0.55, `${skill}/${file} density ${metrics.ratio.toFixed(3)} < 0.55`)
-      assert.ok(metrics.maxCellWords <= 28, `${skill}/${file} table cell words ${metrics.maxCellWords} > 28`)
+      assert.ok(metrics.maxCellWords <= MAX_CELL_WORDS, `${skill}/${file} table cell words ${metrics.maxCellWords} > ${MAX_CELL_WORDS}`)
     }
   }
   const aggregate = totalMachine / totalContent
@@ -287,17 +288,59 @@ test('SessionStart bridges only the non-secret media directory and normalizes Wi
   }
 })
 
-test('3-host hooks schema and 6-case subprocess replay pass across Antigravity, Claude and Codex', () => {
+test('3-host hooks schema, <80 LOC guard, PowerShell/cmd commandWindows replay, plugin-scoped MCP names, and read-only Stop fast-exit pass', async () => {
+  const guardSource = read('scripts/hook-guard.mjs').replaceAll('\r\n', '\n')
+  const guardLines = guardSource.replace(/\n$/, '').split('\n').length
+  assert.ok(guardLines <= 78, `hook-guard.mjs lines ${guardLines} > 78 (< 80 LOC required)`)
+
   const agyHooks = json('hooks.json')
   assert.equal(agyHooks['sitebrew-guard'].enabled, true)
   assert.ok(Array.isArray(agyHooks['sitebrew-guard'].PreToolUse[0].hooks))
+  assert.ok(Array.isArray(agyHooks['sitebrew-guard'].PostToolUse[0].hooks))
   assert.equal(agyHooks['sitebrew-guard'].Stop[0].type, 'command')
   assert.equal(agyHooks['sitebrew-guard'].Stop[0].hooks, undefined)
 
-  for (const file of ['hooks/claude-hooks.json', 'hooks/hooks.json']) {
-    const parsed = json(file)
-    assert.ok(parsed.hooks.PreToolUse && parsed.hooks.Stop, file)
+  const codexHooks = json('hooks/hooks.json')
+  const claudeHooks = json('hooks/claude-hooks.json')
+  for (const [label, preRe, postRe] of [
+    ['hooks.json', new RegExp(agyHooks['sitebrew-guard'].PreToolUse[0].matcher), new RegExp(agyHooks['sitebrew-guard'].PostToolUse[0].matcher)],
+    ['hooks/hooks.json', new RegExp(codexHooks.hooks.PreToolUse[0].matcher), new RegExp(codexHooks.hooks.PostToolUse[0].matcher)],
+    ['hooks/claude-hooks.json', new RegExp(claudeHooks.hooks.PreToolUse[0].matcher), new RegExp(claudeHooks.hooks.PostToolUse[0].matcher)],
+  ]) {
+    for (const deployName of [
+      'sitebrew_deploy_execute',
+      'mcp__sitebrew__sitebrew_deploy_execute',
+      'mcp__plugin_sitebrew_sitebrew__sitebrew_deploy_execute',
+      'call_mcp_tool',
+    ]) {
+      assert.ok(preRe.test(deployName), `${label} PreToolUse matcher missed ${deployName}`)
+    }
+    assert.equal(preRe.test('mcp__plugin_sitebrew_sitebrew__sitebrew_pins_list'), false, label)
+    for (const mutName of [
+      'sitebrew_compose_candidates',
+      'mcp__sitebrew__sitebrew_revise',
+      'mcp__plugin_sitebrew_sitebrew__sitebrew_compile',
+      'mcp__plugin_sitebrew_sitebrew__sitebrew_deploy_prepare',
+      'mcp__plugin_sitebrew_sitebrew__sitebrew_deploy_execute',
+      'mcp__plugin_sitebrew_sitebrew__sitebrew_pins_ack',
+      'call_mcp_tool',
+    ]) {
+      assert.ok(postRe.test(mutName), `${label} PostToolUse matcher missed ${mutName}`)
+    }
+    assert.equal(postRe.test('mcp__plugin_sitebrew_sitebrew__sitebrew_pins_list'), false, label)
   }
+
+  const codexWinCommands = []
+  for (const eventName of ['PreToolUse', 'PostToolUse', 'Stop']) {
+    assert.ok(Array.isArray(claudeHooks.hooks[eventName]), `claude-hooks ${eventName}`)
+    assert.ok(Array.isArray(codexHooks.hooks[eventName]), `hooks/hooks ${eventName}`)
+    const handler = codexHooks.hooks[eventName][0].hooks[0]
+    assert.equal(typeof handler.commandWindows, 'string', `commandWindows on ${eventName}`)
+    assert.doesNotMatch(handler.commandWindows, /[$*?`]|\$\(/, `commandWindows metacharacters on ${eventName}`)
+    codexWinCommands.push(handler.commandWindows)
+  }
+  assert.equal(new Set(codexWinCommands).size, 1)
+  const commandWindows = codexWinCommands[0]
 
   const ws = mkdtempSync(join(tmpdir(), 'sb-hook-replay-'))
   try {
@@ -313,8 +356,48 @@ test('3-host hooks schema and 6-case subprocess replay pass across Antigravity, 
       confirmedInStudio: false,
     }]))
 
-    const runHook = (host, input, extraEnv = {}) => {
+    const hostEnv = (host, extraEnv = {}) => {
+      const base = { ...process.env }
+      delete base.PLUGIN_ROOT
+      delete base.CLAUDE_PLUGIN_ROOT
+      if (host === 'agy') base.PLUGIN_ROOT = pluginDir
+      else base.CLAUDE_PLUGIN_ROOT = pluginDir
+      return { ...base, ...extraEnv }
+    }
+
+    const runRaw = (host, rawStdin, extraEnv = {}, transport = 'default') => {
       const win = process.platform === 'win32'
+      const env = hostEnv(host, extraEnv)
+      if (win && transport === 'powershell') {
+        const psExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+        const res = spawnSync(psExe, [
+          '-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+          `$global:LASTEXITCODE=0; [Console]::In.ReadLine() | ${commandWindows}`,
+        ], {
+          cwd: ws,
+          input: rawStdin.endsWith('\n') ? rawStdin : rawStdin + '\n',
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 15000,
+          env,
+        })
+        assert.equal(res.status, 0, `powershell stderr: ${res.stderr}`)
+        return JSON.parse(res.stdout.trim())
+      }
+      if (win && transport === 'cmd-win') {
+        const cmdExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
+        const res = spawnSync(cmdExe, ['/d', '/s', '/c', `"${commandWindows}"`], {
+          cwd: ws,
+          input: rawStdin,
+          encoding: 'utf8',
+          windowsHide: true,
+          windowsVerbatimArguments: true,
+          timeout: 10000,
+          env,
+        })
+        assert.equal(res.status, 0, `cmd /d /s /c stderr: ${res.stderr}`)
+        return JSON.parse(res.stdout.trim())
+      }
       const cmd = host === 'agy'
         ? 'node ./scripts/hook-guard.mjs'
         : `node "${join(pluginDir, 'scripts', 'hook-guard.mjs')}"`
@@ -322,20 +405,31 @@ test('3-host hooks schema and 6-case subprocess replay pass across Antigravity, 
         win ? ['/d', '/c', cmd] : ['-c', cmd],
         {
           cwd: host === 'agy' ? pluginDir : ws,
-          input: JSON.stringify(input),
+          input: rawStdin,
           encoding: 'utf8',
           windowsHide: true,
           windowsVerbatimArguments: win,
           timeout: 10000,
-          env: { ...process.env, PLUGIN_ROOT: pluginDir, CLAUDE_PLUGIN_ROOT: pluginDir, ...extraEnv },
+          env,
         })
       assert.equal(res.status, 0, `${host} stderr: ${res.stderr}`)
       return JSON.parse(res.stdout.trim())
     }
 
+    const runHook = (host, input, extraEnv = {}, transport = 'default') =>
+      runRaw(host, JSON.stringify(input), extraEnv, transport)
+
     assert.deepEqual(runHook('agy', { hookEventName: 'PreToolUse', cwd: ws, toolCall: { name: 'write_file', args: { Path: join(ws, 'design/a/index.html') } } }), { decision: 'allow' })
     assert.deepEqual(runHook('claude', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'Write', tool_input: { file_path: join(ws, 'design/a/index.html') } }), {})
     assert.deepEqual(runHook('codex', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'apply_patch', tool_input: { patch: '*** Begin Patch\n*** Update File: design/a/style.css\n*** End Patch' } }), {})
+
+    if (process.platform === 'win32') {
+      assert.deepEqual(runHook('codex', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'apply_patch', tool_input: { patch: '*** Begin Patch\n*** Update File: design/a/style.css\n*** End Patch' } }, {}, 'powershell'), {})
+      const psPatchDeny = runHook('codex', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'apply_patch', tool_input: { command: '*** Begin Patch\n*** Add File: .sitebrew/approvals.json\n+{}\n*** End Patch' } }, {}, 'powershell')
+      assert.equal(psPatchDeny.hookSpecificOutput.permissionDecision, 'deny')
+      const cmdWinDeny = runHook('codex', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'mcp__plugin_sitebrew_sitebrew__sitebrew_deploy_execute', tool_input: { approvalId: 'bad' } }, {}, 'cmd-win')
+      assert.equal(cmdWinDeny.hookSpecificOutput.permissionDecision, 'deny')
+    }
 
     const agyDeny = runHook('agy', { hookEventName: 'PreToolUse', cwd: ws, toolCall: { name: 'edit_file', args: { Path: join(ws, '.sitebrew/approvals.json') } } })
     assert.equal(agyDeny.decision, 'deny')
@@ -350,24 +444,77 @@ test('3-host hooks schema and 6-case subprocess replay pass across Antigravity, 
 
     const deployBad = runHook('agy', { hookEventName: 'PreToolUse', cwd: ws, toolCall: { name: 'sitebrew_deploy_execute', args: { approvalId: 'bad' } } })
     assert.equal(deployBad.decision, 'deny')
-    const deployGood = runHook('claude', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'mcp__sitebrew__sitebrew_deploy_execute', tool_input: { approvalId: validApproval, target: 'cloudflare-workers', visibility: 'production', artifactHash: validHash } })
-    assert.deepEqual(deployGood, {})
+    const pluginScopedBad = runHook('claude', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'mcp__plugin_sitebrew_sitebrew__sitebrew_deploy_execute', tool_input: { approvalId: 'bad' } })
+    assert.equal(pluginScopedBad.hookSpecificOutput.permissionDecision, 'deny')
+    const pluginScopedGood = runHook('claude', { hook_event_name: 'PreToolUse', cwd: ws, tool_name: 'mcp__plugin_sitebrew_sitebrew__sitebrew_deploy_execute', tool_input: { approvalId: validApproval, target: 'cloudflare-workers', visibility: 'production', artifactHash: validHash } })
+    assert.deepEqual(pluginScopedGood, {})
 
     writeFileSync(join(ws, '.sitebrew', 'project.json'), JSON.stringify({ revision: 2, lastDeploy: { deployId: 'dep-1', status: 'pending' } }))
+
+    const readOnlyAgyStop = runHook('agy', { hookEventName: 'Stop', conversationId: 'sess-readonly-agy', cwd: ws, continuationActive: false, terminationReason: 'NO_TOOL_CALL' })
+    assert.deepEqual(readOnlyAgyStop, { decision: 'allow' })
+    const readOnlyClaudeStop = runHook('claude', { hook_event_name: 'Stop', session_id: 'sess-readonly-claude', cwd: ws, stop_hook_active: false })
+    assert.deepEqual(readOnlyClaudeStop, {})
+
+    assert.deepEqual(runHook('agy', {
+      hookEventName: 'PostToolUse',
+      conversationId: 'sess-agy-1',
+      cwd: ws,
+      toolCall: { name: 'call_mcp_tool', args: { ServerName: 'sitebrew', ToolName: 'sitebrew_deploy_prepare', Arguments: { projectId: 'p1' } } },
+    }), {})
     const stopFirstAgy = runHook('agy', { hookEventName: 'Stop', conversationId: 'sess-agy-1', cwd: ws, continuationActive: false, terminationReason: 'NO_TOOL_CALL' })
     assert.equal(stopFirstAgy.decision, 'continue')
     const stopSecondAgy = runHook('agy', { hookEventName: 'Stop', conversationId: 'sess-agy-1', cwd: ws, continuationActive: false, terminationReason: 'NO_TOOL_CALL' })
     assert.deepEqual(stopSecondAgy, { decision: 'allow' })
 
+    assert.deepEqual(runHook('claude', {
+      hook_event_name: 'PostToolUse',
+      session_id: 'sess-cl-1',
+      cwd: ws,
+      tool_name: 'mcp__plugin_sitebrew_sitebrew__sitebrew_revise',
+      tool_input: { projectId: 'p1', expectedRevision: 1, mode: 'L1' },
+    }), {})
     const stopFirstClaude = runHook('claude', { hook_event_name: 'Stop', session_id: 'sess-cl-1', cwd: ws, stop_hook_active: false })
     assert.equal(stopFirstClaude.decision, 'block')
-    const stopLoopClaude = runHook('claude', { hook_event_name: 'Stop', session_id: 'sess-cl-2', cwd: ws, stop_hook_active: true })
+    const stopLoopClaude = runHook('claude', { hook_event_name: 'Stop', session_id: 'sess-cl-1', cwd: ws, stop_hook_active: true })
     assert.deepEqual(stopLoopClaude, {})
-    const stopLoopAgy = runHook('agy', { hookEventName: 'Stop', conversationId: 'sess-agy-2', cwd: ws, continuationActive: true, terminationReason: 'NO_TOOL_CALL' })
+    const stopLoopAgy = runHook('agy', { hookEventName: 'Stop', conversationId: 'sess-agy-1', cwd: ws, continuationActive: true, terminationReason: 'NO_TOOL_CALL' })
     assert.deepEqual(stopLoopAgy, { decision: 'allow' })
 
-    const disabled = runHook('agy', { hookEventName: 'PreToolUse', cwd: ws, toolCall: { name: 'write_file', args: { Path: '.sitebrew/approvals.json' } } }, { SITEBREW_DISABLE_HOOKS: '1' })
-    assert.deepEqual(disabled, { decision: 'allow' })
+    assert.deepEqual(runRaw('agy', '{not-valid-json', { SITEBREW_DISABLE_HOOKS: '1' }), { decision: 'allow' })
+    assert.deepEqual(runRaw('claude', '{not-valid-json', { SITEBREW_DISABLE_HOOKS: '1' }), {})
+    assert.deepEqual(runRaw('agy', '{malformed-json'), { decision: 'allow' })
+    assert.deepEqual(runRaw('claude', '{malformed-json'), {})
+
+    if (process.platform === 'win32') {
+      assert.deepEqual(runHook('codex', { hook_event_name: 'Stop', session_id: 'sess-ps-ro', cwd: ws, stop_hook_active: false }, {}, 'powershell'), {})
+      assert.deepEqual(runHook('codex', { hook_event_name: 'PostToolUse', session_id: 'sess-ps-rw', cwd: ws, tool_name: 'sitebrew_revise', tool_input: { projectId: 'p1', expectedRevision: 1, mode: 'L1' } }, {}, 'powershell'), {})
+      const psStopDirty = runHook('codex', { hook_event_name: 'Stop', session_id: 'sess-ps-rw', cwd: ws, stop_hook_active: false }, {}, 'powershell')
+      assert.equal(psStopDirty.decision, 'block')
+      assert.deepEqual(runHook('codex', { hook_event_name: 'Stop', session_id: 'sess-ps-rw', cwd: ws, stop_hook_active: false }, {}, 'cmd-win'), {})
+    }
+
+    const openStdinOut = await new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn(process.execPath, [join(pluginDir, 'scripts', 'hook-guard.mjs')], {
+        cwd: pluginDir,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        env: hostEnv('agy', { SITEBREW_DISABLE_HOOKS: '1' }),
+      })
+      let stdout = ''
+      const timer = setTimeout(() => {
+        child.kill('SIGKILL')
+        rejectPromise(new Error('hook-guard blocked reading open stdin despite SITEBREW_DISABLE_HOOKS=1'))
+      }, 2000)
+      child.stdout.on('data', (chunk) => { stdout += chunk.toString('utf8') })
+      child.on('error', (err) => { clearTimeout(timer); rejectPromise(err) })
+      child.on('close', (code) => {
+        clearTimeout(timer)
+        child.stdin.destroy()
+        if (code !== 0) rejectPromise(new Error(`exit ${code}`))
+        else resolvePromise(JSON.parse(stdout.trim()))
+      })
+    })
+    assert.deepEqual(openStdinOut, { decision: 'allow' })
   } finally {
     rmSync(ws, { recursive: true, force: true })
   }
@@ -377,7 +524,7 @@ test('Plugin and Core source files obey <= 1.0% aggregate and <= 3.0% per-file n
   assert.equal(existsSync(join(pluginDir, 'scripts', 'lib', 'path-find.mjs')), false)
   assert.equal(existsSync(join(pluginDir, 'scripts', 'lib', 'scrub.mjs')), false)
   const tracked = execFileSync('git', ['-C', repoDir, 'ls-files'], { encoding: 'utf8' }).trim().split(/\r?\n/)
-  const candidates = [...new Set([...tracked, 'plugins/sitebrew/scripts/hook-guard.mjs'])].filter((file) => {
+  const candidates = [...new Set([...tracked, 'plugins/sitebrew/scripts/hook-guard.mjs', 'plugins/sitebrew/scripts/lib/hook-core.mjs'])].filter((file) => {
     if (!existsSync(join(repoDir, file))) return false
     if (file.startsWith('launch-factory/') || file.startsWith('packages/sitebrew/assets/') || file.startsWith('registry/') || file.startsWith('references/')) return false
     if (!(file.startsWith('plugins/sitebrew/') || file.startsWith('packages/sitebrew/') || file.startsWith('packages/create-sitebrew/') || file.startsWith('ci/'))) return false

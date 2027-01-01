@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
-import { callTool } from '../src/cli/facade.mjs'
+import { callTool, failure } from '../src/cli/facade.mjs'
 import { compileSiteToNextjs } from '../src/compiler/nextjs.mjs'
+import { writeStaticExport } from '../src/compiler/static-export.mjs'
 import { composeSiteIRFromBrief } from '../src/core/ir.mjs'
 import { prepareL2Revision, verifyL2Revision } from '../src/core/l2.mjs'
 import { ProjectRegistry } from '../src/core/project.mjs'
@@ -11,7 +12,7 @@ import { atomicWriteFileSafe, readLocalInputFile } from '../src/core/safe-path.m
 import { executeDeploy, prepareDeploy } from '../src/deploy/gate.mjs'
 import { buildNext } from '../src/deploy/runner.mjs'
 import { runPreflight } from '../src/core/preflight.mjs'
-import { readQaLessons, recordQaLessons, runSelfHeal } from '../src/qa/self-heal.mjs'
+import { normalizeDesignHtmlHeadings, readQaLessons, recordQaLessons, runSelfHeal } from '../src/qa/self-heal.mjs'
 import { runBrowserSmoke } from '../src/qa/smoke.mjs'
 import { composeArgs, withTemp } from './helpers.mjs'
 
@@ -337,4 +338,115 @@ test('SB-05: safe-path cached root blocks descendant junctions, L2 validates rea
   } else {
     t.diagnostic('Chrome binary not detected; offline smoke covered via unit policy check')
   }
+}))
+
+test('Round-2 regressions: subpath static export + all public/* + projectRoot fallback, masked script/style/svg H1 + preserved break-all, and 2-line craft_remediation', async () => withTemp(async (root) => {
+  const registry = new ProjectRegistry()
+  const { projectId } = registry.registerProject({ projectDir: root })
+
+  const uncompiledPrep = prepareDeploy({ projectRoot: root, projectId, target: 'cloudflare-workers', visibility: 'production', expectedRevision: 1, registry })
+  assert.equal(uncompiledPrep.ok, false)
+  assert.equal(uncompiledPrep.blockers[0].code, 'UNKNOWN_PROJECT_ID')
+  assert.equal(uncompiledPrep.blockers[0].craft_remediation.split('\n').length, 2)
+
+  const composed = await callTool('sitebrew_compose_candidates', {
+    projectId,
+    runBrowserSmoke: false,
+    brief: {
+      name: 'Subpath Studio',
+      locale: 'en',
+      phone: '+1 555 0177',
+      hours: 'Tue-Sat 10:00-18:00',
+    },
+    contentCore: {
+      pages: [
+        { id: 'home', route: '/', title: 'Subpath Studio', sectionIds: ['hero'] },
+        { id: 'about', route: '/about', title: 'About Us', sectionIds: ['about'] },
+      ],
+      sections: {
+        hero: { id: 'hero', kind: 'block', componentId: 'hero', assetIds: [], factRefs: ['hours', 'phone'], props: { headline: 'Subpath Studio', ctaLabel: 'About', ctaHref: '/about' } },
+        about: { id: 'about', kind: 'block', componentId: 'content/editorial', assetIds: [], factRefs: [], props: { title: 'About Us', body: 'Hand-printed editions in small runs.' } },
+      },
+    },
+  }, registry)
+  assert.equal(composed.ok, true, JSON.stringify(composed.blockers))
+
+  const noCompileDeploy = prepareDeploy({ projectRoot: root, projectId, target: 'cloudflare-workers', visibility: 'production', expectedRevision: 1, registry })
+  assert.equal(noCompileDeploy.ok, false)
+  assert.equal(noCompileDeploy.blockers[0].code, 'COMPILED_OUTPUT_REQUIRED')
+  assert.equal(noCompileDeploy.blockers[0].craft_remediation.split('\n').length, 2)
+
+  const compiled = compileSiteToNextjs({
+    projectRoot: root,
+    projectId,
+    expectedRevision: 1,
+    outputMode: 'static',
+    siteUrl: 'https://example.org/subpath',
+    registry,
+  })
+  assert.equal(compiled.ok, true)
+
+  writeFileSync(join(root, 'public', 'favicon.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>')
+  writeFileSync(join(root, 'public', 'manifest.webmanifest'), '{"name":"Subpath Studio"}')
+  mkdirSync(join(root, 'public', 'icons'), { recursive: true })
+  writeFileSync(join(root, 'public', 'icons', 'mark.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"/>')
+
+  const stageDir = join(root, '.tmp-subpath-stage')
+  mkdirSync(stageDir)
+  assert.equal(writeStaticExport({ cwd: stageDir, projectRoot: root }), true)
+  assert.ok(existsSync(join(stageDir, 'out', 'favicon.svg')), 'favicon.svg copied from projectRoot/public')
+  assert.ok(existsSync(join(stageDir, 'out', 'manifest.webmanifest')), 'manifest.webmanifest copied from projectRoot/public')
+  assert.ok(existsSync(join(stageDir, 'out', 'icons', 'mark.svg')), 'nested public/icons/mark.svg copied from projectRoot/public')
+  assert.ok(existsSync(join(stageDir, 'out', 'textures', 'glass-grain-light.webp')), 'textures copied from projectRoot/public')
+  const indexHtml = readFileSync(join(stageDir, 'out', 'index.html'), 'utf8')
+  const stylesCss = readFileSync(join(stageDir, 'out', 'styles.css'), 'utf8')
+  assert.match(indexHtml, /href="\/subpath\/styles\.css"/)
+  assert.match(indexHtml, /href="\/subpath\/about"/)
+  assert.match(indexHtml, /content="https:\/\/example\.org\/subpath\/og-card\.svg"/)
+  assert.match(stylesCss, /\/subpath\/textures\/glass-grain-light\.webp/)
+
+  const masked = normalizeDesignHtmlHeadings(
+    '<head><script>const s = "<h1>script</h1>";</script><style>h1::after{content:"<h1>"}</style></head>' +
+    '<body><svg class="dot" /><svg viewBox="0 0 10 10"><text><h1>svg</h1></text></svg>' +
+    '<header><h1>Real Hero</h1></header><section><h1>Secondary Title</h1></section></body>',
+  )
+  assert.equal(masked.changed, true)
+  assert.match(masked.html, /<script>const s = "<h1>script<\/h1>";<\/script>/)
+  assert.match(masked.html, /<svg viewBox="0 0 10 10"><text><h1>svg<\/h1><\/text><\/svg>/)
+  assert.match(masked.html, /<header><h1>Real Hero<\/h1><\/header>/)
+  assert.match(masked.html, /<section><h2>Secondary Title<\/h2><\/section>/)
+
+  const koIr = composeSiteIRFromBrief({
+    projectId,
+    brief: { name: '은하 공방', locale: 'ko', phone: '02-555-0188', hours: '평일 10:00-19:00' },
+    contentCore: {
+      candidates: {
+        a: {
+          design: {
+            concept: 'Clean ink',
+            fonts: ['Gowun Batang'],
+            css: '.url, code { word-break: break-all; }',
+            pages: { '/': '<script>const x = "<h1>ignore</h1>";</script><header><h1>은하 공방</h1></header><main><h1>수업 안내</h1><p>평일 10:00-19:00 · 02-555-0188</p></main>' },
+          },
+        },
+      },
+    },
+  })
+  const healedKo = runSelfHeal({ ir: koIr, env: {} })
+  assert.match(healedKo.ir.candidates.a.design.css, /\.url,\s*code\s*\{\s*word-break:\s*break-all;\s*\}/)
+  assert.match(healedKo.ir.candidates.a.design.css, /body\{word-break:keep-all;overflow-wrap:break-word\}/)
+  assert.match(healedKo.ir.candidates.a.design.pages['/'], /<header><h1>은하 공방<\/h1><\/header>/)
+  assert.match(healedKo.ir.candidates.a.design.pages['/'], /<main><h2>수업 안내<\/h2>/)
+
+  for (const code of ['TRUTH_MEDICAL_AD_RISK', 'DESIGN_FONT_NOT_LISTED', 'APPROVAL_NOT_FOUND']) {
+    const err = failure(code, 'Blocked', { detail: true })
+    assert.equal(err.blockers[0].craft_remediation.split('\n').length, 2, code)
+    assert.equal(err.data.craft_remediation.split('\n').length, 2, code)
+  }
+  assert.deepEqual(failure('PIN_CONFLICT', 'Pin conflict').blockers, [{ code: 'PIN_CONFLICT' }])
+
+  const badExec = await executeDeploy({ projectRoot: root, projectId, approvalId: '0'.repeat(64), confirmation: {}, registry })
+  assert.equal(badExec.ok, false)
+  assert.equal(badExec.blockers[0].code, 'APPROVAL_NOT_FOUND')
+  assert.equal(badExec.blockers[0].craft_remediation.split('\n').length, 2)
 }))
