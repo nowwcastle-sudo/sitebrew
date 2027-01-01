@@ -43,4 +43,9 @@ jobs:
           exit "$rc"
       - name: osv-scanner (lockfile)
         if: ${{ !cancelled() }}
-        run: osv-scanner scan source --lockfile package-lock.json --config osv-scanner.toml
+        run: |
+          if jq -e '(.packages // {} | keys | map(select(. != "")) | length) > 0' package-lock.json >/dev/null; then
+            osv-scanner scan source --lockfile package-lock.json --config osv-scanner.toml
+          else
+            echo "0 external packages in package-lock.json (zero-dependency runtime)"
+          fi
