@@ -1,5 +1,3 @@
-// Pictures of what a visitor sees, so the agent can look at its own drafts once and fix the weakest things.
-// Uses the shared headless Chrome CDP pool and captures each vertical slice with CDP clip (preserving fixed headers & 100vh).
 import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,7 +7,7 @@ import { createBrowserPool } from './browser-pool.mjs'
 export const SHOT_SIZES = [{ name: 'desktop', width: 1280, height: 900, slices: 3 }, { name: 'phone', width: 375, height: 1000, slices: 5 }]
 const MAX_ROUTES = 5
 
-async function shootPageCdp(pool, { html, sizes, temp }) {
+async function shootPageCdp(pool, { html, sizes, temp, offline }) {
   const page = join(temp, 'page.html')
   await writeFile(page, html, 'utf8')
   const bySize = await Promise.all(sizes.map((size) => pool.withTab({ width: size.width, height: size.height, timeoutMs: 25000 }, async ({ call, waitForLoad }) => {
@@ -17,10 +15,12 @@ async function shootPageCdp(pool, { html, sizes, temp }) {
     const loaded = waitForLoad(8000)
     await call('Page.navigate', { url: pathToFileURL(page).href })
     await loaded
-    await call('Runtime.evaluate', {
-      expression: 'Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]).then(() => new Promise(r => setTimeout(r, 100)))',
-      awaitPromise: true,
-    })
+    if (!offline) {
+      await call('Runtime.evaluate', {
+        expression: 'Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2500))]).then(() => new Promise(r => setTimeout(r, 100)))',
+        awaitPromise: true,
+      })
+    }
     const { result } = await call('Runtime.evaluate', {
       expression: 'Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)',
       returnByValue: true,
@@ -46,9 +46,9 @@ async function shootPageCdp(pool, { html, sizes, temp }) {
   return bySize.flat()
 }
 
-// pages: [{ candidate, route, html }]. Writes outDir/<candidate>-<route>-<desktop|phone>-<slice>.png and answers what it wrote.
-export async function takeShots({ chromePath, pages, outDir, sizes = SHOT_SIZES, onlyCandidates, browserPool }) {
+export async function takeShots({ chromePath, pages, outDir, sizes = SHOT_SIZES, onlyCandidates, browserPool, env }) {
   if (!browserPool && !chromePath) return { status: 'skipped', reason: 'NO_BROWSER', files: [] }
+  const offline = (env ?? process.env)?.SITEBREW_OFFLINE === '1'
   const wanted = (pages ?? []).filter(({ candidate }) => !onlyCandidates || onlyCandidates.includes(candidate))
   const perCandidate = new Map()
   for (const page of wanted) {
@@ -65,7 +65,7 @@ export async function takeShots({ chromePath, pages, outDir, sizes = SHOT_SIZES,
   const files = []
   const failures = []
   const ownPool = !browserPool
-  const pool = browserPool ?? createBrowserPool(chromePath)
+  const pool = browserPool ?? createBrowserPool(chromePath, { env })
   try {
     await Promise.all([...perCandidate.values()].map(async (list) => {
       for (const { candidate, route, html } of list) {
@@ -74,7 +74,7 @@ export async function takeShots({ chromePath, pages, outDir, sizes = SHOT_SIZES,
           const slug = route === '/' ? 'home' : route.replace(/[^\w-]+/g, '-').replace(/^-|-$/g, '') || 'page'
           let slices = []
           try {
-            slices = await shootPageCdp(pool, { html, sizes, temp })
+            slices = await shootPageCdp(pool, { html, sizes, temp, offline })
           } catch (error) {
             const message = error?.message ? String(error.message).slice(0, 160) : 'screenshot failed'
             failures.push({ candidate, route, error: message })
@@ -107,7 +107,6 @@ async function mkdirFallback(dir) {
   await mkdir(dir, { recursive: true })
 }
 
-// For the facade: only candidates that carry their own design, and only the ones named (or all when none are).
 export async function takeDraftShots({ renderedByCandidate, ir, chromePath, projectRoot, only, browserPool }) {
   const designed = Object.keys(ir.candidates ?? {}).filter((id) => ir.candidates[id]?.design && (!only || only.includes(id)))
   if (!designed.length) return undefined

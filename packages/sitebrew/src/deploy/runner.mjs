@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
+import { writeStaticExport } from '../compiler/static-export.mjs'
 import { errorWithCode } from '../core/project.mjs'
 import { isNetworkOrDevicePath, isSafeRelativePath } from '../core/safe-path.mjs'
 
@@ -21,7 +22,6 @@ export function executable(command, args, env) {
     const native = join(dir, command + (windows ? '.exe' : ''))
     if (existsSync(native)) return [native, args]
     if (!windows || !Object.hasOwn(packages, command)) continue
-    // npm's Windows launchers are shell scripts. Read the installed package's bin entry and invoke Node directly.
     const root = join(dir, 'node_modules', packages[command])
     const manifest = join(root, 'package.json')
     if (!existsSync(manifest)) continue
@@ -36,7 +36,6 @@ export function executable(command, args, env) {
   throw errorWithCode('DEPLOY_CLI_MISSING', `The ${command} command is not installed here. ${INSTALL[command] ?? 'Install it from the provider.'} Then restart this session and prepare a fresh approval.`, { command })
 }
 
-// What went wrong, told from the child's exit and its own words, never by quoting them: provider output can hold secrets.
 const AUTH = /not logged in|log ?in required|please log ?in|unauthori[sz]ed|\b40[13]\b|forbidden|invalid (?:api )?token|token (?:has )?(?:expired|been revoked)|expired token|authentication (?:failed|required)|bad credentials/i
 const NETWORK = /ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|EHOSTUNREACH|socket hang up|getaddrinfo|network (?:error|is unreachable)|fetch failed/i
 const LIMIT = /rate.?limit|too many requests|\b429\b|quota|limit (?:exceeded|reached)|usage limit/i
@@ -61,17 +60,29 @@ export async function runCommand(command, args, { cwd, env, timeout = 180000 } =
   try {
     return await exec(file, parameters, { cwd, env, windowsHide: true, encoding: 'utf8', timeout, maxBuffer: 2 * 1024 * 1024 })
   } catch (error) {
-    // Child diagnostics may contain provider secrets, so only the kind of failure is reported.
     const reason = failureKind(error)
     throw errorWithCode(FAILURES[reason][0], FAILURES[reason][1], { command, reason })
   }
 }
 
-// A failed install or build means the site never left this computer; say so, and which step.
-export async function buildNext({ cwd, env, runner, inspectOutput, outputMode }) {
+function canUseStaticFastPath({ cwd, projectRoot, ir, files, env, runner, outputMode, fastStaticBuild }) {
+  if (outputMode !== 'static' || env?.SITEBREW_FORCE_NEXT_BUILD === '1') return false
+  if (fastStaticBuild !== true && runner !== undefined && runner !== runCommand) return false
+  if (ir?.customModules?.some(({ mode }) => mode === 'react-client')) return false
+  if (files instanceof Map && files.has('components/sitebrew/custom-registry.tsx')) return false
+  if (existsSync(join(cwd, 'components', 'sitebrew', 'custom-registry.tsx'))) return false
+  return Boolean(ir || existsSync(join(projectRoot ?? cwd, '.sitebrew', 'site.ir.json')))
+}
+
+export async function buildNext(options) {
+  const { cwd, projectRoot, ir, files, siteUrl, env = {}, runner = runCommand, inspectOutput, outputMode } = options
   const allowed = /^(?:path|systemroot|windir|home|userprofile|appdata|localappdata|temp|tmp|tmpdir|npm_config_cache)$/i
   const buildEnv = Object.fromEntries(Object.entries(env).filter(([name]) => allowed.test(name)))
   buildEnv.NEXT_TELEMETRY_DISABLED = '1'
+  if (canUseStaticFastPath(options) && writeStaticExport({ cwd, projectRoot, ir, files, siteUrl })) {
+    inspectOutput?.(join(cwd, 'out'))
+    return buildEnv
+  }
   const step = async (name, args) => {
     try {
       await runner('npm', args, { cwd, env: buildEnv })
@@ -86,15 +97,27 @@ export async function buildNext({ cwd, env, runner, inspectOutput, outputMode })
   }
   await step('install', ['install', '--ignore-scripts', '--no-audit', '--no-fund'])
   await step('build', ['run', 'build'])
-  if (outputMode === 'static') inspectOutput(join(cwd, 'out'))
+  if (outputMode === 'static') inspectOutput?.(join(cwd, 'out'))
   return buildEnv
 }
 
-export function publicUrl(output, suffix) {
+export function publicUrl(output, suffix, customOrigin) {
   const candidates = String(output ?? '').match(/https:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[^\s"'<>]*)?/gi) ?? []
   for (const candidate of candidates) {
-    const url = new URL(candidate)
-    if (url.hostname.endsWith(suffix) && url.hostname.length > suffix.length && !url.port) return url.origin
+    let url
+    try { url = new URL(candidate) } catch { continue }
+    if (!url.port && url.hostname.endsWith(suffix) && url.hostname.length > suffix.length) return url.origin
+  }
+  if (customOrigin) {
+    let customHost
+    try { customHost = new URL(/^https?:\/\//i.test(customOrigin) ? customOrigin : 'https://' + customOrigin).hostname.toLowerCase() } catch { customHost = '' }
+    if (customHost) {
+      for (const candidate of candidates) {
+        let url
+        try { url = new URL(candidate) } catch { continue }
+        if (!url.port && url.hostname.toLowerCase() === customHost) return url.origin
+      }
+    }
   }
   throw errorWithCode('DEPLOY_URL_MISSING', 'The provider did not return a public deployment URL.')
 }

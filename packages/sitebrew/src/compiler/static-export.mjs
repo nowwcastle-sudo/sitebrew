@@ -1,15 +1,18 @@
-import { rmSync } from 'node:fs'
+import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { resolveCandidate } from '../core/ir.mjs'
 import { errorWithCode } from '../core/project.mjs'
-import { atomicWriteFileSafe, ensureSafeDirectory, lstatIfPresent, resolveSafeWritePath } from '../core/safe-path.mjs'
-import { resolveFontLinks } from '../core/tokens.mjs'
+import { atomicWriteFileSafe, ensureSafeDirectory, lstatIfPresent, readLocalInputFile, resolveSafeWritePath } from '../core/safe-path.mjs'
+import { buildThemeCss, resolveDesignTokens, resolveFontLinks } from '../core/tokens.mjs'
 import { escapeStyleText } from '../design/css.mjs'
-import { designHead } from '../design/head.mjs'
+import { DESIGN_RESET_CSS, designHead } from '../design/head.mjs'
 import { FONT_CSS } from './font-host.mjs'
+import { formPayload, submitStaticForm } from './forms.mjs'
 import { escapeHtml, nodeHtml } from './node-html.mjs'
-import { ogLocale, pageDescription, routeHref, routePath, staticRobotsTxt, staticSitemapXml } from './og-i18n.mjs'
+import { canonicalSiteUrl, ogLocale, pageDescription, routeHref, routePath, staticRobotsTxt, staticSitemapXml } from './og-i18n.mjs'
+import { buildRenderDocument } from './render-model.mjs'
 import { buildRenderTree, designAttributes, mediaUrl } from './render-tree.mjs'
-import { jsonLdText } from './search-ready.mjs'
+import { jsonLdText, searchReadiness } from './search-ready.mjs'
 import { BEFORE_PAINT_THEME_SCRIPT, THEME_TOGGLE_RUNTIME_SCRIPT } from './theme-script.mjs'
 import { handleWidgetEvent } from './widgets.mjs'
 
@@ -29,13 +32,34 @@ function widgetRuntimeScript() {
     'document.addEventListener("input", handleWidgetEvent);\n</script>'
 }
 
-export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search, tokens, hostedFonts, publicFiles = {} }) {
+function staticFormRuntimeScript(config) {
+  const safeJson = JSON.stringify(config).replace(/</g, '\\u003c')
+  return '<script>\n(function(){\nconst config = ' + safeJson + ';\n' +
+    formPayload.toString() + '\n' +
+    submitStaticForm.toString().replace(/^export\s+/, '') + '\n' +
+    'for (const form of document.querySelectorAll("form[data-sb-provider]")) {\n' +
+    '  let pending = false;\n' +
+    '  form.addEventListener("submit", async (event) => {\n' +
+    '    event.preventDefault();\n' +
+    '    if (pending || !config.endpoint) return;\n' +
+    '    const btn = form.querySelector("button");\n' +
+    '    const out = form.querySelector("output");\n' +
+    '    const set = (s) => { if (btn) btn.disabled = s === "pending"; if (out) { out.dataset.state = s; out.textContent = s === "idle" ? "" : (config.status?.[s] ?? ""); } };\n' +
+    '    pending = true; set("pending");\n' +
+    '    const res = await submitStaticForm(config, Object.fromEntries(new FormData(form)));\n' +
+    '    if (res.ok) form.reset();\n' +
+    '    pending = false; set(res.ok ? "success" : "error");\n' +
+    '  });\n' +
+    '}\n})();\n</script>'
+}
+
+export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search, tokens, hostedFonts, publicFiles = {}, fontLinksOverride }) {
   const designed = documents.every(({ design }) => design)
   const design = designed ? designHead(documents[0].design) : null
   const allFonts = design ? design.fonts : resolveFontLinks(tokens)
   const gone = new Set([...(hostedFonts?.hostedLinks ?? []), ...(hostedFonts?.droppedLinks ?? [])])
-  const fonts = hostedFonts?.css
-    ? ['/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))]
+  const fonts = Array.isArray(fontLinksOverride) ? fontLinksOverride
+    : hostedFonts?.css ? ['/' + FONT_CSS.replace(/^public\//, ''), ...allFonts.filter((link) => !gone.has(link))]
     : allFonts
   const textures = ['light', 'dark'].map((mode) => 'glass-grain-' + mode + '.webp')
   const grainCss = ':root {' + ['light', 'dark'].map((mode, index) =>
@@ -86,10 +110,13 @@ export function buildStaticPreviewFiles({ view, documents, css, siteUrl, search,
       assetUrl: (path) => mediaUrl(path),
     })
     const hasWidget = !designed && [doc.header, ...doc.sections, doc.footer].some(({ widget, hidden }) => widget && !hidden)
+    const hasStaticForm = !designed && Boolean(doc.submitForm?.endpoint)
     const docDesign = designed ? designHead(doc.design) : null
     const bodyScripts = docDesign
       ? (docDesign.script ? `<script>${docDesign.script}</script>` : '')
-      : `<script>${THEME_TOGGLE_RUNTIME_SCRIPT}</script>` + (hasWidget ? '\n' + widgetRuntimeScript() : '')
+      : `<script>${THEME_TOGGLE_RUNTIME_SCRIPT}</script>` +
+        (hasWidget ? '\n' + widgetRuntimeScript() : '') +
+        (hasStaticForm ? '\n' + staticFormRuntimeScript(doc.submitForm) : '')
 
     files[staticHtmlPath(page.route)] = `<!doctype html>
 <html lang="${escapeHtml(locale)}"${themeAttr}>
@@ -116,6 +143,91 @@ ${bodyScripts}
   }
 
   return files
+}
+
+function collectPublicDiskFiles(cwd) {
+  const pubRoot = resolveSafeWritePath(cwd, 'public')
+  if (!lstatIfPresent(pubRoot)?.isDirectory()) return {}
+  const out = {}
+  const walk = (rel = '') => {
+    for (const item of readdirSync(join(pubRoot, rel), { withFileTypes: true })) {
+      const nextRel = rel ? rel + '/' + item.name : item.name
+      if (item.isDirectory()) walk(nextRel)
+      else if (item.isFile()) out['public/' + nextRel] = readLocalInputFile('public/' + nextRel, { root: cwd })
+    }
+  }
+  walk()
+  return out
+}
+
+function extractLayoutFontLinks(cwd, files) {
+  const readText = (relPath) => {
+    if (files instanceof Map && files.has(relPath)) return files.get(relPath).toString('utf8')
+    const target = resolveSafeWritePath(cwd, relPath)
+    return lstatIfPresent(target)?.isFile() ? readLocalInputFile(relPath, { root: cwd }).toString('utf8') : null
+  }
+  let layout = readText('app/layout.tsx')
+  if (!layout) {
+    const appDir = resolveSafeWritePath(cwd, 'app')
+    if (lstatIfPresent(appDir)?.isDirectory()) {
+      for (const entry of readdirSync(appDir, { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          layout = readText('app/' + entry.name + '/layout.tsx')
+          if (layout) break
+        }
+      }
+    }
+  }
+  if (!layout) return undefined
+  const match = /const fontLinks:\s*string\[\]\s*=\s*(\[[^\n]*\])/.exec(layout)
+  if (!match) return undefined
+  try {
+    const parsed = JSON.parse(match[1])
+    return Array.isArray(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+export function writeStaticExport({ cwd, projectRoot, ir, files, siteUrl, outDir = 'out' }) {
+  let resolvedIr = ir
+  if (!resolvedIr) {
+    const root = projectRoot ?? cwd
+    const irTarget = resolveSafeWritePath(root, '.sitebrew/site.ir.json')
+    if (lstatIfPresent(irTarget)?.isFile()) {
+      resolvedIr = JSON.parse(readLocalInputFile('.sitebrew/site.ir.json', { root }).toString('utf8'))
+    }
+  }
+  if (!resolvedIr) return false
+  let resolvedSiteUrl = siteUrl ?? resolvedIr.siteUrl
+  if (!resolvedSiteUrl && projectRoot) {
+    const manifestTarget = resolveSafeWritePath(projectRoot, '.sitebrew/project.json')
+    if (lstatIfPresent(manifestTarget)?.isFile()) {
+      const manifest = JSON.parse(readLocalInputFile('.sitebrew/project.json', { root: projectRoot }).toString('utf8'))
+      resolvedSiteUrl = manifest?.compilation?.siteUrl
+    }
+  }
+  resolvedSiteUrl = canonicalSiteUrl(resolvedSiteUrl)
+  const view = resolveCandidate(resolvedIr, resolvedIr.selectedCandidate ?? 'a')
+  const tokens = resolveDesignTokens(view)
+  const locales = [view.locale, ...(view.locales ?? []).filter((locale) => locale !== view.locale)]
+  const documents = locales.flatMap((locale) => view.pages.map(({ route }) =>
+    buildRenderDocument(view, route, { locale, includeAlternates: locales.length > 1, includeEmptyMedia: false })))
+  const css = documents.every(({ design }) => design) ? DESIGN_RESET_CSS : buildThemeCss(tokens)
+  const search = searchReadiness(view, { siteUrl: resolvedSiteUrl })
+  const publicFiles = files instanceof Map
+    ? Object.fromEntries([...files.entries()].filter(([path]) => path.startsWith('public/')))
+    : collectPublicDiskFiles(cwd)
+  const fontLinksOverride = extractLayoutFontLinks(cwd, files)
+  const exported = buildStaticPreviewFiles({
+    view, documents, css, siteUrl: resolvedSiteUrl, search, tokens, publicFiles, fontLinksOverride,
+  })
+  const outRoot = ensureSafeDirectory(cwd, outDir)
+  for (const [relPath, content] of Object.entries(exported)) {
+    const isBinary = Buffer.isBuffer(content) || content instanceof Uint8Array
+    atomicWriteFileSafe(outRoot, relPath, content, isBinary ? undefined : 'utf8')
+  }
+  return true
 }
 
 export function clearStaticPreview(projectRoot) {

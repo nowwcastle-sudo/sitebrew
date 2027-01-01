@@ -1,27 +1,28 @@
-// A dry run saves nothing, but the agent still needs the same verdict a real compose would give about a drawn page.
-// This measures only the candidates that carry an agent-written design, in a real browser, and reports the blocking reasons.
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { CANDIDATE_IDS } from '../core/ir.mjs'
 import { createBrowserPool } from './browser-pool.mjs'
-import { renderCandidates, scoreDraft } from './self-heal.mjs'
+import { formatQaLessonsWarning, renderCandidates, runSelfHeal, scoreDraft } from './self-heal.mjs'
 import { standInsOnly } from './stand-ins.mjs'
 import { takeShots } from './shots.mjs'
 import { runBrowserSmoke } from './smoke.mjs'
 
-export async function previewDesignQa({ ir, env, chromePath, projectRoot, browserPool }) {
-  const ids = CANDIDATE_IDS.filter((id) => ir.candidates?.[id]?.design)
+export async function previewDesignQa({ ir: rawIr, env, chromePath, projectRoot, browserPool, autoFixDesign = true }) {
+  const ids = CANDIDATE_IDS.filter((id) => rawIr.candidates?.[id]?.design)
   if (!ids.length) return undefined
-  const all = renderCandidates(ir)
+  const healed = runSelfHeal({ ir: rawIr, env, autoFixDesign })
+  const ir = healed.ir
+  const all = healed.renderedByCandidate ?? renderCandidates(ir)
   const renderedByCandidate = Object.fromEntries(ids.map((id) => [id, all[id]]))
   const pages = Object.values(renderedByCandidate).flat().map(({ html }) => html)
   const ownPool = !browserPool && Boolean(chromePath)
-  const pool = browserPool ?? (chromePath ? createBrowserPool(chromePath) : undefined)
+  const pool = browserPool ?? (chromePath ? createBrowserPool(chromePath, { env }) : undefined)
   try {
-    const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages }, browserPool: pool })
+    const browserResult = await runBrowserSmoke({ chromePath, htmlByViewport: { 1440: pages, 768: pages, 375: pages }, browserPool: pool, env })
     const scored = scoreDraft({ ir, renderedByCandidate, browserResult, env, candidateIds: ids })
     const { status, blockingReasons, hardGates } = scored
+    const qaLessonsWarning = formatQaLessonsWarning(projectRoot)
     let screenshotError
     const screenshots = projectRoot && (pool || chromePath)
       ? await previewShots({ renderedByCandidate, chromePath, projectRoot, browserPool: pool }).catch((error) => {
@@ -31,13 +32,13 @@ export async function previewDesignQa({ ir, env, chromePath, projectRoot, browse
       })
       : undefined
     return {
-      // The facade lifts `screenshots` out to data.screenshots, where a real compose puts its pictures too.
       ...(screenshots ? { screenshots } : {}),
       ...(screenshotError ? { screenshotError } : {}),
       status, measuredCandidates: ids, blockingReasons,
+      ...(healed.fixesApplied.length ? { fixesApplied: healed.fixesApplied } : {}),
+      ...(qaLessonsWarning ? { qaLessonsWarning } : {}),
       ...(standInsOnly(blockingReasons, ir) ? { standIns: standInsOnly(blockingReasons, ir) } : {}),
       browser: browserResult.status,
-      // Warnings are not blockers but a real compose reports them (the same paragraph twice on a page), so the dry run does too.
       ...(Object.values(hardGates.truthGate.byCandidate).some((truth) => truth.warnings?.length)
         ? { warnings: Object.fromEntries(Object.entries(hardGates.truthGate.byCandidate).filter(([, truth]) => truth.warnings?.length).map(([id, truth]) => [id, truth.warnings])) } : {}),
       ...(hardGates.truthGate.awaitingOwner.length ? { awaitingOwner: hardGates.truthGate.awaitingOwner } : {}),
@@ -50,8 +51,6 @@ export async function previewDesignQa({ ir, env, chromePath, projectRoot, browse
   }
 }
 
-// Pictures of the home page only, a few screens each, and only of a concept that changed since the last dry run: the pictures
-// of an unchanged concept stay where they are. That keeps a repeat dry run to about a second per redrawn concept.
 const PREVIEW_SIZES = [{ name: 'desktop', width: 1280, height: 900, slices: 2 }, { name: 'phone', width: 375, height: 1000, slices: 3 }]
 const digest = (html) => createHash('sha256').update(html).digest('hex')
 

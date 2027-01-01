@@ -38,3 +38,4 @@ next-env.d.ts
 # sdd workspace (never commit)
 /.superpowers/
 /.tmp/
+/.sitebrew/

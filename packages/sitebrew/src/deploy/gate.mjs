@@ -9,7 +9,7 @@ import { runTruthGate } from '../core/truth.mjs'
 import { validateLaunchAddonPreflight } from '../compiler/launch-addon.mjs'
 import { canonicalSiteUrl } from '../compiler/og-i18n.mjs'
 import { aws, docker } from './aws-docker.mjs'
-import { cloudflare } from './cloudflare.mjs'
+import { cloudflare, cloudflareWorkers } from './cloudflare.mjs'
 import { githubPages, netlify } from './git-pages.mjs'
 import { instant } from './instant.mjs'
 import { runCommand } from './runner.mjs'
@@ -17,7 +17,7 @@ import { DEPLOY_TARGETS } from './types.mjs'
 import { vercel } from './vercel.mjs'
 
 export const deployAdapters = { 'instant-share': instant, vercel, 'cloudflare-pages': cloudflare,
-  'github-pages': githubPages, netlify, aws, docker }
+  'cloudflare-workers': cloudflareWorkers, 'github-pages': githubPages, netlify, aws, docker }
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex')
 const now = () => new Date().toISOString()
@@ -28,7 +28,6 @@ const blocked = (summary, blockers, data = null) => ({ ok: false, summary, nextA
 const errorResult = (error, extra) => blocked(error.code ? error.message : 'Deployment failed.',
   [{ code: error.code ?? 'DEPLOY_FAILED', ...error.details, ...extra }])
 
-// After a failed execute the owner is told what is live and what to do next, in words the agent can pass on.
 function afterFailure({ remoteStarted, deployId, target, redeploySafe }) {
   if (!remoteStarted) {
     return { published: 'no', deployId,
@@ -126,14 +125,19 @@ function inspectExport(root, ir, env) {
 
 function readApproval(approvals, projectId, approvalId) {
   const found = approvalCode.test(approvalId ?? '') && approvals.find((item) =>
-    item.approvalId === approvalId && item.projectId === projectId)
+    item.approvalId === approvalId && (!item.projectId || item.projectId === projectId))
   if (!found) throw errorWithCode('APPROVAL_NOT_FOUND', 'No approval matches this project.')
-  if (found.used) throw errorWithCode('APPROVAL_ALREADY_USED', 'A deployment already consumed this approval.')
+  if (found.used || found.consumedAt) throw errorWithCode('APPROVAL_ALREADY_USED', 'A deployment already consumed this approval.')
+  if (found.expiresAt && Date.parse(found.expiresAt) <= Date.now()) {
+    throw errorWithCode('APPROVAL_EXPIRED', 'This deployment approval has expired. Prepare a fresh approval.')
+  }
   return found
 }
 
 const matchesConfirmation = (approval, confirmation) => ['target', 'visibility', 'artifactHash']
   .every((key) => approval[key] === confirmation?.[key])
+const mismatchedConfirmation = (approval, confirmation) => ['target', 'visibility', 'artifactHash']
+  .some((key) => confirmation?.[key] !== undefined && approval[key] !== confirmation[key])
 
 export function prepareDeploy({ projectRoot, projectId, target, visibility, expectedRevision, registry = projectRegistry,
   nodeVersion = process.versions.node, env = process.env }) {
@@ -149,8 +153,11 @@ export function prepareDeploy({ projectRoot, projectId, target, visibility, expe
       const truthGate = truthFor(ir, files, env)
       if (visibility !== 'local' && !truthGate.allowExternalPublish) return blocked('Truth Gate blocked external publishing.', truthGate.blockers)
       if (drift.length) throw errorWithCode('FILE_OWNERSHIP_CONFLICT', 'Compiled files changed after generation.', { paths: drift })
+      const preparedAt = now()
+      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
       const approval = { approvalId: randomBytes(32).toString('hex'), projectId, target, visibility,
-        expectedRevision, artifactHash, createdAt: now(), used: false, confirmedInStudio: false }
+        expectedRevision, artifactHash, createdAt: preparedAt, preparedAt, expiresAt, consumedAt: null,
+        used: false, confirmedInStudio: false }
       save({ approvals: [...approvals, approval] })
       return success('Deployment prepared. Confirm the target, visibility and artifact hash.', 'confirm_deploy', {
         ...approval, truthGate, warnings: visibility === 'local' && !truthGate.allowExternalPublish
@@ -236,6 +243,9 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
       assertProject(state, approval)
       const { target, visibility, expectedRevision } = approval
       targetFor(target, visibility, manifest)
+      if (mismatchedConfirmation(approval, confirmation)) {
+        throw errorWithCode('APPROVAL_CONFIRMATION_MISMATCH', 'The confirmation does not match the prepared target, visibility or artifact hash.')
+      }
       if (!approval.confirmedInStudio && !matchesConfirmation(approval, confirmation)) {
         throw errorWithCode('APPROVAL_CONFIRMATION_REQUIRED', 'Confirm the target, visibility and artifact hash before deploying.')
       }
@@ -262,8 +272,6 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
         if (active(previous.pid)) throw errorWithCode('DEPLOY_IN_PROGRESS', 'A deployment is running.')
         if (previous.artifactHash !== artifactHash || previous.visibility !== visibility ||
             (previous.target ?? manifest.adapterId ?? target) !== target) {
-          // A different target or artifact supersedes an interrupted deployment only when nothing may be live remotely
-          // (never reached the provider, or the provider keeps one deployment per upload), or the owner checked the provider.
           const original = adapters[previous.target ?? manifest.adapterId ?? target]
           if (!(retryUnresolved || !previous.remoteStarted || original?.redeploySafe)) throw errorWithCode('DEPLOY_RECOVERY_REQUIRED', RECOVERY_HELP(previous))
           previous = undefined
@@ -277,9 +285,11 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
         pid: process.pid, updatedAt: now() }
       const deployments = manifest.deployments ?? (completedStatuses.includes(manifest.lastDeploy?.status) ? [manifest.lastDeploy] : [])
       approval.used = true
+      approval.consumedAt = now()
       save({ manifest: { ...manifest, deployments, lastDeploy: pending }, approvals })
       deployId = id
-      return { adapter, files, ir, truthGate, outputMode: manifest.outputMode, exportOwners: manifest.deployExports ?? {} }
+      return { adapter, files, ir, truthGate, outputMode: manifest.outputMode,
+        siteUrl: manifest.compilation?.siteUrl, exportOwners: manifest.deployExports ?? {} }
     })
     if (start.ok === false) return start
     stage = mkdtempSync(join(realpathSync.native(tmpdir()), 'sitebrew-deploy-'))
@@ -301,7 +311,8 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
       }
       return paths
     }
-    const options = { projectRoot, cwd: stage, env, runner, dryRun, writeExport, deployId, startTunnel,
+    const options = { projectRoot, cwd: stage, ir: start.ir, files: start.files, siteUrl: start.siteUrl,
+      env, runner, dryRun, writeExport, deployId, startTunnel, fastStaticBuild: contextFastStatic(runner),
       target: approval.target, visibility: approval.visibility, outputMode: start.outputMode,
       markRemoteStarted: (id) => {
         registry.mutateDeployment(projectRoot, ({ manifest, save }) => {
@@ -356,6 +367,8 @@ export async function executeDeploy({ projectRoot, projectId, approvalId, confir
   }
 }
 
+const contextFastStatic = (runner) => runner === runCommand
+
 export class DeploySession {
   #shares = new Set()
   #closed = false
@@ -375,7 +388,6 @@ export class DeploySession {
   wait() {
     return new Promise((resolve) => {
       if (!this.#shares.size) return resolve()
-      // The CLI owns only one share. Its closing promise is resolved by closeAll or by the tunnel exit.
       this.#onEmpty = resolve
     })
   }

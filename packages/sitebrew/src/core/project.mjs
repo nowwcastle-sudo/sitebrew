@@ -19,6 +19,8 @@ const IR_PATH = '.sitebrew/site.ir.json'
 const PINS_PATH = '.sitebrew/pins.json'
 const APPROVALS_PATH = '.sitebrew/approvals.json'
 const LAUNCH_PATH = '.sitebrew/launch-addon.json'
+const GITIGNORE_PATH = '.sitebrew/.gitignore'
+const GITIGNORE_CONTENT = 'qa-lessons.jsonl\napprovals.json\nturn_receipt.json\n*.tmp\n'
 const SNAPSHOTS = '.sitebrew/snapshots'
 const LOCK_PATH = '.sitebrew/write.lock'
 const hash = (data) => createHash('sha256').update(data).digest('hex')
@@ -44,6 +46,17 @@ const json = (value) => JSON.stringify(value, null, 2) + '\n'
 const writeJSON = (root, path, value) => atomicWriteFileSafe(root, path, json(value), 'utf8')
 const writeBytes = (root, path, bytes) => bytes === null ? safeRemoveFile(root, path) : atomicWriteFileSafe(root, path, bytes)
 const snapshotPath = (revision) => SNAPSHOTS + '/' + revision
+
+export function ensureSitebrewGitignore(projectRoot, { env = process.env, onlyIfDirExists = false } = {}) {
+  const sbDir = resolveSafeWritePath(projectRoot, '.sitebrew')
+  const exists = Boolean(lstatIfPresent(sbDir)?.isDirectory())
+  if (onlyIfDirExists && !exists) return false
+  if (!exists && (env?.CI === '1' || env?.CI === 'true')) return false
+  if (!exists) ensureSafeDirectory(projectRoot, '.sitebrew')
+  const ignoreFile = resolveSafeWritePath(projectRoot, GITIGNORE_PATH)
+  if (!lstatIfPresent(ignoreFile)) atomicWriteFileSafe(projectRoot, GITIGNORE_PATH, GITIGNORE_CONTENT, 'utf8')
+  return true
+}
 
 function assertIR(ir) {
   const { valid, errors } = validateSiteIR(ir)
@@ -87,7 +100,6 @@ function withLock(root, action) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error
       if (attempt === delays.length) throw errorWithCode('PROJECT_BUSY', 'Another writer holds the project lock.')
-      // Registry transactions are synchronous. A competing process can release the lock during this wait.
       Atomics.wait(lockWait, 0, 0, delays[attempt])
     }
   }
@@ -116,7 +128,6 @@ function projectFile(root, path) {
 function checkDistinct(paths) {
   const sorted = [...paths].map((path) => path.normalize('NFC').toLowerCase()).sort()
   for (const [index, path] of sorted.entries()) {
-    // Use set membership for ancestors because lexical neighbors can include other file names.
     if (index && path === sorted[index - 1]) throw errorWithCode('UNSAFE_PATH', 'Duplicate project file path.')
   }
   const names = new Set(sorted)
@@ -313,6 +324,7 @@ export class ProjectRegistry {
       throw errorWithCode('PROJECT_ID_CONFLICT', 'The project ID already belongs to a different registration.')
     }
     ensureSafeDirectory(projectRoot, SNAPSHOTS)
+    ensureSitebrewGitignore(projectRoot)
     const project = {
       projectId, projectRoot, mediaRoot: mediaDir === undefined ? existing?.mediaRoot ?? null : mediaRoot,
       outputMode: manifest?.outputMode ?? ((requireServer || existing?.outputMode === 'server') ? 'server' : 'static'),
@@ -458,10 +470,17 @@ export class ProjectRegistry {
     const project = this.#registeredRoot(projectRoot)
     return withLock(projectRoot, () => {
       const state = this.#state(project)
-      const approvals = readJSON(projectRoot, APPROVALS_PATH) ?? []
-      if (!Array.isArray(approvals)) throw errorWithCode('PROJECT_STATE_INVALID', 'Invalid deployment approvals.')
-      const save = ({ manifest, approvals }) => {
-        if (approvals) writeJSON(projectRoot, APPROVALS_PATH, approvals)
+      const rawApprovals = readJSON(projectRoot, APPROVALS_PATH) ?? []
+      const approvals = Array.isArray(rawApprovals) ? rawApprovals
+        : (isRecord(rawApprovals) && Array.isArray(rawApprovals.approvals) ? rawApprovals.approvals : null)
+      if (!approvals) throw errorWithCode('PROJECT_STATE_INVALID', 'Invalid deployment approvals.')
+      const save = ({ manifest, approvals: nextApprovals }) => {
+        ensureSitebrewGitignore(projectRoot, { onlyIfDirExists: true })
+        if (nextApprovals) {
+          const out = !Array.isArray(rawApprovals) && isRecord(rawApprovals)
+            ? { version: rawApprovals.version ?? 1, approvals: nextApprovals } : nextApprovals
+          writeJSON(projectRoot, APPROVALS_PATH, out)
+        }
         if (manifest) writeJSON(projectRoot, MANIFEST_PATH, manifest)
       }
       return action({ ...state, approvals, save })

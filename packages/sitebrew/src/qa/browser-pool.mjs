@@ -1,10 +1,9 @@
-// Shared headless Chrome CDP browser pool so a compose/revise/QA run launches Chrome at most once and reuses tabs.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const CDP_FLAGS = [
+const BASE_CDP_FLAGS = [
   '--headless=new',
   '--disable-gpu',
   '--disable-dev-shm-usage',
@@ -17,7 +16,12 @@ const CDP_FLAGS = [
   '--disable-breakpad',
   '--disable-crash-reporter',
   '--disable-background-networking',
-  '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE fonts.googleapis.com, EXCLUDE fonts.gstatic.com, EXCLUDE cdn.jsdelivr.net',
+]
+const cdpFlagsFor = (offline) => [
+  ...BASE_CDP_FLAGS,
+  offline
+    ? '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'
+    : '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE fonts.googleapis.com, EXCLUDE fonts.gstatic.com, EXCLUDE cdn.jsdelivr.net',
 ]
 
 const SAFE_ENV_KEYS = ['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH', 'DISPLAY']
@@ -43,11 +47,12 @@ export function stopTree(child, exited) {
   if (!exited) child.kill('SIGKILL')
 }
 
-export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, signal } = {}) {
+export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, signal, env: inputEnv } = {}) {
   if (!chromePath) throw new Error('NO_BROWSER')
+  const offline = (inputEnv ?? process.env)?.SITEBREW_OFFLINE === '1'
   const env = Object.fromEntries(SAFE_ENV_KEYS.filter((key) => process.env[key] !== undefined).map((key) => [key, process.env[key]]))
   const profile = await mkdtemp(join(tmpdir(), 'sitebrew-cdp-'))
-  const child = spawn(chromePath, [...CDP_FLAGS, '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
+  const child = spawn(chromePath, [...cdpFlagsFor(offline), '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
     { env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] })
   let exited = false
   const closed = new Promise((resolve) => {
@@ -63,9 +68,7 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, sig
     listeners.clear()
     for (const entry of waiting.values()) entry.reject(new Error('DevTools closed'))
     waiting.clear()
-    try { socket?.close() } catch { /* closed */ }
-    // Kill the entire process tree while child.pid is still alive so Windows helper processes
-    // (GPU/renderer/utility) cannot outlive Browser.close and hold locks on the temp profile.
+    try { socket?.close() } catch {   }
     stopTree(child, false)
     await Promise.race([closed, sleep(2000)])
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
@@ -109,7 +112,7 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, sig
         if (entry) message.error ? entry.reject(new Error(message.error.message)) : entry.resolve(message.result ?? {})
       } else {
         for (const listener of [...listeners]) {
-          try { listener(message) } catch { /* listener error isolated */ }
+          try { listener(message) } catch {   }
         }
       }
     }
@@ -128,7 +131,7 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, sig
   }
 }
 
-export function createBrowserPool(chromePath, { launchTimeoutMs = 15000 } = {}) {
+export function createBrowserPool(chromePath, { launchTimeoutMs = 15000, env } = {}) {
   let sessionPromise = null
   let closed = false
   let launches = 0
@@ -139,7 +142,7 @@ export function createBrowserPool(chromePath, { launchTimeoutMs = 15000 } = {}) 
     if (closed) throw new Error('Browser pool closed')
     if (!sessionPromise) {
       launches += 1
-      sessionPromise = acquireBrowserSession(chromePath, { timeoutMs: launchTimeoutMs, signal: launchAbort.signal }).then((session) => {
+      sessionPromise = acquireBrowserSession(chromePath, { timeoutMs: launchTimeoutMs, signal: launchAbort.signal, env }).then((session) => {
         profile = session.profile
         return session
       }).catch((error) => {

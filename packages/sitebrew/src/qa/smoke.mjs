@@ -15,15 +15,16 @@ const escapeAttribute = (value) => value.replace(/[&<>"']/g, (char) =>
 const unmeasured = (reason) => ({
   status: 'unmeasured', reason, viewports: Object.fromEntries(widths.map((width) => [width, 'unmeasured'])),
 })
-// The page may load its own web fonts, from the two Google Font hosts and jsDelivr CSS/fonts only; external scripts,
-// connections, and objects are explicitly blocked by CSP.
-const policy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+const onlinePolicy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
+const offlinePolicy = "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'"
 
 async function collectMeasurements() {
   const frames = [...document.querySelectorAll('iframe')]
   const report = {}
-  // Web fonts come after the load event; measure once they are in (or after a short wait when they cannot be reached).
-  await Promise.all(frames.map((frame) => { const fonts = frame.contentDocument?.fonts; return fonts ? Promise.race([fonts.ready, new Promise((done) => setTimeout(done, 2500))]) : null }))
+  const skipFontWait = document.documentElement.dataset.sbOffline === '1'
+  if (!skipFontWait) {
+    await Promise.all(frames.map((frame) => { const fonts = frame.contentDocument?.fonts; return fonts ? Promise.race([fonts.ready, new Promise((done) => setTimeout(done, 2500))]) : null }))
+  }
   for (const frame of frames) {
     const doc = frame.contentDocument
     const root = doc?.documentElement
@@ -37,7 +38,6 @@ async function collectMeasurements() {
       }
       return false
     }
-    // An agent-written page is judged on what it really draws: real contrast, real text size, 24px WCAG 2.2 targets.
     const designed = Boolean(doc.querySelector('.sbd-root'))
     const extra = designed ? designMeasure(doc, document) : null
     let scrollWidth = Math.max(root.scrollWidth, doc.body.scrollWidth)
@@ -67,13 +67,11 @@ async function collectMeasurements() {
     if (extra?.phoneWrapped.length) reasons.push('PHONE_WRAPPED')
     if (extra?.wordBroken.length) reasons.push('WORD_BROKEN')
     if (extra?.navStacked.length) reasons.push('NAV_STACKED')
-    // A finished page names the business at the top, links to its other pages, uses the screen and draws something.
     const shape = []
     if (extra && !extra.layout.brandInHeader) shape.push('BRAND_NOT_IN_HEADER')
     if (extra && extra.layout.pageCount > 1 && extra.layout.navLinks < extra.layout.pageCount - 1) shape.push('NO_NAV')
     if (extra && width >= 1280 && extra.layout.spanRatio < 0.6) shape.push('DESKTOP_EMPTY_SIDES')
     const pageRoute = doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/'
-    // The home page must say enough to be worth a visit; blind judges called a home under about a thousand characters a thin draft (plain sites run 900 to 4600); Korean packs more into a character, and only a page clearly under the line blocks, one just under it is left alone so the guard does not pad it with new sentences.
     if (extra && width >= 1280 && (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/' && extra.layout.textChars < (extra.layout.hangulChars > extra.layout.textChars * 0.3 ? 350 : 700)) shape.push('THIN_PAGE')
     reasons.push(...shape)
     if (extra && extra.bodyMedianPx !== null && extra.bodyMedianPx < 16) reasons.push('BODY_TEXT_SMALL')
@@ -91,8 +89,6 @@ async function collectMeasurements() {
       const cta = hero?.querySelector('.sb-cta') ?? doc.querySelector('main .sb-cta') ??
         doc.querySelector('main a[href], main button')
       const requiresCta = Boolean(hero) || !doc.querySelector('main > .sb-section')
-      // An agent-written page: the main action is any real link, button, phone or mail link on the first screen,
-      // and only the home page has to offer it; a subpage needs its title in view and may start with reading.
       const designedAction = [...doc.querySelectorAll('main a[href], main button, form button, a[href^="tel:"], a[href^="mailto:"]')].some(inFold)
       const isHome = (doc.querySelector('.sbd-root')?.getAttribute('data-sb-route') ?? '/') === '/'
       heroFold = designed ? { h1: inFold(h1), cta: isHome ? designedAction : null } : { h1: inFold(h1), cta: requiresCta ? inFold(cta) : null }
@@ -114,13 +110,11 @@ async function collectMeasurements() {
     }
     const fonts = { status: doc.fonts?.status ?? 'unavailable', count: doc.fonts?.size ?? 0 }
     const row = report[width] ??= { scrollWidth, clientWidth, minHitTarget, fonts, reasons: [] }
-    // Keep both widths from the same page so different scrollbar states cannot look like overflow.
     if (scrollWidth - clientWidth >= row.scrollWidth - row.clientWidth) {
       row.scrollWidth = scrollWidth
       row.clientWidth = clientWidth
     }
     row.minHitTarget = Math.min(row.minHitTarget, minHitTarget)
-    // Say which candidate lost its title or main action on the first screen (the page's own design scope).
     const lost = reasons.filter((code) => ['H1_BELOW_FOLD', 'CTA_BELOW_FOLD', 'H1_TOO_MANY_LINES'].includes(code))
     if (lost.length && extra) row.firstScreen = [...(row.firstScreen ?? []), ...lost.map((code) => ({ scope: extra.scope, code }))].slice(0, 8)
     if (extra) {
@@ -153,7 +147,8 @@ async function collectMeasurements() {
   document.getElementById('sitebrew-smoke').textContent = JSON.stringify(report)
 }
 
-function documentFor(htmlByViewport) {
+function documentFor(htmlByViewport, offline = false) {
+  const policy = offline ? offlinePolicy : onlinePolicy
   const children = widths.flatMap((width) => {
     const pages = htmlByViewport?.[width]
     return (Array.isArray(pages) ? pages : [pages]).filter((html) => typeof html === 'string' && html.trim())
@@ -164,18 +159,19 @@ function documentFor(htmlByViewport) {
           viewportHeight(width) + 'px" data-width="' + width + '" srcdoc="' + escapeAttribute(src) + '"></iframe>'
       })
   })
-  return '<!doctype html><meta charset="utf-8"><pre id="sitebrew-smoke"></pre>' +
-    children.join('') + '<script>' + designMeasure.toString() + '\naddEventListener("load", ' + collectMeasurements.toString() + ')</script>'
+  return '<!doctype html><html' + (offline ? ' data-sb-offline="1"' : '') + '><meta charset="utf-8"><pre id="sitebrew-smoke"></pre>' +
+    children.join('') + '<script>' + designMeasure.toString() + '\naddEventListener("load", ' + collectMeasurements.toString() + ')</script></html>'
 }
 
-export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 25000, browserPool } = {}) {
+export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 25000, browserPool, env, offline } = {}) {
   if (!browserPool && !chromePath) return unmeasured('NO_BROWSER')
+  const isOffline = offline === true || (env ?? process.env)?.SITEBREW_OFFLINE === '1'
   const temp = await mkdtemp(join(tmpdir(), 'sitebrew-chrome-'))
   const ownPool = !browserPool
-  const pool = browserPool ?? createBrowserPool(chromePath)
+  const pool = browserPool ?? createBrowserPool(chromePath, { env })
   try {
     const file = join(temp, 'preview.html')
-    await writeFile(file, documentFor(htmlByViewport), 'utf8')
+    await writeFile(file, documentFor(htmlByViewport, isOffline), 'utf8')
     const deadline = Date.now() + timeoutMs
     let timedOut = false
     const measured = await pool.withTab({ width: 1500, height: 1000, timeoutMs }, async ({ call, waitForLoad }) => {
@@ -189,7 +185,7 @@ export async function runBrowserSmoke({ htmlByViewport, chromePath, timeoutMs = 
           returnByValue: true,
         })
         if (result?.value) {
-          try { return JSON.parse(result.value) } catch { /* wait */ }
+          try { return JSON.parse(result.value) } catch {   }
         }
         await new Promise((resolve) => setTimeout(resolve, 40))
       }
