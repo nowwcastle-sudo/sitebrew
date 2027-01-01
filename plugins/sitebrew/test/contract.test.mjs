@@ -451,6 +451,21 @@ test('3-host hooks schema, <80 LOC guard, PowerShell/cmd commandWindows replay, 
 
     writeFileSync(join(ws, '.sitebrew', 'project.json'), JSON.stringify({ revision: 2, lastDeploy: { deployId: 'dep-1', status: 'pending' } }))
 
+    const wsNoApprovals = mkdtempSync(join(tmpdir(), 'sb-hook-noapp-'))
+    try {
+      mkdirSync(join(wsNoApprovals, '.sitebrew'), { recursive: true })
+      writeFileSync(join(wsNoApprovals, '.sitebrew', 'project.json'), JSON.stringify({ revision: 1 }))
+      const forgedNoFile = runHook('claude', {
+        hook_event_name: 'PreToolUse',
+        cwd: wsNoApprovals,
+        tool_name: 'mcp__plugin_sitebrew_sitebrew__sitebrew_deploy_execute',
+        tool_input: { approvalId: '0'.repeat(64), target: 'cloudflare-workers', visibility: 'production' },
+      })
+      assert.equal(forgedNoFile.hookSpecificOutput.permissionDecision, 'deny')
+    } finally {
+      rmSync(wsNoApprovals, { recursive: true, force: true })
+    }
+
     const readOnlyAgyStop = runHook('agy', { hookEventName: 'Stop', conversationId: 'sess-readonly-agy', cwd: ws, continuationActive: false, terminationReason: 'NO_TOOL_CALL' })
     assert.deepEqual(readOnlyAgyStop, { decision: 'allow' })
     const readOnlyClaudeStop = runHook('claude', { hook_event_name: 'Stop', session_id: 'sess-readonly-claude', cwd: ws, stop_hook_active: false })

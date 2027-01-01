@@ -83,6 +83,9 @@ export function evaluatePreToolUse(payload, cwd) {
     }
     const raw = readJson(join(cwd, '.sitebrew', 'approvals.json'))
     const list = Array.isArray(raw) ? raw : Array.isArray(raw?.approvals) ? raw.approvals : null
+    if (!list && existsSync(join(cwd, '.sitebrew', 'project.json'))) {
+      return { deny: 'APPROVAL_NOT_FOUND: call sitebrew_deploy_prepare before sitebrew_deploy_execute.' }
+    }
     if (list) {
       const rec = list.find((x) => x?.approvalId === a.approvalId)
       if (!rec) return { deny: 'APPROVAL_NOT_FOUND: approvalId does not match .sitebrew/approvals.json.' }
