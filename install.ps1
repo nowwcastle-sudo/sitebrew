@@ -22,7 +22,7 @@ param(
   [string]$Tool = 'ask',
   [string]$Folder = '',
   [string]$Owner = 'nowwcastle-sudo',
-  [string]$Tag = 'v2.2.0',
+  [string]$Tag = 'v2.2.1',
   [string]$Commit = '',
   [switch]$Yes,
   [switch]$WhatIf

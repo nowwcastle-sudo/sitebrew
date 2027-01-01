@@ -1,6 +1,6 @@
 {
   "name": "create-sitebrew",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Download Sitebrew at its immutable release commit and print the next steps.",
   "type": "module",
   "bin": {
@@ -8,12 +8,13 @@
   },
   "files": [
     "bin",
-    "lib"
+    "lib",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=22.12.0"
   },
-  "license": "MIT",
+  "license": "LicenseRef-MIT-NC",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nowwcastle-sudo/sitebrew.git",

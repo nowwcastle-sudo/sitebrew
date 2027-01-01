@@ -7,5 +7,5 @@
 插件用 npm 为每个版本准备一次运行环境，之后直接用 Node 启动。每个应用管理自己的进程，禁用插件后不再启动。手动启动 MCP 服务时可使用以下命令。
 
 ```sh
-npx -y sitebrew@2.2.0 mcp
+npx -y sitebrew@2.2.1 mcp
 ```
