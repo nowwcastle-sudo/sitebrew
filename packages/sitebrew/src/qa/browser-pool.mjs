@@ -27,6 +27,13 @@ const cdpFlagsFor = (offline) => [
 const SAFE_ENV_KEYS = ['SystemRoot', 'WINDIR', 'TMP', 'TEMP', 'TMPDIR', 'HOME', 'LANG', 'PATH', 'DISPLAY']
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const activePools = new Set()
+const activeChildren = new Set()
+process.on('exit', () => {
+  for (const child of activeChildren) {
+    try { stopTree(child, false) } catch {}
+  }
+  activeChildren.clear()
+})
 
 export async function closeAllBrowserPools() {
   const pools = [...activePools]
@@ -54,11 +61,12 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, sig
   const profile = await mkdtemp(join(tmpdir(), 'sitebrew-cdp-'))
   const child = spawn(chromePath, [...cdpFlagsFor(offline), '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'],
     { env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'ignore', 'ignore'] })
+  activeChildren.add(child)
   let exited = false
   const closed = new Promise((resolve) => {
-    child.once('error', () => { exited = true; resolve() })
-    child.once('exit', () => { exited = true })
-    child.once('close', () => { exited = true; resolve() })
+    child.once('error', () => { exited = true; activeChildren.delete(child); resolve() })
+    child.once('exit', () => { exited = true; activeChildren.delete(child) })
+    child.once('close', () => { exited = true; activeChildren.delete(child); resolve() })
   })
   let socket
   let closedDone = false
@@ -69,6 +77,7 @@ export async function acquireBrowserSession(chromePath, { timeoutMs = 15000, sig
     for (const entry of waiting.values()) entry.reject(new Error('DevTools closed'))
     waiting.clear()
     try { socket?.close() } catch {   }
+    activeChildren.delete(child)
     stopTree(child, false)
     await Promise.race([closed, sleep(2000)])
     await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
