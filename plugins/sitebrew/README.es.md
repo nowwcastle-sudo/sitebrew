@@ -7,5 +7,5 @@ Usa **new** para crear propuestas, **revise** para aplicar las notas de Studio o
 El complemento prepara cada versión una vez con npm y la ejecuta con Node. Cada aplicación gestiona su propio proceso. Al desactivar el complemento se evitan nuevos inicios. Para iniciar MCP manualmente, usa este comando.
 
 ```sh
-npx -y sitebrew@2.1.0 mcp
+npx -y sitebrew@2.2.0 mcp
 ```

@@ -6,7 +6,7 @@
 
 Sitebrew は Claude Code と Codex で使うプラグインです。作りたいサイトをふだんの言葉で説明すると、違う候補を三つ作ります。一つを選び、会話で直して、コードを自分のフォルダーに持ち帰ります。自分でコードを書く必要も、始めるときの API キーもいりません。ただし Sitebrew は Claude Code か Codex の中で動くため、どちらかと Node.js は必要です。 Sitebrew Studio を開き、ブラウザーで三つの案を比較できます。七つのデプロイ先から選び、検索や AI 検索での見つけやすさの監査を `optbrew` に引き継げます。
 
-現在のバージョン `v2.1.0` · MIT ライセンス · Windows、macOS、Linux
+現在のバージョン `v2.2.0` · MIT ライセンス · Windows、macOS、Linux
 
 ## レシピのショーケース
 
@@ -48,7 +48,7 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 | Git | 最新 | はい | `winget install Git.Git` |
 | Chrome | 最新 | いいえ | `winget install Google.Chrome` |
 
-プラグインはリポジトリをクローンせずに `sitebrew@2.1.0` MCP ランタイムを起動します。フルキットには Node >=24.13.0 を推奨し、サーバー出力と Launch Add-on では必須です。PowerShell インストーラーは一般ユーザーとして実行してください。
+プラグインはリポジトリをクローンせずに `sitebrew@2.2.0` MCP ランタイムを起動します。フルキットには Node >=24.13.0 を推奨し、サーバー出力と Launch Add-on では必須です。PowerShell インストーラーは一般ユーザーとして実行してください。
 
 ### 五つの方法から一つを選ぶ
 
@@ -67,14 +67,14 @@ Sitebrew は Claude Code と Codex で使うプラグインです。作りたい
 Claude Code で:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.2.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex で:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.2.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -91,13 +91,13 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.1.0 sitebrew
+npm create sitebrew@2.2.0 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.1.0 sitebrew
+npx create-sitebrew@2.2.0 sitebrew
 ```
 
 どちらも同じオプションを使えます。`--dry-run` は何も変えずに計画だけを表示し、`--yes` はすべての質問に「はい」と答え、`--tool` は `claude`、`codex`、`both` から選びます。
@@ -159,6 +159,7 @@ MIT。[LICENSE](LICENSE) と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) �
 
 | タグ | 日付 | 変更点 | 記録 |
 |---|---|---|---|
+| `v2.2.0` | 2027-01-01 | 100ms 未満の高速静的エクスポート（`out/`）、Cloudflare Workers Static Assets デプロイ先（`wrangler.jsonc`）、`<100ms` デザイン候補の自動修復と `.sitebrew/qa-lessons.jsonl` 閉ループ学習・2 行 `craft_remediation`、3 ホスト（Antigravity・Claude Code・Codex Windows PowerShell）ライフサイクルフック、および高密度 AI ネイティブ参照ガイド。 | — |
 | `v2.1.0` | 2026-12-28 | エージェントがページ全体を通常のファイルとして設計するか、通常のウェブサイトを渡して Sitebrew に取り込ませることができます。Sitebrew は提供された事実を結び付け、実際のブラウザでページを検査し、デザイナーが加えた文はオーナーが確定するまで待ちます。新しい公開チェック:トップページに連絡先と営業時間があること、介護・専門サービスの問い合わせフォームには同意欄と「予約ではない」旨の注記が必要、接続済みフォームにはプライバシーポリシーのページが必要です。`compile` はどの候補を選んだかを確認します。ほかに KakaoTalk と Naver のボタン、地図リンクと事業者情報、事実のみから作る LocalBusiness データと所有権確認タグ、写真の位置情報の削除、自サイトから配信するフォントが追加されました。インストーラー、プラグイン、静的サイトは Node.js 22.12 で動作します(サーバー出力と Launch Add-on は 24.13)。AI が採点した 72 組のブラインド比較(相手は frontend-design スキルを使う Claude)では、リスクのある作り話は 7 件対 120 件でした(最後の修正前のビルド)。見た目ははっきり上回りませんでした。 | — |
 | `v2.0.1` | 2026-12-27 | バージョンごとに npm で一度インストールすると、Node が MCP を直接起動します。各アプリがセッションを管理します。 | — |
 | `v2.0.0` | 2026-12-09 | 6 系統のヒーローに対応する純粋な AST レイアウト 22 種。各レシピに WCAG AA 準拠のライト・ダーク配色があり、すぐに切り替えられます。Studio の操作は 5 つに絞り、編集ポップオーバーは選択した要素のそばに開きます。画像がない枠は空のまま示し、キー設定の案内ダイアログからチャットに秘密情報を出さずに設定できます。実ブラウザーの DOM と韓国語組版の検査を拡充し、簡潔なスキルを更新して Gemini・OpenAI・xAI のキーに対応しました。 | — |

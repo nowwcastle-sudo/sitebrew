@@ -6,7 +6,7 @@
 
 Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 싶은 사이트를 평소 말로 설명하면, 서로 다른 후보 세 개를 만듭니다. 하나를 고르고, 대화로 고친 뒤, 코드를 내 폴더로 가져갑니다. 코드를 직접 쓸 필요는 없고, 처음 시작할 때 API 키도 필요 없습니다. 다만 Sitebrew는 Claude Code나 Codex 안에서 돌아가므로 둘 중 하나와 Node.js는 필요합니다. Sitebrew Studio에서 시안 세 개를 브라우저로 비교합니다. 배포 대상 7종 중 하나를 선택하고, 검색과 AI 검색 노출 점검을 `optbrew`에 넘깁니다.
 
-현재 버전 `v2.1.0` · MIT 라이선스 · Windows, macOS, Linux
+현재 버전 `v2.2.0` · MIT 라이선스 · Windows, macOS, Linux
 
 ## 레시피 쇼케이스
 
@@ -48,7 +48,7 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 | Git | 최신 | 예 | `winget install Git.Git` |
 | Chrome | 최신 | 아니오 | `winget install Google.Chrome` |
 
-플러그인은 저장소를 복제하지 않고 `sitebrew@2.1.0` MCP 런타임을 실행합니다. 전체 키트에는 Node >=24.13.0을 권장하고, 서버 출력과 Launch Add-on에는 필수입니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
+플러그인은 저장소를 복제하지 않고 `sitebrew@2.2.0` MCP 런타임을 실행합니다. 전체 키트에는 Node >=24.13.0을 권장하고, 서버 출력과 Launch Add-on에는 필수입니다. PowerShell 설치 프로그램은 일반 사용자로 실행하세요.
 
 ### 다섯 가지 중 하나를 고르세요
 
@@ -67,14 +67,14 @@ Sitebrew는 Claude Code와 Codex에서 쓰는 플러그인입니다. 만들고 �
 Claude Code에서:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.1.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.2.0
 /plugin install sitebrew@sitebrew
 ```
 
 Codex에서:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.1.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.2.0
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -91,13 +91,13 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.1.0 sitebrew
+npm create sitebrew@2.2.0 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.1.0 sitebrew
+npx create-sitebrew@2.2.0 sitebrew
 ```
 
 두 방식은 옵션이 같습니다. `--dry-run` 은 아무것도 바꾸지 않고 할 일만 보여 줍니다. `--yes` 는 모든 질문에 「예」로 답합니다. `--tool` 은 `claude`, `codex`, `both` 중에서 고릅니다.
@@ -159,6 +159,7 @@ MIT. [LICENSE](LICENSE)와 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 �
 
 | 태그 | 날짜 | 바뀐 것 | 기록 |
 |---|---|---|---|
+| `v2.2.0` | 2027-01-01 | 100ms 미만 초고속 정적 내보내기(`out/`), Cloudflare Workers Static Assets 배포(`wrangler.jsonc`), `<100ms` 디자인 후보 자동 치유 및 `.sitebrew/qa-lessons.jsonl` 폐루프 학습과 2줄 즉시 처방(`craft_remediation`), 3호스트(Antigravity·Claude Code·Codex Windows PowerShell) 훅 가드, 고밀도 AI 네이티브 레퍼런스 개편. | — |
 | `v2.1.0` | 2026-12-28 | 에이전트가 페이지 전체를 일반 파일로 설계하거나, 일반 웹사이트를 넘기면 Sitebrew가 받아들입니다. Sitebrew는 주신 사실을 묶어 두고, 실제 브라우저에서 페이지를 검사하며, 디자이너가 덧붙인 문장은 주인이 정할 때까지 기다립니다. 새 게시 검사: 첫 화면에 연락처와 영업시간이 있어야 하고, 돌봄·전문직 문의 양식에는 동의 칸과 '예약이 아닙니다' 안내가 필요하며, 연결된 양식에는 개인정보 처리방침 쪽이 필요합니다. `compile`은 어느 후보를 골랐는지 되묻습니다. 카카오톡·네이버 버튼, 지도 링크, 사업자 정보, 사실만으로 쓰는 LocalBusiness 데이터와 소유 확인 태그, 사진의 위치 정보 삭제, 사이트에서 직접 제공하는 글꼴도 새로 들어갔습니다. 설치기·플러그인·정적 사이트는 Node.js 22.12에서 돌아갑니다(서버 출력과 Launch Add-on은 24.13). AI가 채점한 72쌍의 블라인드 비교(상대: frontend-design 스킬을 쓴 Claude)에서 위험하게 지어낸 주장은 7건 대 120건이었습니다(마지막 수정 전 빌드). 겉모습은 뚜렷이 앞서지 못했습니다. | — |
 | `v2.0.1` | 2026-12-27 | 버전마다 npm으로 한 번 설치한 뒤 Node가 MCP를 직접 실행합니다. 각 앱이 자체 세션을 관리합니다. | — |
 | `v2.0.0` | 2026-12-09 | 6개 히어로 계열의 순수 AST 레이아웃 22종을 제공합니다. 레시피별 라이트·다크 팔레트는 WCAG AA를 충족하며 즉시 전환할 수 있습니다. Studio는 조작부 5개와 선택한 요소에 붙는 편집창을 제공합니다. 이미지가 없으면 빈칸으로 표시하고, 키 설정 안내창은 키를 채팅에 노출하지 않습니다. 실제 브라우저의 DOM과 한글 타이포그래피 검사를 확대하고, 간결한 스킬을 갱신했으며 Gemini·OpenAI·xAI 키를 지원합니다. | — |
