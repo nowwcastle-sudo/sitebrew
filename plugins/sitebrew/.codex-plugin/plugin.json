@@ -1,10 +1,17 @@
 {
   "name": "sitebrew",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Create, revise and deliver sites in local Sitebrew Studio using the pinned, zero-clone MCP runtime.",
-  "author": { "name": "Sitebrew maintainers" },
-  "license": "MIT",
-  "keywords": ["sitebrew", "website", "shadcn", "nextjs"],
+  "author": {
+    "name": "Sitebrew maintainers"
+  },
+  "license": "MIT-NC",
+  "keywords": [
+    "sitebrew",
+    "website",
+    "shadcn",
+    "nextjs"
+  ],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
@@ -13,7 +20,10 @@
     "longDescription": "Answer a few questions and Sitebrew builds three site candidates to compare, then revises and delivers the one you pick. It works without any API key in preview mode.",
     "developerName": "Sitebrew maintainers",
     "category": "Developer Tools",
-    "capabilities": ["Read", "Write"],
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
     "defaultPrompt": [
       "Use the sitebrew new skill to make me a website",
       "Use the sitebrew revise skill to apply my Studio pins",

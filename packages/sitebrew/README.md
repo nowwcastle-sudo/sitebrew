@@ -1,5 +1,5 @@
 
-# Sitebrew v2.1.0
+# Sitebrew v2.2.1
 
 Node.js `>=22.12.0`에서 동작합니다. `outputMode: "server"`에는 Node.js `>=24.13.0`이 필요합니다.
 
@@ -12,7 +12,7 @@ Node.js `>=22.12.0`에서 동작합니다. `outputMode: "server"`에는 Node.js 
 | `sitebrew revise --json --project ./my-site --mode undo --expected-revision 2` | 이전 스냅샷을 리비전 3으로 복원합니다. `--target-revision`으로 복원 대상을 지정할 수 있습니다. |
 | `sitebrew studio --json --project ./my-site` | Studio를 열고 로컬 접속 주소를 JSON으로 한 줄 출력합니다. |
 | `sitebrew deliver --json --project ./my-site` | 선택한 후보를 Next.js 소스로 컴파일합니다. |
-| `sitebrew deploy --json --project ./my-site --target vercel` | 배포 대상(`instant-share`, `vercel`, `cloudflare-pages`, `netlify`, `github-pages`, `aws`, `docker`)의 승인 정보를 준비하고, `--approval-id` 또는 `--target`·`--visibility`·`--artifact-hash` 확인 후 실행합니다. |
+| `sitebrew deploy --json --project ./my-site --target vercel` | 배포 대상(`instant-share`, `vercel`, `cloudflare-workers`, `cloudflare-pages`, `netlify`, `github-pages`, `aws`, `docker`)의 승인 정보를 준비하고, `--approval-id` 또는 `--target`·`--visibility`·`--artifact-hash` 확인 후 실행합니다. |
 
 `--input`은 UTF-8 JSON 객체 파일을 받습니다. 예를 들어 `patch.json`에 아래 내용을 저장하면 브랜드의 기본 색을 수정합니다.
 
@@ -49,4 +49,8 @@ MCP로 연 Studio는 MCP 입력을 닫으면 함께 종료됩니다. 코드에�
 `{ studioManager }`를 넘긴 뒤 `finally`에서 `await studioManager.closeAll()`을 호출합니다.
 
 `deliver`는 소스와 옵트브루 인계 정보를 새 리비전에 기록합니다. 직접 수정한 생성 파일과 사용자 소유 파일이 있으면 충돌 경로를 반환합니다.
-생성된 프로젝트에서 의존성을 설치한 뒤 `npm run dev`로 확인합니다. `npm run build` 후 정적 모드는 `out/`을 정적 호스트에 올리고, 서버 모드는 `npm run start`로 실행합니다.
+생성된 프로젝트에서 의존성을 설치한 뒤 `npm run dev`로 확인합니다. 정적 모드는 컴파일 시 `out/`을 즉시 함께 내보내며(`npm run build`도 지원), 서버 모드는 `npm run start`로 실행합니다.
+
+## 라이선스
+
+MIT 비상업 라이선스(`MIT-NC`). [LICENSE](LICENSE)를 참조하세요.

@@ -1,9 +1,9 @@
 {
   "name": "sitebrew",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Zero-clone runtime, canonical Site IR engine, and MCP server for Sitebrew.",
   "type": "module",
-  "license": "MIT",
+  "license": "LicenseRef-MIT-NC",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -14,7 +14,8 @@
     "bin/",
     "src/",
     "assets/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "dependencies": {},
   "repository": {

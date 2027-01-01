@@ -4,9 +4,9 @@
 
 **回答几个问题，得到三个完成的网站，留下你喜欢的那一个。**
 
-Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的网站，它会做出三个不同的候选。你选一个，在对话中修改，然后把代码放进自己的文件夹。不需要自己写代码，开始时也不需要 API 密钥。但 Sitebrew 在 Claude Code 或 Codex 中运行，所以需要其中之一，以及 Node.js。 在浏览器中打开 Sitebrew Studio 并排比较三个方案。可选择七个部署目标之一，并将网站交给 `optbrew`，检查它在搜索和 AI 搜索中的可发现性。
+Sitebrew 是适用于 Claude Code、Codex 和 Antigravity 的 AI 原生网站工作室插件。你用平常的话描述想要的网站，它会做出三个不同的候选，在 `<100ms` 内自动修复布局与标题缺陷，在浏览器中通过 Sitebrew Studio 并排比较与标注修改，并把 Next.js + shadcn/ui 代码（含低于 100ms 的 `out/` 静态导出快速路径）编译进你自己的文件夹。不需要写代码，开始时也不需要 API 密钥。可从包括 Cloudflare Workers Static Assets（`wrangler.jsonc`）在内的八个部署目标中选择其一，并将网站交给 `optbrew` 检查搜索与 AI 回答引擎的可发现性。
 
-当前版本 `v2.2.0` · MIT 许可证 · Windows、macOS 和 Linux
+当前版本 `v2.2.1` · MIT-NC 许可证 · Windows、macOS 和 Linux
 
 ## 配方展示
 
@@ -48,7 +48,7 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 | Git | 最新 | 是 | `winget install Git.Git` |
 | Chrome | 最新 | 否 | `winget install Google.Chrome` |
 
-插件无需克隆仓库即可启动 `sitebrew@2.2.0` MCP 运行时。完整套件推荐使用 Node >=24.13.0，服务器输出和 Launch Add-on 则必须使用。请以普通用户身份运行 PowerShell 安装程序。
+插件无需克隆仓库即可启动 `sitebrew@2.2.1` MCP 运行时。完整套件推荐使用 Node >=24.13.0，服务器输出和 Launch Add-on 则必须使用。请以普通用户身份运行 PowerShell 安装程序。
 
 ### 五种方式任选其一
 
@@ -67,14 +67,14 @@ Sitebrew 是 Claude Code 和 Codex 的插件。你用平常的话描述想要的
 在 Claude Code 中：
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.2.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.2.1
 /plugin install sitebrew@sitebrew
 ```
 
 在 Codex 中：
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.2.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.2.1
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -91,13 +91,13 @@ Install Sitebrew for me. Read https://raw.githubusercontent.com/nowwcastle-sudo/
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.2.0 sitebrew
+npm create sitebrew@2.2.1 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.2.0 sitebrew
+npx create-sitebrew@2.2.1 sitebrew
 ```
 
 两者的选项相同：`--dry-run` 只显示计划，不做任何改动；`--yes` 对所有问题回答“是”；`--tool` 从 `claude`、`codex`、`both` 中选择。
@@ -153,13 +153,13 @@ node --test ci/*.test.mjs
 
 ## 许可证
 
-MIT。见 [LICENSE](LICENSE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+MIT 非商业许可证（`MIT-NC`）。个人、教育、研究及非商业用途免费；商业使用、付费托管或商业再分发需事先获得书面许可。见 [LICENSE](LICENSE) 和 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 发布记录
 
 | 标签 | 日期 | 变更 | 记录 |
 |---|---|---|---|
-| `v2.2.0` | 2027-01-01 | 低于 100ms 的静态导出快速路径（`out/`）、Cloudflare Workers Static Assets 部署目标（`wrangler.jsonc`）、`<100ms` 设计候选自动修复与 `.sitebrew/qa-lessons.jsonl` 闭环学习及两行 `craft_remediation`、三宿主（Antigravity、Claude Code、Codex Windows PowerShell）生命周期钩子，以及高密度 AI 原生参考指南。 | — |
+| `v2.2.1` | 2027-01-01 | 低于 100ms 的静态导出快速路径（`out/`）、Cloudflare Workers Static Assets 部署目标（`wrangler.jsonc`）、`<100ms` 设计候选自动修复与 `.sitebrew/qa-lessons.jsonl` 闭环学习及两行 `craft_remediation`、三宿主（Antigravity、Claude Code、Codex Windows PowerShell）生命周期钩子，以及高密度 AI 原生参考指南。 | — |
 | `v2.1.0` | 2026-12-28 | 智能体现在可以用普通文件设计整页,或交出一个普通网站由 Sitebrew 接收。Sitebrew 绑定您提供的事实,在真实浏览器中检查页面,并等您确认设计师新增的句子。新的发布检查:首页要有联系方式和营业时间;护理和专业服务的联系表单需要同意框和“这不是预约”的说明;已连接的表单需要隐私政策页面。`compile` 现在会询问您选了哪个候选。新增:KakaoTalk 和 Naver 按钮、地图链接和经营者信息;仅用事实生成的 LocalBusiness 数据和所有权验证标签;删除照片中的位置信息;字体由您的网站自身提供。安装器、插件和静态站点可在 Node.js 22.12 上运行(服务器输出和 Launch Add-on 需要 24.13)。在由 AI 评审的 72 对盲测中(对照:使用 frontend-design 技能的 Claude),高风险的编造说法为 7 对 120(最后几项修复之前的版本);外观没有明显胜出。 | — |
 | `v2.0.1` | 2026-12-27 | 每个版本只需通过 npm 安装一次，此后由 Node 直接启动 MCP。各个应用独立管理会话。 | — |
 | `v2.0.0` | 2026-12-09 | 六类首屏共 22 种纯 AST 布局。每套配方都有符合 WCAG AA 的浅色和深色配色，可即时切换。Studio 精简为五个控件，编辑浮窗紧贴所选元素。缺失图片明确留空，密钥设置对话框让密钥远离聊天。扩展了真实浏览器 DOM 和韩文排版检查，更新了精简技能，并支持 Gemini、OpenAI 和 xAI 密钥。 | — |

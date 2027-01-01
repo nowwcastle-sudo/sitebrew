@@ -4,9 +4,9 @@
 
 **Answer a few questions. Get three finished websites. Keep the one you like.**
 
-Sitebrew is a plugin for Claude Code and Codex. You describe your site in plain words. It builds three different candidates, you pick one, you adjust it in the conversation, and you take the code into your own folder. You do not need to write code, and you do not need an API key to start. You do need Claude Code or Codex and Node.js, because Sitebrew runs inside them. Open Sitebrew Studio to compare the three designs in your browser. Choose from seven deployment targets and hand the site off to `optbrew` for search and AI discovery audits.
+Sitebrew is an AI-native website studio plugin for Claude Code, Codex, and Antigravity. You describe your site in plain words. It builds three distinct candidates, self-heals layout and heading defects in `<100ms`, lets you compare and pin edits in Sitebrew Studio, and compiles clean Next.js + shadcn/ui code into your own folder (including a sub-100ms static export `out/` fast-path). You do not need to write code, and you do not need an API key to start. Choose from eight deployment targets — including `$0` Cloudflare Workers Static Assets (`wrangler.jsonc`) — and hand the site off directly to `optbrew` for Google, Naver, and AI discovery audits.
 
-Current version `v2.2.0` · MIT license · Windows, macOS, and Linux
+Current version `v2.2.1` · MIT-NC license · Windows, macOS, and Linux
 
 ## Recipe showcase
 
@@ -25,6 +25,7 @@ The three samples above use fictional Korean-language content. Sitebrew builds s
 - **10 kinds of sites.** Brand, local business, online store, product detail, event or waitlist page, portfolio, public office, SaaS, mobile app (PWA) and admin dashboard, in Korean or English.
 - **Motion and 3D.** Heroes can move, and the 3D object hero starts from one image (image → 3D model). Without the tools it falls back to a 2.5D image, then to a poster.
 - **Launch Add-on ready.** When you need sign-up, payments, email, or analytics, `compile` can attach Launch Add-on scaffolding on Node.js `>=24.13.0`.
+- **Closed-loop craft healing & 3-host hooks.** Candidate QA auto-repairs layout/H1 defects in `<100ms` while recording recurring fixes in `.sitebrew/qa-lessons.jsonl`, and built-in hooks across Claude Code, Codex (including Windows PowerShell), and Antigravity guard `.sitebrew/` approvals and pending deployments.
 
 ## How it works
 
@@ -48,7 +49,7 @@ The shortest path is the plugin (way 1 below). It needs Claude Code or Codex and
 | Git | Latest | Yes | `winget install Git.Git` |
 | Chrome | Latest | No | `winget install Google.Chrome` |
 
-The plugin starts the `sitebrew@2.2.0` MCP runtime without cloning this repository. Node >=24.13.0 is recommended for the full kit, and it is required for server output and the Launch Add-on. Run the PowerShell installer as a regular user.
+The plugin starts the `sitebrew@2.2.1` MCP runtime without cloning this repository. Node >=24.13.0 is recommended for the full kit, and it is required for server output and the Launch Add-on. Run the PowerShell installer as a regular user.
 
 ### Pick one of five ways
 
@@ -67,14 +68,14 @@ The plugin option starts the runtime from npm. The npm, npx, and PowerShell inst
 In Claude Code:
 
 ```text
-/plugin marketplace add nowwcastle-sudo/sitebrew#v2.2.0
+/plugin marketplace add nowwcastle-sudo/sitebrew#v2.2.1
 /plugin install sitebrew@sitebrew
 ```
 
 In Codex:
 
 ```powershell
-codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.2.0
+codex plugin marketplace add nowwcastle-sudo/sitebrew --ref v2.2.1
 codex plugin add sitebrew@sitebrew
 ```
 
@@ -91,13 +92,13 @@ If an install stops, its exit code and what to do are in [AGENT_INSTALL.md](AGEN
 #### 3. npm
 
 ```powershell
-npm create sitebrew@2.2.0 sitebrew
+npm create sitebrew@2.2.1 sitebrew
 ```
 
 #### 4. npx
 
 ```powershell
-npx create-sitebrew@2.2.0 sitebrew
+npx create-sitebrew@2.2.1 sitebrew
 ```
 
 Both take the same options: `--dry-run` shows the plan and changes nothing, `--yes` answers yes to every question, and `--tool` chooses `claude`, `codex` or `both`.
@@ -153,13 +154,13 @@ Contributions are welcome: bug reports, ideas, new recipes or blocks, and transl
 
 ## License
 
-MIT. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT Non-Commercial License (`MIT-NC`). Free for personal, educational, research, and non-commercial use; commercial use, paid hosting, or commercial redistribution of Sitebrew requires prior written permission. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Release history
 
 | Tag | Date | Changes | Record |
 |---|---|---|---|
-| `v2.2.0` | 2027-01-01 | Sub-100ms static export fast-path (`out/`), Cloudflare Workers Static Assets deploy target (`wrangler.jsonc`), `<100ms` design candidate self-healing with corrupt-resilient `.sitebrew/qa-lessons.jsonl` closed-loop feedback and 2-line `craft_remediation`, 3-host lifecycle hooks (Antigravity, Claude Code, Codex Windows PowerShell), and high-density AI-native reference guides. | — |
+| `v2.2.1` | 2027-01-01 | Sub-100ms static export fast-path (`out/`), Cloudflare Workers Static Assets deploy target (`wrangler.jsonc`), `<100ms` design candidate self-healing with corrupt-resilient `.sitebrew/qa-lessons.jsonl` closed-loop feedback and 2-line `craft_remediation`, 3-host lifecycle hooks (Antigravity, Claude Code, Codex Windows PowerShell), and high-density AI-native reference guides. | — |
 | `v2.1.0` | 2026-12-28 | Agents now design whole pages as ordinary files, or hand over an ordinary website for Sitebrew to adopt. Sitebrew binds the facts you gave, checks the pages in a real browser, and waits for you to settle the sentences the designer added. New publish checks: the home page carries your contact details and hours; care and professional contact forms need a consent box and a not-a-booking note; connected forms need a privacy page. `compile` now asks which candidate you picked. Also new: KakaoTalk and Naver buttons, map links and business information; LocalBusiness data and ownership tags from your facts; location data removed from photos; fonts served from your own site. The installer, plugin and static sites run on Node.js 22.12 (server output and the Launch Add-on need 24.13). In a blind comparison of 72 pairs judged by AI against Claude with its frontend-design skill, Sitebrew designs had 7 risky invented claims against 120 (build before the last fixes); looks did not clearly beat it. | — |
 | `v2.0.1` | 2026-12-27 | Sitebrew starts MCP directly with Node after one npm installation per release. Each host controls its own session. | — |
 | `v2.0.0` | 2026-12-09 | 22 layouts built as pure ASTs across six hero families. Each recipe has WCAG AA light and dark palettes with instant switching. Studio has five controls and editing popovers anchored to the selected element. Missing images stay visibly empty, and the key setup dialog keeps secrets out of chat. Expanded QA checks the DOM in a real browser and tests Korean typography. Updated compact skills and support for Gemini, OpenAI, and xAI keys. | — |
