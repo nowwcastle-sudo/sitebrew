@@ -1,0 +1,13 @@
+{
+  "name": "sitebrew",
+  "version": "2.1.0",
+  "description": "Create, revise and deliver sites in local Sitebrew Studio using the pinned, zero-clone MCP runtime.",
+  "author": {
+    "name": "Sitebrew maintainers"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nowwcastle-sudo/sitebrew.git"
+  }
+}
