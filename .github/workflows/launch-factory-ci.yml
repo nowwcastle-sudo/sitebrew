@@ -30,5 +30,11 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
-      - run: npm test
+      - name: Embedded dependency floor
+        run: node --test template/test/deps-floor.test.mjs
+      # The embedded add-on is not the standalone Launch Factory repository.
+      # Its integration must use Sitebrew's current public compiler and real addon.
+      - name: Sitebrew Launch Add-on integration
+        working-directory: .
+        run: node --test --test-timeout=360000 packages/sitebrew/test/launch-addon-e2e.test.mjs
       - run: npm audit --audit-level=high
