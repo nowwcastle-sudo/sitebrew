@@ -3,24 +3,6 @@ name: sitebrew-v1-ci
 
 on:
   pull_request:
-    paths:
-      - 'packages/sitebrew/**'
-      - 'registry/factory/ui-src/**'
-      - 'registry/factory/recipes/**'
-      - 'registry/factory/styles/base.css'
-      - 'registry/factory/styles/axes/**'
-      - 'registry/factory/styles/compat.json'
-      - 'registry/factory/lib/**'
-      - 'registry/factory/hooks/**'
-      - 'registry/factory/components/theme-provider.tsx'
-      - 'registry/factory/icons/**'
-      - 'registry/factory/content/**'
-      - 'registry/factory/motion/**'
-      - 'references/fonts/**'
-      - 'references/palettes/**'
-      - 'references/styles/**'
-      - 'references/textures/**'
-      - '.github/workflows/sitebrew-v1-ci.yml'
   push:
     branches: [main]
     paths:
