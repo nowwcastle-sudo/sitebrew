@@ -2,17 +2,10 @@ name: version-bump
 
 # A change to the plugin that keeps the same version number never reaches installed copies (Claude Code updates a plugin only when its version goes up).
 # This check fails a pull request or push that changes any file of plugins/sitebrew/ (outside its .github/) without raising "version" in
-# plugins/sitebrew/.claude-plugin/plugin.json. It runs only when plugin files change, so unrelated changes outside the plugin never wait for it.
+# plugins/sitebrew/.claude-plugin/plugin.json. The required check runs on all PRs; the script detects relevant changes.
 # It also runs ci/check-single-version.mjs: the plugin, the marketplace files and the npx package carry the same number as the rest of the repository.
 on:
   pull_request:
-    paths:
-      - 'plugins/sitebrew/**'
-      - '.claude-plugin/**'
-      - '.agents/**'
-      - 'packages/create-sitebrew/package.json'
-      - 'ci/check-single-version.mjs'
-      - '.github/check-version-bump.mjs'
   push:
     branches: [main]
     paths:

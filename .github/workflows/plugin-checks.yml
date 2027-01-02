@@ -1,19 +1,8 @@
 name: plugin-checks
 
-# plugins/, packages/, install.ps1 and the two marketplace files run plugin contract tests and the single-version check on every pull request and push that touches those files.
+# Required checks run for all pull requests; push checks remain scoped.
 on:
   pull_request:
-    paths:
-      - 'plugins/**'
-      - 'packages/**'
-      - 'install.ps1'
-      - '.claude-plugin/**'
-      - '.agents/**'
-      - 'ci/check-single-version.mjs'
-      - 'ci/bump-version.mjs'
-      - 'ci/plugin-launcher*.mjs'
-      - 'ci/directory-check.mjs'
-      - '.github/workflows/plugin-checks.yml'
   push:
     branches: [main]
     paths:
