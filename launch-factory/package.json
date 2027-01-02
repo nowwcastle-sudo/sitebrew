@@ -47,15 +47,21 @@
     "@electric-sql/pglite": "0.5.17",
     "@eslint/js": "10.0.1",
     "eslint": "10.17.0",
-    "globals": "17.14.0",
+    "globals": "17.15.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.75.0",
+    "typescript-eslint": "8.76.0",
     "yaml": "^2.9.1"
   },
   "overrides": {
     "@ts-morph/common": {
       "minimatch": "^11.0.8"
     },
-    "htmlparser2": "12.0.0"
+    "htmlparser2": "12.0.0",
+    "@sentry/bundler-plugins": {
+      "glob": "15.0.14"
+    },
+    "@esbuild-kit/core-utils": {
+      "esbuild": "0.25.12"
+    }
   }
 }
